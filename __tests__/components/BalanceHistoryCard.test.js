@@ -1962,6 +1962,39 @@ describe('BalanceHistoryCard', () => {
       const actualValues = data.map(d => d.actual).filter(v => v !== null);
       expect(actualValues).toEqual([500, 600, 700, 800]);
     });
+
+    it('ends the forecast on the 1st of next month, at the legend’s End', () => {
+      // Fake timers rather than a Date mock: the forecast reads the month's
+      // length from new Date(y, m + 1, 0), which a fixed-return mock breaks.
+      jest.useFakeTimers({ now: new Date(2024, 0, 16, 12) });
+      const { data, computed } = computeBalanceChart({
+        balanceHistoryData: fullMonthData,
+        spendingPrediction: { dailyAverage: 50, daysInMonth: 31 },
+        isCurrentMonth: true,
+        selectedYear: 2024,
+        selectedMonth: 0,
+        primaryColor: mockColors.primary,
+      });
+      const last = data[data.length - 1];
+      expect(last.day).toBe(32);
+      expect(last.actual).toBeNull();
+      expect(last.forecast).toBe(computed.forecastEnd);
+      // 16 days of spending: the 16th through the 31st.
+      expect(computed.forecastEnd).toBe(800 - 50 * 16);
+      jest.useRealTimers();
+    });
+
+    it('adds no 1st-of-next-month point to a past month', () => {
+      const { data } = computeBalanceChart({
+        balanceHistoryData: fullMonthData,
+        spendingPrediction: { dailyAverage: 50, daysInMonth: 31 },
+        isCurrentMonth: false,
+        selectedYear: 2024,
+        selectedMonth: 0,
+        primaryColor: mockColors.primary,
+      });
+      expect(data[data.length - 1].day).toBe(31);
+    });
   });
 
   describe('when hideBalances is true', () => {

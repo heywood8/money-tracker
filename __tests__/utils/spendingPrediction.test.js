@@ -173,10 +173,10 @@ describe('spendingPrediction', () => {
   });
 
   describe('forecastMonthEndBalance', () => {
-    it('carries the daily rate over the days left after today', () => {
-      // 26 October: 5 days left (27th to 31st).
+    it('spends every day from today through the month’s last: the balance on the 1st', () => {
+      // 26 October: 6 days of spending (26th to 31st) before 1 November.
       expect(forecastMonthEndBalance({ balance: 1000, dailyAverage: 100, now: new Date(2026, 9, 26, 15) }))
-        .toEqual({ forecast: 500, daysLeft: 5 });
+        .toEqual({ forecast: 400, daysLeft: 6 });
     });
 
     it('runs at the rate the Graphs prediction reports', () => {
@@ -186,22 +186,28 @@ describe('spendingPrediction', () => {
       });
       expect(prediction.dailyAverage).toBe(dailySpendingRate(1500, 30));
       const { forecast } = forecastMonthEndBalance({ balance: 2000, dailyAverage: prediction.dailyAverage, now });
-      expect(forecast).toBeCloseTo(2000 - 50 * (31 - 10));
+      expect(forecast).toBeCloseTo(2000 - 50 * (31 - 10 + 1));
     });
 
-    it('is the balance itself on the month’s last day', () => {
+    it('still spends one day on the month’s last day', () => {
       expect(forecastMonthEndBalance({ balance: 1234.5, dailyAverage: 30, now: new Date(2026, 1, 28) }))
-        .toEqual({ forecast: 1234.5, daysLeft: 0 });
+        .toEqual({ forecast: 1204.5, daysLeft: 1 });
+    });
+
+    it('counts two days just after midnight on the 29th of a 30-day month', () => {
+      // Regression: the widget showed "30 Nov" and spent one day.
+      expect(forecastMonthEndBalance({ balance: 25500, dailyAverage: 19847, now: new Date(2026, 10, 29, 1, 5) }))
+        .toEqual({ forecast: 25500 - 19847 * 2, daysLeft: 2 });
     });
 
     it('goes below zero when the rate outruns the balance', () => {
       const { forecast } = forecastMonthEndBalance({ balance: 100, dailyAverage: 20, now: new Date(2026, 3, 20) });
-      expect(forecast).toBe(100 - 20 * 10);
+      expect(forecast).toBe(100 - 20 * 11);
     });
 
     it('stays at the balance with no spending', () => {
       expect(forecastMonthEndBalance({ balance: 50, dailyAverage: 0, now: new Date(2026, 9, 1) }))
-        .toEqual({ forecast: 50, daysLeft: 30 });
+        .toEqual({ forecast: 50, daysLeft: 31 });
     });
   });
 });
