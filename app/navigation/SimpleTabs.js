@@ -53,6 +53,7 @@ import { useSetActiveTab } from '../contexts/TabFocusContext';
 import { useUpdateDownload } from '../contexts/UpdateDownloadContext';
 import { SwipeNavigationGestureProvider } from '../contexts/SwipeNavigationContext';
 import Header from '../components/Header';
+import UpdateReadyButton from '../components/UpdateReadyButton';
 import SettingsScreen from '../screens/SettingsScreen';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { recordNav, reportNavAnomaly } from '../services/navDiagnostics';
@@ -296,6 +297,12 @@ export default function SimpleTabs() {
   // it. The window width is only the first frame's guess; onLayout replaces it.
   const [pageWidth, setPageWidth] = React.useState(() => Dimensions.get('window').width);
   const [tabBarWidth, setTabBarWidth] = React.useState(pageWidth);
+  // The tab bar's full height (pill, margin and bottom inset): the "Install update" button
+  // floats just above it.
+  const [tabBarHeight, setTabBarHeight] = React.useState(0);
+  const handleTabBarWrapperLayout = useCallback((e) => {
+    setTabBarHeight(e.nativeEvent.layout.height);
+  }, []);
 
   // Cold-start optimization: only the active Operations screen is real on the
   // first commit; the background tab slots render lightweight placeholders so
@@ -1063,7 +1070,12 @@ export default function SimpleTabs() {
           safe-area inset, and it uses the default pointerEvents so the empty
           space beside and below the pill absorbs accidental taps — without
           reaching any higher than the bar itself. */}
-      <SafeAreaView edges={['bottom']} style={styles.floatingBarWrapper} testID="tab-bar-wrapper">
+      <SafeAreaView
+        edges={['bottom']}
+        style={styles.floatingBarWrapper}
+        onLayout={handleTabBarWrapperLayout}
+        testID="tab-bar-wrapper"
+      >
         <View style={[
           styles.floatingBar,
           // Widen the bar for the extra tabs so labels don't get cramped. With the
@@ -1100,6 +1112,8 @@ export default function SimpleTabs() {
           </View>
         </View>
       </SafeAreaView>
+      {/* Not over a Settings sub-panel: the update panel has its own install buttons. */}
+      <UpdateReadyButton bottom={tabBarHeight} hidden={subPanelActive} />
     </SafeAreaView>
   );
 }
