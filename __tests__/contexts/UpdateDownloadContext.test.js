@@ -136,9 +136,6 @@ describe('UpdateDownloadContext', () => {
   // install it ends in waits for a tap on Install.
   describe('an update that installs without a confirmation screen', () => {
     const APK = 'file:///cache/penny-v1.1.0.apk';
-    const lastDialogButtons = () => mockShowDialog.mock.calls.at(-1)[2];
-    const buttonNamed = (key) => lastDialogButtons().find((b) => b.text === key);
-
     beforeEach(() => {
       jest.spyOn(console, 'error').mockImplementation(() => {});
       const { downloadAndInstallApk } = require('../../app/services/AppUpdateService');
@@ -159,26 +156,34 @@ describe('UpdateDownloadContext', () => {
       );
     });
 
-    it('offers Install and Later once the download is ready, with the download state cleared', async () => {
+    it('marks the update ready for the button instead of covering the screen with a dialog', async () => {
       const { installApk } = require('../../app/services/AppUpdateService');
       const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
+      expect(result.current.isUpdateReady).toBe(false);
 
       await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
 
-      expect(mockShowDialog).toHaveBeenCalledWith(
-        'update_ready_title',
-        'update_ready_message',
-        expect.any(Array),
-      );
-      expect(buttonNamed('later').style).toBe('cancel');
-      expect(buttonNamed('install')).toBeDefined();
+      expect(result.current.isUpdateReady).toBe(true);
+      expect(mockShowDialog).not.toHaveBeenCalled();
       // Nothing is installed until the tap.
       expect(installApk).not.toHaveBeenCalled();
       expect(result.current.isDownloading).toBe(false);
       expect(result.current.downloadPhase).toBeNull();
     });
 
-    it('backs up, then installs, when Install is tapped, showing each step meanwhile', async () => {
+    it('stays ready until the button is tapped', async () => {
+      const { installApk } = require('../../app/services/AppUpdateService');
+      const { result, rerender } = await renderHook(() => useUpdateDownload(), { wrapper });
+
+      await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
+      await rerender();
+      await rerender();
+
+      expect(result.current.isUpdateReady).toBe(true);
+      expect(installApk).not.toHaveBeenCalled();
+    });
+
+    it('backs up, then installs, when the button is tapped, showing each step meanwhile', async () => {
       const { installApk, backupBeforeUpdate } = require('../../app/services/AppUpdateService');
       let finishBackup;
       let finishInstall;
@@ -187,8 +192,10 @@ describe('UpdateDownloadContext', () => {
       const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
 
       await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
-      await act(async () => { buttonNamed('install').onPress(); });
+      await act(async () => { result.current.installReadyUpdate(); });
 
+      // Still ready (a cancelled confirmation can be retried); the button hides while busy.
+      expect(result.current.isUpdateReady).toBe(true);
       // The snapshot is taken at the tap, not when the download finished.
       expect(result.current.downloadPhase).toBe('backing_up');
       expect(result.current.isDownloading).toBe(true);
@@ -204,6 +211,54 @@ describe('UpdateDownloadContext', () => {
       expect(result.current.isDownloading).toBe(false);
     });
 
+    it('stays ready after an install that did not close Penny, so it can be retried', async () => {
+      const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
+
+      await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
+      await act(async () => { await result.current.installReadyUpdate(); });
+
+      expect(result.current.isUpdateReady).toBe(true);
+    });
+
+    it('drops a waiting update as soon as a new download starts', async () => {
+      const { downloadAndInstallApk } = require('../../app/services/AppUpdateService');
+      const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
+
+      await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
+      expect(result.current.isUpdateReady).toBe(true);
+
+      let finishDownload;
+      downloadAndInstallApk.mockImplementation(() => new Promise((resolve) => { finishDownload = resolve; }));
+      await act(async () => { result.current.startDownload('https://example.com/penny-2.apk'); });
+      expect(result.current.isUpdateReady).toBe(false);
+
+      // This one went through the system installer itself: nothing is left to offer.
+      await act(async () => { finishDownload({ localUri: 'file:///cache/b.apk', installDeferred: false }); });
+      expect(result.current.isUpdateReady).toBe(false);
+    });
+
+    it('drops the button when Android later reports the APK invalid', async () => {
+      const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
+
+      await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
+      await act(async () => {
+        mockLateFailureListener(Object.assign(new Error('invalid'), { code: 'incomplete_download' }));
+      });
+
+      expect(result.current.isUpdateReady).toBe(false);
+    });
+
+    it('keeps the button when Android later blocks the install', async () => {
+      const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
+
+      await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
+      await act(async () => {
+        mockLateFailureListener(Object.assign(new Error('blocked'), { code: 'install_blocked' }));
+      });
+
+      expect(result.current.isUpdateReady).toBe(true);
+    });
+
     it('shows a failure Android reports after the install stopped being awaited', async () => {
       await renderHook(() => useUpdateDownload(), { wrapper });
 
@@ -214,28 +269,40 @@ describe('UpdateDownloadContext', () => {
       expect(mockShowDialog).toHaveBeenCalledWith('error', 'update_install_blocked', expect.any(Array));
     });
 
-    it('does nothing more when the user chooses Later', async () => {
-      const { installApk } = require('../../app/services/AppUpdateService');
-      const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
-
-      await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
-      buttonNamed('later').onPress?.();
-
-      expect(installApk).not.toHaveBeenCalled();
-    });
-
-    it('explains a refused install in a dialog of its own', async () => {
+    it('explains a refused install in a dialog of its own and keeps offering the button', async () => {
       const { installApk } = require('../../app/services/AppUpdateService');
       installApk.mockRejectedValue(Object.assign(new Error('refused'), { code: 'install_rejected' }));
       const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
 
       await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
-      // The dialog's button does not hand back the install's promise; wait for what it leads to.
-      await act(async () => { buttonNamed('install').onPress(); });
+      await act(async () => { await result.current.installReadyUpdate(); });
 
-      await waitFor(() => expect(mockShowDialog)
-        .toHaveBeenLastCalledWith('error', 'update_install_rejected', expect.any(Array)));
+      expect(mockShowDialog).toHaveBeenLastCalledWith('error', 'update_install_rejected', expect.any(Array));
       expect(result.current.downloadPhase).toBeNull();
+      expect(result.current.isUpdateReady).toBe(true);
+    });
+
+    it.each(['incomplete_download', 'file_missing'])(
+      'drops the button when the install leaves no APK to retry with (%s)',
+      async (code) => {
+        const { installApk } = require('../../app/services/AppUpdateService');
+        installApk.mockRejectedValue(Object.assign(new Error('gone'), { code }));
+        const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
+
+        await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
+        await act(async () => { await result.current.installReadyUpdate(); });
+
+        expect(result.current.isUpdateReady).toBe(false);
+      },
+    );
+
+    it('does nothing when tapped with no update waiting', async () => {
+      const { installApk } = require('../../app/services/AppUpdateService');
+      const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
+
+      await act(async () => { await result.current.installReadyUpdate(); });
+
+      expect(installApk).not.toHaveBeenCalled();
     });
 
     it('offers nothing when the download installed through the system installer itself', async () => {
@@ -245,6 +312,7 @@ describe('UpdateDownloadContext', () => {
 
       await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
 
+      expect(result.current.isUpdateReady).toBe(false);
       expect(mockShowDialog).not.toHaveBeenCalled();
     });
 
@@ -258,6 +326,7 @@ describe('UpdateDownloadContext', () => {
       await act(async () => { await result.current.startDownload('https://example.com/penny.apk', { onError }); });
 
       expect(onError).toHaveBeenCalledWith(failure);
+      expect(result.current.isUpdateReady).toBe(false);
       expect(mockShowDialog).not.toHaveBeenCalled();
     });
   });

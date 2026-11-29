@@ -9,6 +9,9 @@ import { useLocalization } from './LocalizationContext';
 
 const UpdateDownloadContext = createContext(null);
 
+// Failures that leave no APK to retry with.
+const APK_GONE_CODES = new Set([UPDATE_ERROR.INCOMPLETE_DOWNLOAD, UPDATE_ERROR.FILE_MISSING]);
+
 export function UpdateDownloadProvider({ children }) {
   const { showDialog } = useDialog();
   const { t } = useLocalization();
@@ -16,6 +19,16 @@ export function UpdateDownloadProvider({ children }) {
   const [downloadPhase, setDownloadPhase] = useState(null);
   // One download or install at a time: both end in the same installer.
   const isDownloadingRef = useRef(false);
+  // A downloaded APK waiting for the user's tap. While it is set, a button above the tab bar
+  // offers the install (see UpdateReadyButton): the download never interrupts what the user is
+  // doing with a dialog over the whole screen. It stays until the update is installed (Penny
+  // closes) or the APK is gone, so a cancelled confirmation or a failed install can be retried.
+  const [readyUpdateUri, setReadyUpdateUriState] = useState(null);
+  const readyUpdateUriRef = useRef(null);
+  const setReadyUpdateUri = useCallback((uri) => {
+    readyUpdateUriRef.current = uri;
+    setReadyUpdateUriState(uri);
+  }, []);
 
   const showInstallError = useCallback((error) => {
     showDialog(
@@ -33,7 +46,10 @@ export function UpdateDownloadProvider({ children }) {
   // A silent install can fail after it stopped being awaited: once Android showed its own
   // confirmation and the user went ahead, or after the wait for an answer ran out. Nobody else
   // is listening by then, so the failure is shown from here.
-  useEffect(() => onLateInstallFailure(showInstallError), [showInstallError]);
+  useEffect(() => onLateInstallFailure((error) => {
+    if (APK_GONE_CODES.has(error?.code)) setReadyUpdateUri(null);
+    showInstallError(error);
+  }), [showInstallError, setReadyUpdateUri]);
 
   // Installs an APK already in the cache. Every install backs up first: the snapshot belongs to
   // the moment of the install, and a download whose silent install was deferred took none. A
@@ -66,28 +82,23 @@ export function UpdateDownloadProvider({ children }) {
       await installApk(localUri, { silent });
     } catch (e) {
       console.error(`[AppUpdate] install failed (${e?.code || 'unknown'}):`, e?.message);
+      // The APK is still in the cache, and the button still offers it, unless Android called it
+      // invalid or it went missing.
+      if (APK_GONE_CODES.has(e?.code) && readyUpdateUriRef.current === localUri) setReadyUpdateUri(null);
       fail(e);
     } finally {
       isDownloadingRef.current = false;
       setDownloadProgress(null);
       setDownloadPhase(null);
     }
-  }, [showInstallError]);
+  }, [showInstallError, setReadyUpdateUri]);
 
-  // The download finished somewhere in the background. Installing now would close Penny without
-  // a word, so ask; "Later" leaves the APK in the cache, where the update panel offers it again.
-  // Asking cannot hold the download open: a dialog dismissed with the back button reports
-  // nothing back, and an await on it would never end.
-  const offerInstall = useCallback((localUri) => {
-    showDialog(
-      t('update_ready_title') || 'Update ready',
-      t('update_ready_message') || 'The update has been downloaded. Install it now? Penny will close while it installs.',
-      [
-        { text: t('later') || 'Later', style: 'cancel' },
-        { text: t('install') || 'Install', onPress: () => { installDownloaded(localUri); } },
-      ],
-    );
-  }, [showDialog, t, installDownloaded]);
+  // Installs the APK the button offers. A no-op when nothing is waiting.
+  const installReadyUpdate = useCallback(() => {
+    const uri = readyUpdateUriRef.current;
+    if (!uri) return Promise.resolve();
+    return installDownloaded(uri);
+  }, [installDownloaded]);
 
   const startDownload = useCallback(async (downloadUrl, { onError, checksumUrl = null } = {}) => {
     if (isDownloadingRef.current) {
@@ -95,6 +106,8 @@ export function UpdateDownloadProvider({ children }) {
       return;
     }
     isDownloadingRef.current = true;
+    // A new download supersedes whatever was waiting: only its own result may offer an install.
+    setReadyUpdateUri(null);
     setDownloadPhase('downloading');
     setDownloadProgress(0);
     let deferredUri = null;
@@ -120,8 +133,10 @@ export function UpdateDownloadProvider({ children }) {
       setDownloadProgress(null);
       setDownloadPhase(null);
     }
-    if (deferredUri) offerInstall(deferredUri);
-  }, [offerInstall]);
+    // Installing now would close Penny without a word, so the install waits for a tap on the
+    // button above the tab bar, which stays until then.
+    if (deferredUri) setReadyUpdateUri(deferredUri);
+  }, [setReadyUpdateUri]);
 
   const value = useMemo(() => ({
     downloadProgress,
@@ -129,7 +144,9 @@ export function UpdateDownloadProvider({ children }) {
     isDownloading: downloadProgress !== null,
     startDownload,
     installDownloaded,
-  }), [downloadProgress, downloadPhase, startDownload, installDownloaded]);
+    isUpdateReady: readyUpdateUri !== null,
+    installReadyUpdate,
+  }), [downloadProgress, downloadPhase, startDownload, installDownloaded, readyUpdateUri, installReadyUpdate]);
 
   return (
     <UpdateDownloadContext.Provider value={value}>
