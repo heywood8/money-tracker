@@ -52,7 +52,7 @@ const forecastRow = async (account, now) => {
 
 /**
  * Everything the forecast widget needs to draw: its accounts' balances and
- * forecasts, the columns it shows, the month's last day, the app's language and
+ * forecasts, the columns it shows, the 1st of next month (the forecast's date), the app's language and
  * whether balances are hidden.
  *
  * Runs headless (the launcher asks for updates with the app closed), so every
@@ -102,7 +102,7 @@ export const loadBalanceForecastModel = async (widgetId, { now = new Date(), rec
     status: 'ready',
     language,
     hideBalances,
-    monthEnd: formatLocalDate(new Date(now.getFullYear(), now.getMonth() + 1, 0)),
+    monthEnd: formatLocalDate(new Date(now.getFullYear(), now.getMonth() + 1, 1)),
     columns,
     rows,
   };

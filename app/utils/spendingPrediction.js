@@ -121,14 +121,17 @@ export const dailySpendingRate = (recentExpenses, recentDays) => (
 );
 
 /**
- * Where a balance lands on the month's last day if spending holds at
+ * Where a balance lands on the 1st of next month if spending holds at
  * `dailyAverage`: the end point of the balance chart's forecast line, and the
  * figure the home-screen forecast widget prints for each account. One function
  * for both, so the widget and the chart cannot drift apart.
  *
- * Spending only: income and transfers are not projected. Today is spent
- * already (the balance holds it), so the days left start tomorrow, and on the
- * month's last day the forecast is the balance itself.
+ * Spending only: income and transfers are not projected. The forecast is the
+ * balance the next month opens with, so every day from today through the
+ * month's last day is spent at the rate: today counts as a whole day, since
+ * the balance holds only what today has spent so far (at 01:00 on the 29th of
+ * a 30-day month, two days are left). On the month's last day one day of
+ * spending is still ahead.
  *
  * @param {object} params
  * @param {number} params.balance - the balance now
@@ -138,6 +141,6 @@ export const dailySpendingRate = (recentExpenses, recentDays) => (
  */
 export const forecastMonthEndBalance = ({ balance, dailyAverage, now = new Date() }) => {
   const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const daysLeft = daysInMonth - now.getDate();
+  const daysLeft = daysInMonth - now.getDate() + 1;
   return { forecast: balance - dailyAverage * daysLeft, daysLeft };
 };

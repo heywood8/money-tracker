@@ -71,11 +71,11 @@ describe('balanceForecastWidgetRender', () => {
         status: 'ready',
         language: 'ru',
         hideBalances: false,
-        monthEnd: '2026-10-31',
+        monthEnd: '2026-11-01',
         columns: ALL_COLUMNS,
         rows: [
-          { id: '1', name: 'Card', currency: 'USD', balance: 1000.5, forecast: 500.5, dailyAverage: 100 },
-          { id: '2', name: 'Cash', currency: 'EUR', balance: 300, forecast: -200, dailyAverage: 100 },
+          { id: '1', name: 'Card', currency: 'USD', balance: 1000.5, forecast: 400.5, dailyAverage: 100 },
+          { id: '2', name: 'Cash', currency: 'EUR', balance: 300, forecast: -300, dailyAverage: 100 },
         ],
       });
     });
@@ -95,7 +95,7 @@ describe('balanceForecastWidgetRender', () => {
 
       const model = await loadBalanceForecastModel(7, { now: NOW });
 
-      expect(model.rows).toEqual([expect.objectContaining({ dailyAverage: 300, forecast: 1000.5 - 300 * 5 })]);
+      expect(model.rows).toEqual([expect.objectContaining({ dailyAverage: 300, forecast: 1000.5 - 300 * 6 })]);
     });
 
     it('shows only the widget’s own accounts', async () => {
@@ -145,7 +145,7 @@ describe('balanceForecastWidgetRender', () => {
 
       const model = await loadBalanceForecastModel(7, { now: NOW });
 
-      expect(model.rows[0].forecast).toBe(500.5);
+      expect(model.rows[0].forecast).toBe(400.5);
       expect(model.rows[1]).toEqual({ id: '2', name: 'Cash', currency: 'EUR', balance: 300, forecast: null, dailyAverage: null });
     });
 

@@ -16,7 +16,7 @@ import { widgetColors } from './widgetColors';
 /**
  * The balance-forecast home-screen widget: a table of the accounts the user
  * picked, one line each, with the columns they picked of the balance now, the
- * daily spending rate and what the account will hold on the month's last day at
+ * daily spending rate and what the account will open next month with (the 1st) at
  * that rate, the same forecast the balance chart on the Graphs tab draws.
  *
  * One line per account, so a widget two cells tall shows two accounts with

@@ -235,7 +235,9 @@ export const computeBalanceChart = ({
     if (actualPoints.length === 0) return [];
     const lastActualPoint = actualPoints[actualPoints.length - 1];
     const predictions = [];
-    for (let day = currentDay; day <= spendingPrediction.daysInMonth; day++) {
+    // One day past the month's last: the 1st of next month, where the forecast
+    // lands (forecastMonthEndBalance), so the line's end is the legend's End.
+    for (let day = currentDay; day <= spendingPrediction.daysInMonth + 1; day++) {
       const daysFromNow = day - currentDay;
       const predictedBalance = lastActualPoint.y - (spendingPrediction.dailyAverage * daysFromNow);
       predictions.push({ x: day, y: predictedBalance });
@@ -488,6 +490,21 @@ export const computeBalanceChart = ({
       zero: 0,
     };
   });
+
+  // The forecast's last point, the 1st of next month, sits one step past the
+  // month's last label. It carries the forecast only.
+  const nextMonthPoint = showForecast ? forecastData.find(p => p.x === daysInMonth + 1) : null;
+  if (nextMonthPoint) {
+    data.push({
+      day: daysInMonth + 1,
+      actual: null,
+      forecast: nextMonthPoint.y,
+      plainAvg: null,
+      prevMonth: null,
+      yearAvg: null,
+      zero: 0,
+    });
+  }
 
   if (dayZeroValue !== null) {
     data.unshift({
@@ -1129,7 +1146,11 @@ const BalanceHistoryCard = ({
   // The day-zero anchor sits at x = 0 (the start of the 1st, before any of that
   // day's operations), so a finger on it still belongs to day 1 as far as the
   // "day N of M" counter is concerned.
-  const headerDay = scrubDay != null ? Math.max(scrubDay, 1) : headerDayNum;
+  // The forecast's last point (the 1st of next month) sits one past the month's
+  // last day; the counter stops at that last day rather than reading 31/30.
+  const headerDay = scrubDay != null
+    ? Math.min(Math.max(scrubDay, 1), headerDaysInMonth ?? scrubDay)
+    : headerDayNum;
   const showDayContext = !isYearView && (isCurrentMonth || scrubDay != null) && headerDaysInMonth !== null;
   // Year view: name the month under the finger instead of a day-of-month counter
   // that would be meaningless on a year-long axis.
