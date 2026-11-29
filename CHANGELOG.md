@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.315.0](https://github.com/heywood8/money-tracker/compare/penny-v0.314.3...penny-v0.315.0) (2026-11-29)
+
+
+### Features
+
+* **updates:** replace install dialog with a bottom install button ([#1916](https://github.com/heywood8/money-tracker/issues/1916)) ([2756539](https://github.com/heywood8/money-tracker/commit/275653957444933959f8dacbb6ada54a05d0f40d))
+
 ## [0.314.3](https://github.com/heywood8/money-tracker/compare/penny-v0.314.2...penny-v0.314.3) (2026-11-29)
 
 
