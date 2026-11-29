@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.314.2](https://github.com/heywood8/money-tracker/compare/penny-v0.314.1...penny-v0.314.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* **graphs:** forecast balance on the 1st of next month ([#1912](https://github.com/heywood8/money-tracker/issues/1912)) ([4a76673](https://github.com/heywood8/money-tracker/commit/4a76673a1c34970ad086911d3dc1ed1b3a12dbff))
+
 ## [0.314.1](https://github.com/heywood8/money-tracker/compare/penny-v0.314.0...penny-v0.314.1) (2026-11-18)
 
 
