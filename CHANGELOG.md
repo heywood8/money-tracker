@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.314.3](https://github.com/heywood8/money-tracker/compare/penny-v0.314.2...penny-v0.314.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* **navigation:** log tab desyncs to sentry and sync swipe state ([#1914](https://github.com/heywood8/money-tracker/issues/1914)) ([4620e94](https://github.com/heywood8/money-tracker/commit/4620e947d0f3f7e2b3615c3ba2d8031f29221b4d))
+
 ## [0.314.2](https://github.com/heywood8/money-tracker/compare/penny-v0.314.1...penny-v0.314.2) (2026-11-29)
 
 
