@@ -824,5 +824,6 @@
   "widget_forecast_empty": "Keine Konten zum Anzeigen: Fügen Sie eins in Penny hinzu oder richten Sie das Widget neu ein",
   "widget_forecast_load_failed": "Ihre Konten konnten nicht geladen werden",
   "widget_forecast_add_to_home": "Saldoprognose-Widget hinzufügen",
-  "widget_forecast_add_hint": "Der Saldo jedes Kontos am Monatsende bei den aktuellen Ausgaben"
+  "widget_forecast_add_hint": "Der Saldo jedes Kontos am Monatsende bei den aktuellen Ausgaben",
+  "nav_report_sent": "Navigationsbericht gesendet"
 }

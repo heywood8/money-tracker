@@ -1,6 +1,9 @@
 import React, { useMemo, useCallback, useRef, useEffect, memo } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, Dimensions, Platform, BackHandler, Pressable, Linking } from 'react-native';
+// ToastAndroid is intentional: this is an Android-only app, so the platform-split
+// lint rule doesn't apply here.
+// eslint-disable-next-line react-native/split-platform-components
+import { View, StyleSheet, Dimensions, Platform, BackHandler, Pressable, Linking, AppState, ToastAndroid } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from 'react-native-paper';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
@@ -31,6 +34,10 @@ import { SPRING_SETTLE, clampWithRubberband } from '../utils/motion';
 // something a user does dozens of times a day, and the ceiling for motion at
 // that frequency is lower than for a sheet they open occasionally.
 const TAB_SPRING = { ...SPRING_SETTLE, duration: 280 };
+// How long after the strip last moved its state is expected to agree with
+// itself (navigation diagnostics). Well past TAB_SPRING, which a fast flick's
+// velocity can stretch.
+const NAV_SETTLE_MS = 1000;
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import OperationsScreen from '../screens/OperationsScreen';
 import AccountsScreen from '../screens/AccountsScreen';
@@ -48,6 +55,7 @@ import { SwipeNavigationGestureProvider } from '../contexts/SwipeNavigationConte
 import Header from '../components/Header';
 import SettingsScreen from '../screens/SettingsScreen';
 import { appEvents, EVENTS } from '../services/eventEmitter';
+import { recordNav, reportNavAnomaly } from '../services/navDiagnostics';
 import { BORDER_RADIUS } from '../styles/designTokens';
 import { withAlpha } from '../utils/colorUtils';
 
@@ -148,7 +156,7 @@ UpdateProgressIcon.propTypes = {
 };
 
 // Memoized tab button with icon + label, pill active state
-const TabButton = memo(({ tab, isActive = false, colors, onPress = () => {}, isUpdating = false, updatePhase = null, updateProgress = null }) => {
+const TabButton = memo(({ tab, isActive = false, colors, onPress = () => {}, onLongPress = () => {}, isUpdating = false, updatePhase = null, updateProgress = null }) => {
   // `onPress`, not `onPressIn`. Switching on touch-DOWN felt instant, but it
   // broke the tab bar two ways: React Native routes an accessibility click to
   // `onPress` only, so a TalkBack double-tap announced the tab and then nothing
@@ -157,6 +165,11 @@ const TabButton = memo(({ tab, isActive = false, colors, onPress = () => {}, isU
   const handlePress = useCallback(() => {
     onPress(tab.key);
   }, [onPress, tab.key]);
+  // A long press is the user's "the wrong page just showed up" marker: it
+  // sends the navigator's state and recent trail to Sentry (navDiagnostics).
+  const handleLongPress = useCallback(() => {
+    onLongPress(tab.key);
+  }, [onLongPress, tab.key]);
 
   const iconColor = isActive ? colors.primary : colors.mutedText;
 
@@ -175,6 +188,10 @@ const TabButton = memo(({ tab, isActive = false, colors, onPress = () => {}, isU
     <Pressable
       style={styles.tab}
       onPress={handlePress}
+      onLongPress={handleLongPress}
+      // Long enough that a slow tap still switches tabs: the hold is a
+      // deliberate "report this" (see handleTabButtonLongPress).
+      delayLongPress={1500}
       testID={`tab-${tab.key}`}
       accessibilityRole="button"
       accessibilityState={{ selected: isActive }}
@@ -216,6 +233,7 @@ TabButton.propTypes = {
     primary: PropTypes.string,
   }).isRequired,
   onPress: PropTypes.func,
+  onLongPress: PropTypes.func,
   isUpdating: PropTypes.bool,
   updatePhase: PropTypes.string,
   updateProgress: PropTypes.number,
@@ -383,6 +401,121 @@ export default function SimpleTabs() {
     isTransitioningRef.current = false;
   }, []);
 
+  // ---- Navigation diagnostics (see app/services/navDiagnostics.js) ----
+  // When the strip last started moving (tap, swipe, snap). Consistency is only
+  // checked once NAV_SETTLE_MS have passed since, so a spring in flight is not
+  // mistaken for a stuck strip.
+  const lastMotionAtRef = useRef(0);
+  // True from a swipe's activation until its finalize reaches the JS thread.
+  const swipingRef = useRef(false);
+  const navCheckTimerRef = useRef(null);
+  const markMotion = useCallback(() => { lastMotionAtRef.current = Date.now(); }, []);
+
+  // Where the navigator thinks it is, three ways, plus anything a transition
+  // can leave behind. Indices and rounded numbers only.
+  const navSnapshot = useCallback(() => {
+    const width = pageWidthShared.value || 1;
+    const count = TABS.length;
+    const adjust = [screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4].slice(0, count);
+    const opacity = [screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4].slice(0, count);
+    const pick = (values, test) => values
+      .map((value, i) => (test(value.value) ? i : -1))
+      .filter((i) => i >= 0)
+      .join(',');
+    return {
+      active: activeRef.current,
+      activeIdx: TABS.findIndex((tab) => tab.key === activeRef.current),
+      stripIdx: activeIndex.value,
+      // Where the strip sits, in hundredths of a page (100 = second page).
+      stripPos: Math.round((-translateX.value / width) * 100),
+      pillPos: Math.round(pillPosition.value * 100),
+      tabs: TABS.map((tab) => tab.key).join(','),
+      transitioning: isTransitioningRef.current,
+      transitioningShared: isTransitioningShared.value,
+      swiping: swipingRef.current,
+      moved: pick(adjust, (v) => Math.abs(v) > 0.5),
+      hidden: pick(opacity, (v) => v < 0.99),
+      pageWidth: Math.round(width),
+      sinceMotionMs: Date.now() - lastMotionAtRef.current,
+    };
+  }, [TABS, activeIndex, translateX, pillPosition, isTransitioningShared, pageWidthShared,
+    screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4,
+    screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4]);
+
+  // Report when the strip has settled somewhere React does not think it is.
+  const checkNav = useCallback((where, snap = navSnapshot()) => {
+    if (snap.transitioning || snap.transitioningShared || snap.swiping) return snap;
+    if (snap.sinceMotionMs < NAV_SETTLE_MS) return snap;
+    const problems = [];
+    if (snap.activeIdx !== snap.stripIdx) problems.push('active-vs-strip-index');
+    if (Math.abs(snap.stripPos - snap.stripIdx * 100) > 5) problems.push('strip-off-page');
+    if (Math.abs(snap.pillPos - snap.stripIdx * 100) > 5) problems.push('pill-off-tab');
+    if (snap.moved) problems.push('page-left-moved');
+    if (snap.hidden) problems.push('page-left-hidden');
+    // Throttled by the first problem, so one stuck state whose secondary
+    // symptoms come and go still sends one event a minute.
+    if (problems.length) {
+      reportNavAnomaly(problems.join('+'), { where, ...snap }, { throttleKey: problems[0] });
+    }
+    return snap;
+  }, [navSnapshot]);
+
+  const scheduleNavCheck = useCallback((where) => {
+    clearTimeout(navCheckTimerRef.current);
+    navCheckTimerRef.current = setTimeout(() => checkNav(where), NAV_SETTLE_MS + 100);
+  }, [checkNav]);
+  useEffect(() => () => clearTimeout(navCheckTimerRef.current), []);
+  // Read through a ref by the effects below: it changes with TABS (a language
+  // switch, a tab toggled), which must not look like a tab change or
+  // re-subscribe the AppState listener.
+  const scheduleNavCheckRef = useRef(scheduleNavCheck);
+  scheduleNavCheckRef.current = scheduleNavCheck;
+
+  // The worklets report through one stable function, so the pan gesture's
+  // useMemo never re-creates the recognizer for a diagnostics change.
+  const navDiagRef = useRef(null);
+  navDiagRef.current = { recordNav, markMotion, scheduleNavCheck, swipingRef, TABS };
+  const onNavWorkletEvent = useCallback((kind, a, b, c, d) => {
+    const diag = navDiagRef.current;
+    if (!diag) return;
+    const key = (i) => diag.TABS[i]?.key ?? String(i);
+    switch (kind) {
+    case 'swipe-start':
+      diag.swipingRef.current = true;
+      diag.markMotion();
+      diag.recordNav('swipe-start', { from: key(a), ignored: b }, { log: b });
+      break;
+    case 'swipe-end':
+      diag.markMotion();
+      diag.recordNav('swipe-end', { from: key(a), to: key(b), dx: c, vx: d });
+      break;
+    case 'swipe-ignored':
+      diag.recordNav('swipe-end-ignored', { reason: 'transitioning' });
+      break;
+    case 'swipe-finalize':
+      // Finalize also ends every plain tap that never became a swipe: only a
+      // gesture that started counts as motion, or every tap on the pages would
+      // look like "still moving" to the touch check.
+      if (!diag.swipingRef.current) break;
+      diag.swipingRef.current = false;
+      diag.markMotion();
+      diag.scheduleNavCheck('after-swipe');
+      break;
+    case 'swipe-settled':
+      diag.markMotion();
+      diag.recordNav('swipe-settled', { from: key(a), to: key(b), finished: c, changed: d }, { log: !c });
+      diag.scheduleNavCheck('swipe-settled');
+      break;
+    case 'jump-done':
+      diag.markMotion();
+      diag.recordNav('jump-done', { to: key(a), finished: b, superseded: c }, { log: !b || c });
+      diag.scheduleNavCheck('jump-done');
+      break;
+    default:
+      break;
+    }
+  }, []);
+
   // Returns why it did nothing, or 'moved' — a deep link needs to know the
   // difference between "already there" (fine) and "dropped" (the destination
   // never came forward), which a silent early return cannot tell it.
@@ -394,6 +527,7 @@ export default function SimpleTabs() {
     if (newIndex === oldIndex) return 'already-active';
 
     const distance = Math.abs(newIndex - oldIndex);
+    markMotion();
 
     // ---- Start the animation FIRST, before the setActive React update ----
     // Writing shared values schedules the slide/pill animation directly on the
@@ -433,6 +567,7 @@ export default function SimpleTabs() {
       targetAdjust.value = adjacentOffset; // instant reposition on worklet thread
       translateX.value = withSpring(-(oldIndex + direction) * pageWidth, TAB_SPRING, (finished) => {
         'worklet';
+        runOnJS(onNavWorkletEvent)('jump-done', newIndex, finished, transitionSeq.value !== seq);
         // Superseded: something else owns the strip now and has already put the
         // offsets, opacities and guard where they belong.
         if (transitionSeq.value !== seq) return;
@@ -465,7 +600,7 @@ export default function SimpleTabs() {
   }, [TABS, active, activeIndex, translateX, pillPosition, isTransitioningShared, transitionSeq,
     screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4,
     screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4,
-    clearTransitioningRef, pageWidth, pageWidthShared]);
+    clearTransitioningRef, pageWidth, pageWidthShared, markMotion, onNavWorkletEvent]);
 
   // When the Accounts or Budget tab is toggled on/off the tab set changes size
   // and indices shift, and when the page width changes every resting position
@@ -478,6 +613,11 @@ export default function SimpleTabs() {
     const idx = TABS.findIndex(tab => tab.key === active);
     const safeIdx = idx === -1 ? 0 : idx;
     if (idx === -1) setActive(TABS[0].key);
+    markMotion();
+    recordNav('relayout-snap', {
+      active: activeRef.current, toIdx: safeIdx, droppedActive: idx === -1,
+      tabs: TABS.map((tab) => tab.key).join(','), pageWidth: Math.round(pageWidth),
+    });
     pageWidthShared.value = pageWidth;
     activeIndex.value = safeIdx;
     pillPosition.value = safeIdx;
@@ -494,6 +634,8 @@ export default function SimpleTabs() {
   const snapToTab = useCallback((tabKey) => {
     const idx = TABS.findIndex(tab => tab.key === tabKey);
     if (idx === -1) return false;
+    markMotion();
+    recordNav('snap', { to: tabKey, toIdx: idx, from: activeRef.current, fromStrip: activeIndex.value });
     transitionSeqRef.current += 1;
     transitionSeq.value = transitionSeqRef.current;
     isTransitioningShared.value = false;
@@ -510,7 +652,7 @@ export default function SimpleTabs() {
   }, [TABS, activeIndex, translateX, pillPosition, isTransitioningShared, transitionSeq,
     screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4,
     screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4,
-    pageWidth]);
+    pageWidth, markMotion]);
 
   // Both notification deep links land on the Operations tab, and neither may be
   // turned away by the transition guard: that guard exists to keep two *user*
@@ -608,13 +750,14 @@ export default function SimpleTabs() {
   React.useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (active !== 'Operations' && !isTransitioningRef.current) {
-        handleTabPress('Operations');
+        const outcome = handleTabPress('Operations');
+        recordNav('back-button', { from: active, fromStrip: activeIndex.value, outcome });
         return true;
       }
       return false;
     });
     return () => subscription.remove();
-  }, [active, handleTabPress]);
+  }, [active, handleTabPress, activeIndex]);
 
   // Pan gesture for swipe navigation with real-time feedback.
   // isTransitioningShared guards against swipe during non-adjacent transitions
@@ -627,6 +770,7 @@ export default function SimpleTabs() {
       .failOffsetY([-10, 10])
       .onStart(() => {
         'worklet';
+        runOnJS(onNavWorkletEvent)('swipe-start', activeIndex.value, isTransitioningShared.value);
         if (isTransitioningShared.value) return;
         startTranslateX.value = translateX.value;
       })
@@ -657,7 +801,10 @@ export default function SimpleTabs() {
       })
       .onEnd((event) => {
         'worklet';
-        if (isTransitioningShared.value) return;
+        if (isTransitioningShared.value) {
+          runOnJS(onNavWorkletEvent)('swipe-ignored');
+          return;
+        }
         const { translationX: gestureTranslationX, velocityX } = event;
         const SWIPE_THRESHOLD = 50;
         const VELOCITY_THRESHOLD = 500;
@@ -678,6 +825,9 @@ export default function SimpleTabs() {
         // newIndex === currentIndex when the swipe fell short (or ran into a rubber-
         // banded edge), so the same two springs cover both "commit" and "snap back".
         const width = pageWidthShared.value;
+        runOnJS(onNavWorkletEvent)(
+          'swipe-end', currentIndex, newIndex, Math.round(gestureTranslationX), Math.round(velocityX),
+        );
         activeIndex.value = newIndex;
         pillPosition.value = withSpring(newIndex, {
           ...TAB_SPRING,
@@ -687,14 +837,89 @@ export default function SimpleTabs() {
           -newIndex * width,
           { ...TAB_SPRING, velocity: velocityX },
           (isFinished) => {
-            if (isFinished && newIndex !== currentIndex) {
+            runOnJS(onNavWorkletEvent)(
+              'swipe-settled', currentIndex, newIndex, Boolean(isFinished), newIndex !== currentIndex,
+            );
+            // Every swipe that settles names its tab, a snap-back included.
+            // Only setting it when the index changed left React behind for
+            // good after two quick swipes: the first one's spring, cut short
+            // by the second touch, never called setActive, and the second one
+            // (falling short) started from the strip's new index, so it saw
+            // no change either. The strip showed one page while `active`, the
+            // tab highlight, the back button and TabFocusContext stayed on the
+            // old one until the user switched away and back. React drops a
+            // set to the same value, so a plain snap-back costs nothing.
+            if (isFinished) {
               runOnJS(setActive)(TABS[newIndex].key);
             }
           },
         );
+      })
+      .onFinalize(() => {
+        'worklet';
+        // Runs for plain taps as well; the JS side ignores those.
+        runOnJS(onNavWorkletEvent)('swipe-finalize');
       });
   }, [translateX, activeIndex, startTranslateX, TABS, setActive, subPanelActive, pillPosition, isTransitioningShared,
-    pageWidthShared]);
+    pageWidthShared, onNavWorkletEvent]);
+
+  // Taps and long presses on the tab bar, with the state they landed on.
+  const handleTabButtonPress = useCallback((tabKey) => {
+    const before = checkNav('tab-tap');
+    const outcome = handleTabPress(tabKey);
+    recordNav('tab-tap', {
+      to: tabKey, outcome, from: before.active, fromStrip: before.stripIdx, stripPos: before.stripPos,
+    });
+  }, [checkNav, handleTabPress]);
+
+  // The snapshot is taken before switching, so it shows the state the user
+  // flagged; the switch then happens as for a tap, so a hold never strands
+  // the user on the wrong tab.
+  const handleTabButtonLongPress = useCallback((tabKey) => {
+    const sent = reportNavAnomaly(
+      'user-flagged', { where: 'long-press', pressed: tabKey, ...navSnapshot() }, { force: true },
+    );
+    if (sent) {
+      try {
+        ToastAndroid.show(t('nav_report_sent'), ToastAndroid.SHORT);
+      } catch {
+        // No toast on this platform: the report itself is what matters.
+      }
+    }
+    handleTabButtonPress(tabKey);
+  }, [navSnapshot, t, handleTabButtonPress]);
+
+  // Any touch on the pages. Kept in the trail only (no log line), then checked:
+  // a touch while the strip sits on a page React does not think is active is
+  // the reported symptom itself.
+  const handlePagesTouch = useCallback(() => {
+    // While the strip moves nothing is checked, so the shared values are not
+    // read either: this runs on every touch on every page.
+    if (swipingRef.current || Date.now() - lastMotionAtRef.current < NAV_SETTLE_MS) {
+      recordNav('touch', { moving: true }, { log: false });
+      return;
+    }
+    const snap = navSnapshot();
+    recordNav('touch', { page: Math.round(snap.stripPos / 100), activeIdx: snap.activeIdx }, { log: false });
+    checkNav('touch', snap);
+  }, [navSnapshot, checkNav]);
+
+  React.useEffect(() => {
+    recordNav('active-changed', { active, stripIdx: activeIndex.value }, { log: false });
+    scheduleNavCheckRef.current('active-changed');
+  }, [active, activeIndex]);
+
+  React.useEffect(() => {
+    recordNav('swipe-enabled', { enabled: !subPanelActive }, { log: false });
+  }, [subPanelActive]);
+
+  React.useEffect(() => {
+    const subscription = AppState.addEventListener?.('change', (state) => {
+      recordNav('app-state', { state, active: activeRef.current }, { log: false });
+      if (state === 'active') scheduleNavCheckRef.current('foreground');
+    });
+    return () => subscription?.remove?.();
+  }, []);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
@@ -813,7 +1038,12 @@ export default function SimpleTabs() {
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top', 'left', 'right']}>
       <Header />
-      <View style={styles.content} onLayout={handleContentLayout} testID="tab-pages-viewport">
+      <View
+        style={styles.content}
+        onLayout={handleContentLayout}
+        onTouchEnd={handlePagesTouch}
+        testID="tab-pages-viewport"
+      >
         <GestureDetector gesture={panGesture}>
           <Animated.View style={[styles.screensContainer, { width: pageWidth * TABS.length }, animatedStyle]}>
             {/* Expose the swipe Pan gesture so nested horizontal scrollables
@@ -860,7 +1090,8 @@ export default function SimpleTabs() {
                 tab={tab}
                 isActive={displayedTab === tab.key}
                 colors={colors}
-                onPress={handleTabPress}
+                onPress={handleTabButtonPress}
+                onLongPress={handleTabButtonLongPress}
                 isUpdating={tab.key === 'Settings' && isDownloading}
                 updatePhase={downloadPhase}
                 updateProgress={downloadProgress}

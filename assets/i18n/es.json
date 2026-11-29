@@ -824,5 +824,6 @@
   "widget_forecast_empty": "No hay cuentas que mostrar: añade una en Penny o vuelve a configurar el widget",
   "widget_forecast_load_failed": "No se pudieron cargar las cuentas",
   "widget_forecast_add_to_home": "Añadir widget de previsión de saldo",
-  "widget_forecast_add_hint": "El saldo de cada cuenta a fin de mes al ritmo de gasto actual"
+  "widget_forecast_add_hint": "El saldo de cada cuenta a fin de mes al ritmo de gasto actual",
+  "nav_report_sent": "Informe de navegación enviado"
 }

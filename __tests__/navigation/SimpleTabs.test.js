@@ -2118,3 +2118,137 @@ describe('SimpleTabs deep link to the review deck', () => {
     });
   });
 });
+
+describe('SimpleTabs navigation diagnostics', () => {
+  const navDiagnostics = require('../../app/services/navDiagnostics');
+  const { Gesture } = require('react-native-gesture-handler');
+  let now;
+
+  const lastPanHandler = (name) => {
+    const calls = Gesture.Pan()[name].mock.calls;
+    return calls[calls.length - 1][0];
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockShowAccountsTab = false;
+    mockShowBudgetTab = true;
+    navDiagnostics.resetNavDiagnostics();
+    now = 1_000_000;
+    jest.spyOn(Date, 'now').mockImplementation(() => now);
+    jest.spyOn(navDiagnostics, 'reportNavAnomaly');
+    jest.spyOn(navDiagnostics, 'recordNav');
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    delete global.__mockSpringPending;
+    delete global.__mockSpringFinished;
+  });
+
+  it('records a tab tap with where it came from and what it did', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    await act(async () => { fireEvent.press(getByTestId('tab-Graphs')); });
+
+    expect(navDiagnostics.recordNav).toHaveBeenCalledWith('tab-tap', expect.objectContaining({
+      to: 'Graphs', outcome: 'moved', from: 'Operations', fromStrip: 0,
+    }));
+  });
+
+  it('reports nothing once a switch has settled where React thinks it is', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    await act(async () => { fireEvent.press(getByTestId('tab-Graphs')); });
+    now += 5000;
+    await act(async () => { fireEvent(getByTestId('tab-pages-viewport'), 'touchEnd', {}); });
+    await act(async () => { fireEvent.press(getByTestId('tab-Operations')); });
+
+    expect(navDiagnostics.reportNavAnomaly).not.toHaveBeenCalled();
+  });
+
+  it('reports a touch on a strip that settled on another tab than the active one', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    const onStart = lastPanHandler('onStart');
+    const onEnd = lastPanHandler('onEnd');
+    const onFinalize = lastPanHandler('onFinalize');
+
+    // A swipe to Graphs whose spring never reports finishing: the strip moves,
+    // `active` (and the tab highlight) stays on Operations.
+    global.__mockSpringPending = true;
+    await act(async () => {
+      onStart();
+      onEnd({ translationX: -120, velocityX: 0 });
+      onFinalize();
+    });
+    delete global.__mockSpringPending;
+
+    now += 5000;
+    // A plain tap on the page: the Pan gesture finalizes without starting,
+    // which must not count as the strip moving.
+    await act(async () => { onFinalize(); });
+    await act(async () => { fireEvent(getByTestId('tab-pages-viewport'), 'touchEnd', {}); });
+
+    expect(navDiagnostics.reportNavAnomaly).toHaveBeenCalledWith(
+      'active-vs-strip-index',
+      expect.objectContaining({ where: 'touch', active: 'Operations', activeIdx: 0, stripIdx: 1, stripPos: 100 }),
+      { throttleKey: 'active-vs-strip-index' },
+    );
+  });
+
+  // Regression: a swipe's spring cut short by the next touch never called
+  // setActive, and a second swipe that fell short started from the strip's
+  // new index, saw no change and did not call it either. The strip showed
+  // Graphs while the highlight, the back button and `active` stayed on
+  // Operations until the user switched away and back.
+  it('names the tab a swipe settles on even after an interrupted swipe', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    global.__mockSpringFinished = false;
+    await act(async () => {
+      lastPanHandler('onStart')();
+      lastPanHandler('onEnd')({ translationX: -120, velocityX: 0 });
+      lastPanHandler('onFinalize')();
+    });
+    global.__mockSpringFinished = true;
+    await act(async () => {
+      lastPanHandler('onStart')();
+      lastPanHandler('onEnd')({ translationX: -20, velocityX: 0 });
+      lastPanHandler('onFinalize')();
+    });
+    delete global.__mockSpringFinished;
+
+    await waitFor(() => {
+      expect(getByTestId('tab-Graphs').props.accessibilityState).toEqual({ selected: true });
+    });
+    now += 5000;
+    await act(async () => { fireEvent(getByTestId('tab-pages-viewport'), 'touchEnd', {}); });
+    expect(navDiagnostics.reportNavAnomaly).not.toHaveBeenCalled();
+  });
+
+  it('does not check while the strip is still moving', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    global.__mockSpringPending = true;
+    await act(async () => {
+      lastPanHandler('onStart')();
+      lastPanHandler('onEnd')({ translationX: -120, velocityX: 0 });
+      lastPanHandler('onFinalize')();
+    });
+    now += 200;
+    await act(async () => { fireEvent(getByTestId('tab-pages-viewport'), 'touchEnd', {}); });
+
+    expect(navDiagnostics.reportNavAnomaly).not.toHaveBeenCalled();
+  });
+
+  it('sends a forced report of the state before switching when a tab is long-pressed', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    await act(async () => { fireEvent(getByTestId('tab-Graphs'), 'longPress'); });
+
+    expect(navDiagnostics.reportNavAnomaly).toHaveBeenCalledWith(
+      'user-flagged',
+      expect.objectContaining({ where: 'long-press', pressed: 'Graphs', active: 'Operations' }),
+      { force: true },
+    );
+    // The hold still switches, so it never strands the user.
+    await waitFor(() => {
+      expect(getByTestId('tab-Graphs').props.accessibilityState).toEqual({ selected: true });
+    });
+  });
+});
