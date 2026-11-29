@@ -824,5 +824,6 @@
   "widget_forecast_empty": "Aucun compte à afficher : ajoutez-en un dans Penny ou reconfigurez le widget",
   "widget_forecast_load_failed": "Impossible de charger vos comptes",
   "widget_forecast_add_to_home": "Ajouter le widget de prévision de solde",
-  "widget_forecast_add_hint": "Le solde de chaque compte en fin de mois au rythme de dépenses actuel"
+  "widget_forecast_add_hint": "Le solde de chaque compte en fin de mois au rythme de dépenses actuel",
+  "nav_report_sent": "Rapport de navigation envoyé"
 }

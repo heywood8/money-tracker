@@ -216,4 +216,31 @@ export function captureLog(level, message) {
   }
 }
 
+/**
+ * Leave a breadcrumb on the next event Sentry sends. No-op when Sentry is not
+ * configured. Callers pass only non-sensitive data (tab keys, indices): unlike
+ * log lines, breadcrumbs are not run through `redactText`. Never throws.
+ */
+export function addBreadcrumb(breadcrumb) {
+  if (!isSentryEnabled()) return;
+  try {
+    Sentry.addBreadcrumb(breadcrumb);
+  } catch {
+    // Intentionally silent.
+  }
+}
+
+/**
+ * Send a non-crash event (an Issue in Sentry) for a condition worth looking at.
+ * Same rules as `addBreadcrumb`: non-sensitive data only. Never throws.
+ */
+export function captureMessage(message, context) {
+  if (!isSentryEnabled()) return;
+  try {
+    Sentry.captureMessage(message, context);
+  } catch {
+    // Intentionally silent.
+  }
+}
+
 export { Sentry };

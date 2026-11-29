@@ -824,5 +824,6 @@
   "widget_forecast_empty": "没有可显示的账户：请在 Penny 中添加账户，或重新设置小组件",
   "widget_forecast_load_failed": "无法加载账户",
   "widget_forecast_add_to_home": "添加余额预测小组件",
-  "widget_forecast_add_hint": "按当前支出速度，各账户到月底的余额"
+  "widget_forecast_add_hint": "按当前支出速度，各账户到月底的余额",
+  "nav_report_sent": "导航报告已发送"
 }

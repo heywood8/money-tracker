@@ -79,7 +79,7 @@ The app follows a feature-based organization under the `app/` directory:
   - Utilities: `BackupRestore.js`, `currency.js`, `db.js`, `eventEmitter.js`, `LastAccount.js`
   - Features: `GoogleSheetsService.js`, `DailyBackupService.js`, `AppUpdateService.js`
   - Exchange rates: `frankfurter.js` (central-bank rates, all history), `googleFinance.js` + `marketRate.js` (the rate now, as Google shows it), `ExchangeRateHistory.js` (on-disk, top-up-only history for the rate charts), `ExchangeRateCharts.js` (the charts configured in Settings → Graphs)
-  - Logging: `LogService.js`, `LogsFile.js`
+  - Logging: `LogService.js`, `LogsFile.js`, `navDiagnostics.js` (the tab navigator's trail of taps/swipes/snaps; sends a Sentry event "Navigation anomaly: …" when the strip settles on a tab React does not think is active, or when a tab button is long-pressed)
   - Monitoring: `sentry.js` - Privacy-protective crash/error reporting (Sentry)
 
 - **widgets/** - Android home-screen widgets (react-native-android-widget)
