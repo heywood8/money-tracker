@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.315.1](https://github.com/heywood8/money-tracker/compare/penny-v0.315.0...penny-v0.315.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **notifications:** require a category when saving a reviewed operation ([#1918](https://github.com/heywood8/money-tracker/issues/1918)) ([db0d436](https://github.com/heywood8/money-tracker/commit/db0d436de6ef88e4bd2b6159bd0d988083c5bc4c))
+
 ## [0.315.0](https://github.com/heywood8/money-tracker/compare/penny-v0.314.3...penny-v0.315.0) (2026-11-29)
 
 
