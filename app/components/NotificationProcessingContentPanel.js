@@ -37,6 +37,7 @@ import {
   resolveAtmTargetAccount,
 } from '../services/notifications/processBankNotifications';
 import { kindRequiresCategory } from '../services/notifications/parseBankNotification';
+import { canSaveSuggestion } from '../hooks/usePendingOperationSuggestions';
 import {
   getHiddenPackages,
   registerSeenPackages,
@@ -344,11 +345,8 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
     const flushed = editor ? editor.flush() : null;
     const stored = choices[item.id] || {};
     const choice = flushed != null ? { ...stored, secondaryLabels: flushed } : stored;
-    if (choice.accountId == null) return;
-    // Transfers (ATM withdrawals) need a target account and no category.
-    if (item.type === 'transfer' && (choice.toAccountId == null || choice.toAccountId === choice.accountId)) {
-      return;
-    }
+    // An account and a category, or a distinct target account for a transfer.
+    if (!canSaveSuggestion(item, choice)) return;
     // Ignore repeat taps while this item's save is already running.
     if (savingIds[item.id]) return;
 
@@ -550,13 +548,11 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
           // ATM withdrawals resolve to a target (cash) account instead of a
           // category — they are booked as a transfer between the user's accounts.
           const isTransfer = item.type === 'transfer';
-          // C2C transfers / DEBIT ACCOUNT must have a category chosen before saving.
-          const categoryRequired = kindRequiresCategory(item.kind, item.packageName);
-          const canSave = isTransfer
-            ? (choice.accountId != null
-              && choice.toAccountId != null
-              && choice.toAccountId !== choice.accountId)
-            : (choice.accountId != null && (!categoryRequired || choice.categoryId != null));
+          // The same gate as the operations screen's cards: an account and a
+          // category, or a distinct target account for a transfer.
+          const canSave = canSaveSuggestion(item, choice);
+          // C2C transfers / DEBIT ACCOUNT never teach the merchant a category.
+          const neverBindsCategory = kindRequiresCategory(item.kind, item.packageName);
           // Target-account options exclude the chosen source account (a transfer
           // must move money between two different accounts).
           const targetAccountItems = accountItems.filter((a) => a.value !== choice.accountId);
@@ -682,7 +678,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   <View style={styles.categoryLabelRow}>
                     <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
                       {(t('category') || 'Category').toUpperCase()}
-                      {categoryRequired ? ' *' : ''}
+                      {' *'}
                     </Text>
                     {choice.categoryId ? (
                       <View style={styles.selectedCategoryRow}>
@@ -696,11 +692,11 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   {/* A kind that never learns a category (C2C, DEBIT ACCOUNT) shows
                       the box ticked and locked; any other needs a merchant to key
                       the rule on. */}
-                  {categoryRequired || item.merchant ? (
+                  {neverBindsCategory || item.merchant ? (
                     <SkipCategoryBindingToggle
-                      checked={categoryRequired || !!choice.skipCategoryBinding}
-                      locked={categoryRequired || !!choice.skipCategoryLocked}
-                      lockReason={categoryRequired ? 'kind' : 'saved'}
+                      checked={neverBindsCategory || !!choice.skipCategoryBinding}
+                      locked={neverBindsCategory || !!choice.skipCategoryLocked}
+                      lockReason={neverBindsCategory ? 'kind' : 'saved'}
                       onChange={(skipCategoryBinding) => setChoice(item.id, { skipCategoryBinding })}
                       colors={colors}
                       t={t}

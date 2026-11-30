@@ -12,7 +12,6 @@ import * as PendingNotificationsDB from '../../app/services/PendingNotifications
 import * as NotificationRulesDB from '../../app/services/NotificationRulesDB';
 import * as AccountsDB from '../../app/services/AccountsDB';
 import { reconcilePendingNotifications } from '../../app/services/notifications/duplicateOperations';
-import { kindRequiresCategory } from '../../app/services/notifications/parseBankNotification';
 import { appEvents, EVENTS } from '../../app/services/eventEmitter';
 
 jest.mock('../../app/services/notifications/processBankNotifications');
@@ -25,9 +24,6 @@ jest.mock('../../app/services/NotificationRulesDB', () => ({
 }));
 jest.mock('../../app/services/AccountsDB', () => ({
   getAccountByCardMask: jest.fn(),
-}));
-jest.mock('../../app/services/notifications/parseBankNotification', () => ({
-  kindRequiresCategory: jest.fn(),
 }));
 
 const EXPENSE = {
@@ -61,23 +57,24 @@ const EXPENSE_RESOLVE = { accountId: 1, categoryId: 'c1', toAccountId: null };
 const TRANSFER_RESOLVE = { accountId: 1, categoryId: null, toAccountId: 2 };
 
 describe('canSaveSuggestion', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    kindRequiresCategory.mockReturnValue(false);
-  });
 
-  it('allows an expense with an account when no category is required', () => {
-    expect(canSaveSuggestion(EXPENSE, { accountId: 1, categoryId: null })).toBe(true);
+  // Regression: an ordinary purchase could be saved with no category and was
+  // booked as a "?" operation.
+  it('requires a category for every expense, whatever its kind', () => {
+    expect(canSaveSuggestion(EXPENSE, { accountId: 1, categoryId: null })).toBe(false);
+    expect(canSaveSuggestion(EXPENSE, { accountId: 1, categoryId: undefined })).toBe(false);
+    expect(canSaveSuggestion(EXPENSE, { accountId: 1, categoryId: '' })).toBe(false);
+    expect(canSaveSuggestion(EXPENSE, { accountId: 1, categoryId: 'c1' })).toBe(true);
   });
 
   it('rejects an expense without an account', () => {
     expect(canSaveSuggestion(EXPENSE, { accountId: null, categoryId: 'c1' })).toBe(false);
   });
 
-  it('requires a category for kinds that demand one', () => {
-    kindRequiresCategory.mockReturnValue(true);
-    expect(canSaveSuggestion(EXPENSE, { accountId: 1, categoryId: null })).toBe(false);
-    expect(canSaveSuggestion(EXPENSE, { accountId: 1, categoryId: 'c1' })).toBe(true);
+  it('requires a category for an income too', () => {
+    const INCOME = { ...EXPENSE, type: 'income' };
+    expect(canSaveSuggestion(INCOME, { accountId: 1, categoryId: null })).toBe(false);
+    expect(canSaveSuggestion(INCOME, { accountId: 1, categoryId: 'c1' })).toBe(true);
   });
 
   it('allows a transfer only with a target distinct from the source', () => {
@@ -97,7 +94,6 @@ describe('usePendingOperationSuggestions', () => {
     pipeline.dismissPendingNotification.mockResolvedValue();
     NotificationRulesDB.getMerchantRule.mockResolvedValue(null);
     AccountsDB.getAccountByCardMask.mockResolvedValue(null);
-    kindRequiresCategory.mockReturnValue(false);
   });
 
   it('loads pending suggestions on mount', async () => {

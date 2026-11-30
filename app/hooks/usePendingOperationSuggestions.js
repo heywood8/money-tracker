@@ -8,7 +8,6 @@ import {
   resolveAtmTargetAccount,
 } from '../services/notifications/processBankNotifications';
 import { reconcilePendingNotifications } from '../services/notifications/duplicateOperations';
-import { kindRequiresCategory } from '../services/notifications/parseBankNotification';
 import { getAccountByCardMask } from '../services/AccountsDB';
 import { resolveAccountBinding } from '../services/notifications/accountBindings';
 import {
@@ -43,10 +42,13 @@ const CARD_LEAVE_ANIMATION = {
 };
 
 /**
- * Whether a suggestion is bookable with the user's current choice: an account,
- * a category when the kind demands one, and — for ATM-withdrawal transfers — a
- * target account distinct from the source. Mirrors the settings review panel's
- * canSave logic, but validates the editable `choice` rather than the raw item.
+ * Whether a suggestion is bookable with the user's current choice: an account
+ * and a category, or, for ATM-withdrawal transfers, a target account distinct
+ * from the source. Every expense and income needs a category: one booked without
+ * shows up as "?" and falls out of every chart and budget. The one gate for both
+ * review surfaces (these cards and Settings → Notification processing), checked
+ * against the editable `choice` rather than the raw item; resolvePendingNotification
+ * refuses the same missing category.
  */
 export const canSaveSuggestion = (item, choice = {}) => {
   if (item.type === 'transfer') {
@@ -56,10 +58,7 @@ export const canSaveSuggestion = (item, choice = {}) => {
       choice.toAccountId !== choice.accountId
     );
   }
-  return (
-    choice.accountId != null &&
-    (!kindRequiresCategory(item.kind, item.packageName) || choice.categoryId != null)
-  );
+  return choice.accountId != null && choice.categoryId != null && choice.categoryId !== '';
 };
 
 /**
