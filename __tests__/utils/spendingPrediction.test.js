@@ -5,6 +5,7 @@ import {
   computeSpendingPrediction,
   forecastMonthEndBalance,
   dailySpendingRate,
+  accountRateRounding,
 } from '../../app/utils/spendingPrediction';
 
 describe('spendingPrediction', () => {
@@ -170,6 +171,46 @@ describe('spendingPrediction', () => {
     ])('is zero with %s', (_label, recentExpenses, recentDays) => {
       expect(dailySpendingRate(recentExpenses, recentDays)).toBe(0);
     });
+
+    it.each([
+      ['nearest', 100, 602200, 20100], // 20 073.33 → 20 100
+      ['nearest', 10, 602200, 20070],
+      ['up', 100, 602200, 20100],
+      ['down', 100, 602200, 20000],
+      ['up', 1000, 602200, 21000],
+      ['down', 1000, 602200, 20000],
+    ])('rounds to the account’s step: %s to %i', (mode, step, spent, expected) => {
+      expect(dailySpendingRate(spent, 30, { step, mode })).toBe(expected);
+    });
+
+    it('keeps the exact rate with no rounding', () => {
+      expect(dailySpendingRate(602200, 30, null)).toBeCloseTo(20073.333);
+    });
+
+    it('stays zero with no window, rounding or not', () => {
+      expect(dailySpendingRate(500, 0, { step: 100, mode: 'up' })).toBe(0);
+    });
+  });
+
+  describe('accountRateRounding', () => {
+    it('reads the account’s step and direction', () => {
+      expect(accountRateRounding({ autoTxnRounding: 100, autoTxnRoundingMode: 'down' }))
+        .toEqual({ step: 100, mode: 'down' });
+      expect(accountRateRounding({ auto_txn_rounding: 10, auto_txn_rounding_mode: 'up' }))
+        .toEqual({ step: 10, mode: 'up' });
+    });
+
+    it('defaults the direction to nearest', () => {
+      expect(accountRateRounding({ autoTxnRounding: 1000, autoTxnRoundingMode: null }))
+        .toEqual({ step: 1000, mode: 'nearest' });
+    });
+
+    it.each([[null], [undefined], [{}], [{ autoTxnRounding: 0 }], [{ autoTxnRounding: null }]])(
+      'is null for an account that rounds nothing: %p',
+      (account) => {
+        expect(accountRateRounding(account)).toBeNull();
+      },
+    );
   });
 
   describe('forecastMonthEndBalance', () => {
@@ -187,6 +228,28 @@ describe('spendingPrediction', () => {
       expect(prediction.dailyAverage).toBe(dailySpendingRate(1500, 30));
       const { forecast } = forecastMonthEndBalance({ balance: 2000, dailyAverage: prediction.dailyAverage, now });
       expect(forecast).toBeCloseTo(2000 - 50 * (31 - 10 + 1));
+    });
+
+    it('keeps a balance in whole hundreds whole when the rate is rounded too', () => {
+      // The widget's case: 11 500 on 30 November, 602 200 spent over 30 days.
+      const dailyAverage = dailySpendingRate(602200, 30, { step: 100, mode: 'nearest' });
+      const { forecast } = forecastMonthEndBalance({ balance: 11500, dailyAverage, now: new Date(2026, 10, 30, 8) });
+      expect(forecast).toBe(-8600);
+      expect(forecast % 100).toBe(-0);
+    });
+
+    it('rounds the Graphs prediction’s rate with the account’s rounding', () => {
+      const prediction = computeSpendingPrediction({
+        monthToDateExpenses: 400,
+        recentExpenses: 1550,
+        recentDays: 30,
+        selectedYear: 2026,
+        selectedMonth: 9,
+        rounding: { step: 10, mode: 'up' },
+        now: new Date(2026, 9, 10),
+      });
+      expect(prediction.dailyAverage).toBe(60);
+      expect(prediction.predictedTotal).toBe(400 + 60 * 21);
     });
 
     it('still spends one day on the month’s last day', () => {

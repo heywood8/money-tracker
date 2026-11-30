@@ -98,6 +98,18 @@ describe('balanceForecastWidgetRender', () => {
       expect(model.rows).toEqual([expect.objectContaining({ dailyAverage: 300, forecast: 1000.5 - 300 * 6 })]);
     });
 
+    it('rounds the rate to the account’s own rounding step', async () => {
+      // 3000 / 7 = 428.57 a day; the account rounds up to tens.
+      getFirstOperationDate.mockResolvedValue('2026-10-20');
+      getAllAccounts.mockResolvedValue([
+        { ...CASH, autoTxnRounding: 10, autoTxnRoundingMode: 'up' },
+      ]);
+
+      const model = await loadBalanceForecastModel(7, { now: NOW });
+
+      expect(model.rows).toEqual([expect.objectContaining({ dailyAverage: 430, forecast: 300 - 430 * 6 })]);
+    });
+
     it('shows only the widget’s own accounts', async () => {
       getWidgetConfig.mockResolvedValue(config(['2']));
       const model = await loadBalanceForecastModel(7, { now: NOW });

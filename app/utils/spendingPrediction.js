@@ -9,6 +9,7 @@
  * days hold a whole cycle of those lumps, so the rate means the same thing on
  * the 2nd as on the 28th.
  */
+import { roundToStep } from '../services/currency';
 import { parseLocalDay } from './dateUtils';
 
 export const SPENDING_WINDOW_DAYS = 30;
@@ -64,6 +65,8 @@ export const spendingWindowDays = (now, firstActivityDate) => {
  * @param {number|null} [params.recentDays] - the window's length (spendingWindowDays)
  * @param {number} params.selectedYear
  * @param {number|null} params.selectedMonth - 0-based; null for the whole-year view
+ * @param {{step: number, mode: string}|null} [params.rounding] - the account's
+ *   rounding (accountRateRounding); the daily rate is rounded the same way
  * @param {Date} [params.now]
  * @returns {{
  *   currentSpending: number, predictedTotal: number, predictedRemaining: number,
@@ -76,6 +79,7 @@ export const computeSpendingPrediction = ({
   recentDays = null,
   selectedYear,
   selectedMonth,
+  rounding = null,
   now = new Date(),
 }) => {
   if (selectedMonth === null || selectedMonth === undefined) return null;
@@ -90,7 +94,7 @@ export const computeSpendingPrediction = ({
   // the totals on hand still belong to the period the user just left, and a
   // forecast built from them would be another month's spending.
   if (!Number.isFinite(recentExpenses) || !(recentDays > 0)) return null;
-  const dailyAverage = dailySpendingRate(recentExpenses, recentDays);
+  const dailyAverage = dailySpendingRate(recentExpenses, recentDays, rounding);
 
   if (monthToDateExpenses === 0 && dailyAverage === 0) return null;
 
@@ -108,17 +112,41 @@ export const computeSpendingPrediction = ({
 };
 
 /**
+ * The account's rounding, as the daily rate is rounded: the step and direction
+ * its automatic operations are rounded with (10, 100 or 1000; nearest, up or
+ * down). Null when the account rounds nothing, or for no account at all (the
+ * net-worth view).
+ *
+ * @param {Object|null|undefined} account
+ * @returns {{step: number, mode: string}|null}
+ */
+export const accountRateRounding = (account) => {
+  const step = Number(account?.autoTxnRounding ?? account?.auto_txn_rounding);
+  if (!Number.isFinite(step) || step <= 0) return null;
+  return { step, mode: account?.autoTxnRoundingMode ?? account?.auto_txn_rounding_mode ?? 'nearest' };
+};
+
+/**
  * The trailing window's spending as a daily rate: the rate every month-end
  * forecast runs at. Zero when there is no window to divide by or no readable
  * total, so a forecast built on it stays put rather than turning into NaN.
  *
+ * With a rounding (accountRateRounding) the rate is rounded to the account's
+ * step in its direction, as its operations are: a balance kept in whole
+ * hundreds then forecasts a whole hundred too, since every day left takes a
+ * multiple of the step off it.
+ *
  * @param {number} recentExpenses - spent over the trailing window
  * @param {number} recentDays - the window's length (spendingWindowDays)
+ * @param {{step: number, mode: string}|null} [rounding]
  * @returns {number}
  */
-export const dailySpendingRate = (recentExpenses, recentDays) => (
-  Number.isFinite(recentExpenses) && recentDays > 0 ? recentExpenses / recentDays : 0
-);
+export const dailySpendingRate = (recentExpenses, recentDays, rounding = null) => {
+  if (!Number.isFinite(recentExpenses) || !(recentDays > 0)) return 0;
+  const rate = recentExpenses / recentDays;
+  if (!rounding) return rate;
+  return parseFloat(roundToStep(rate, rounding.step, rounding.mode));
+};
 
 /**
  * Where a balance lands on the 1st of next month if spending holds at

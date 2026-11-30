@@ -6,7 +6,7 @@ import { getPreference, PREF_KEYS } from '../services/PreferencesDB';
 import { resolveLanguage } from '../services/notifications/notificationStrings';
 import { formatLocalDate } from '../utils/dateUtils';
 import {
-  dailySpendingRate, forecastMonthEndBalance, spendingWindowDays, spendingWindowStart,
+  accountRateRounding, dailySpendingRate, forecastMonthEndBalance, spendingWindowDays, spendingWindowStart,
 } from '../utils/spendingPrediction';
 import { getWidgetConfig, normalizeColumns, resolveForecastAccounts } from './balanceForecastWidgetStore';
 import { BalanceForecastWidget } from './BalanceForecastWidget';
@@ -20,7 +20,8 @@ const sameList = (a, b) => (a === b) || (
 /**
  * One account's forecast, read the way the balance chart reads it for the
  * running month: spending over the trailing window, spread over the days the
- * account has existed in it (utils/spendingPrediction). An account whose
+ * account has existed in it (utils/spendingPrediction), rounded to the
+ * account's own rounding step so a round balance forecasts a round one. An account whose
  * spending cannot be read keeps its balance and gets no forecast.
  *
  * @param {Object} account
@@ -42,7 +43,9 @@ const forecastRow = async (account, now) => {
       getTotalExpenses(account.id, formatLocalDate(spendingWindowStart(now)), formatLocalDate(now)),
       getFirstOperationDate(account.id),
     ]);
-    const dailyAverage = dailySpendingRate(parseFloat(spent) || 0, spendingWindowDays(now, firstOperationDate));
+    const dailyAverage = dailySpendingRate(
+      parseFloat(spent) || 0, spendingWindowDays(now, firstOperationDate), accountRateRounding(account),
+    );
     const { forecast } = forecastMonthEndBalance({ balance: row.balance, dailyAverage, now });
     return { ...row, forecast, dailyAverage };
   } catch {
