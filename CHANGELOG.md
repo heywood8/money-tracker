@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.316.0](https://github.com/heywood8/money-tracker/compare/penny-v0.315.1...penny-v0.316.0) (2026-11-30)
+
+
+### Features
+
+* **graphs:** round the forecast's daily rate to the account's step ([#1920](https://github.com/heywood8/money-tracker/issues/1920)) ([3d251ac](https://github.com/heywood8/money-tracker/commit/3d251ac7dbd50382d9a147155244743f054ba2a1))
+
 ## [0.315.1](https://github.com/heywood8/money-tracker/compare/penny-v0.315.0...penny-v0.315.1) (2026-11-30)
 
 
