@@ -1248,13 +1248,38 @@ describe('processBankNotifications', () => {
         expect(NotificationRulesDB.upsertMerchantLabel).not.toHaveBeenCalled();
       });
 
-      it('does not bind a name when no category is chosen', async () => {
-        PendingNotificationsDB.getPendingNotificationById.mockResolvedValue(pending);
+      // Regression: a purchase saved from review with no category was booked
+      // as a "?" operation that no chart or budget counted.
+      it.each([null, undefined, ''])('refuses to book an expense without a category (%p)', async (categoryId) => {
+        PendingNotificationsDB.getPendingNotificationById.mockResolvedValue({ ...pending, categoryId: null });
 
-        await pipeline.resolvePendingNotification('p1', { accountId: 7, categoryId: null });
+        await expect(
+          pipeline.resolvePendingNotification('p1', { accountId: 7, categoryId }),
+        ).rejects.toThrow('without a category');
 
+        expect(OperationsDB.createOperation).not.toHaveBeenCalled();
         expect(NotificationRulesDB.upsertMerchantRule).not.toHaveBeenCalled();
         expect(NotificationRulesDB.upsertMerchantLabel).not.toHaveBeenCalled();
+        expect(PendingNotificationsDB.deletePendingNotification).not.toHaveBeenCalled();
+      });
+
+      it('refuses an explicit "no category" even when the queue pre-filled one', async () => {
+        PendingNotificationsDB.getPendingNotificationById.mockResolvedValue({ ...pending, categoryId: 'cat-food' });
+
+        await expect(
+          pipeline.resolvePendingNotification('p1', { accountId: 7, categoryId: null }),
+        ).rejects.toThrow('without a category');
+        expect(OperationsDB.createOperation).not.toHaveBeenCalled();
+      });
+
+      it('books with the category the queue pre-filled when none is passed', async () => {
+        PendingNotificationsDB.getPendingNotificationById.mockResolvedValue({ ...pending, categoryId: 'cat-food' });
+
+        await pipeline.resolvePendingNotification('p1', { accountId: 7 });
+
+        expect(OperationsDB.createOperation).toHaveBeenCalledWith(
+          expect.objectContaining({ categoryId: 'cat-food' }),
+        );
       });
     });
 
@@ -1278,16 +1303,15 @@ describe('processBankNotifications', () => {
         expect(NotificationRulesDB.touchMerchantRuleMatch).toHaveBeenCalledWith('NAREK MEHRABYAN', PKG);
       });
 
-      it('marks the merchant even when no category was picked', async () => {
-        PendingNotificationsDB.getPendingNotificationById.mockResolvedValue(pending);
+      it('still needs a category for this operation when the box is ticked', async () => {
+        PendingNotificationsDB.getPendingNotificationById.mockResolvedValue({ ...pending, categoryId: null });
 
-        await pipeline.resolvePendingNotification('p1', {
+        await expect(pipeline.resolvePendingNotification('p1', {
           accountId: 7, categoryId: null, skipCategoryBinding: true,
-        });
+        })).rejects.toThrow('without a category');
 
-        expect(NotificationRulesDB.upsertMerchantSkipCategory).toHaveBeenCalledWith(
-          'NAREK MEHRABYAN', PKG, { labelIfNew: 'Narek Mehrabyan' },
-        );
+        expect(OperationsDB.createOperation).not.toHaveBeenCalled();
+        expect(NotificationRulesDB.upsertMerchantSkipCategory).not.toHaveBeenCalled();
       });
 
       it('leaves the flag alone when the box is off (the default)', async () => {

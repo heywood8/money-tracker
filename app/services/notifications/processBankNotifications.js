@@ -845,6 +845,7 @@ const runProcess = async () => {
  *   `skipCategoryBinding: true` books the chosen category for this operation only
  *   and marks the merchant "don't bind to category" from now on.
  * @returns {Promise<Object|null>} the created operation, or null if not found
+ * @throws when an expense or income ends up with no account or no category
  */
 export const resolvePendingNotification = async (pendingId, choices = {}) => {
   const pending = await PendingNotificationsDB.getPendingNotificationById(pendingId);
@@ -857,10 +858,17 @@ export const resolvePendingNotification = async (pendingId, choices = {}) => {
   }
 
   const accountId = choices.accountId ?? pending.accountId;
-  const categoryId = choices.categoryId ?? pending.categoryId;
+  // A category passed (null included) is the user's choice; only an omitted
+  // one falls back to the category the queue pre-filled.
+  const categoryId = choices.categoryId !== undefined ? choices.categoryId : pending.categoryId;
 
   if (accountId == null) {
     throw new Error('Cannot resolve pending notification without an account');
+  }
+  // An expense or income booked without a category shows up as "?" and falls
+  // out of every chart and budget, so the review save never books one.
+  if (categoryId == null || categoryId === '') {
+    throw new Error('Cannot resolve pending notification without a category');
   }
 
   // Resolve the operation's label. When the review UI supplies a `labelOverride`

@@ -128,15 +128,25 @@ describe('NotificationProcessingContentPanel', () => {
     expect(pipeline.resolvePendingNotification).not.toHaveBeenCalled();
   });
 
-  it('allows saving a purchase with only an account chosen (category optional)', async () => {
+  // Regression: an ordinary purchase could be saved with only an account and was
+  // booked as a "?" operation that no chart or budget counted.
+  it('keeps Save disabled for a purchase until a category is chosen', async () => {
     PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1 }]);
     const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
     await waitFor(() => expect(getByTestId('pending-merchant-p1')).toBeTruthy());
 
     fireEvent.press(getByText('save'));
+    expect(pipeline.resolvePendingNotification).not.toHaveBeenCalled();
+    expect(getByText('CATEGORY *')).toBeTruthy();
+
+    fireEvent.press(getByTestId('category-grid-c1'));
+    await waitFor(() =>
+      expect(getByTestId('category-grid-c1').props.accessibilityState.selected).toBe(true),
+    );
+    fireEvent.press(getByText('save'));
     await waitFor(() =>
       expect(pipeline.resolvePendingNotification).toHaveBeenCalledWith(
-        'p1', expect.objectContaining({ accountId: 1 }),
+        'p1', expect.objectContaining({ accountId: 1, categoryId: 'c1' }),
       ),
     );
   });
@@ -147,7 +157,7 @@ describe('NotificationProcessingContentPanel', () => {
     });
 
     it('is off by default, and a ticked box rides along with the save', async () => {
-      PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1 }]);
+      PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1, categoryId: 'c1' }]);
       const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
       const toggle = await waitFor(() => getByTestId('pending-skip-category-p1'));
       expect(toggle.props.accessibilityState.checked).toBe(false);
@@ -178,10 +188,17 @@ describe('NotificationProcessingContentPanel', () => {
       expect(getByText('bank_notifications_skip_category_locked_hint')).toBeTruthy();
       expect(getByTestId('pending-skip-category-p1').props.accessibilityState.checked).toBe(true);
 
+      // A flagged merchant opens with no category: this operation still needs one.
+      fireEvent.press(getByText('save'));
+      expect(pipeline.resolvePendingNotification).not.toHaveBeenCalled();
+      fireEvent.press(getByTestId('category-grid-c1'));
+      await waitFor(() =>
+        expect(getByTestId('category-grid-c1').props.accessibilityState.selected).toBe(true),
+      );
       fireEvent.press(getByText('save'));
       await waitFor(() =>
         expect(pipeline.resolvePendingNotification).toHaveBeenCalledWith(
-          'p1', expect.objectContaining({ skipCategoryBinding: true }),
+          'p1', expect.objectContaining({ categoryId: 'c1', skipCategoryBinding: true }),
         ),
       );
     });
@@ -194,7 +211,7 @@ describe('NotificationProcessingContentPanel', () => {
 
     it('starts empty, even for a rule 0.312.0 stored labels on, and sends none untouched', async () => {
       jest.spyOn(NotificationRulesDB, 'getMerchantRule').mockResolvedValue({ secondaryLabels: ['Rent', 'Home'] });
-      PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1 }]);
+      PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1, categoryId: 'c1' }]);
       const { getByText, getByTestId, queryByText } = await render(<NotificationProcessingContentPanel />);
       await waitFor(() => expect(getByTestId('pending-secondary-labels-p1')).toBeTruthy());
       expect(queryByText('Rent')).toBeNull();
@@ -205,7 +222,7 @@ describe('NotificationProcessingContentPanel', () => {
     });
 
     it('sends the labels typed for this operation, one still being typed included', async () => {
-      PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1 }]);
+      PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1, categoryId: 'c1' }]);
       const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
       await waitFor(() => expect(getByTestId('pending-secondary-labels-p1')).toBeTruthy());
 
@@ -527,7 +544,7 @@ describe('NotificationProcessingContentPanel', () => {
       pipeline.resolvePendingNotification.mockImplementation(
         () => new Promise((resolve) => { finishSave = resolve; }),
       );
-      PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1 }]);
+      PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1, categoryId: 'c1' }]);
       const { getByText, queryByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
       await waitFor(() => expect(getByTestId('pending-merchant-p1')).toBeTruthy());
 
