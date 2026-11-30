@@ -21,7 +21,7 @@ import {
   fullYearKeyOf, isFullYearKey,
 } from '../utils/monthUtils';
 import { TIMING_ENTER } from '../utils/motion';
-import { computeSpendingPrediction } from '../utils/spendingPrediction';
+import { accountRateRounding, computeSpendingPrediction } from '../utils/spendingPrediction';
 import BalanceHistoryCard from '../components/graphs/BalanceHistoryCard';
 import CategoryBackChip from '../components/graphs/CategoryBackChip';
 import { chartTransition, CHART_DROP } from '../components/graphs/chartTransitions';
@@ -369,13 +369,23 @@ const GraphsScreen = () => {
     : parseFloat(balanceHistoryData.recentTotalExpenses) || 0;
   const accountRecentDays = balanceHistoryData.recentExpenseDays ?? null;
 
+  // The rate is rounded the way the account rounds its operations (none for net
+  // worth), so the chart's End matches the home-screen forecast widget.
+  const rateRounding = useMemo(() => {
+    if (isNetWorthSelection(selectedAccount)) return null;
+    return accountRateRounding(accounts.find(acc => String(acc.id) === String(selectedAccount)));
+  }, [accounts, selectedAccount]);
+  const rateStep = rateRounding?.step ?? null;
+  const rateMode = rateRounding?.mode ?? null;
+
   const spendingPrediction = useMemo(() => computeSpendingPrediction({
     monthToDateExpenses: accountTotalExpenses,
     recentExpenses: accountRecentExpenses,
     recentDays: accountRecentDays,
     selectedYear,
     selectedMonth,
-  }), [accountTotalExpenses, accountRecentExpenses, accountRecentDays, selectedYear, selectedMonth]);
+    rounding: rateStep ? { step: rateStep, mode: rateMode } : null,
+  }), [accountTotalExpenses, accountRecentExpenses, accountRecentDays, selectedYear, selectedMonth, rateStep, rateMode]);
 
   // Calculate if the selected period is the current month
   const isCurrentMonth = useMemo(() => {
