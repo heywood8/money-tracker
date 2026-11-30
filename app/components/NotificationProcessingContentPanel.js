@@ -11,6 +11,7 @@ import {
   LayoutAnimation,
   Platform,
   UIManager,
+  AccessibilityInfo,
 } from 'react-native';
 import { Swipeable } from 'react-native-gesture-handler';
 import { Text } from 'react-native-paper';
@@ -37,7 +38,8 @@ import {
   resolveAtmTargetAccount,
 } from '../services/notifications/processBankNotifications';
 import { kindRequiresCategory } from '../services/notifications/parseBankNotification';
-import { canSaveSuggestion } from '../hooks/usePendingOperationSuggestions';
+import { getSuggestionMissingField, MISSING_FIELD_MESSAGE_KEYS } from '../hooks/usePendingOperationSuggestions';
+import useFieldFlash from '../hooks/useFieldFlash';
 import {
   getHiddenPackages,
   registerSeenPackages,
@@ -337,6 +339,10 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
     });
   }, [pending]);
 
+  // Save stays tappable, as the quick-add form's add button does: a tap with a
+  // field still missing flashes that field red on its card instead of booking.
+  const [flashingFields, flashField] = useFieldFlash();
+
   const handleSave = useCallback(async (item) => {
     // Commit a secondary label still being typed: tapping Save neither blurs the
     // field nor waits for the state update the commit fires, so the flushed set
@@ -346,7 +352,12 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
     const stored = choices[item.id] || {};
     const choice = flushed != null ? { ...stored, secondaryLabels: flushed } : stored;
     // An account and a category, or a distinct target account for a transfer.
-    if (!canSaveSuggestion(item, choice)) return;
+    const missing = getSuggestionMissingField(item, choice);
+    if (missing) {
+      flashField(item.id, missing);
+      AccessibilityInfo.announceForAccessibility(t(MISSING_FIELD_MESSAGE_KEYS[missing]));
+      return;
+    }
     // Ignore repeat taps while this item's save is already running.
     if (savingIds[item.id]) return;
 
@@ -385,7 +396,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
         });
       }
     }
-  }, [choices, reloadPending, savingIds]);
+  }, [choices, flashField, reloadPending, savingIds, t]);
 
   const handleDismiss = useCallback(async (item) => {
     await dismissPendingNotification(item.id);
@@ -548,9 +559,11 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
           // ATM withdrawals resolve to a target (cash) account instead of a
           // category — they are booked as a transfer between the user's accounts.
           const isTransfer = item.type === 'transfer';
-          // The same gate as the operations screen's cards: an account and a
-          // category, or a distinct target account for a transfer.
-          const canSave = canSaveSuggestion(item, choice);
+          // The field a Save tap flashed, while it is still the one missing: the
+          // flash goes out as soon as it is filled in.
+          const flashed = flashingFields[item.id];
+          const flashingField = flashed && flashed === getSuggestionMissingField(item, choice) ? flashed : null;
+          const flashBorder = (field) => (flashingField === field ? colors.destructive : colors.border);
           // C2C transfers / DEBIT ACCOUNT never teach the merchant a category.
           const neverBindsCategory = kindRequiresCategory(item.kind, item.packageName);
           // Target-account options exclude the chosen source account (a transfer
@@ -645,7 +658,10 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   ? (t('bank_notifications_transfer_from') || 'From account')
                   : (t('account') || 'Account')).toUpperCase()}
               </Text>
-              <View style={[styles.pickerWrap, { borderColor: colors.border }]}>
+              <View
+                testID={`pending-account-${item.id}`}
+                style={[styles.pickerWrap, { borderColor: flashBorder('account') }]}
+              >
                 <SimplePicker
                   value={choice.accountId}
                   onValueChange={(v) => setChoice(item.id, { accountId: v })}
@@ -663,7 +679,10 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                     {(t('bank_notifications_transfer_to') || 'To account').toUpperCase()}
                     {' *'}
                   </Text>
-                  <View style={[styles.pickerWrap, { borderColor: colors.border }]}>
+                  <View
+                    testID={`pending-target-account-${item.id}`}
+                    style={[styles.pickerWrap, { borderColor: flashBorder('toAccount') }]}
+                  >
                     <SimplePicker
                       value={choice.toAccountId}
                       onValueChange={(v) => setChoice(item.id, { toAccountId: v })}
@@ -710,6 +729,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                     onSelect={(categoryId) => setChoice(item.id, { categoryId })}
                     colors={colors}
                     t={t}
+                    flashError={flashingField === 'category'}
                   />
                 </>
               )}
@@ -726,11 +746,10 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                 </TouchableOpacity>
                 <TouchableOpacity
                   onPress={() => handleSave(item)}
-                  disabled={!canSave}
                   style={[
                     styles.actionButton,
                     styles.actionButtonPrimary,
-                    { backgroundColor: canSave ? colors.primary : colors.border },
+                    { backgroundColor: colors.primary },
                   ]}
                   accessibilityRole="button"
                 >

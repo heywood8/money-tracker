@@ -1,5 +1,6 @@
 import React from 'react';
 import { render, fireEvent, waitFor, act, within } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import NotificationProcessingContentPanel from '../../app/components/NotificationProcessingContentPanel';
 import * as pipeline from '../../app/services/notifications/processBankNotifications';
 import * as PendingNotificationsDB from '../../app/services/PendingNotificationsDB';
@@ -15,7 +16,7 @@ jest.mock('../../app/contexts/ThemeColorsContext', () => ({
     colors: {
       background: '#fff', surface: '#f5f5f5', primary: '#6200ee',
       text: '#000', mutedText: '#888', border: '#ddd', selected: '#eee',
-      income: '#4a8a4a',
+      income: '#4a8a4a', destructive: '#c00',
     },
   }),
 }));
@@ -73,6 +74,8 @@ const CHAT_RAW = {
   title: 'Chat', text: 'New message', packageName: 'com.chat', postTime: 1718000100000,
 };
 
+const borderOf = (el) => StyleSheet.flatten(el.props.style).borderColor;
+
 describe('NotificationProcessingContentPanel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -124,22 +127,28 @@ describe('NotificationProcessingContentPanel', () => {
     const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
     await waitFor(() => expect(getByText('N. DORVANYAN')).toBeTruthy());
 
-    fireEvent.press(getByText('save'));
+    await fireEvent.press(getByText('save'));
     expect(pipeline.resolvePendingNotification).not.toHaveBeenCalled();
+    expect(borderOf(getByTestId('category-grid-c1'))).toBe('#c00');
   });
 
   // Regression: an ordinary purchase could be saved with only an account and was
   // booked as a "?" operation that no chart or budget counted.
-  it('keeps Save disabled for a purchase until a category is chosen', async () => {
+  // Save stays tappable, as the quick-add form's add button does: the tap
+  // flashes the category chips red instead of booking.
+  it('flashes the categories on a Save with none chosen, and saves once one is', async () => {
     PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1 }]);
     const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
     await waitFor(() => expect(getByTestId('pending-merchant-p1')).toBeTruthy());
+    expect(borderOf(getByTestId('category-grid-c1'))).toBe('#ddd');
 
-    fireEvent.press(getByText('save'));
+    await fireEvent.press(getByText('save'));
     expect(pipeline.resolvePendingNotification).not.toHaveBeenCalled();
     expect(getByText('CATEGORY *')).toBeTruthy();
+    expect(borderOf(getByTestId('category-grid-c1'))).toBe('#c00');
+    expect(borderOf(getByTestId('pending-account-p1'))).toBe('#ddd');
 
-    fireEvent.press(getByTestId('category-grid-c1'));
+    await fireEvent.press(getByTestId('category-grid-c1'));
     await waitFor(() =>
       expect(getByTestId('category-grid-c1').props.accessibilityState.selected).toBe(true),
     );
@@ -149,6 +158,18 @@ describe('NotificationProcessingContentPanel', () => {
         'p1', expect.objectContaining({ accountId: 1, categoryId: 'c1' }),
       ),
     );
+  });
+
+  it('flashes the categories inside a folder too, but not the Back chip', async () => {
+    PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1 }]);
+    const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
+    await waitFor(() => expect(getByTestId('pending-merchant-p1')).toBeTruthy());
+
+    await fireEvent.press(getByTestId('category-grid-f1'));
+    await waitFor(() => expect(getByTestId('category-grid-c3')).toBeTruthy());
+    await fireEvent.press(getByText('save'));
+    expect(borderOf(getByTestId('category-grid-c3'))).toBe('#c00');
+    expect(borderOf(getByTestId('category-grid-back'))).toBe('#ddd');
   });
 
   describe('"Don’t bind to category"', () => {
@@ -189,13 +210,13 @@ describe('NotificationProcessingContentPanel', () => {
       expect(getByTestId('pending-skip-category-p1').props.accessibilityState.checked).toBe(true);
 
       // A flagged merchant opens with no category: this operation still needs one.
-      fireEvent.press(getByText('save'));
+      await fireEvent.press(getByText('save'));
       expect(pipeline.resolvePendingNotification).not.toHaveBeenCalled();
-      fireEvent.press(getByTestId('category-grid-c1'));
+      await fireEvent.press(getByTestId('category-grid-c1'));
       await waitFor(() =>
         expect(getByTestId('category-grid-c1').props.accessibilityState.selected).toBe(true),
       );
-      fireEvent.press(getByText('save'));
+      await fireEvent.press(getByText('save'));
       await waitFor(() =>
         expect(pipeline.resolvePendingNotification).toHaveBeenCalledWith(
           'p1', expect.objectContaining({ categoryId: 'c1', skipCategoryBinding: true }),
@@ -390,8 +411,9 @@ describe('NotificationProcessingContentPanel', () => {
       const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
       await waitFor(() => expect(getByText('ATM 401 REPUBLIC 67/1')).toBeTruthy());
 
-      fireEvent.press(getByText('save'));
+      await fireEvent.press(getByText('save'));
       expect(pipeline.resolvePendingNotification).not.toHaveBeenCalled();
+      expect(borderOf(getByTestId('pending-target-account-pt1'))).toBe('#c00');
     });
 
     it('saves a transfer with the bound cash account pre-filled as the target', async () => {

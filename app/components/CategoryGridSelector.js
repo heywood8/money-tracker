@@ -65,6 +65,9 @@ const displayName = (item, t) => (item.nameKey ? t(item.nameKey) : item.name);
  *   ids its own tests already know.
  * @param {string}   [emptyText]       Message for an empty grid (defaults to
  *   `no_categories`; a fruitless search always says `no_results`).
+ * @param {boolean}  [flashError]      Outline every unselected category chip in red, as the
+ *   quick-add form does when an add is tapped with no category picked. The host
+ *   owns the timing (set it, clear it after a beat).
  */
 export default function CategoryGridSelector({
   categories,
@@ -80,6 +83,7 @@ export default function CategoryGridSelector({
   onQueryChange = null,
   testIDPrefix = DEFAULT_TEST_ID_PREFIX,
   emptyText = null,
+  flashError = false,
 }) {
   const suggestMode = Array.isArray(topCategoryIds);
   const multiSelect = Array.isArray(selectedCategoryIds);
@@ -219,6 +223,10 @@ export default function CategoryGridSelector({
     pressed && { backgroundColor: colors.selected },
   ];
 
+  // Only the chips that pick something flash; "All categories" and Back are
+  // navigation, not the missing answer. A selected chip keeps its accent border.
+  const flashBorder = flashError ? { borderColor: colors.destructive } : null;
+
   const renderSlot = (slot, key) => {
     if (slot.kind === 'spacer') {
       return <View key={key} style={[styles.chip, suggestMode && styles.chipCompact, styles.invisible]} />;
@@ -274,7 +282,7 @@ export default function CategoryGridSelector({
           accessibilityRole={multiSelect ? 'checkbox' : 'button'}
           accessibilityState={multiSelect ? { checked: isSelected } : { selected: isSelected }}
           accessibilityLabel={`${t('whole_category') || 'Whole category'}: ${slot.item.name}`}
-          style={chipStyle(isSelected && { backgroundColor: selectedBackground, borderColor: colors.primary })}
+          style={chipStyle([flashBorder, isSelected && { backgroundColor: selectedBackground, borderColor: colors.primary }])}
         >
           <Icon name="select-all" size={itemIconSize} color={tone} />
           <Text style={[styles.chipText, suggestMode && styles.chipTextCompact, { color: tone }]} numberOfLines={2}>
@@ -302,7 +310,7 @@ export default function CategoryGridSelector({
         onPress={() => (isFolder ? enterFolder(item) : select(item.id))}
         accessibilityRole={multiSelect && !isFolder ? 'checkbox' : 'button'}
         accessibilityState={multiSelect && !isFolder ? { checked: isSelected } : { selected: isSelected }}
-        style={chipStyle(isSelected && { backgroundColor: selectedBackground, borderColor: colors.primary })}
+        style={chipStyle([flashBorder, isSelected && { backgroundColor: selectedBackground, borderColor: colors.primary }])}
       >
         <Icon name={item.icon || (isFolder ? 'folder' : 'tag')} size={itemIconSize} color={tone} />
         <Text style={[styles.chipText, suggestMode && styles.chipTextCompact, { color: tone }]} numberOfLines={2}>
@@ -382,6 +390,7 @@ CategoryGridSelector.propTypes = {
   onQueryChange: PropTypes.func,
   testIDPrefix: PropTypes.string,
   emptyText: PropTypes.string,
+  flashError: PropTypes.bool,
 };
 
 const styles = StyleSheet.create({

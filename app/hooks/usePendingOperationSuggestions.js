@@ -42,24 +42,44 @@ const CARD_LEAVE_ANIMATION = {
 };
 
 /**
- * Whether a suggestion is bookable with the user's current choice: an account
- * and a category, or, for ATM-withdrawal transfers, a target account distinct
- * from the source. Every expense and income needs a category: one booked without
- * shows up as "?" and falls out of every chart and budget. The one gate for both
- * review surfaces (these cards and Settings → Notification processing), checked
- * against the editable `choice` rather than the raw item; resolvePendingNotification
- * refuses the same missing category.
+ * The first field a suggestion still needs before it can be booked, in the order
+ * the card lays them out: 'account', then 'toAccount' for an ATM-withdrawal
+ * transfer (a target distinct from the source) or 'category' for anything else.
+ * Every expense and income needs a category: one booked without shows up as "?"
+ * and falls out of every chart and budget. Null when nothing is missing.
+ *
+ * The review cards flash this field red on a Save tap that cannot book, as the
+ * quick-add form does (see getQuickAddFlashField in OperationsScreen).
+ *
+ * @param {Object} item - the pending notification
+ * @param {Object} [choice] - the card's editable choice
+ * @returns {'account'|'toAccount'|'category'|null}
  */
-export const canSaveSuggestion = (item, choice = {}) => {
+export const getSuggestionMissingField = (item, choice = {}) => {
+  if (choice.accountId == null) return 'account';
   if (item.type === 'transfer') {
-    return (
-      choice.accountId != null &&
-      choice.toAccountId != null &&
-      choice.toAccountId !== choice.accountId
-    );
+    return choice.toAccountId == null || choice.toAccountId === choice.accountId ? 'toAccount' : null;
   }
-  return choice.accountId != null && choice.categoryId != null && choice.categoryId !== '';
+  return choice.categoryId == null || choice.categoryId === '' ? 'category' : null;
 };
+
+/**
+ * The message a screen reader announces for each field getSuggestionMissingField
+ * can return, since the red flash alone says nothing to TalkBack.
+ */
+export const MISSING_FIELD_MESSAGE_KEYS = {
+  account: 'account_required',
+  toAccount: 'destination_account_required',
+  category: 'category_required',
+};
+
+/**
+ * Whether a suggestion is bookable with the user's current choice. The one gate
+ * for both review surfaces (these cards and Settings → Notification processing),
+ * checked against the editable `choice` rather than the raw item;
+ * resolvePendingNotification refuses the same missing category.
+ */
+export const canSaveSuggestion = (item, choice = {}) => getSuggestionMissingField(item, choice) == null;
 
 /**
  * Pending "suggested operations from notifications" for the main operations page.
@@ -422,7 +442,8 @@ export default function usePendingOperationSuggestions({
    * Book the suggestion with the bindings the user picked (or the seeded
    * defaults): account, category, transfer target, custom label, plus any
    * secondary labels for this operation. No-ops while the choice is still
-   * invalid — the card's Save button gates on the same canSaveSuggestion check.
+   * invalid. The card never gets here with one: its Save tap flashes the
+   * missing field instead (getSuggestionMissingField).
    *
    * `overrides` patches the choice for this save only, read synchronously: the
    * card passes a secondary label still being typed, which it flushed on Save and

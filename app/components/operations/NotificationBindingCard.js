@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useRef } from 'react';
 import PropTypes from 'prop-types';
 import {
+  AccessibilityInfo,
   View,
   Text,
   StyleSheet,
@@ -16,7 +17,8 @@ import SkipCategoryBindingToggle from '../SkipCategoryBindingToggle';
 import useTopCategoryIds from '../../hooks/useTopCategoryIds';
 import useSourceCategoryIds from '../../hooks/useSourceCategoryIds';
 import useLabelSuggestions from '../../hooks/useLabelSuggestions';
-import { canSaveSuggestion } from '../../hooks/usePendingOperationSuggestions';
+import { getSuggestionMissingField, MISSING_FIELD_MESSAGE_KEYS } from '../../hooks/usePendingOperationSuggestions';
+import useFieldFlash from '../../hooks/useFieldFlash';
 import { kindRequiresCategory } from '../../services/notifications/parseBankNotification';
 import { getCategoryDisplayName } from '../../utils/categoryUtils';
 import { normalizeMerchantLabel, hasLabel } from '../../utils/labelUtils';
@@ -63,7 +65,14 @@ const NotificationBindingCard = ({
   onDismiss,
 }) => {
   const isTransfer = item.type === 'transfer';
-  const canSave = canSaveSuggestion(item, choice);
+  // Save stays tappable, as the quick-add form's add button does: a tap with a
+  // field still missing flashes that field red instead of booking.
+  // The flash goes out as soon as its field is filled in, rather than outliving
+  // the fix by the rest of its beat.
+  const [flashing, flashField] = useFieldFlash();
+  const missingField = getSuggestionMissingField(item, choice);
+  const flashingField = flashing.card && flashing.card === missingField ? flashing.card : null;
+  const flashBorder = (field) => (flashingField === field ? colors.destructive : colors.border);
   // "Don't bind to category": a kind that never learns a category (C2C, DEBIT
   // ACCOUNT) is never bound, so its box shows ticked and locked. Any other kind
   // needs a merchant to key the rule on.
@@ -104,13 +113,18 @@ const NotificationBindingCard = ({
   // nor waits for the state update the commit fires, so the flushed set rides on
   // the save itself whenever it differs from what the choice holds.
   const handleSave = useCallback(() => {
+    if (missingField) {
+      flashField('card', missingField);
+      AccessibilityInfo.announceForAccessibility(t(MISSING_FIELD_MESSAGE_KEYS[missingField]));
+      return;
+    }
     const flushed = secondaryLabelsRef.current ? secondaryLabelsRef.current.flush() : null;
     if (flushed != null && flushed !== (choice.secondaryLabels ?? '')) {
       onSave({ secondaryLabels: flushed });
     } else {
       onSave();
     }
-  }, [choice.secondaryLabels, onSave]);
+  }, [missingField, choice.secondaryLabels, flashField, onSave, t]);
 
   const accountItems = useMemo(
     () => accounts.map((a) => ({ label: a.name, subLabel: a.currency, value: a.id })),
@@ -219,7 +233,8 @@ const NotificationBindingCard = ({
           </Text>
         )}
         <View
-          style={[styles.pickerWrap, styles.accountPicker, { borderColor: colors.border }]}
+          testID="binding-card-account"
+          style={[styles.pickerWrap, styles.accountPicker, { borderColor: flashBorder('account') }]}
           accessibilityLabel={isTransfer
             ? (t('bank_notifications_transfer_from') || 'From account')
             : (t('account') || 'Account')}
@@ -241,7 +256,10 @@ const NotificationBindingCard = ({
               {(t('bank_notifications_transfer_to') || 'To account').toUpperCase()}
               {' *'}
             </Text>
-            <View style={[styles.pickerWrap, { borderColor: colors.border }]}>
+            <View
+              testID="binding-card-target-account"
+              style={[styles.pickerWrap, { borderColor: flashBorder('toAccount') }]}
+            >
               <SimplePicker
                 value={choice.toAccountId}
                 onValueChange={(v) => onChoiceChange({ toAccountId: v })}
@@ -284,6 +302,7 @@ const NotificationBindingCard = ({
               colors={colors}
               t={t}
               topCategoryIds={topCategoryIds}
+              flashError={flashingField === 'category'}
             />
           </View>
         )}
@@ -310,14 +329,12 @@ const NotificationBindingCard = ({
         </TouchableOpacity>
         <TouchableOpacity
           onPress={handleSave}
-          disabled={!canSave}
           style={[
             styles.actionButton,
             styles.actionButtonPrimary,
-            { backgroundColor: canSave ? colors.primary : colors.border },
+            { backgroundColor: colors.primary },
           ]}
           accessibilityRole="button"
-          accessibilityState={{ disabled: !canSave }}
           accessibilityLabel={`${t('save') || 'Save'}: ${itemContext}`}
         >
           <Text style={[styles.actionLabel, styles.actionLabelPrimary]}>
