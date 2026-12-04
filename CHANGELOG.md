@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.316.1](https://github.com/heywood8/money-tracker/compare/penny-v0.316.0...penny-v0.316.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **notifications:** flash the missing field when saving a review card ([#1922](https://github.com/heywood8/money-tracker/issues/1922)) ([e52ebef](https://github.com/heywood8/money-tracker/commit/e52ebef86210148098d479827ce591fa41bb90e4))
+
 ## [0.316.0](https://github.com/heywood8/money-tracker/compare/penny-v0.315.1...penny-v0.316.0) (2026-11-30)
 
 
