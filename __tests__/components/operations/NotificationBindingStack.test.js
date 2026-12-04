@@ -6,8 +6,8 @@
  */
 
 import React from 'react';
-import { StyleSheet } from 'react-native';
-import { render, fireEvent, within } from '@testing-library/react-native';
+import { AccessibilityInfo, StyleSheet } from 'react-native';
+import { render, fireEvent, within, act } from '@testing-library/react-native';
 import NotificationBindingStack, {
   MAX_DECK,
   MIN_CARD_HEIGHT,
@@ -46,8 +46,10 @@ jest.mock('../../../app/hooks/useLabelSuggestions', () => ({
 const COLORS = {
   background: '#fff', surface: '#f5f5f5', primary: '#6200ee',
   text: '#000', mutedText: '#888', border: '#ddd', selected: '#eee',
-  inputBackground: '#fafafa',
+  inputBackground: '#fafafa', destructive: '#c00',
 };
+
+const borderOf = (el) => StyleSheet.flatten(el.props.style).borderColor;
 
 const t = (key) => key;
 
@@ -280,26 +282,73 @@ describe('NotificationBindingStack', () => {
     });
   });
 
-  it('keeps Save disabled while the choice is invalid (required category missing)', async () => {
-    kindRequiresCategory.mockReturnValue(true);
-    const onSave = jest.fn();
-    const { getByText } = await renderStack({
-      choices: { p1: { accountId: 1, categoryId: null, toAccountId: null, labelOverride: '' } },
-      onSave,
+  // Save stays tappable, as the quick-add form's add button does: a tap that
+  // cannot book flashes the missing field red for a beat instead.
+  describe('flashes the missing field on a Save that cannot book', () => {
+    afterEach(() => {
+      jest.useRealTimers();
     });
-    fireEvent.press(getByText('save'));
-    expect(onSave).not.toHaveBeenCalled();
-  });
 
-  it('keeps Save disabled for a transfer whose target equals the source', async () => {
-    const onSave = jest.fn();
-    const { getByText } = await renderStack({
-      suggestions: [TRANSFER],
-      choices: { p2: { accountId: 1, categoryId: null, toAccountId: 1, labelOverride: '' } },
-      onSave,
+    it('outlines the category chips when no category is picked, then clears', async () => {
+      jest.useFakeTimers();
+      const onSave = jest.fn();
+      const { getByText, getByTestId } = await renderStack({
+        choices: { p1: { accountId: 1, categoryId: null, toAccountId: null, labelOverride: '' } },
+        onSave,
+      });
+      expect(borderOf(getByTestId('category-grid-c1'))).toBe(COLORS.border);
+
+      await fireEvent.press(getByText('save'));
+      expect(onSave).not.toHaveBeenCalled();
+      expect(borderOf(getByTestId('category-grid-c1'))).toBe(COLORS.destructive);
+      expect(borderOf(getByTestId('binding-card-account'))).toBe(COLORS.border);
+
+      await act(async () => { jest.advanceTimersByTime(1500); });
+      expect(borderOf(getByTestId('category-grid-c1'))).toBe(COLORS.border);
     });
-    fireEvent.press(getByText('save'));
-    expect(onSave).not.toHaveBeenCalled();
+
+    it('tells a screen reader what is missing', async () => {
+      const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+      const { getByText } = await renderStack({
+        choices: { p1: { accountId: 1, categoryId: null, toAccountId: null, labelOverride: '' } },
+      });
+      await fireEvent.press(getByText('save'));
+      expect(announce).toHaveBeenCalledWith('category_required');
+      announce.mockRestore();
+    });
+
+    it('goes out as soon as the missing field is filled in', async () => {
+      const choice = { accountId: null, categoryId: 'c1', toAccountId: null, labelOverride: '' };
+      const { getByText, getByTestId, rerender } = await renderStack({ choices: { p1: choice } });
+      await fireEvent.press(getByText('save'));
+      expect(borderOf(getByTestId('binding-card-account'))).toBe(COLORS.destructive);
+
+      await rerender(<NotificationBindingStack {...defaultProps} choices={{ p1: { ...choice, accountId: 1 } }} />);
+      expect(borderOf(getByTestId('binding-card-account'))).toBe(COLORS.border);
+    });
+
+    it('outlines the account picker when no account is picked', async () => {
+      const onSave = jest.fn();
+      const { getByText, getByTestId } = await renderStack({
+        choices: { p1: { accountId: null, categoryId: 'c1', toAccountId: null, labelOverride: '' } },
+        onSave,
+      });
+      await fireEvent.press(getByText('save'));
+      expect(onSave).not.toHaveBeenCalled();
+      expect(borderOf(getByTestId('binding-card-account'))).toBe(COLORS.destructive);
+    });
+
+    it('outlines the target account for a transfer whose target equals the source', async () => {
+      const onSave = jest.fn();
+      const { getByText, getByTestId } = await renderStack({
+        suggestions: [TRANSFER],
+        choices: { p2: { accountId: 1, categoryId: null, toAccountId: 1, labelOverride: '' } },
+        onSave,
+      });
+      await fireEvent.press(getByText('save'));
+      expect(onSave).not.toHaveBeenCalled();
+      expect(borderOf(getByTestId('binding-card-target-account'))).toBe(COLORS.destructive);
+    });
   });
 
   it('fires onDismiss with the item', async () => {
