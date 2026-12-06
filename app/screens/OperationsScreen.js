@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { View, StyleSheet, FlatList, TouchableOpacity, TextInput, Pressable, Modal, Keyboard, BackHandler, AppState, Dimensions } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSpring } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSpring, runOnJS } from 'react-native-reanimated';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -269,6 +269,29 @@ const OperationsScreen = () => {
   const prevSearchModeRef = useRef(searchMode);
   const quickAddMaxHeight = useSharedValue(QUICK_ADD_UNCLIPPED);
   const quickAddTranslateY = useSharedValue(0);
+  // Whether the clip has finished folding shut. While it has, the clip is also
+  // held at `height: 0` by a plain React style, not by Reanimated alone.
+  //
+  // The animated `maxHeight` is a layout prop: Reanimated has to commit it into
+  // the shadow tree, while the slide's `translateY` is applied to the view
+  // directly. When the first commit is lost (an app start, or a fold that ran
+  // behind a stopped activity) the slide still lands: the form moves up out of
+  // a clip that kept its full height, and the list opens under an empty block
+  // the size of the form. Opening and closing the form with + was the only
+  // cure, because only a new animation commits `maxHeight` again. A React
+  // style is committed by React on every render, so a folded clip is shut
+  // whatever Reanimated managed to write.
+  //
+  // Starts true: the first collapse is instant, and an open panel ignores it.
+  const [quickAddCollapseSettled, setQuickAddCollapseSettled] = useState(true);
+  // Bumped by every motion, so a fold's completion that arrives after the user
+  // reopened the form (or after another fold took over) settles nothing.
+  const quickAddMotionTokenRef = useRef(0);
+  const settleQuickAddCollapse = useCallback((token) => {
+    if (token !== quickAddMotionTokenRef.current) return;
+    if (!quickAddCollapsedRef.current) return;
+    setQuickAddCollapseSettled(true);
+  }, []);
   // Live height of the block being clipped, measured on the slide container.
   // A ref, not state: nothing renders from it, and onLayout fires often enough
   // that a state write here would re-render the whole screen for nothing.
@@ -332,6 +355,11 @@ const OperationsScreen = () => {
     // reads as an uncover rather than as a slide from far above the screen.
     const slide = quickAddClipHeightRef.current || 0;
     console.log('[deck] clip', { collapsed, mode, measured, slide });
+    quickAddMotionTokenRef.current += 1;
+    const token = quickAddMotionTokenRef.current;
+    // Opening lifts the pin in the same pass that starts the motion; a fold
+    // pins it only once the motion is over, or the pin would cut it short.
+    setQuickAddCollapseSettled(collapsed && mode === 'instant');
 
     if (mode === 'instant') {
       quickAddMaxHeight.value = collapsed ? 0 : QUICK_ADD_UNCLIPPED;
@@ -347,7 +375,15 @@ const OperationsScreen = () => {
       // Outer clip collapses; inner content slides upward within it.
       quickAddMaxHeight.value = measured;
       quickAddMaxHeight.value = collapseTo(0, { ...TIMING_EXIT, duration: DURATION_EXIT });
-      quickAddTranslateY.value = collapseTo(-slide, { ...TIMING_EXIT, duration: DURATION_EXIT });
+      quickAddTranslateY.value = mode === 'spring'
+        ? withSpring(-slide, SPRING_SETTLE, (finished) => {
+          'worklet';
+          if (finished) runOnJS(settleQuickAddCollapse)(token);
+        })
+        : withTiming(-slide, { ...TIMING_EXIT, duration: DURATION_EXIT }, (finished) => {
+          'worklet';
+          if (finished) runOnJS(settleQuickAddCollapse)(token);
+        });
       return;
     }
 
@@ -363,7 +399,7 @@ const OperationsScreen = () => {
     quickAddMaxHeight.value = mode === 'spring'
       ? withSpring(measured, SPRING_SETTLE, release)
       : withTiming(measured, { ...TIMING_ENTER, duration: DURATION_ENTER }, release);
-  }, [quickAddMaxHeight, quickAddTranslateY]);
+  }, [quickAddMaxHeight, quickAddTranslateY, settleQuickAddCollapse]);
 
   // Put the clip's current geometry back on the screen, without moving it.
   //
@@ -389,6 +425,12 @@ const OperationsScreen = () => {
     // where an uninterrupted open animation hands it back anyway.
     recommitSharedValue(quickAddMaxHeight, collapsed ? 0 : QUICK_ADD_UNCLIPPED);
     recommitSharedValue(quickAddTranslateY, collapsed ? -slide : 0);
+    // A fold that was still running when the app went away may never report
+    // its end; the values just re-committed are its end, so pin the clip now.
+    if (collapsed) {
+      quickAddMotionTokenRef.current += 1;
+      setQuickAddCollapseSettled(true);
+    }
   }, [quickAddMaxHeight, quickAddTranslateY]);
 
   useOnForeground(useCallback(() => {
@@ -1697,7 +1739,10 @@ const OperationsScreen = () => {
       )}
       <Animated.View
         testID="quick-add-clip"
-        style={animatedQuickAddClipStyle}
+        style={[
+          animatedQuickAddClipStyle,
+          quickAddCollapsed && quickAddCollapseSettled ? styles.quickAddClipShut : null,
+        ]}
         // A zero-height clip drops touches on Android, but not TalkBack: without
         // this the whole form stays reachable by screen reader while invisible.
         importantForAccessibility={quickAddCollapsed ? 'no-hide-descendants' : 'auto'}
@@ -1754,7 +1799,7 @@ const OperationsScreen = () => {
       </Animated.View>
       {filtersExpanded && filterPanelHeight > 0 && <View style={{ height: filterPanelHeight }} />}
     </>
-  ), [animatedQuickAddClipStyle, animatedQuickAddSlideStyle, handleQuickAddClipLayout, quickAddCollapsed, deckUp, colors, t, quickAddValuesStore, setQuickAddValues, isMultiCurrencyTransfer, sourceAccount, destinationAccount, lastEditedField, setLastEditedField, setRateSource, visibleAccounts, filteredCategories, topCategoriesForType, getCategoryInfo, getAccountName, getAccountBalance, getCategoryName, openPicker, handleQuickAdd, handleAmountChange, handleExchangeRateChange, handleDestinationAmountChange, handleAutoAddWithCategory, topTransferAccountsForForm, handleAutoAddWithAccount, TYPES, rateSource, handleOperationCurrencyChange, foreignRateSource, foreignExchangeRate, filterPanelHeight, filtersExpanded, quickAddFlash, quickAddSaving, operationSuggestions, hasSuggestions, quickAddHeight, handleQuickAddLayout, handleDeckHostLayout, accounts, categories, suggestionSaveErrors, suggestionChoices, setSuggestionChoice, acceptSuggestion, dismissSuggestion]);
+  ), [animatedQuickAddClipStyle, animatedQuickAddSlideStyle, handleQuickAddClipLayout, quickAddCollapsed, quickAddCollapseSettled, deckUp, colors, t, quickAddValuesStore, setQuickAddValues, isMultiCurrencyTransfer, sourceAccount, destinationAccount, lastEditedField, setLastEditedField, setRateSource, visibleAccounts, filteredCategories, topCategoriesForType, getCategoryInfo, getAccountName, getAccountBalance, getCategoryName, openPicker, handleQuickAdd, handleAmountChange, handleExchangeRateChange, handleDestinationAmountChange, handleAutoAddWithCategory, topTransferAccountsForForm, handleAutoAddWithAccount, TYPES, rateSource, handleOperationCurrencyChange, foreignRateSource, foreignExchangeRate, filterPanelHeight, filtersExpanded, quickAddFlash, quickAddSaving, operationSuggestions, hasSuggestions, quickAddHeight, handleQuickAddLayout, handleDeckHostLayout, accounts, categories, suggestionSaveErrors, suggestionChoices, setSuggestionChoice, acceptSuggestion, dismissSuggestion]);
 
   // The card's ✕ ends the search outright, the way the menu chip started it:
   // every filter goes and the bar returns to rest.
@@ -2298,6 +2343,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: SPACING.lg,
     zIndex: Z_INDEX.popover,
+  },
+  // The folded quick-add clip, held shut by React (see quickAddCollapseSettled).
+  quickAddClipShut: {
+    height: 0,
   },
   scrollToTopButton: {
     alignItems: 'center',

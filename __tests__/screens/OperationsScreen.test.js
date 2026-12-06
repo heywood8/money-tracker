@@ -4327,6 +4327,80 @@ describe('OperationsScreen', () => {
       expect(getByTestId('quick-add-fab').props.accessibilityLabel).toBe('add_operation');
     });
 
+    describe('folded clip held shut by React', () => {
+      const { StyleSheet } = require('react-native');
+      const Reanimated = require('react-native-reanimated');
+      const clipHeight = (getByTestId) => StyleSheet.flatten(
+        getByTestId('quick-add-clip', { includeHiddenElements: true }).props.style,
+      )?.height;
+      const realWithSpring = Reanimated.withSpring.getMockImplementation();
+
+      afterEach(() => {
+        Reanimated.withSpring.mockImplementation(realWithSpring);
+      });
+
+      it('pins the clip at height 0 from the first paint', async () => {
+        const OperationsScreen = require('../../app/screens/OperationsScreen').default;
+        setPanelSetting(false);
+
+        const { getByTestId } = await render(<OperationsScreen />);
+
+        expect(clipHeight(getByTestId)).toBe(0);
+      });
+
+      it('lifts the pin as soon as + opens the form', async () => {
+        const OperationsScreen = require('../../app/screens/OperationsScreen').default;
+        setPanelSetting(false);
+
+        const { getByTestId } = await render(<OperationsScreen />);
+        await act(async () => { fireEvent.press(getByTestId('quick-add-fab')); });
+
+        expect(clipHeight(getByTestId)).toBeUndefined();
+      });
+
+      it('pins the clip again only once the fold has finished', async () => {
+        const OperationsScreen = require('../../app/screens/OperationsScreen').default;
+        setPanelSetting(false);
+        let finishFold = null;
+        Reanimated.withSpring.mockImplementation((value, config, callback) => {
+          if (callback) finishFold = callback;
+          return value;
+        });
+
+        const { getByTestId } = await render(<OperationsScreen />);
+        await act(async () => { fireEvent.press(getByTestId('quick-add-fab')); });
+        finishFold = null;
+        await act(async () => { fireEvent.press(getByTestId('quick-add-fab')); });
+
+        // Mid-fold: the pin would cut the animation short.
+        expect(clipHeight(getByTestId)).toBeUndefined();
+        expect(finishFold).toEqual(expect.any(Function));
+
+        await act(async () => { finishFold(true); });
+        expect(clipHeight(getByTestId)).toBe(0);
+      });
+
+      it('does not pin when the fold was interrupted', async () => {
+        const OperationsScreen = require('../../app/screens/OperationsScreen').default;
+        setPanelSetting(false);
+        let finishFold = null;
+        Reanimated.withSpring.mockImplementation((value, config, callback) => {
+          if (callback) finishFold = callback;
+          return value;
+        });
+
+        const { getByTestId } = await render(<OperationsScreen />);
+        await act(async () => { fireEvent.press(getByTestId('quick-add-fab')); });
+        await act(async () => { fireEvent.press(getByTestId('quick-add-fab')); });
+        const staleFold = finishFold;
+        // Reopened before the fold landed.
+        await act(async () => { fireEvent.press(getByTestId('quick-add-fab')); });
+
+        await act(async () => { staleFold(true); });
+        expect(clipHeight(getByTestId)).toBeUndefined();
+      });
+    });
+
     it('keeps a pending suggestion deck out of the collapsed panel', async () => {
       const OperationsScreen = require('../../app/screens/OperationsScreen').default;
       const usePendingOperationSuggestions = require('../../app/hooks/usePendingOperationSuggestions').default;
