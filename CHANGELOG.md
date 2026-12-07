@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.316.2](https://github.com/heywood8/money-tracker/compare/penny-v0.316.1...penny-v0.316.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **operations:** stop a folded quick-add form leaving a blank gap ([#1924](https://github.com/heywood8/money-tracker/issues/1924)) ([391616b](https://github.com/heywood8/money-tracker/commit/391616bdcf32f5c2148cfdb5ea5920483143462d))
+
 ## [0.316.1](https://github.com/heywood8/money-tracker/compare/penny-v0.316.0...penny-v0.316.1) (2026-12-04)
 
 
