@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.317.0](https://github.com/heywood8/money-tracker/compare/penny-v0.316.2...penny-v0.317.0) (2026-12-08)
+
+
+### Features
+
+* **notifications:** let a review card switch its type to transfer ([#1926](https://github.com/heywood8/money-tracker/issues/1926)) ([5cbe8a8](https://github.com/heywood8/money-tracker/commit/5cbe8a8286cc97af6777633c2a43e44ac73566cd))
+
 ## [0.316.2](https://github.com/heywood8/money-tracker/compare/penny-v0.316.1...penny-v0.316.2) (2026-12-07)
 
 
