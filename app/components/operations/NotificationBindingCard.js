@@ -17,14 +17,25 @@ import SkipCategoryBindingToggle from '../SkipCategoryBindingToggle';
 import useTopCategoryIds from '../../hooks/useTopCategoryIds';
 import useSourceCategoryIds from '../../hooks/useSourceCategoryIds';
 import useLabelSuggestions from '../../hooks/useLabelSuggestions';
-import { getSuggestionMissingField, MISSING_FIELD_MESSAGE_KEYS } from '../../hooks/usePendingOperationSuggestions';
+import {
+  getSuggestionMissingField,
+  getSuggestionType,
+  MISSING_FIELD_MESSAGE_KEYS,
+} from '../../hooks/usePendingOperationSuggestions';
 import useFieldFlash from '../../hooks/useFieldFlash';
 import { kindRequiresCategory } from '../../services/notifications/parseBankNotification';
 import { getCategoryDisplayName } from '../../utils/categoryUtils';
 import { normalizeMerchantLabel, hasLabel } from '../../utils/labelUtils';
 import * as Currency from '../../services/currency';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
-import { BUTTON_COMPACT, BUTTON_TEXT, SECTION_LABEL } from '../../styles/componentStyles';
+import { BUTTON_COMPACT, BUTTON_TEXT, CHIP, CHIP_TEXT, SECTION_LABEL } from '../../styles/componentStyles';
+
+// The types a card can be switched between, in the order the chips show them.
+const TYPE_OPTIONS = [
+  { value: 'expense', labelKey: 'expense', fallback: 'Expense' },
+  { value: 'income', labelKey: 'income', fallback: 'Income' },
+  { value: 'transfer', labelKey: 'transfer', fallback: 'Transfer' },
+];
 
 // "Jun 28" for an ISO YYYY-MM-DD date, localized to the app's language. The
 // T00:00:00 anchors the bare string to local midnight (a bare date parses as UTC
@@ -64,7 +75,11 @@ const NotificationBindingCard = ({
   onSave,
   onDismiss,
 }) => {
-  const isTransfer = item.type === 'transfer';
+  // The type the card will book: what the user switched it to, else what the
+  // notification was parsed as. A bank's wording cannot tell a payment from a move
+  // between the user's own accounts, so the card lets them say which it is.
+  const type = getSuggestionType(item, choice);
+  const isTransfer = type === 'transfer';
   // Save stays tappable, as the quick-add form's add button does: a tap with a
   // field still missing flashes that field red instead of booking.
   // The flash goes out as soon as its field is filled in, rather than outliving
@@ -109,6 +124,17 @@ const NotificationBindingCard = ({
     () => rawLabelSuggestions.filter((label) => !hasLabel([primaryLabel], label)),
     [rawLabelSuggestions, primaryLabel],
   );
+  const handleTypeChange = useCallback((nextType) => {
+    if (nextType === type) return;
+    const patch = { type: nextType };
+    // A category belongs to one type: keep the pick only when it is still valid.
+    if (nextType !== 'transfer' && choice.categoryId) {
+      const picked = categories.find((c) => c.id === choice.categoryId);
+      if (picked && picked.categoryType !== nextType) patch.categoryId = null;
+    }
+    onChoiceChange(patch);
+  }, [type, choice.categoryId, categories, onChoiceChange]);
+
   // Save commits a label still being typed: tapping Save neither blurs the field
   // nor waits for the state update the commit fires, so the flushed set rides on
   // the save itself whenever it differs from what the choice holds.
@@ -203,6 +229,37 @@ const NotificationBindingCard = ({
           {item.merchant || item.kind}
         </Text>
 
+        <View
+          testID="binding-card-type"
+          style={styles.typeRow}
+          accessibilityRole="radiogroup"
+          accessibilityLabel={t('operation_type') || 'Type'}
+        >
+          {TYPE_OPTIONS.map(({ value, labelKey, fallback }) => {
+            const selected = value === type;
+            const label = t(labelKey) || fallback;
+            const chipColors = selected
+              ? { backgroundColor: colors.primary, borderColor: colors.primary }
+              : { backgroundColor: 'transparent', borderColor: colors.border };
+            const textColor = { color: selected ? '#ffffff' : colors.text };
+            return (
+              <TouchableOpacity
+                key={value}
+                testID={`binding-card-type-${value}`}
+                onPress={() => handleTypeChange(value)}
+                style={[styles.typeChip, chipColors]}
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
+                accessibilityLabel={label}
+              >
+                <Text style={[styles.typeChipText, textColor]} numberOfLines={1}>
+                  {label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
         <FormInput
           value={choice.labelOverride ?? ''}
           onChangeText={(v) => onChoiceChange({ labelOverride: v })}
@@ -296,7 +353,7 @@ const NotificationBindingCard = ({
             ) : null}
             <CategoryGridSelector
               categories={categories}
-              categoryType={item.type}
+              categoryType={type}
               selectedCategoryId={choice.categoryId || null}
               onSelect={(categoryId) => onChoiceChange({ categoryId })}
               colors={colors}
@@ -477,6 +534,17 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     letterSpacing: 0,
     textTransform: 'none',
+  },
+  typeChip: {
+    ...CHIP,
+    flex: 1,
+    justifyContent: 'center',
+  },
+  typeChipText: CHIP_TEXT,
+  typeRow: {
+    flexDirection: 'row',
+    gap: SPACING.xs,
+    marginTop: SPACING.sm,
   },
 });
 

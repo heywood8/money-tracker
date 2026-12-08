@@ -816,6 +816,62 @@ describe('processBankNotifications', () => {
       createdAt: '2026-06-28T10:15:00.000Z',
     };
 
+    describe('re-typed on the review card', () => {
+      beforeEach(() => {
+        AccountsDB.getAccountById.mockImplementation(async (id) => ({ id, currency: 'AMD' }));
+      });
+
+      it('books an expense as a transfer between the two chosen accounts', async () => {
+        PendingNotificationsDB.getPendingNotificationById.mockResolvedValue(pending);
+        await pipeline.resolvePendingNotification('p1', { type: 'transfer', accountId: 7, toAccountId: 9 });
+
+        expect(OperationsDB.createOperation).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'transfer', accountId: 7, toAccountId: 9, amount: '3900' }),
+        );
+        // No merchant is a category to remember, and a hand-made transfer says
+        // nothing about where ATM cash goes.
+        expect(NotificationRulesDB.upsertMerchantRule).not.toHaveBeenCalled();
+        expect(PreferencesDB.setPreference).not.toHaveBeenCalledWith(
+          PREF_KEYS.BANK_NOTIFICATIONS_ATM_ACCOUNT, expect.anything(),
+        );
+        expect(PendingNotificationsDB.deletePendingNotification).toHaveBeenCalledWith('p1');
+      });
+
+      it('refuses a transfer to the same account', async () => {
+        PendingNotificationsDB.getPendingNotificationById.mockResolvedValue(pending);
+        await expect(
+          pipeline.resolvePendingNotification('p1', { type: 'transfer', accountId: 7, toAccountId: 7 }),
+        ).rejects.toThrow();
+        expect(OperationsDB.createOperation).not.toHaveBeenCalled();
+      });
+
+      it('books an expense as an income when asked, without binding the merchant to its category', async () => {
+        PendingNotificationsDB.getPendingNotificationById.mockResolvedValue(pending);
+        await pipeline.resolvePendingNotification('p1', { type: 'income', accountId: 7, categoryId: 'cat-salary' });
+
+        expect(OperationsDB.createOperation).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'income', accountId: 7, categoryId: 'cat-salary' }),
+        );
+        // Auto-create would book the next one as an expense under an income category.
+        expect(NotificationRulesDB.upsertMerchantRule).not.toHaveBeenCalled();
+        expect(NotificationRulesDB.upsertMerchantSkipCategory).not.toHaveBeenCalled();
+      });
+
+      it('books an ATM transfer as an expense when asked, and ignores an unknown type', async () => {
+        PendingNotificationsDB.getPendingNotificationById.mockResolvedValue({ ...pending, type: 'transfer' });
+        await pipeline.resolvePendingNotification('p1', { type: 'expense', accountId: 7, categoryId: 'cat-food' });
+        expect(OperationsDB.createOperation).toHaveBeenLastCalledWith(
+          expect.objectContaining({ type: 'expense', categoryId: 'cat-food' }),
+        );
+
+        PendingNotificationsDB.getPendingNotificationById.mockResolvedValue(pending);
+        await pipeline.resolvePendingNotification('p1', { type: 'bogus', accountId: 7, categoryId: 'cat-food' });
+        expect(OperationsDB.createOperation).toHaveBeenLastCalledWith(
+          expect.objectContaining({ type: 'expense' }),
+        );
+      });
+    });
+
     it('creates the operation and learns card, merchant, and source', async () => {
       PendingNotificationsDB.getPendingNotificationById.mockResolvedValue(pending);
       await pipeline.resolvePendingNotification('p1', { accountId: 7, categoryId: 'cat-food' });
