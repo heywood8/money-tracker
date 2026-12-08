@@ -4,21 +4,29 @@ import { ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 import { Text } from 'react-native-paper';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import {
-  BORDER_RADIUS,
   FONT_SIZE,
   FONT_WEIGHT,
-  HORIZONTAL_PADDING,
+  HEIGHTS,
   SPACING,
 } from '../../styles/designTokens';
 import { withAlpha } from '../../utils/colorUtils';
 
-// Telegram-style chip strip naming the notification-processing pages.
+const INDICATOR_HEIGHT = 3;
+// Equal to the tab's horizontal padding, so the indicator lines up with the
+// label's own edges.
+const INDICATOR_INSET = SPACING.lg;
+
+// Material 3 primary-tab strip naming the notification-processing pages: the
+// labels sit on the panel's own background, the active one in the accent, with
+// a short rounded indicator under it and a hairline under the whole strip.
 //
-// The highlight is a single pill that interpolates between the measured chip
-// rectangles off the pager's `progress`, rather than a per-chip background
-// toggled by the active index: a swipe moves the pages continuously, and a
-// highlight that jumped at the halfway point would be the one part of the
-// gesture not following the finger.
+// The indicator is a single bar that interpolates between the measured label
+// rectangles off the pager's `progress`, rather than a per-tab underline
+// toggled by the active index: a swipe moves the pages continuously, and an
+// indicator that jumped at the halfway point would be the one part of the
+// gesture not following the finger. It spans the label's text rather than the
+// whole tab, as M3 draws it, so a long translation stretches it and a short one
+// keeps it from reading as a divider.
 
 const TabChip = React.memo(function TabChip({ color, index, label, onLayout, onSelect, selected, testID }) {
   const handleLayout = useCallback((event) => onLayout(index, event), [index, onLayout]);
@@ -93,7 +101,7 @@ export default function NotificationTabBar({ colors, index, onSelect, progress, 
     scrollRef.current?.scrollTo({ animated: true, x: Math.max(0, target) });
   }, [index, measured, viewport]);
 
-  const pillStyle = useAnimatedStyle(() => {
+  const indicatorStyle = useAnimatedStyle(() => {
     const rects = layouts.value;
     if (!rects.length) return { opacity: 0 };
     const clamped = Math.min(Math.max(progress.value, 0), rects.length - 1);
@@ -101,10 +109,13 @@ export default function NotificationTabBar({ colors, index, onSelect, progress, 
     const upper = rects[Math.ceil(clamped)];
     if (!lower || !upper) return { opacity: 0 };
     const fraction = clamped - Math.floor(clamped);
+    // The tab's box includes its side padding; the indicator spans the label.
+    const x = lower.x + (upper.x - lower.x) * fraction + INDICATOR_INSET;
+    const width = lower.width + (upper.width - lower.width) * fraction - INDICATOR_INSET * 2;
     return {
       opacity: 1,
-      transform: [{ translateX: lower.x + (upper.x - lower.x) * fraction }],
-      width: lower.width + (upper.width - lower.width) * fraction,
+      transform: [{ translateX: x }],
+      width: Math.max(width, 0),
     };
   });
 
@@ -115,12 +126,12 @@ export default function NotificationTabBar({ colors, index, onSelect, progress, 
       onLayout={handleViewportLayout}
       ref={scrollRef}
       showsHorizontalScrollIndicator={false}
-      style={styles.strip}
+      style={[styles.strip, { borderBottomColor: colors.border || withAlpha(colors.mutedText, 0.3) }]}
       testID="notification-tab-bar"
     >
       <Animated.View
         pointerEvents="none"
-        style={[styles.pill, { backgroundColor: withAlpha(colors.primary, 0.16) }, pillStyle]}
+        style={[styles.indicator, { backgroundColor: colors.primary }, indicatorStyle]}
       />
       {tabs.map((tab, i) => (
         <TabChip
@@ -140,6 +151,7 @@ export default function NotificationTabBar({ colors, index, onSelect, progress, 
 
 NotificationTabBar.propTypes = {
   colors: PropTypes.shape({
+    border: PropTypes.string,
     mutedText: PropTypes.string,
     primary: PropTypes.string,
   }).isRequired,
@@ -155,12 +167,13 @@ NotificationTabBar.propTypes = {
 };
 
 const styles = StyleSheet.create({
+  // The touch target is the whole tab (48dp tall, M3's tab height); the
+  // indicator below is inset to the label by INDICATOR_INSET.
   chip: {
     alignItems: 'center',
-    borderRadius: BORDER_RADIUS.pill,
     justifyContent: 'center',
+    minHeight: HEIGHTS.input,
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.sm,
   },
   chipText: {
     fontSize: FONT_SIZE.md,
@@ -169,19 +182,22 @@ const styles = StyleSheet.create({
   chipTextSelected: {
     fontWeight: FONT_WEIGHT.bold,
   },
-  pill: {
-    borderRadius: BORDER_RADIUS.pill,
+  // M3's primary-tab indicator: 3dp, rounded on top only, flush with the
+  // strip's bottom edge.
+  indicator: {
+    borderTopLeftRadius: INDICATOR_HEIGHT,
+    borderTopRightRadius: INDICATOR_HEIGHT,
     bottom: 0,
+    height: INDICATOR_HEIGHT,
     left: 0,
     position: 'absolute',
-    top: 0,
   },
   row: {
-    alignItems: 'center',
-    gap: SPACING.xs,
-    paddingHorizontal: HORIZONTAL_PADDING,
+    alignItems: 'stretch',
+    paddingHorizontal: SPACING.sm,
   },
   strip: {
+    borderBottomWidth: StyleSheet.hairlineWidth,
     flexGrow: 0,
   },
 });

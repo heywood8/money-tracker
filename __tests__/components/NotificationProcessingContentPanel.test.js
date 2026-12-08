@@ -99,7 +99,44 @@ describe('NotificationProcessingContentPanel', () => {
     const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
     await waitFor(() => expect(getByTestId('pending-merchant-p1')).toBeTruthy());
     expect(pipeline.processBankNotifications).toHaveBeenCalled();
-    expect(getByText('3900.00 AMD')).toBeTruthy();
+    // AMD is whole-unit in Penny: the card shows no fraction.
+    expect(within(getByTestId('pending-card-p1')).getByText('−֏3,900')).toBeTruthy();
+  });
+
+  it('sums up the day above the queue', async () => {
+    const { getByTestId } = await render(<NotificationProcessingContentPanel />);
+    await waitFor(() => expect(getByTestId('pending-merchant-p1')).toBeTruthy());
+    // One item waits for review; its tile says so.
+    expect(within(getByTestId('notification-summary-review')).getByText('1')).toBeTruthy();
+  });
+
+  it('marks a feed row whose notification waits in the review queue', async () => {
+    PendingNotificationsDB.getPendingNotifications.mockResolvedValue([
+      { ...PENDING, raw: BANK_RAW.text },
+    ]);
+    const { getByTestId } = await render(<NotificationProcessingContentPanel />);
+    await waitFor(() => expect(getByTestId('feed-row-am.bank')).toBeTruthy());
+    expect(within(getByTestId('feed-row-am.bank')).getByText('notification_status_review')).toBeTruthy();
+  });
+
+  it('groups the feed by day, newest first, whatever order it arrives in', async () => {
+    const older = { ...CHAT_RAW, text: 'Older message', postTime: 1718000100000 - 86400000 * 3 };
+    const undated = { title: 'System', text: 'Undated', packageName: 'com.sys' };
+    NotificationAccess.getRecentNotifications.mockResolvedValue([older, BANK_RAW, undated, CHAT_RAW]);
+    const { getByText, getAllByTestId, getAllByText } = await render(<NotificationProcessingContentPanel />);
+    await waitFor(() => expect(getByText('Older message')).toBeTruthy());
+    expect(getAllByTestId(/^feed-row-/).map((row) => row.props.testID)).toEqual([
+      'feed-row-com.chat', 'feed-row-am.bank', 'feed-row-com.chat', 'feed-row-com.sys',
+    ]);
+    // The undated one gets a group of its own, under the generic heading, once.
+    expect(getAllByText('NOTIFICATIONS_RECENT')).toHaveLength(1);
+  });
+
+  it('names the account a card is bound to on its feed row', async () => {
+    const { getByTestId } = await render(<NotificationProcessingContentPanel />);
+    await waitFor(() => expect(getByTestId('feed-row-am.bank')).toBeTruthy());
+    // No account carries this card here: the row falls back to its last four.
+    expect(within(getByTestId('feed-row-am.bank')).getByText(/•• 7027/)).toBeTruthy();
   });
 
   it('shows the review empty state when nothing is pending', async () => {
@@ -234,7 +271,9 @@ describe('NotificationProcessingContentPanel', () => {
       jest.spyOn(NotificationRulesDB, 'getMerchantRule').mockResolvedValue({ secondaryLabels: ['Rent', 'Home'] });
       PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1, categoryId: 'c1' }]);
       const { getByText, getByTestId, queryByText } = await render(<NotificationProcessingContentPanel />);
-      await waitFor(() => expect(getByTestId('pending-secondary-labels-p1')).toBeTruthy());
+      await waitFor(() => expect(getByTestId('pending-details-toggle-p1')).toBeTruthy());
+      await fireEvent.press(getByTestId('pending-details-toggle-p1'));
+      expect(getByTestId('pending-secondary-labels-p1')).toBeTruthy();
       expect(queryByText('Rent')).toBeNull();
 
       await fireEvent.press(getByText('save'));
@@ -245,7 +284,8 @@ describe('NotificationProcessingContentPanel', () => {
     it('sends the labels typed for this operation, one still being typed included', async () => {
       PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1, categoryId: 'c1' }]);
       const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
-      await waitFor(() => expect(getByTestId('pending-secondary-labels-p1')).toBeTruthy());
+      await waitFor(() => expect(getByTestId('pending-details-toggle-p1')).toBeTruthy());
+      await fireEvent.press(getByTestId('pending-details-toggle-p1'));
 
       const input = within(getByTestId('pending-secondary-labels-p1')).getByTestId('label-input-field');
       await fireEvent.changeText(input, 'Shoes,');
@@ -323,11 +363,25 @@ describe('NotificationProcessingContentPanel', () => {
     );
   });
 
-  it('lists the recent notifications and badges the bank-parseable one', async () => {
-    const { getAllByText, getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
+  it('lists the recent notifications, leading the bank one with what was read', async () => {
+    const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
     await waitFor(() => expect(getByText('New message')).toBeTruthy());
-    // The bank notification gets the "bank operation" badge; the chat one does not.
-    expect(getAllByText('notification_bank_badge')).toHaveLength(1);
+    // The bank row shows the shop and the amount; the chat row its own text.
+    const bankRow = getByTestId('feed-row-am.bank');
+    expect(within(bankRow).getByText('Narek Mehrabyan')).toBeTruthy();
+    expect(within(bankRow).getByText('−֏3,900')).toBeTruthy();
+    expect(within(getByTestId('feed-row-com.chat')).queryByText(/֏/)).toBeNull();
+  });
+
+  it('folds the review card name and labels behind one row', async () => {
+    PendingNotificationsDB.getPendingNotifications.mockResolvedValue([{ ...PENDING, accountId: 1, categoryId: 'c1' }]);
+    const { getByTestId } = await render(<NotificationProcessingContentPanel />);
+    await waitFor(() => expect(getByTestId('pending-details-toggle-p1')).toBeTruthy());
+    const toggle = getByTestId('pending-details-toggle-p1');
+    expect(toggle.props.accessibilityState).toEqual(expect.objectContaining({ expanded: false }));
+    await fireEvent.press(toggle);
+    expect(getByTestId('pending-details-toggle-p1').props.accessibilityState)
+      .toEqual(expect.objectContaining({ expanded: true }));
   });
 
   it('hides notifications from apps the user has filtered out', async () => {
@@ -537,13 +591,17 @@ describe('NotificationProcessingContentPanel', () => {
     it('offers a re-add action on a bank-parseable recent notification', async () => {
       const { getByText, getAllByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
       await waitFor(() => expect(getByText('New message')).toBeTruthy());
-      // Only the bank card (not the chat card) exposes the re-add action.
+      // The action sits in a row's unfolded details: open both rows.
+      await fireEvent.press(getByTestId('feed-row-am.bank'));
+      await fireEvent.press(getByTestId('feed-row-com.chat'));
+      // Only the bank row (not the chat row) exposes the re-add action.
       expect(getAllByText('bank_notifications_readd')).toHaveLength(1);
     });
 
     it('re-adds the operation and shows confirmation feedback', async () => {
       const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
-      await waitFor(() => expect(getByText('bank_notifications_readd')).toBeTruthy());
+      await waitFor(() => expect(getByTestId('feed-row-am.bank')).toBeTruthy());
+      await fireEvent.press(getByTestId('feed-row-am.bank'));
 
       fireEvent.press(getByText('bank_notifications_readd'));
       await waitFor(() =>

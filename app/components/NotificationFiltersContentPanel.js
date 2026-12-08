@@ -5,7 +5,10 @@ import { Text, Switch } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
-import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../styles/designTokens';
+import {
+  BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, HORIZONTAL_PADDING, SPACING,
+} from '../styles/designTokens';
+import { withAlpha } from '../utils/colorUtils';
 import {
   isBankNotificationsEnabled,
   setBankNotificationsEnabled,
@@ -28,19 +31,31 @@ import {
   togglePackageVisibility,
   isPackageHidden,
 } from '../services/notifications/notificationFilters';
-import { CARD_SURFACE, SECTION_LABEL } from '../styles/componentStyles';
+import { ensureCustomTemplatesLoaded } from '../services/notifications/customTemplates';
+import { appDisplayName, isBankApp } from '../services/notifications/appLabels';
+import {
+  BUTTON_PILL, BUTTON_TEXT, LIST_GROUP, LIST_ROW, LIST_ROW_SUBTITLE, LIST_ROW_TITLE, SECTION_LABEL,
+} from '../styles/componentStyles';
 import EmptyState from './EmptyState';
+import AppAvatar from './notifications/AppAvatar';
+
+// How many other (non-bank) apps show before "Show all": a phone collects
+// dozens, and the banks are the ones worth finding at a glance.
+const OTHER_APPS_PREVIEW = 5;
+const ICON_TILE = 36;
 
 /**
  * "Filters" page of the notification-processing panel (its rightmost tab).
  *
  * Groups the controls that govern what Penny does with notifications:
- *   1. Notification access: grant/manage the OS notification-listener permission.
- *   2. Process bank notifications: the toggle that turns purchase notifications
- *      into operations.
- *   3. App filters: every app Penny has seen (plus shipped defaults), each with a
- *      checkbox. Apps are shown by default; unchecking one hides its
- *      notifications from the feed on the main processing page.
+ *   1. Processing, one grouped list: notification access (grant/manage the OS
+ *      notification-listener permission), the toggle that turns purchase
+ *      notifications into operations, and background alerts.
+ *   2. App filters: every app Penny has seen (plus shipped defaults), each with a
+ *      checkbox, split into the banks Penny can read (a built-in parser or one of
+ *      the user's templates) and every other app. Apps are shown by default;
+ *      unchecking one hides its notifications from the feed. The other apps fold
+ *      to the first few behind "Show all".
  */
 export default function NotificationFiltersContentPanel({ active = true, bottomInset = 0 }) {
   const { colors } = useThemeColors();
@@ -56,6 +71,10 @@ export default function NotificationFiltersContentPanel({ active = true, bottomI
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [known, setKnown] = useState([]);
   const [hidden, setHidden] = useState([]);
+  // The user's templates: an app one of them reads is listed with the banks.
+  const [templates, setTemplates] = useState([]);
+  // Whether every other (non-bank) app is listed, not just the first few.
+  const [showAllOthers, setShowAllOthers] = useState(false);
   // Guards the async setters below from firing after the panel unmounts (it is
   // unmounted/remounted whenever the user toggles between the main and filters
   // views), which would otherwise update state on a dead component.
@@ -78,9 +97,14 @@ export default function NotificationFiltersContentPanel({ active = true, bottomI
     const recentList = Array.isArray(recent) ? recent : [];
     const knownList = await registerSeenPackages(recentList.map((n) => n.packageName));
     const hiddenList = await getHiddenPackages();
+    // Loaded here rather than read from the cache: this tab can be the first
+    // to need them, and an app read only by a template would otherwise be
+    // filed (and folded) under "Other apps".
+    const templateList = await ensureCustomTemplatesLoaded().catch(() => []);
     if (!mountedRef.current) return;
     setKnown(Array.isArray(knownList) ? knownList : []);
     setHidden(Array.isArray(hiddenList) ? hiddenList : []);
+    setTemplates(Array.isArray(templateList) ? templateList : []);
   }, []);
 
   useEffect(() => {
@@ -196,6 +220,14 @@ export default function NotificationFiltersContentPanel({ active = true, bottomI
     });
   }, [known, hidden]);
 
+  // Banks first, in a list of their own: they are the apps the feed is for.
+  const { bankApps, otherApps } = useMemo(() => {
+    const banks = [];
+    const others = [];
+    orderedApps.forEach((pkg) => (isBankApp(pkg, templates) ? banks : others).push(pkg));
+    return { bankApps: banks, otherApps: others };
+  }, [orderedApps, templates]);
+
   if (loading) {
     return (
       <View style={styles.centered}>
@@ -204,135 +236,196 @@ export default function NotificationFiltersContentPanel({ active = true, bottomI
     );
   }
 
+  const divider = (first) => (first ? null : {
+    borderTopColor: colors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  });
+
+  const renderAppRow = (pkg, index) => {
+    const checked = !isPackageHidden(pkg, hidden);
+    const name = appDisplayName(pkg);
+    return (
+      <TouchableOpacity
+        key={pkg}
+        onPress={() => handleToggleApp(pkg)}
+        style={[styles.row, divider(index === 0)]}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked }}
+        accessibilityLabel={name === pkg ? pkg : `${name}, ${pkg}`}
+        testID={`app-filter-${pkg}`}
+      >
+        <AppAvatar packageName={pkg} colors={colors} muted={!checked} size={ICON_TILE} />
+        <View style={styles.rowText}>
+          <Text style={[styles.rowTitle, { color: checked ? colors.text : colors.mutedText }]} numberOfLines={1}>
+            {name}
+          </Text>
+          {name !== pkg ? (
+            <Text style={[styles.rowSubtitle, { color: colors.mutedText }]} numberOfLines={1}>{pkg}</Text>
+          ) : null}
+        </View>
+        <Ionicons
+          name={checked ? 'checkbox' : 'square-outline'}
+          size={22}
+          color={checked ? colors.primary : colors.mutedText}
+        />
+      </TouchableOpacity>
+    );
+  };
+
+  const shownOthers = showAllOthers ? otherApps : otherApps.slice(0, OTHER_APPS_PREVIEW);
+  const foldedOthers = otherApps.length - shownOthers.length;
+  const accessTone = accessEnabled ? (colors.success || colors.income || colors.primary) : (colors.warning || colors.primary);
+
   return (
     <ScrollView
       style={styles.scroll}
       contentContainerStyle={{ paddingBottom: bottomInset, paddingHorizontal: HORIZONTAL_PADDING }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
     >
-      {/* ── Notification access ── */}
-      <View style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-        <Ionicons
-          name={accessEnabled ? 'checkmark-circle' : 'alert-circle-outline'}
-          size={22}
-          color={accessEnabled ? colors.income : colors.primary}
-        />
-        <View style={styles.rowText}>
-          <Text style={[styles.rowTitle, { color: colors.text }]}>
-            {t('notification_access') || 'Notification access'}
-          </Text>
-          <Text style={[styles.rowHint, { color: colors.mutedText }]}>
-            {accessEnabled
-              ? (t('notification_access_granted') || 'Penny can read notifications in the background.')
-              : (t('notification_access_hint') || 'Allow Penny to read notifications in the background')}
-          </Text>
-        </View>
-        <TouchableOpacity
-          onPress={openNotificationAccessSettings}
-          style={[styles.accessButton, { borderColor: colors.primary }]}
-          accessibilityRole="button"
-          testID="notification-access-button"
-        >
-          <Text style={[styles.accessButtonText, { color: colors.primary }]}>
-            {accessEnabled ? (t('manage') || 'Manage') : (t('grant_access') || 'Grant')}
-          </Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* ── Bank processing toggle ── */}
-      <View style={[styles.row, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-        <View style={styles.rowText}>
-          <Text style={[styles.rowTitle, { color: colors.text }]}>
-            {t('bank_notifications_enable') || 'Process bank notifications'}
-          </Text>
-          <Text style={[styles.rowHint, { color: colors.mutedText }]}>
-            {t('bank_notifications_enable_hint') ||
-              'Turn purchase notifications into operations automatically'}
-          </Text>
-        </View>
-        <Switch
-          value={enabled}
-          onValueChange={handleToggle}
-          color={colors.primary}
-          testID="bank-notifications-toggle"
-        />
-      </View>
-
-      {/* ── Background alerts ── */}
-      <View
-        style={[
-          styles.row,
-          { borderColor: colors.border, backgroundColor: colors.surface },
-          !enabled && styles.rowDisabled,
-        ]}
-      >
-        <View style={styles.rowText}>
-          <Text style={[styles.rowTitle, { color: colors.text }]}>
-            {t('bank_notifications_background_alerts') || 'Background alerts'}
-          </Text>
-          <Text style={[styles.rowHint, { color: colors.mutedText }]}>
-            {t('bank_notifications_background_alerts_hint') ||
-              'Check in the background and notify you when there are transactions to review'}
-          </Text>
-          {permissionDenied ? (
-            <Text style={[styles.rowHint, { color: colors.primary }]}>
-              {t('bank_notifications_permission_denied') ||
-                'Enable notifications in system settings to receive background alerts'}
+      {/* ── Processing ── */}
+      <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
+        {(t('notification_filter_processing') || 'Processing').toUpperCase()}
+      </Text>
+      <View style={[styles.group, { backgroundColor: colors.surface }]}>
+        <View style={styles.row}>
+          <View style={[styles.iconTile, { backgroundColor: withAlpha(accessTone, 0.18) }]}>
+            <Ionicons name={accessEnabled ? 'checkmark' : 'alert'} size={20} color={accessTone} />
+          </View>
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: colors.text }]}>
+              {t('notification_access') || 'Notification access'}
             </Text>
-          ) : null}
+            <Text style={[styles.rowSubtitle, { color: colors.mutedText }]}>
+              {accessEnabled
+                ? (t('notification_access_granted') || 'Penny can read notifications in the background.')
+                : (t('notification_access_hint') || 'Allow Penny to read notifications in the background')}
+            </Text>
+          </View>
+          <TouchableOpacity
+            onPress={openNotificationAccessSettings}
+            style={[
+              styles.pillButton,
+              accessEnabled
+                ? { backgroundColor: withAlpha(colors.primary, 0.16) }
+                : { backgroundColor: colors.primaryFill || colors.primary },
+            ]}
+            accessibilityRole="button"
+            testID="notification-access-button"
+          >
+            <Text
+              style={[
+                styles.pillButtonText,
+                { color: accessEnabled ? colors.primary : (colors.onPrimaryFill || '#ffffff') },
+              ]}
+            >
+              {accessEnabled ? (t('manage') || 'Manage') : (t('grant_access') || 'Grant')}
+            </Text>
+          </TouchableOpacity>
         </View>
-        <Switch
-          value={backgroundAlerts}
-          onValueChange={handleToggleBackgroundAlerts}
-          disabled={!enabled}
-          color={colors.primary}
-          testID="bank-notifications-background-alerts-toggle"
-        />
+
+        <View style={[styles.row, divider(false)]}>
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: colors.text }]}>
+              {t('bank_notifications_enable') || 'Process bank notifications'}
+            </Text>
+            <Text style={[styles.rowSubtitle, { color: colors.mutedText }]}>
+              {t('bank_notifications_enable_hint') ||
+                'Turn purchase notifications into operations automatically'}
+            </Text>
+          </View>
+          <Switch
+            value={enabled}
+            onValueChange={handleToggle}
+            color={colors.primary}
+            testID="bank-notifications-toggle"
+          />
+        </View>
+
+        <View style={[styles.row, divider(false), !enabled && styles.rowDisabled]}>
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: colors.text }]}>
+              {t('bank_notifications_background_alerts') || 'Background alerts'}
+            </Text>
+            <Text style={[styles.rowSubtitle, { color: colors.mutedText }]}>
+              {t('bank_notifications_background_alerts_hint') ||
+                'Check in the background and notify you when there are transactions to review'}
+            </Text>
+            {permissionDenied ? (
+              <Text style={[styles.rowSubtitle, { color: colors.warning || colors.primary }]}>
+                {t('bank_notifications_permission_denied') ||
+                  'Enable notifications in system settings to receive background alerts'}
+              </Text>
+            ) : null}
+          </View>
+          <Switch
+            value={backgroundAlerts}
+            onValueChange={handleToggleBackgroundAlerts}
+            disabled={!enabled}
+            color={colors.primary}
+            testID="bank-notifications-background-alerts-toggle"
+          />
+        </View>
       </View>
 
       {/* ── App filters ── */}
-      <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-        {(t('notification_filter_apps') || 'Apps').toUpperCase()}
-      </Text>
-      <Text style={[styles.sectionHint, { color: colors.mutedText }]}>
-        {t('notification_filter_apps_hint') ||
-          'Uncheck an app to hide its notifications from the feed'}
-      </Text>
-
       {known.length === 0 ? (
-        <EmptyState
-          icon="apps-outline"
-          iconSet="ionicons"
-          iconSize={40}
-          fill={false}
-          style={styles.emptyState}
-          message={t('notification_filter_apps_empty') ||
-            "No apps yet. They'll appear here as notifications arrive."}
-        />
+        <>
+          <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
+            {(t('notification_filter_apps') || 'Apps').toUpperCase()}
+          </Text>
+          <EmptyState
+            icon="apps-outline"
+            iconSet="ionicons"
+            iconSize={40}
+            fill={false}
+            style={styles.emptyState}
+            message={t('notification_filter_apps_empty') ||
+              "No apps yet. They'll appear here as notifications arrive."}
+          />
+        </>
       ) : (
-        orderedApps.map((pkg) => {
-          const checked = !isPackageHidden(pkg, hidden);
-          return (
-            <TouchableOpacity
-              key={pkg}
-              onPress={() => handleToggleApp(pkg)}
-              style={[styles.appRow, { borderColor: colors.border, backgroundColor: colors.surface }]}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked }}
-              accessibilityLabel={pkg}
-              testID={`app-filter-${pkg}`}
-            >
-              <Ionicons
-                name={checked ? 'checkbox' : 'square-outline'}
-                size={22}
-                color={checked ? colors.primary : colors.mutedText}
-              />
-              <Text style={[styles.appName, { color: colors.text }]} numberOfLines={1}>
-                {pkg}
+        <>
+          {bankApps.length > 0 && (
+            <>
+              <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
+                {`${(t('notification_filter_banks') || 'Banks').toUpperCase()} · ${bankApps.length}`}
               </Text>
-            </TouchableOpacity>
-          );
-        })
+              <View style={[styles.group, { backgroundColor: colors.surface }]}>
+                {bankApps.map(renderAppRow)}
+              </View>
+            </>
+          )}
+          {otherApps.length > 0 && (
+            <>
+              <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
+                {`${(t('notification_filter_other_apps') || 'Other apps').toUpperCase()} · ${otherApps.length}`}
+              </Text>
+              <View style={[styles.group, { backgroundColor: colors.surface }]}>
+                {shownOthers.map(renderAppRow)}
+                {(foldedOthers > 0 || (showAllOthers && otherApps.length > OTHER_APPS_PREVIEW)) && (
+                  <TouchableOpacity
+                    onPress={() => setShowAllOthers((v) => !v)}
+                    style={[styles.row, styles.moreRow, divider(false)]}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: showAllOthers }}
+                    testID="app-filter-show-all"
+                  >
+                    <Text style={[styles.moreText, { color: colors.primary }]}>
+                      {showAllOthers
+                        ? (t('notification_filter_show_less') || 'Show fewer')
+                        : (t('notification_filter_show_all') || 'Show all {count}').replace('{count}', String(otherApps.length))}
+                    </Text>
+                    <Ionicons name={showAllOthers ? 'chevron-up' : 'chevron-down'} size={18} color={colors.primary} />
+                  </TouchableOpacity>
+                )}
+              </View>
+            </>
+          )}
+          <Text style={[styles.sectionHint, { color: colors.mutedText }]}>
+            {t('notification_filter_apps_hint') ||
+              'Uncheck an app to hide its notifications from the feed'}
+          </Text>
+        </>
       )}
     </ScrollView>
   );
@@ -346,30 +439,6 @@ NotificationFiltersContentPanel.propTypes = {
 };
 
 const styles = StyleSheet.create({
-  accessButton: {
-    borderRadius: BORDER_RADIUS.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
-  },
-  accessButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  appName: {
-    flex: 1,
-    fontSize: FONT_SIZE.md,
-    fontWeight: '500',
-  },
-  appRow: {
-    alignItems: 'center',
-    borderRadius: BORDER_RADIUS.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    marginBottom: SPACING.sm,
-    padding: SPACING.md,
-  },
   centered: {
     alignItems: 'center',
     flex: 1,
@@ -382,41 +451,45 @@ const styles = StyleSheet.create({
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingVertical: SPACING.xl,
   },
-  row: {
-    ...CARD_SURFACE,
+  group: LIST_GROUP,
+  iconTile: {
     alignItems: 'center',
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    marginTop: SPACING.md,
-    padding: SPACING.md,
+    borderRadius: BORDER_RADIUS.md,
+    height: ICON_TILE,
+    justifyContent: 'center',
+    width: ICON_TILE,
   },
+  moreRow: {
+    justifyContent: 'space-between',
+  },
+  moreText: {
+    fontSize: FONT_SIZE.md,
+    fontWeight: FONT_WEIGHT.semibold,
+  },
+  pillButton: BUTTON_PILL,
+  pillButtonText: BUTTON_TEXT,
+  row: LIST_ROW,
   rowDisabled: {
     opacity: 0.5,
   },
-  rowHint: {
-    fontSize: FONT_SIZE.sm,
-    lineHeight: 17,
-    marginTop: 2,
-  },
+  rowSubtitle: LIST_ROW_SUBTITLE,
   rowText: {
     flex: 1,
-    marginRight: SPACING.sm,
+    minWidth: 0,
   },
-  rowTitle: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
+  rowTitle: LIST_ROW_TITLE,
   scroll: {
     flex: 1,
   },
   sectionHint: {
     fontSize: FONT_SIZE.sm,
     lineHeight: 17,
-    marginBottom: SPACING.sm,
+    marginTop: SPACING.sm,
+    paddingHorizontal: SPACING.xs,
   },
   sectionTitle: {
     ...SECTION_LABEL,
-    marginBottom: SPACING.xs,
-    marginTop: SPACING.lg,
+    marginBottom: SPACING.sm,
+    marginTop: SPACING.xl,
   },
 });

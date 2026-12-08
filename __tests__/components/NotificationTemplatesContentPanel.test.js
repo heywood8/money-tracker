@@ -4,6 +4,7 @@
  */
 
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import NotificationTemplatesContentPanel from '../../app/components/NotificationTemplatesContentPanel';
 import * as customTemplates from '../../app/services/notifications/customTemplates';
@@ -67,8 +68,11 @@ describe('the list', () => {
   it('shows each custom template with its app and extracted fields', async () => {
     await renderPanel();
     await waitFor(() => expect(screen.getByText('ACBA purchase')).toBeTruthy());
-    expect(screen.getByText('com.acba.mobile')).toBeTruthy();
-    expect(screen.getByText(/notification_template_field_amount/)).toBeTruthy();
+    // The app by name rather than package, with the default category beside it.
+    expect(screen.getByText('Acba · Food')).toBeTruthy();
+    // The fields it reads, in the bar's order whatever order they were marked in.
+    expect(screen.getByText('notification_template_field_amount · notification_template_field_merchant'))
+      .toBeTruthy();
     // "PURCHASE" is both this template's trigger badge and a built-in Ameria
     // kind further down the list, so both are expected.
     expect(screen.getAllByText('PURCHASE').length).toBeGreaterThanOrEqual(1);
@@ -80,8 +84,25 @@ describe('the list', () => {
     await waitFor(() => expect(screen.getByText('Ameriabank')).toBeTruthy());
     expect(screen.getByText('Tinkoff / T-Bank')).toBeTruthy();
     // …with the kinds each one recognizes.
-    expect(screen.getByText('ATM CASH')).toBeTruthy();
-    expect(screen.getByText('ПОКУПКА')).toBeTruthy();
+    expect(screen.getByText(/ATM CASH/)).toBeTruthy();
+    expect(screen.getByText(/ПОКУПКА/)).toBeTruthy();
+  });
+
+  it('unfolds a built-in parser\'s kinds on tap', async () => {
+    customTemplates.reloadCustomTemplates.mockResolvedValue([]);
+    await renderPanel();
+    const kinds = await waitFor(() => screen.getByText(/ATM CASH/));
+    expect(kinds.props.numberOfLines).toBe(1);
+    const row = screen.getByLabelText(/^Ameriabank,/);
+    await fireEvent.press(row);
+    expect(screen.getByText(/ATM CASH/).props.numberOfLines).toBeUndefined();
+  });
+
+  it('dims the name of a template that is switched off', async () => {
+    customTemplates.reloadCustomTemplates.mockResolvedValue([{ ...TEMPLATE, enabled: false }]);
+    await renderPanel();
+    const name = await waitFor(() => screen.getByText('ACBA purchase'));
+    expect(StyleSheet.flatten(name.props.style).color).toBe('#888');
   });
 
   it('invites the user to build one when they have none', async () => {
@@ -121,6 +142,17 @@ describe('deleting a template', () => {
     await waitFor(() => expect(customTemplates.deleteCustomTemplate).toHaveBeenCalledWith('tpl-1'));
   });
 
+  it('can be armed by a screen reader, which cannot swipe', async () => {
+    await renderPanel({ onEdit: jest.fn() });
+    await waitFor(() => expect(screen.getByText('ACBA purchase')).toBeTruthy());
+
+    await fireEvent(screen.getByTestId('template-edit-tpl-1'), 'accessibilityAction', {
+      nativeEvent: { actionName: 'delete' },
+    });
+    await fireEvent.press(screen.getByTestId('template-delete-confirm-tpl-1'));
+    await waitFor(() => expect(customTemplates.deleteCustomTemplate).toHaveBeenCalledWith('tpl-1'));
+  });
+
   it('can be backed out of', async () => {
     await renderPanel();
     await waitFor(() => expect(screen.getByText('ACBA purchase')).toBeTruthy());
@@ -133,7 +165,7 @@ describe('deleting a template', () => {
 });
 
 describe('editing', () => {
-  it('hands the template back to the host', async () => {
+  it('hands the template back to the host on a row tap', async () => {
     const onEdit = jest.fn();
     await renderPanel({ onEdit });
     await waitFor(() => expect(screen.getByText('ACBA purchase')).toBeTruthy());

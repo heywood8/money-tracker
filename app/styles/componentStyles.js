@@ -110,6 +110,17 @@ export const BUTTON_COMPACT = {
   paddingHorizontal: SPACING.md,
 };
 
+// A compact button with fully rounded ends: the M3 shape for in-row and
+// in-card actions (Skip / Add, Re-add, Remove binding). Hosts add a fill or a
+// border.
+export const BUTTON_PILL = {
+  ...BUTTON_COMPACT,
+  borderRadius: BORDER_RADIUS.pill,
+  flexDirection: 'row',
+  gap: SPACING.xs,
+  paddingHorizontal: SPACING.lg,
+};
+
 export const BUTTON_TEXT = {
   fontSize: FONT_SIZE.md,
   fontWeight: FONT_WEIGHT.semibold,
@@ -133,4 +144,47 @@ export const BADGE = {
 export const BADGE_TEXT = {
   fontSize: FONT_SIZE.xs,
   fontWeight: FONT_WEIGHT.bold,
+};
+
+/**
+ * Grouped list — a run of related rows on one rounded surface, divided by
+ * hairlines, the way Android's own settings and Material 3 lists group them.
+ *
+ * For a list whose rows are peers (a day's notifications, an account's cards,
+ * a page of toggles): one surface reads as "these belong together", where a
+ * separate bordered card per row made every row compete with its neighbours
+ * and spent a border and a margin on each. No border of its own: the surface
+ * colour against the page background is the separation. `overflow: hidden`
+ * clips the rows' own backgrounds (a swipe action, a pressed state) to the
+ * rounded corners.
+ */
+export const LIST_GROUP = {
+  borderRadius: BORDER_RADIUS.lg,
+  overflow: 'hidden',
+};
+
+/**
+ * A row inside a LIST_GROUP: leading slot, text column, trailing slot. The
+ * host draws the divider (`borderTopWidth: StyleSheet.hairlineWidth` on every
+ * row after the first) since only it knows which row is first.
+ */
+export const LIST_ROW = {
+  alignItems: 'center',
+  flexDirection: 'row',
+  gap: SPACING.md,
+  minHeight: HEIGHTS.listItem,
+  paddingHorizontal: SPACING.lg,
+  paddingVertical: SPACING.md,
+};
+
+// M3's list-item headline (16sp, medium) over a denser supporting line than
+// M3's 14sp: these rows carry a status or an app name there, not prose.
+export const LIST_ROW_TITLE = {
+  fontSize: FONT_SIZE.base,
+  fontWeight: FONT_WEIGHT.medium,
+};
+
+export const LIST_ROW_SUBTITLE = {
+  fontSize: FONT_SIZE.sm,
+  marginTop: 2,
 };

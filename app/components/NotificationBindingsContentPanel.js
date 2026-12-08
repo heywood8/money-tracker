@@ -13,12 +13,17 @@ import CategoryGridSelector from './CategoryGridSelector';
 import FormInput from './FormInput';
 import { getCategoryDisplayName } from '../utils/categoryUtils';
 import { parseCardMasks, cardMaskLast4 } from '../utils/cardMask';
-import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../styles/designTokens';
+import { withAlpha } from '../utils/colorUtils';
+import { appDisplayName } from '../services/notifications/appLabels';
+import {
+  BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, HEIGHTS, HORIZONTAL_PADDING, SPACING,
+} from '../styles/designTokens';
 import {
   getAllMerchantRules,
   clearMerchantRuleCategory,
   clearMerchantRuleLabel,
   clearMerchantRuleSkipCategory,
+  deleteMerchantRule,
   upsertMerchantRule,
   upsertMerchantLabel,
   upsertMerchantSkipCategory,
@@ -30,34 +35,44 @@ import {
   clearAtmTargetAccount,
 } from '../services/notifications/processBankNotifications';
 import {
-  BUTTON_COMPACT, BUTTON_TEXT, CARD_SURFACE, CHIP, CHIP_TEXT, SECTION_LABEL,
+  BUTTON_PILL, BUTTON_TEXT, CHIP, CHIP_TEXT, LIST_GROUP, LIST_ROW, LIST_ROW_SUBTITLE,
+  LIST_ROW_TITLE, SECTION_LABEL,
 } from '../styles/componentStyles';
 import EmptyState from './EmptyState';
+
+// The square behind a row's icon, and the indent that lines an unfolded
+// editor up with the row's text.
+const ICON_TILE = 36;
+const EDITOR_INDENT = SPACING.lg + ICON_TILE + SPACING.md;
+const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+
+// A card chip names the card the way the feed does ("•• 7027"); a mask with no
+// four digits to show is shown as stored.
+const cardChipLabel = (mask) => {
+  const last4 = cardMaskLast4(mask);
+  return last4 ? `•• ${last4}` : mask;
+};
 
 /**
  * "Bindings" page of the notification-processing panel (its second tab).
  *
  * Surfaces the associations Penny learns while processing bank notifications so
- * the user can review and edit them in one place, grouped by kind:
+ * the user can review and edit them in one place, as two grouped lists:
  *
- *   1. Card bindings: which account each card mask maps to, plus the cash account
- *      ATM withdrawals are booked into. Learned the first time a card / ATM
- *      notification is resolved; a card can also be bound by hand here.
- *   2. Category bindings: merchant -> category rules that auto-categorize future
- *      notifications from the same shop, plus merchants marked "don't bind to
- *      category" on a review card (the one place that mark can be lifted: remove
- *      it, or pick a category to bind instead). A bound merchant can be switched
- *      to "don't bind" here too, from the top of its unfolded category grid.
- *   3. Name bindings: merchant -> custom-name overrides that relabel a shop's
- *      transactions (e.g. "ECOSENSE BYUZAND" -> "Ecosense").
+ *   1. Cards by account: one row per account, its bound cards as chips, and a
+ *      last row for the cash account ATM withdrawals are booked into. Tapping a
+ *      chip unfolds that card's editor under the row (move it to another account,
+ *      or remove it); "+ Card" binds one by hand.
+ *   2. Merchants: one row per merchant rule, its custom name over the shop's raw
+ *      name and its category as a pill. Tapping a row unfolds its editor: the
+ *      category (the shared tile grid, with "don't bind to category" on top), the
+ *      name, and removing the binding.
  *
  * Card bindings live on the account rows (AccountsDB); the ATM target is a
  * preference; category and name bindings share the notification_merchant_rules
  * table (one row may carry both). Merchant rules are ordered most-recently-matched
- * first, so a binding re-hit by a new notification floats to the top even when its
- * category/label were unchanged. Each row can be re-pointed or removed (removal is
- * two-tap: tap the trash, then confirm). A search box filters every section, and
- * the card section can add a binding by hand.
+ * first, so a binding re-hit by a new notification floats to the top. Removal is
+ * two-tap (Remove, then Delete). A search box filters both lists.
  */
 export default function NotificationBindingsContentPanel({ active = true, bottomInset = 0 }) {
   const { colors } = useThemeColors();
@@ -83,6 +98,12 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
   const [addingCard, setAddingCard] = useState(false);
   const [newCardAccountId, setNewCardAccountId] = useState(null);
   const [newCardMask, setNewCardMask] = useState('');
+  // The unfolded editor in each list, one at a time so the lists stay
+  // scannable: a card (`${accountId}|${mask}`, or 'atm') and a merchant rule id.
+  const [openCard, setOpenCard] = useState(null);
+  const [openMerchantId, setOpenMerchantId] = useState(null);
+  // The merchant whose category grid is unfolded inside its editor.
+  const [expandedCategoryRuleId, setExpandedCategoryRuleId] = useState(null);
 
   // Guards async setters from firing after the panel unmounts (it is remounted
   // when the notification panel closes or the template editor takes over).
@@ -93,10 +114,6 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
     () => accounts.map((a) => ({ label: a.name, subLabel: a.currency, value: a.id })),
     [accounts],
   );
-
-  // The category binding whose tile grid is unfolded (a rule id), or null. Only
-  // one grid is open at a time so the list stays scannable.
-  const [expandedCategoryRuleId, setExpandedCategoryRuleId] = useState(null);
 
   const categoriesById = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
@@ -210,10 +227,6 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
   }, [accounts]);
 
   // ── Category bindings ──
-  const categoryBindings = useMemo(
-    () => rules.filter((r) => r.categoryId || r.skipCategory),
-    [rules],
-  );
   const skipCategoryLabel = t('bank_notifications_skip_category_binding') || 'Don’t bind to category';
 
   const handleChangeCategory = useCallback(async (rule, categoryId) => {
@@ -233,16 +246,20 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
     await reload();
   }, [reload]);
 
-  const handleRemoveCategory = useCallback(async (rule) => {
-    // Removing a "don't bind" mark lets the merchant learn a category again.
+  // Drop just the category (or the "don't bind" mark, so the merchant learns
+  // one again), keeping the name. A rule left with nothing goes entirely.
+  const handleClearCategory = useCallback(async (rule) => {
+    setExpandedCategoryRuleId(null);
     if (rule.skipCategory) await clearMerchantRuleSkipCategory(rule.id);
     else await clearMerchantRuleCategory(rule.id);
     await reload();
   }, [reload]);
 
-  // ── Name bindings ──
-  const labelBindings = useMemo(
-    () => rules.filter((r) => r.labelOverride),
+  // ── Merchant bindings ──
+  // One row per merchant rule, whatever it carries: a category, a "don't bind"
+  // mark, a custom name, or a name and a category at once.
+  const merchantBindings = useMemo(
+    () => rules.filter((r) => r.categoryId || r.skipCategory || r.labelOverride),
     [rules],
   );
 
@@ -262,8 +279,12 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
     await reload();
   }, [labelDrafts, reload]);
 
-  const handleRemoveLabel = useCallback(async (rule) => {
-    await clearMerchantRuleLabel(rule.id);
+  // Removing a merchant's binding drops the whole rule: its category (or its
+  // "don't bind" mark, so it can learn one again) and its name alike. A name
+  // alone goes by clearing the name field.
+  const handleRemoveMerchant = useCallback(async (rule) => {
+    setOpenMerchantId(null);
+    await deleteMerchantRule(rule.id);
     setLabelDrafts((prev) => {
       const next = { ...prev };
       delete next[rule.id];
@@ -304,31 +325,42 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
       : cardBindings),
     [cardBindings, matches, isSearching],
   );
-  const visibleCategories = useMemo(
-    () => (isSearching
-      ? categoryBindings.filter(
-        (r) => matches(
-          r.merchant,
-          r.skipCategory ? skipCategoryLabel : getCategoryDisplayName(r.categoryId, categories, t),
-        ),
-      )
-      : categoryBindings),
-    [categoryBindings, matches, categories, t, isSearching, skipCategoryLabel],
+  const categoryText = useCallback(
+    (rule) => {
+      if (rule.skipCategory) return skipCategoryLabel;
+      return rule.categoryId ? getCategoryDisplayName(rule.categoryId, categories, t) : '';
+    },
+    [categories, t, skipCategoryLabel],
   );
-  const visibleLabels = useMemo(
+  const visibleMerchants = useMemo(
     () => (isSearching
-      ? labelBindings.filter((r) => matches(r.merchant, r.labelOverride))
-      : labelBindings),
-    [labelBindings, matches, isSearching],
+      ? merchantBindings.filter((r) => matches(r.merchant, r.labelOverride, categoryText(r)))
+      : merchantBindings),
+    [merchantBindings, matches, isSearching, categoryText],
   );
+  // The cards grouped under their accounts, in the accounts' own order: an
+  // account is one row however many cards it holds.
+  const cardGroups = useMemo(() => {
+    const groups = [];
+    const byAccount = new Map();
+    visibleCards.forEach(({ account, mask }) => {
+      let group = byAccount.get(account.id);
+      if (!group) {
+        group = { account, masks: [] };
+        byAccount.set(account.id, group);
+        groups.push(group);
+      }
+      group.masks.push(mask);
+    });
+    return groups;
+  }, [visibleCards]);
   const atmVisible = atmAccount
     && matches(t('notification_bindings_atm'), accountName(atmAccount.id));
 
-  const hasAnyBinding = cardBindings.length > 0 || !!atmAccount
-    || categoryBindings.length > 0 || labelBindings.length > 0;
+  const hasAnyBinding = cardBindings.length > 0 || !!atmAccount || merchantBindings.length > 0;
   const noSearchResults = isSearching
-    && visibleCards.length === 0 && !atmVisible
-    && visibleCategories.length === 0 && visibleLabels.length === 0;
+    && visibleCards.length === 0 && !atmVisible && visibleMerchants.length === 0;
+
 
   if (loading) {
     return (
@@ -338,29 +370,33 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
     );
   }
 
-  // Two-tap delete control: a muted trash arms the row; once armed it becomes a
-  // cancel + a coloured confirm so a stray tap never silently drops a binding.
-  const renderRemoveControl = (rowKey, onConfirm, label) => {
+  const removeLabel = t('notification_bindings_remove') || 'Remove binding';
+
+  // Two-tap delete control: "Remove" arms the row; once armed it becomes
+  // Cancel + a filled Delete, so a stray tap never silently drops a binding.
+  const renderRemoveControl = (rowKey, onConfirm) => {
     if (pendingDelete === rowKey) {
       return (
         <View style={styles.confirmRow}>
           <TouchableOpacity
             onPress={() => setPendingDelete(null)}
-            style={styles.removeButton}
+            style={styles.pillButton}
             accessibilityRole="button"
             accessibilityLabel={t('cancel') || 'Cancel'}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            hitSlop={HIT_SLOP}
           >
-            <Ionicons name="close" size={20} color={colors.mutedText} />
+            <Text style={[styles.pillButtonText, { color: colors.primary }]}>{t('cancel') || 'Cancel'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => { setPendingDelete(null); onConfirm(); }}
-            style={styles.removeButton}
+            style={[styles.pillButton, { backgroundColor: colors.destructive }]}
             accessibilityRole="button"
             accessibilityLabel={t('delete') || 'Delete'}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+            hitSlop={HIT_SLOP}
           >
-            <Ionicons name="trash" size={20} color={colors.destructive} />
+            <Text style={[styles.pillButtonText, { color: colors.onDestructive || '#ffffff' }]}>
+              {t('delete') || 'Delete'}
+            </Text>
           </TouchableOpacity>
         </View>
       );
@@ -368,100 +404,329 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
     return (
       <TouchableOpacity
         onPress={() => setPendingDelete(rowKey)}
-        style={styles.removeButton}
+        style={styles.pillButton}
         accessibilityRole="button"
-        accessibilityLabel={label}
-        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        accessibilityLabel={removeLabel}
+        hitSlop={HIT_SLOP}
       >
-        <Ionicons name="trash-outline" size={20} color={colors.mutedText} />
+        <Ionicons name="trash-outline" size={16} color={colors.destructive} />
+        <Text style={[styles.pillButtonText, { color: colors.destructive }]}>{removeLabel}</Text>
       </TouchableOpacity>
     );
   };
 
-  const renderSectionTitle = (titleKey, fallback, count, inRow = false) => (
-    <Text style={[styles.sectionTitle, inRow && styles.sectionTitleInRow, { color: colors.mutedText }]}>
-      {`${(t(titleKey) || fallback).toUpperCase()}  ·  ${count}`}
-    </Text>
+  const renderSectionHeader = (title, count, action = null) => (
+    <View style={styles.sectionHeaderRow}>
+      <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
+        {`${title.toUpperCase()} · ${count}`}
+      </Text>
+      {action}
+    </View>
   );
 
-  // A binding row: an icon + key on top, a picker "field" (chip style, left
-  // aligned with a chevron — not a centred button) below, and the delete control.
-  const renderPickerRow = (rowKey, icon, keyText, pickerProps, onRemove) => (
-    <View
-      key={rowKey}
-      style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+  const divider = (first) => (first ? null : {
+    borderTopColor: colors.border,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  });
+
+  const renderIconTile = (icon, hue) => (
+    <View style={[styles.iconTile, { backgroundColor: withAlpha(hue, 0.18) }]}>
+      <Ionicons name={icon} size={20} color={hue} />
+    </View>
+  );
+
+  // A chip that unfolds an editor under its row: a card, or the ATM account.
+  const renderChip = ({ key, label, open, onPress, testID, tone = colors.primary, a11yLabel }) => (
+    <TouchableOpacity
+      key={key}
+      onPress={onPress}
+      style={[
+        styles.chip,
+        open
+          ? { backgroundColor: withAlpha(tone, 0.18), borderColor: tone }
+          : { backgroundColor: colors.background, borderColor: colors.border },
+      ]}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: open }}
+      accessibilityLabel={a11yLabel || label}
+      hitSlop={{ top: 6, bottom: 6 }}
+      testID={testID}
     >
-      <View style={styles.cardTitleRow}>
-        <View style={styles.cardTitleText}>
-          <Ionicons name={icon} size={16} color={colors.mutedText} />
-          <Text style={[styles.bindingKey, { color: colors.text }]} numberOfLines={1}>
-            {keyText}
-          </Text>
+      <Text style={[styles.chipText, { color: open ? tone : colors.text }]} numberOfLines={1}>
+        {label}
+      </Text>
+    </TouchableOpacity>
+  );
+
+  // The account picker every card editor (and the ATM's) opens with.
+  const renderAccountPicker = (value, onValueChange, leftText) => (
+    <View style={[styles.pickerWrap, { borderColor: colors.border, backgroundColor: colors.background }]}>
+      <SimplePicker
+        value={value}
+        onValueChange={onValueChange}
+        items={accountItems}
+        colors={colors}
+        leftIcon={leftText ? undefined : 'wallet-outline'}
+        leftText={leftText}
+        closeLabel={t('close') || 'Close'}
+      />
+    </View>
+  );
+
+  const renderCardGroupRow = ({ account, masks }, index) => {
+    const openHere = masks.find((mask) => openCard === `${account.id}|${mask}`);
+    return (
+      <View key={`account-${account.id}`} style={divider(index === 0)}>
+        <View style={styles.row}>
+          {renderIconTile('card-outline', colors.primary)}
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={1}>{account.name}</Text>
+            {!!account.currency && (
+              <Text style={[styles.rowSubtitle, { color: colors.mutedText }]}>{account.currency}</Text>
+            )}
+          </View>
+          <View style={styles.chips}>
+            {masks.map((mask) => {
+              const key = `${account.id}|${mask}`;
+              return renderChip({
+                key,
+                label: cardChipLabel(mask),
+                a11yLabel: mask,
+                open: openCard === key,
+                onPress: () => {
+                  setPendingDelete(null);
+                  setOpenCard(openCard === key ? null : key);
+                },
+                testID: `binding-card-${account.id}-${mask}`,
+              });
+            })}
+          </View>
         </View>
-        {onRemove}
+        {openHere != null && (
+          <View style={styles.editor} testID={`binding-card-editor-${account.id}`}>
+            <View style={styles.editorHeader}>
+              <Text style={[styles.editorTitle, { color: colors.text }]} numberOfLines={1}>{openHere}</Text>
+              {renderRemoveControl(`card-${account.id}-${openHere}`, () => {
+                setOpenCard(null);
+                handleRemoveCard(account, openHere);
+              })}
+            </View>
+            {renderAccountPicker(account.id, (v) => {
+              setOpenCard(null);
+              handleReassignCard(account, openHere, v);
+            })}
+          </View>
+        )}
       </View>
-      <View style={[styles.pickerWrap, { borderColor: colors.border, backgroundColor: colors.background }]}>
+    );
+  };
+
+  const renderAtmRow = (first) => {
+    const open = openCard === 'atm';
+    const atmName = atmAccount ? (accountName(atmAccount.id) || atmAccount.name) : null;
+    return (
+      <View key="atm" style={divider(first)}>
+        <View style={styles.row}>
+          {renderIconTile('cash-outline', colors.success || colors.primary)}
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={1}>
+              {t('notification_bindings_atm') || 'ATM cash account'}
+            </Text>
+            <Text style={[styles.rowSubtitle, { color: colors.mutedText }]} numberOfLines={1}>
+              {t('notification_bindings_atm_hint') || 'Cash withdrawals are booked here'}
+            </Text>
+          </View>
+          {renderChip({
+            key: 'atm',
+            label: atmName || t('notification_bindings_atm_assign') || 'Assign account',
+            open,
+            tone: colors.success || colors.primary,
+            onPress: () => {
+              setPendingDelete(null);
+              setOpenCard(open ? null : 'atm');
+            },
+            testID: 'binding-atm',
+          })}
+        </View>
+        {open && (
+          <View style={styles.editor}>
+            {!!atmAccount && (
+              <View style={styles.editorHeaderEnd}>
+                {renderRemoveControl('atm-target', () => {
+                  setOpenCard(null);
+                  handleRemoveAtm();
+                })}
+              </View>
+            )}
+            {renderAccountPicker(
+              atmAccount ? atmAccount.id : null,
+              (v) => {
+                setOpenCard(null);
+                handleChangeAtm(v);
+              },
+              atmAccount ? undefined : (t('notification_bindings_atm_assign') || 'Assign account'),
+            )}
+          </View>
+        )}
+      </View>
+    );
+  };
+
+  const renderAddCardEditor = () => (
+    <View style={[styles.addCard, { backgroundColor: colors.surface }]}>
+      <View style={[styles.pickerWrap, styles.addFirstField, { borderColor: colors.border, backgroundColor: colors.background }]}>
         <SimplePicker
-          {...pickerProps}
+          value={newCardAccountId}
+          onValueChange={setNewCardAccountId}
+          items={accountItems}
           colors={colors}
+          leftIcon="wallet-outline"
           closeLabel={t('close') || 'Close'}
         />
+      </View>
+      <FormInput
+        value={newCardMask}
+        onChangeText={setNewCardMask}
+        placeholder={t('notification_bindings_card_last4') || 'Last 4 digits'}
+        keyboardType="number-pad"
+      />
+      <View style={styles.editorActions}>
+        <TouchableOpacity
+          onPress={() => setAddingCard(false)}
+          style={styles.pillButton}
+          accessibilityRole="button"
+          accessibilityLabel={t('cancel') || 'Cancel'}
+        >
+          <Text style={[styles.pillButtonText, { color: colors.primary }]}>{t('cancel') || 'Cancel'}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={handleAddCard}
+          disabled={!cardMaskLast4(newCardMask)}
+          style={[
+            styles.pillButton,
+            {
+              backgroundColor: cardMaskLast4(newCardMask)
+                ? (colors.primaryFill || colors.primary)
+                : colors.border,
+            },
+          ]}
+          accessibilityRole="button"
+          accessibilityLabel={t('save') || 'Save'}
+          accessibilityState={{ disabled: !cardMaskLast4(newCardMask) }}
+        >
+          <Text style={[styles.pillButtonText, { color: colors.onPrimaryFill || '#ffffff' }]}>
+            {t('save') || 'Save'}
+          </Text>
+        </TouchableOpacity>
       </View>
     </View>
   );
 
-  // A category binding row. Categories are a tree, so the picker is the shared
-  // tile grid with folder drill-down, unfolded inline under the field rather than
-  // a flat list in a bottom sheet.
-  const renderCategoryRow = (rule) => {
-    const rowKey = `cat-${rule.id}`;
-    const expanded = expandedCategoryRuleId === rule.id;
-    const categoryType = categoriesById.get(rule.categoryId)?.categoryType === 'income' ? 'income' : 'expense';
+  // A merchant row: the name the shop's operations get over its raw name (or
+  // the bank app, when it keeps its own), and its category as a pill.
+  const renderMerchantRow = (rule, index) => {
+    const open = openMerchantId === rule.id;
+    const category = categoryText(rule);
+    const subtitle = rule.labelOverride
+      ? rule.merchant
+      : (rule.packageName ? appDisplayName(rule.packageName) : null);
     return (
-      <View
-        key={rowKey}
-        style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
-      >
-        <View style={styles.cardTitleRow}>
-          <View style={styles.cardTitleText}>
-            <Ionicons name="storefront-outline" size={16} color={colors.mutedText} />
-            <Text style={[styles.bindingKey, { color: colors.text }]} numberOfLines={1}>
-              {rule.merchant}
-            </Text>
-          </View>
-          {renderRemoveControl(
-            rowKey,
-            () => handleRemoveCategory(rule),
-            t('notification_bindings_remove') || 'Remove binding',
-          )}
-        </View>
+      <View key={`merchant-${rule.id}`} style={divider(index === 0)}>
         <TouchableOpacity
-          onPress={() => setExpandedCategoryRuleId(expanded ? null : rule.id)}
-          style={[styles.pickerWrap, styles.categoryField, { borderColor: colors.border, backgroundColor: colors.background }]}
+          onPress={() => {
+            setPendingDelete(null);
+            setExpandedCategoryRuleId(null);
+            setOpenMerchantId(open ? null : rule.id);
+          }}
+          style={[styles.row, styles.merchantRow]}
           accessibilityRole="button"
-          accessibilityState={{ expanded }}
-          accessibilityLabel={t('category') || 'Category'}
-          testID={`binding-category-field-${rule.id}`}
+          accessibilityState={{ expanded: open }}
+          accessibilityLabel={[rule.labelOverride || rule.merchant, subtitle, category].filter(Boolean).join(', ')}
+          testID={`binding-merchant-${rule.id}`}
         >
-          <Ionicons
-            name={rule.skipCategory ? 'remove-circle-outline' : 'pricetag-outline'}
-            size={16}
-            color={colors.mutedText}
-          />
-          <Text
-            style={[
-              styles.categoryFieldText,
-              { color: rule.skipCategory ? colors.mutedText : colors.text },
-            ]}
-            numberOfLines={1}
-          >
-            {rule.skipCategory
-              ? skipCategoryLabel
-              : getCategoryDisplayName(rule.categoryId, categories, t)}
-          </Text>
-          <Ionicons name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.mutedText} />
+          <View style={styles.rowText}>
+            <Text style={[styles.rowTitle, { color: colors.text }]} numberOfLines={1}>
+              {rule.labelOverride || rule.merchant}
+            </Text>
+            {!!subtitle && (
+              <Text style={[styles.rowSubtitle, { color: colors.mutedText }]} numberOfLines={1}>
+                {subtitle}
+              </Text>
+            )}
+          </View>
+          {!!category && (
+            <View
+              style={[
+                styles.categoryPill,
+                {
+                  backgroundColor: rule.skipCategory
+                    ? withAlpha(colors.mutedText, 0.16)
+                    : withAlpha(colors.primary, 0.16),
+                },
+              ]}
+            >
+              <Text
+                style={[styles.categoryPillText, { color: rule.skipCategory ? colors.mutedText : colors.primary }]}
+                numberOfLines={1}
+              >
+                {category}
+              </Text>
+            </View>
+          )}
         </TouchableOpacity>
-        {expanded && (
+        {open && renderMerchantEditor(rule)}
+      </View>
+    );
+  };
+
+  // A merchant's unfolded editor: its category (categories are a tree, so the
+  // shared tile grid with folder drill-down, unfolded under the field), its
+  // name, and removing the binding.
+  const renderMerchantEditor = (rule) => {
+    const categoryOpen = expandedCategoryRuleId === rule.id;
+    const categoryType = categoriesById.get(rule.categoryId)?.categoryType === 'income' ? 'income' : 'expense';
+    const category = categoryText(rule);
+    const draft = labelDrafts[rule.id] ?? rule.labelOverride ?? '';
+    const dirty = draft.trim() !== (rule.labelOverride ?? '');
+    return (
+      <View style={[styles.editor, styles.merchantEditor]}>
+        <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>{t('category') || 'Category'}</Text>
+        <View style={styles.categoryFieldRow}>
+          <TouchableOpacity
+            onPress={() => setExpandedCategoryRuleId(categoryOpen ? null : rule.id)}
+            style={[styles.pickerWrap, styles.categoryField, { borderColor: colors.border, backgroundColor: colors.background }]}
+            accessibilityRole="button"
+            accessibilityState={{ expanded: categoryOpen }}
+            accessibilityLabel={t('category') || 'Category'}
+            testID={`binding-category-field-${rule.id}`}
+          >
+            <Ionicons
+              name={rule.skipCategory ? 'remove-circle-outline' : 'pricetag-outline'}
+              size={16}
+              color={colors.mutedText}
+            />
+            <Text
+              style={[styles.categoryFieldText, { color: rule.categoryId ? colors.text : colors.mutedText }]}
+              numberOfLines={1}
+            >
+              {category || t('select_category') || 'Select Category'}
+            </Text>
+            <Ionicons name={categoryOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.mutedText} />
+          </TouchableOpacity>
+          {(rule.categoryId || rule.skipCategory) ? (
+            <TouchableOpacity
+              onPress={() => handleClearCategory(rule)}
+              style={styles.clearButton}
+              accessibilityRole="button"
+              accessibilityLabel={t('notification_bindings_clear_category') || 'Clear category'}
+              hitSlop={HIT_SLOP}
+              testID={`binding-category-clear-${rule.id}`}
+            >
+              <Ionicons name="close-circle" size={22} color={colors.mutedText} />
+            </TouchableOpacity>
+          ) : null}
+        </View>
+        {categoryOpen && (
           <View style={styles.categoryGrid}>
             {!rule.skipCategory && (
               <TouchableOpacity
@@ -488,9 +753,46 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
             />
           </View>
         )}
+
+        <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
+          {t('bank_notifications_custom_label') || 'Custom name'}
+        </Text>
+        <View style={styles.labelEditRow}>
+          <View style={styles.labelInput}>
+            <FormInput
+              value={draft}
+              onChangeText={(v) => setLabelDraft(rule.id, v)}
+              placeholder={rule.merchant}
+              testID={`binding-label-input-${rule.id}`}
+            />
+          </View>
+          <TouchableOpacity
+            onPress={() => handleSaveLabel(rule)}
+            disabled={!dirty}
+            style={[
+              styles.pillButton,
+              { backgroundColor: dirty ? (colors.primaryFill || colors.primary) : colors.border },
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel={t('save') || 'Save'}
+            accessibilityState={{ disabled: !dirty }}
+          >
+            <Text style={[styles.pillButtonText, { color: colors.onPrimaryFill || '#ffffff' }]}>
+              {t('save') || 'Save'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        <View style={styles.editorHeaderEnd}>
+          {renderRemoveControl(`merchant-${rule.id}`, () => handleRemoveMerchant(rule))}
+        </View>
       </View>
     );
   };
+
+  const showCards = !isSearching ? accounts.length > 0 : (visibleCards.length > 0 || atmVisible);
+  const showAtm = isSearching ? !!atmVisible : accounts.length > 0;
+  const showMerchants = visibleMerchants.length > 0;
 
   return (
     <ScrollView
@@ -530,208 +832,50 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
         />
       )}
 
-      {/* ── Card bindings ── */}
-      {(!isSearching ? accounts.length > 0 : (visibleCards.length > 0 || atmVisible)) && (
+      {/* ── Cards by account ── */}
+      {showCards && (
         <>
-          <View style={styles.sectionHeaderRow}>
-            {renderSectionTitle(
-              'notification_bindings_cards', 'Card bindings',
-              cardBindings.length + (atmAccount ? 1 : 0), true,
-            )}
-            {!isSearching && accounts.length > 0 && !addingCard && (
+          {renderSectionHeader(
+            t('notification_bindings_cards') || 'Card bindings',
+            cardBindings.length + (atmAccount ? 1 : 0),
+            !isSearching && accounts.length > 0 && !addingCard ? (
               <TouchableOpacity
                 onPress={startAddCard}
-                style={styles.addButton}
+                style={[styles.addButton, { backgroundColor: withAlpha(colors.primary, 0.16) }]}
                 accessibilityRole="button"
                 accessibilityLabel={t('notification_bindings_add_card') || 'Add card'}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                hitSlop={HIT_SLOP}
               >
-                <Ionicons name="add" size={18} color={colors.primary} />
+                <Ionicons name="add" size={16} color={colors.primary} />
                 <Text style={[styles.addButtonText, { color: colors.primary }]}>
                   {t('notification_bindings_add_card') || 'Add card'}
                 </Text>
               </TouchableOpacity>
-            )}
-          </View>
+            ) : null,
+          )}
           {!isSearching && cardBindings.length === 0 && !atmAccount && !addingCard && (
             <Text style={[styles.sectionHint, { color: colors.mutedText }]}>
               {t('notification_bindings_cards_hint')
                 || 'Which account each card, and ATM cash, maps to'}
             </Text>
           )}
-
-          {addingCard && (
-            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <View style={[styles.pickerWrap, styles.addFirstField, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                <SimplePicker
-                  value={newCardAccountId}
-                  onValueChange={setNewCardAccountId}
-                  items={accountItems}
-                  colors={colors}
-                  leftIcon="wallet-outline"
-                  closeLabel={t('close') || 'Close'}
-                />
-              </View>
-              <FormInput
-                value={newCardMask}
-                onChangeText={setNewCardMask}
-                placeholder={t('notification_bindings_card_last4') || 'Last 4 digits'}
-                keyboardType="number-pad"
-              />
-              <View style={styles.editorButtons}>
-                <TouchableOpacity
-                  onPress={() => setAddingCard(false)}
-                  style={[styles.editorButton, { borderColor: colors.border }]}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('cancel') || 'Cancel'}
-                >
-                  <Text style={[styles.editorButtonText, { color: colors.text }]}>{t('cancel') || 'Cancel'}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={handleAddCard}
-                  disabled={!cardMaskLast4(newCardMask)}
-                  style={[
-                    styles.editorButton,
-                    { backgroundColor: cardMaskLast4(newCardMask) ? colors.primary : colors.border },
-                  ]}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('save') || 'Save'}
-                >
-                  <Text style={styles.editorButtonPrimaryText}>{t('save') || 'Save'}</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {visibleCards.map(({ account, mask }) => renderPickerRow(
-            `card-${account.id}-${mask}`,
-            'card-outline',
-            mask,
-            {
-              value: account.id,
-              onValueChange: (v) => handleReassignCard(account, mask, v),
-              items: accountItems,
-              leftIcon: 'wallet-outline',
-            },
-            renderRemoveControl(
-              `card-${account.id}-${mask}`,
-              () => handleRemoveCard(account, mask),
-              t('notification_bindings_remove') || 'Remove binding',
-            ),
-          ))}
-
-          {atmVisible && renderPickerRow(
-            'atm-target',
-            'cash-outline',
-            t('notification_bindings_atm') || 'ATM cash account',
-            {
-              value: atmAccount.id,
-              onValueChange: handleChangeAtm,
-              items: accountItems,
-              leftIcon: 'wallet-outline',
-            },
-            renderRemoveControl(
-              'atm-target',
-              handleRemoveAtm,
-              t('notification_bindings_remove') || 'Remove binding',
-            ),
-          )}
-
-          {/* Assign the ATM cash account by hand when none is bound yet. */}
-          {!isSearching && !atmAccount && accounts.length > 0 && (
-            <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-              <View style={styles.cardTitleRow}>
-                <View style={styles.cardTitleText}>
-                  <Ionicons name="cash-outline" size={16} color={colors.mutedText} />
-                  <Text style={[styles.bindingKey, { color: colors.text }]} numberOfLines={1}>
-                    {t('notification_bindings_atm') || 'ATM cash account'}
-                  </Text>
-                </View>
-              </View>
-              <View style={[styles.pickerWrap, { borderColor: colors.border, backgroundColor: colors.background }]}>
-                <SimplePicker
-                  value={null}
-                  onValueChange={handleChangeAtm}
-                  items={accountItems}
-                  colors={colors}
-                  leftText={t('notification_bindings_atm_assign') || 'Assign account'}
-                  closeLabel={t('close') || 'Close'}
-                />
-              </View>
+          {addingCard && renderAddCardEditor()}
+          {(cardGroups.length > 0 || showAtm) && (
+            <View style={[styles.group, { backgroundColor: colors.surface }]}>
+              {cardGroups.map(renderCardGroupRow)}
+              {showAtm && renderAtmRow(cardGroups.length === 0)}
             </View>
           )}
         </>
       )}
 
-      {/* ── Category bindings ── */}
-      {(!isSearching ? categoryBindings.length > 0 : visibleCategories.length > 0) && (
+      {/* ── Merchants ── */}
+      {showMerchants && (
         <>
-          {renderSectionTitle('notification_bindings_categories', 'Category bindings', categoryBindings.length)}
-          {!isSearching && (
-            <Text style={[styles.sectionHint, { color: colors.mutedText }]}>
-              {t('notification_bindings_categories_hint') || 'Merchants auto-assigned to a category'}
-            </Text>
-          )}
-
-          {visibleCategories.map(renderCategoryRow)}
-        </>
-      )}
-
-      {/* ── Name bindings ── */}
-      {(!isSearching ? labelBindings.length > 0 : visibleLabels.length > 0) && (
-        <>
-          {renderSectionTitle('notification_bindings_labels', 'Name bindings', labelBindings.length)}
-          {!isSearching && (
-            <Text style={[styles.sectionHint, { color: colors.mutedText }]}>
-              {t('notification_bindings_labels_hint') || 'Custom names shown instead of the raw shop name'}
-            </Text>
-          )}
-
-          {visibleLabels.map((rule) => {
-            const draft = labelDrafts[rule.id] ?? rule.labelOverride ?? '';
-            const dirty = draft.trim() !== (rule.labelOverride ?? '');
-            return (
-              <View
-                key={`label-${rule.id}`}
-                style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
-              >
-                <View style={styles.cardTitleRow}>
-                  <View style={styles.cardTitleText}>
-                    <Ionicons name="pricetag-outline" size={16} color={colors.mutedText} />
-                    <Text style={[styles.bindingKey, { color: colors.text }]} numberOfLines={1}>
-                      {rule.merchant}
-                    </Text>
-                  </View>
-                  {renderRemoveControl(
-                    `label-${rule.id}`,
-                    () => handleRemoveLabel(rule),
-                    t('notification_bindings_remove') || 'Remove binding',
-                  )}
-                </View>
-                <View style={styles.labelEditRow}>
-                  <View style={styles.labelInput}>
-                    <FormInput
-                      value={draft}
-                      onChangeText={(v) => setLabelDraft(rule.id, v)}
-                      placeholder={rule.merchant}
-                    />
-                  </View>
-                  <TouchableOpacity
-                    onPress={() => handleSaveLabel(rule)}
-                    disabled={!dirty}
-                    style={[
-                      styles.saveButton,
-                      { backgroundColor: dirty ? colors.primary : colors.border },
-                    ]}
-                    accessibilityRole="button"
-                    accessibilityLabel={t('save') || 'Save'}
-                  >
-                    <Text style={styles.saveButtonText}>{t('save') || 'Save'}</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            );
-          })}
+          {renderSectionHeader(t('notification_bindings_merchants') || 'Merchants', merchantBindings.length)}
+          <View style={[styles.group, { backgroundColor: colors.surface }]}>
+            {visibleMerchants.map(renderMerchantRow)}
+          </View>
         </>
       )}
     </ScrollView>
@@ -747,56 +891,54 @@ NotificationBindingsContentPanel.propTypes = {
 
 const styles = StyleSheet.create({
   addButton: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 2,
+    ...BUTTON_PILL,
+    minHeight: HEIGHTS.badge * 2,
+    paddingHorizontal: SPACING.md,
   },
   addButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: FONT_SIZE.sm,
+    fontWeight: FONT_WEIGHT.semibold,
+  },
+  addCard: {
+    borderRadius: BORDER_RADIUS.lg,
+    marginBottom: SPACING.sm,
+    padding: SPACING.lg,
   },
   addFirstField: {
     marginBottom: SPACING.sm,
     marginTop: 0,
   },
-  bindingKey: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  card: {
-    ...CARD_SURFACE,
-    marginBottom: SPACING.sm,
-    padding: SPACING.sm,
-  },
-  cardTitleRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    justifyContent: 'space-between',
-  },
-  cardTitleText: {
-    alignItems: 'center',
-    flex: 1,
-    flexDirection: 'row',
-    gap: SPACING.xs,
-    marginRight: SPACING.sm,
-  },
   categoryField: {
     alignItems: 'center',
+    flex: 1,
     flexDirection: 'row',
     gap: SPACING.sm,
-    height: 44,
+    minHeight: HEIGHTS.buttonCompact,
     paddingHorizontal: SPACING.md,
+  },
+  categoryFieldRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: SPACING.sm,
   },
   categoryFieldText: {
     flex: 1,
     fontSize: FONT_SIZE.md,
-    fontWeight: '500',
+    fontWeight: FONT_WEIGHT.medium,
   },
   categoryGrid: {
     gap: SPACING.sm,
     marginTop: SPACING.sm,
+  },
+  categoryPill: {
+    borderRadius: BORDER_RADIUS.pill,
+    maxWidth: '45%',
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.xs,
+  },
+  categoryPillText: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: FONT_WEIGHT.medium,
   },
   centered: {
     alignItems: 'center',
@@ -804,32 +946,53 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: SPACING.xl,
   },
+  chip: {
+    ...CHIP,
+    borderRadius: BORDER_RADIUS.md,
+    minHeight: HEIGHTS.badge * 2,
+    paddingHorizontal: SPACING.sm,
+  },
+  chipText: CHIP_TEXT,
+  chips: {
+    flexDirection: 'row',
+    flexShrink: 1,
+    flexWrap: 'wrap',
+    gap: SPACING.xs,
+    justifyContent: 'flex-end',
+    maxWidth: '55%',
+  },
+  clearButton: {
+    padding: SPACING.xs,
+  },
   confirmRow: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: SPACING.xs,
   },
-  editorButton: {
-    alignItems: 'center',
-    borderRadius: BORDER_RADIUS.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    flex: 1,
-    justifyContent: 'center',
-    paddingVertical: SPACING.sm,
+  editor: {
+    gap: SPACING.sm,
+    paddingBottom: SPACING.md,
+    paddingLeft: EDITOR_INDENT,
+    paddingRight: SPACING.lg,
   },
-  editorButtonPrimaryText: {
-    color: '#ffffff',
-    fontSize: FONT_SIZE.md,
-    fontWeight: '600',
-  },
-  editorButtonText: {
-    fontSize: FONT_SIZE.md,
-    fontWeight: '600',
-  },
-  editorButtons: {
+  editorActions: {
     flexDirection: 'row',
     gap: SPACING.sm,
+    justifyContent: 'flex-end',
     marginTop: SPACING.sm,
+  },
+  editorHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  editorHeaderEnd: {
+    alignItems: 'flex-end',
+  },
+  editorTitle: {
+    flex: 1,
+    fontSize: FONT_SIZE.md,
+    fontWeight: FONT_WEIGHT.semibold,
   },
   emptyState: {
     alignItems: 'center',
@@ -837,31 +1000,45 @@ const styles = StyleSheet.create({
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingVertical: SPACING.xl,
   },
+  fieldLabel: {
+    fontSize: FONT_SIZE.sm,
+    marginTop: SPACING.xs,
+  },
+  group: LIST_GROUP,
+  iconTile: {
+    alignItems: 'center',
+    borderRadius: BORDER_RADIUS.md,
+    height: ICON_TILE,
+    justifyContent: 'center',
+    width: ICON_TILE,
+  },
   labelEditRow: {
     alignItems: 'center',
     flexDirection: 'row',
     gap: SPACING.sm,
-    marginTop: SPACING.sm,
   },
   labelInput: {
     flex: 1,
   },
+  merchantEditor: {
+    paddingLeft: SPACING.lg,
+  },
+  merchantRow: {
+    gap: SPACING.sm,
+  },
   pickerWrap: {
-    borderRadius: BORDER_RADIUS.sm,
+    borderRadius: BORDER_RADIUS.md,
     borderWidth: StyleSheet.hairlineWidth,
-    marginTop: SPACING.sm,
   },
-  removeButton: {
-    padding: SPACING.xs,
+  pillButton: BUTTON_PILL,
+  pillButtonText: BUTTON_TEXT,
+  row: LIST_ROW,
+  rowSubtitle: LIST_ROW_SUBTITLE,
+  rowText: {
+    flex: 1,
+    minWidth: 0,
   },
-  saveButton: {
-    ...BUTTON_COMPACT,
-    minWidth: 72,
-  },
-  saveButtonText: {
-    ...BUTTON_TEXT,
-    color: '#ffffff',
-  },
+  rowTitle: LIST_ROW_TITLE,
   scroll: {
     flex: 1,
   },
@@ -872,21 +1049,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: SPACING.lg,
+    marginBottom: SPACING.sm,
+    marginTop: SPACING.xl,
+    minHeight: HEIGHTS.badge * 2,
   },
   sectionHint: {
     fontSize: FONT_SIZE.sm,
     lineHeight: 17,
     marginBottom: SPACING.sm,
   },
-  sectionTitle: {
-    ...SECTION_LABEL,
-    marginBottom: SPACING.xs,
-    marginTop: SPACING.lg,
-  },
-  sectionTitleInRow: {
-    marginTop: 0,
-  },
+  sectionTitle: SECTION_LABEL,
   skipChip: {
     ...CHIP,
     alignSelf: 'flex-start',

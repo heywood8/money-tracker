@@ -5,6 +5,7 @@ import * as pipeline from '../../app/services/notifications/processBankNotificat
 import * as NotificationAccess from '../../app/services/NotificationAccess';
 import * as notificationFilters from '../../app/services/notifications/notificationFilters';
 import * as backgroundBankTask from '../../app/services/notifications/backgroundBankTask';
+import * as customTemplates from '../../app/services/notifications/customTemplates';
 
 jest.mock('../../app/contexts/LocalizationContext', () => ({
   useLocalization: () => ({ t: (key) => key }),
@@ -23,6 +24,9 @@ jest.mock('../../app/services/notifications/processBankNotifications');
 jest.mock('../../app/services/NotificationAccess');
 jest.mock('../../app/services/notifications/notificationFilters');
 jest.mock('../../app/services/notifications/backgroundBankTask');
+jest.mock('../../app/services/notifications/customTemplates', () => ({
+  ensureCustomTemplatesLoaded: jest.fn(async () => []),
+}));
 
 const KNOWN = ['com.android.systemui', 'com.banq.ameriabank', 'org.telegram.messenger'];
 
@@ -42,6 +46,7 @@ describe('NotificationFiltersContentPanel', () => {
     backgroundBankTask.isBackgroundAlertsEnabled.mockResolvedValue(false);
     backgroundBankTask.setBackgroundAlertsEnabled.mockResolvedValue();
     backgroundBankTask.syncBackgroundBankTaskRegistrationAsync.mockResolvedValue(true);
+    customTemplates.ensureCustomTemplatesLoaded.mockResolvedValue([]);
   });
 
   it('renders the background-alerts toggle, disabled while processing is off', async () => {
@@ -124,5 +129,45 @@ describe('NotificationFiltersContentPanel', () => {
     await waitFor(() =>
       expect(notificationFilters.togglePackageVisibility).toHaveBeenCalledWith('com.android.systemui'),
     );
+  });
+
+  it('lists the banks Penny can read apart from every other app', async () => {
+    notificationFilters.registerSeenPackages.mockResolvedValue([
+      'com.banqr.ameriabank', 'org.telegram.messenger',
+    ]);
+    notificationFilters.getHiddenPackages.mockResolvedValue([]);
+    const { getByText, getByTestId } = await render(<NotificationFiltersContentPanel />);
+    await waitFor(() => expect(getByTestId('app-filter-com.banqr.ameriabank')).toBeTruthy());
+    expect(getByText('NOTIFICATION_FILTER_BANKS · 1')).toBeTruthy();
+    expect(getByText('NOTIFICATION_FILTER_OTHER_APPS · 1')).toBeTruthy();
+    // A bank by its name, its package underneath.
+    expect(getByText('Ameriabank')).toBeTruthy();
+    expect(getByText('com.banqr.ameriabank')).toBeTruthy();
+    expect(getByText('Telegram')).toBeTruthy();
+  });
+
+  it('folds a long list of other apps behind "Show all"', async () => {
+    const many = Array.from({ length: 8 }, (_, i) => `com.example.app${i}`);
+    notificationFilters.registerSeenPackages.mockResolvedValue(many);
+    notificationFilters.getHiddenPackages.mockResolvedValue([]);
+    const { getByTestId, getAllByTestId, queryByTestId } = await render(<NotificationFiltersContentPanel />);
+    await waitFor(() => expect(getByTestId('app-filter-com.example.app0')).toBeTruthy());
+    expect(getAllByTestId(/^app-filter-com\./)).toHaveLength(5);
+    expect(queryByTestId('app-filter-com.example.app7')).toBeNull();
+
+    await fireEvent.press(getByTestId('app-filter-show-all'));
+    expect(getAllByTestId(/^app-filter-com\./)).toHaveLength(8);
+    // And back.
+    await fireEvent.press(getByTestId('app-filter-show-all'));
+    expect(getAllByTestId(/^app-filter-com\./)).toHaveLength(5);
+  });
+
+  it('lists an app a custom template reads with the banks', async () => {
+    notificationFilters.registerSeenPackages.mockResolvedValue(['com.acba.mobile', 'org.telegram.messenger']);
+    notificationFilters.getHiddenPackages.mockResolvedValue([]);
+    customTemplates.ensureCustomTemplatesLoaded.mockResolvedValue([{ id: 't1', packageName: 'com.acba.mobile' }]);
+    const { getByText } = await render(<NotificationFiltersContentPanel />);
+    await waitFor(() => expect(getByText('NOTIFICATION_FILTER_BANKS · 1')).toBeTruthy());
+    expect(getByText('com.acba.mobile')).toBeTruthy();
   });
 });

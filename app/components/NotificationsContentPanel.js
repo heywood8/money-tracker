@@ -1,4 +1,4 @@
-import React, { useRef, useEffect, useMemo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { View, StyleSheet, Animated, Easing, ScrollView, ActivityIndicator, RefreshControl, TouchableOpacity, Pressable } from 'react-native';
 import { Text } from 'react-native-paper';
@@ -10,9 +10,19 @@ import {
   notificationHighlights,
   segmentHighlights,
 } from '../services/notifications/notificationHighlights';
-import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../styles/designTokens';
+import { appDisplayName } from '../services/notifications/appLabels';
+import * as Currency from '../services/currency';
+import { normalizeMerchantLabel } from '../utils/labelUtils';
+import { cardMaskLast4 } from '../utils/cardMask';
+import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, HEIGHTS, HORIZONTAL_PADDING, SPACING } from '../styles/designTokens';
 import { motionDuration } from '../utils/reducedMotion';
-import { CARD_SURFACE, SECTION_LABEL } from '../styles/componentStyles';
+import {
+  LIST_GROUP, LIST_ROW, LIST_ROW_SUBTITLE, LIST_ROW_TITLE, SECTION_LABEL,
+} from '../styles/componentStyles';
+import AppAvatar from './notifications/AppAvatar';
+
+// The leading app tile of a feed row; the unfolded details indent past it.
+const AVATAR_SIZE = 40;
 
 /**
  * Tint for a highlighted span, by what the parser read it as.
@@ -80,36 +90,95 @@ const formatPostTime = (postTime) => {
   return `${datePart} · ${timePart}`;
 };
 
-export function NotificationCard({
+// Just the clock time, for the row's trailing column: the day is already the
+// heading of the group the row sits in.
+const formatClockTime = (postTime, language) => {
+  if (!postTime) return null;
+  const parsed = new Date(postTime);
+  if (Number.isNaN(parsed.getTime())) return null;
+  try {
+    return parsed.toLocaleTimeString(language || undefined, { hour: '2-digit', minute: '2-digit' });
+  } catch (error) {
+    return parsed.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+};
+
+/**
+ * The parsed amount as the row's headline figure: signed for money out and in
+ * (a transfer moves money between the user's own accounts, so it carries no
+ * sign), grouped and with the currency's symbol, in the app's language.
+ *
+ * @param {Object} descriptor - from parseBankNotification
+ * @param {string} [language]
+ * @returns {string|null}
+ */
+export const formatDescriptorAmount = (descriptor, language) => {
+  if (!descriptor || descriptor.amount == null || descriptor.amount === '') return null;
+  const currency = descriptor.currency || '';
+  let body;
+  try {
+    body = currency
+      ? Currency.formatMoney(descriptor.amount, currency, { language })
+      : String(descriptor.amount);
+  } catch (error) {
+    body = `${descriptor.amount} ${currency}`.trim();
+  }
+  if (descriptor.type === 'expense') return `−${body}`;
+  if (descriptor.type === 'income') return `+${body}`;
+  return body;
+};
+
+/**
+ * One notification in the feed, as a list row: who sent it, what Penny read
+ * from it, and how much.
+ *
+ * The raw text is what the old card led with, and it is the least useful thing
+ * about a notification once Penny has read it: the row leads with the result
+ * (the shop, the amount, the account its card is bound to) and keeps the text,
+ * with the words Penny read tinted, one tap away. A notification Penny cannot
+ * read shows its own title and text, since that is all there is to show.
+ *
+ * Rows sit in a grouped list (one surface per day), so the row draws only the
+ * divider above itself (`first` skips it) and no card of its own.
+ */
+export function NotificationFeedRow({
   notification,
   colors,
   t,
+  language = undefined,
+  descriptor: descriptorProp = undefined,
+  first = false,
+  status = null,
+  accountName = null,
   onReAdd = null,
   reAddState = undefined,
   animateIn = false,
   onCreateTemplate = null,
+  testID = undefined,
 }) {
   const { title, text, packageName, postTime } = notification;
-  const timeLabel = formatPostTime(postTime);
-  // A notification that parses into a bank transaction is surfaced with an
-  // accent tint + badge so the user can tell at a glance which of the many
-  // notifications the listener sees actually become operations.
-  const descriptor = useMemo(() => parseBankNotification(notification), [notification]);
-  const isBank = descriptor !== null;
-  // …and within such a card, the words the parser actually read are tinted, so
-  // "why did this become a 3,900 AMD purchase at GURMAN" is answerable by
-  // looking at the message rather than by trusting the badge.
-  const highlights = useMemo(
-    () => notificationHighlights(notification, descriptor),
-    [notification, descriptor],
+  const [expanded, setExpanded] = useState(false);
+  // The host has usually parsed the feed already (to count and group it); a
+  // row rendered on its own parses itself.
+  const parsed = useMemo(
+    () => (descriptorProp === undefined ? parseBankNotification(notification) : null),
+    [descriptorProp, notification],
   );
-  const cardColorStyle = isBank
-    ? { backgroundColor: colors.selected, borderColor: colors.primary, borderLeftColor: colors.primary }
-    : { backgroundColor: colors.surface, borderColor: colors.border, borderLeftColor: colors.border };
-  // Entry animation: a freshly-captured card fades and slides down into place.
-  // `animateIn` is read once at mount — the card only animates the first time it
+  const descriptor = descriptorProp === undefined ? parsed : descriptorProp;
+  const isBank = descriptor != null;
+  // …and in the unfolded text, the words the parser actually read are tinted,
+  // so "why did this become a 3,900 AMD purchase at GURMAN" is answerable by
+  // looking at the message rather than by trusting the row.
+  const highlights = useMemo(
+    () => (expanded ? notificationHighlights(notification, descriptor) : null),
+    [expanded, notification, descriptor],
+  );
+  const appName = appDisplayName(packageName);
+
+  // Entry animation: a freshly-captured row fades and slides down into place.
+  // `animateIn` is read once at mount — the row only animates the first time it
   // appears (its stable key keeps it mounted across auto-refreshes), so existing
-  // cards never re-animate. Non-animated callers get it at rest (value 1).
+  // rows never re-animate. Non-animated callers get it at rest (value 1).
   const enterAnim = useRef(new Animated.Value(animateIn ? 0 : 1)).current;
   useEffect(() => {
     if (!animateIn) return;
@@ -127,128 +196,175 @@ export function NotificationCard({
       { translateY: enterAnim.interpolate({ inputRange: [0, 1], outputRange: [-12, 0] }) },
     ],
   };
+
+  let rowTitle;
+  let rowSubtitle;
+  if (isBank) {
+    rowTitle = normalizeMerchantLabel(descriptor.merchant) || descriptor.kind || title || text;
+    const last4 = cardMaskLast4(descriptor.cardMask);
+    rowSubtitle = [appName, accountName || (last4 ? `•• ${last4}` : null)].filter(Boolean).join(' · ');
+  } else {
+    // Laid out the way a messaging app lists a notification: who (the title)
+    // over what (the text). The app is the avatar's letter; its name is in the
+    // unfolded details. A notification with only one of the two shows that one,
+    // over the app's name.
+    rowTitle = title || text || t('notification_no_text') || 'No text';
+    rowSubtitle = title && text ? text : appName;
+  }
+  const pending = isBank && status === 'pending';
+  if (pending) rowSubtitle = t('notification_status_review') || 'Waiting for review';
+  const amountLabel = isBank ? formatDescriptorAmount(descriptor, language) : null;
+  const timeLabel = formatClockTime(postTime, language);
+
   // Long-press turns any captured notification into a new parse template. It is
-  // offered on parsed cards too — that is how a user overrides a built-in parser
+  // offered on parsed rows too — that is how a user overrides a built-in parser
   // that reads their bank's message wrongly — but only the *unparsed* ones get a
   // visible button, since those are the ones that need the invitation.
   const handleLongPress = onCreateTemplate ? () => onCreateTemplate(notification) : undefined;
+  const toggle = useCallback(() => setExpanded((value) => !value), []);
 
   return (
-    <Animated.View style={[styles.card, isBank && styles.cardBank, cardColorStyle, enterStyle]}>
+    <Animated.View
+      style={[
+        { backgroundColor: colors.surface },
+        !first && { borderTopColor: colors.border, borderTopWidth: StyleSheet.hairlineWidth },
+        enterStyle,
+      ]}
+    >
       <Pressable
+        onPress={toggle}
         onLongPress={handleLongPress}
-        disabled={!handleLongPress}
         delayLongPress={400}
-        accessibilityRole={handleLongPress ? 'button' : undefined}
-        accessibilityLabel={handleLongPress
-          ? (t('notification_template_create') || 'Create parse template')
-          : undefined}
+        android_ripple={colors.ripple ? { color: colors.ripple } : undefined}
+        accessibilityRole="button"
+        accessibilityState={{ expanded }}
+        accessibilityLabel={[rowTitle, amountLabel, rowSubtitle, timeLabel].filter(Boolean).join(', ')}
         accessibilityHint={handleLongPress
           ? (t('notification_template_create_hint')
             || 'Teach Penny to read this app’s notifications')
           : undefined}
-        testID={handleLongPress ? 'notification-card-longpress' : undefined}
+        style={styles.row}
+        testID={testID || (handleLongPress ? 'notification-card-longpress' : 'notification-row')}
       >
-        <View style={styles.cardHeader}>
-          <View style={styles.cardHeaderLeft}>
-            <Ionicons
-              name={isBank ? 'card' : 'notifications-outline'}
-              size={15}
-              color={isBank ? colors.primary : colors.mutedText}
-            />
-            {packageName ? (
-              <Text style={[styles.cardSource, { color: colors.mutedText }]} numberOfLines={1}>
-                {packageName}
-              </Text>
-            ) : null}
-          </View>
-          {timeLabel ? (
-            <Text style={[styles.cardTime, { color: colors.mutedText }]}>{timeLabel}</Text>
+        <AppAvatar packageName={packageName} colors={colors} muted={!isBank} size={AVATAR_SIZE} />
+        <View style={styles.rowText}>
+          <Text
+            style={[styles.rowTitle, { color: isBank ? colors.text : colors.mutedText }]}
+            numberOfLines={1}
+          >
+            {rowTitle}
+          </Text>
+          {rowSubtitle ? (
+            <Text
+              style={[styles.rowSubtitle, { color: pending ? colors.warning : colors.mutedText }]}
+              numberOfLines={1}
+            >
+              {rowSubtitle}
+            </Text>
           ) : null}
         </View>
-        {isBank ? (
-          <View style={[styles.badge, { backgroundColor: colors.primary }]}>
-            <Ionicons name="pricetag" size={10} color="#ffffff" />
-            <Text style={styles.badgeText}>
-              {t('notification_bank_badge') || 'Bank operation'}
+        <View style={styles.rowTrailing}>
+          {amountLabel ? (
+            <Text
+              style={[
+                styles.rowAmount,
+                { color: descriptor.type === 'income' ? colors.income : colors.text },
+              ]}
+              numberOfLines={1}
+            >
+              {amountLabel}
+            </Text>
+          ) : null}
+          {timeLabel ? (
+            <Text style={[styles.rowTime, { color: colors.mutedText }]}>{timeLabel}</Text>
+          ) : null}
+        </View>
+      </Pressable>
+
+      {expanded ? (
+        <View style={styles.details}>
+          <View style={[styles.rawBox, { backgroundColor: colors.background }]}>
+            {title ? (
+              <Text style={[styles.rawTitle, { color: colors.text }]}>
+                {renderHighlighted(title, highlights?.title, descriptor?.type, colors)}
+              </Text>
+            ) : null}
+            {text ? (
+              <Text style={[styles.rawText, { color: colors.text }]}>
+                {renderHighlighted(text, highlights?.text, descriptor?.type, colors)}
+              </Text>
+            ) : null}
+            {!title && !text ? (
+              <Text style={[styles.rawText, { color: colors.mutedText }]}>
+                {t('notification_no_text') || 'No text'}
+              </Text>
+            ) : null}
+            <Text style={[styles.rawMeta, { color: colors.mutedText }]} numberOfLines={1}>
+              {[packageName, formatPostTime(postTime)].filter(Boolean).join(' · ')}
             </Text>
           </View>
-        ) : null}
-        {title ? (
-          <Text style={[styles.cardTitle, { color: colors.text }]}>
-            {renderHighlighted(title, highlights.title, descriptor?.type, colors)}
-          </Text>
-        ) : null}
-        {text ? (
-          <Text style={[styles.cardBody, { color: colors.text }]}>
-            {renderHighlighted(text, highlights.text, descriptor?.type, colors)}
-          </Text>
-        ) : null}
-        {!title && !text ? (
-          <Text style={[styles.cardBody, { color: colors.mutedText }]}>
-            {t('notification_no_text') || 'No text'}
-          </Text>
-        ) : null}
-        {/* Re-add lets the user turn an already-processed bank notification into an
-          operation again (e.g. after deleting the original or dismissing it). */}
-        {isBank && onReAdd ? (
-          <View style={styles.reAddRow}>
-            {reAddState === 'loading' ? (
-              <ActivityIndicator size="small" color={colors.primary} />
-            ) : reAddState === 'created' ? (
-              <View style={styles.reAddFeedback}>
-                <Ionicons name="checkmark-circle" size={15} color={colors.primary} />
-                <Text style={[styles.reAddFeedbackText, { color: colors.primary }]}>
-                  {t('bank_notifications_readd_created') || 'Operation added'}
-                </Text>
-              </View>
-            ) : reAddState === 'pending' ? (
-              <View style={styles.reAddFeedback}>
-                <Ionicons name="list-outline" size={15} color={colors.mutedText} />
-                <Text style={[styles.reAddFeedbackText, { color: colors.mutedText }]}>
-                  {t('bank_notifications_readd_queued') || 'Added to review queue'}
-                </Text>
-              </View>
-            ) : (
+
+          {/* Re-add lets the user turn an already-processed bank notification into
+            an operation again (e.g. after deleting the original or dismissing it). */}
+          {isBank && onReAdd ? (
+            <View style={styles.actionsRow}>
+              {reAddState === 'loading' ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : reAddState === 'created' ? (
+                <View style={styles.feedback}>
+                  <Ionicons name="checkmark-circle" size={16} color={colors.success || colors.primary} />
+                  <Text style={[styles.feedbackText, { color: colors.success || colors.primary }]}>
+                    {t('bank_notifications_readd_created') || 'Operation added'}
+                  </Text>
+                </View>
+              ) : reAddState === 'pending' ? (
+                <View style={styles.feedback}>
+                  <Ionicons name="list-outline" size={16} color={colors.mutedText} />
+                  <Text style={[styles.feedbackText, { color: colors.mutedText }]}>
+                    {t('bank_notifications_readd_queued') || 'Added to review queue'}
+                  </Text>
+                </View>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => onReAdd(notification)}
+                  style={[styles.actionButton, { borderColor: colors.border }]}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('bank_notifications_readd') || 'Re-add operation'}
+                >
+                  <Ionicons name="add" size={16} color={colors.primary} />
+                  <Text style={[styles.actionText, { color: colors.primary }]}>
+                    {t('bank_notifications_readd') || 'Re-add operation'}
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+          ) : null}
+          {/* An app Penny can't read yet is the whole reason parse templates
+            exist, so its row carries the invitation rather than hiding it
+            behind the long-press. */}
+          {!isBank && onCreateTemplate ? (
+            <View style={styles.actionsRow}>
               <TouchableOpacity
-                onPress={() => onReAdd(notification)}
-                style={[styles.reAddButton, { borderColor: colors.primary }]}
+                onPress={() => onCreateTemplate(notification)}
+                style={[styles.actionButton, { borderColor: colors.border }]}
                 accessibilityRole="button"
-                accessibilityLabel={t('bank_notifications_readd') || 'Re-add operation'}
+                accessibilityLabel={t('notification_template_create') || 'Create parse template'}
+                testID="notification-create-template"
               >
-                <Ionicons name="add-circle-outline" size={15} color={colors.primary} />
-                <Text style={[styles.reAddButtonText, { color: colors.primary }]}>
-                  {t('bank_notifications_readd') || 'Re-add operation'}
+                <Ionicons name="create-outline" size={16} color={colors.primary} />
+                <Text style={[styles.actionText, { color: colors.primary }]}>
+                  {t('notification_template_create') || 'Create parse template'}
                 </Text>
               </TouchableOpacity>
-            )}
-          </View>
-        ) : null}
-        {/* An app Penny can't read yet is the whole reason parse templates exist,
-          so those cards carry the invitation rather than hiding it behind the
-          long-press. */}
-        {!isBank && onCreateTemplate ? (
-          <View style={styles.reAddRow}>
-            <TouchableOpacity
-              onPress={() => onCreateTemplate(notification)}
-              style={[styles.reAddButton, { borderColor: colors.mutedText }]}
-              accessibilityRole="button"
-              accessibilityLabel={t('notification_template_create') || 'Create parse template'}
-              testID="notification-create-template"
-            >
-              <Ionicons name="create-outline" size={15} color={colors.mutedText} />
-              <Text style={[styles.reAddButtonText, { color: colors.mutedText }]}>
-                {t('notification_template_create') || 'Create parse template'}
-              </Text>
-            </TouchableOpacity>
-          </View>
-        ) : null}
-      </Pressable>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
     </Animated.View>
   );
 }
 
-NotificationCard.propTypes = {
+NotificationFeedRow.propTypes = {
   notification: PropTypes.shape({
     title: PropTypes.string,
     text: PropTypes.string,
@@ -257,20 +373,33 @@ NotificationCard.propTypes = {
   }).isRequired,
   colors: PropTypes.object.isRequired,
   t: PropTypes.func.isRequired,
-  // Optional: when provided, bank-parseable cards show a "Re-add operation" action.
+  // The app's language, for grouping and separators in the amount.
+  language: PropTypes.string,
+  // The notification as parseBankNotification read it (null: not a bank
+  // notification). Omitted: the row parses it itself.
+  descriptor: PropTypes.object,
+  // True for the first row of its group, which draws no divider above it.
+  first: PropTypes.bool,
+  // 'pending' while the notification waits in the review queue.
+  status: PropTypes.oneOf(['pending']),
+  // The account the notification's card is bound to, when it is bound.
+  accountName: PropTypes.string,
+  // Optional: when provided, bank rows offer a "Re-add operation" action.
   onReAdd: PropTypes.func,
-  // Optional: 'loading' | 'created' | 'pending' feedback state for this card.
+  // Optional: 'loading' | 'created' | 'pending' feedback state for this row.
   reAddState: PropTypes.oneOf(['loading', 'created', 'pending']),
-  // Optional: when true, the card plays a fade + slide-in animation on mount.
+  // Optional: when true, the row plays a fade + slide-in animation on mount.
   animateIn: PropTypes.bool,
-  // Optional: when provided, a long-press (and, on unparsed cards, a button)
+  // Optional: when provided, a long-press (and, on unparsed rows, a button)
   // starts a new parse template from this notification.
   onCreateTemplate: PropTypes.func,
+  // The row's own testID, for a host listing many.
+  testID: PropTypes.string,
 };
 
 export default function NotificationsContentPanel({ isLoading = false, notifications = [], onRefresh = null, bottomInset = 0 }) {
   const { colors } = useThemeColors();
-  const { t } = useLocalization();
+  const { t, language } = useLocalization();
   const contentAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -319,16 +448,20 @@ export default function NotificationsContentPanel({ isLoading = false, notificat
         contentContainerStyle={{ paddingBottom: bottomInset }}
         refreshControl={onRefresh ? <RefreshControl refreshing={false} onRefresh={onRefresh} /> : undefined}
       >
-        {notifications.map((notification, index) => (
-          <NotificationCard
-            // Notifications carry no stable id; the post time + index keeps keys
-            // unique even when two arrive at the same millisecond.
-            key={`${notification.postTime || 0}-${index}`}
-            notification={notification}
-            colors={colors}
-            t={t}
-          />
-        ))}
+        <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          {notifications.map((notification, index) => (
+            <NotificationFeedRow
+              // Notifications carry no stable id; the post time + index keeps keys
+              // unique even when two arrive at the same millisecond.
+              key={`${notification.postTime || 0}-${index}`}
+              notification={notification}
+              colors={colors}
+              t={t}
+              language={language}
+              first={index === 0}
+            />
+          ))}
+        </View>
       </ScrollView>
     </Animated.View>
   );
@@ -349,63 +482,22 @@ NotificationsContentPanel.propTypes = {
 };
 
 const styles = StyleSheet.create({
-  badge: {
+  actionButton: {
     alignItems: 'center',
-    alignSelf: 'flex-start',
-    borderRadius: BORDER_RADIUS.sm,
+    borderRadius: BORDER_RADIUS.pill,
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: SPACING.xs,
-    marginBottom: SPACING.sm,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 2,
-  },
-  badgeText: {
-    color: '#ffffff',
-    fontSize: FONT_SIZE.xs,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  card: {
-    ...CARD_SURFACE,
-    marginBottom: SPACING.md,
+    minHeight: HEIGHTS.badge * 2,
     paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.md,
   },
-  cardBank: {
-    borderLeftWidth: 3,
-  },
-  cardBody: {
+  actionText: {
     fontSize: FONT_SIZE.md,
-    lineHeight: 20,
+    fontWeight: FONT_WEIGHT.medium,
   },
-  cardHeader: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: SPACING.sm,
-  },
-  cardHeaderLeft: {
-    alignItems: 'center',
-    flex: 1,
-    flexDirection: 'row',
-    gap: SPACING.xs,
-    marginRight: SPACING.sm,
-  },
-  cardSource: {
-    flex: 1,
-    fontSize: FONT_SIZE.sm,
-    fontWeight: '500',
-  },
-  cardTime: {
-    fontSize: FONT_SIZE.sm,
-    fontWeight: '500',
-  },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    letterSpacing: 0.2,
-    marginBottom: 2,
+  actionsRow: {
+    alignItems: 'flex-start',
+    marginTop: SPACING.sm,
   },
   centeredContainer: {
     alignItems: 'center',
@@ -419,43 +511,71 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     textAlign: 'center',
   },
+  // The unfolded part of a row: indented to the text column so it reads as
+  // belonging to the row above it, not as the next row.
+  details: {
+    paddingBottom: SPACING.md,
+    paddingLeft: SPACING.lg + AVATAR_SIZE + SPACING.md,
+    paddingRight: SPACING.lg,
+  },
   emptyIcon: {
     marginBottom: SPACING.xs,
   },
+  feedback: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: SPACING.xs,
+    paddingVertical: SPACING.xs,
+  },
+  feedbackText: {
+    fontSize: FONT_SIZE.md,
+    fontWeight: FONT_WEIGHT.medium,
+  },
+  group: LIST_GROUP,
   highlight: {
-    fontWeight: '700',
+    fontWeight: FONT_WEIGHT.bold,
   },
-  reAddButton: {
-    alignItems: 'center',
-    borderRadius: BORDER_RADIUS.sm,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
+  rawBox: {
+    borderRadius: BORDER_RADIUS.md,
     gap: SPACING.xs,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.xs,
+    padding: SPACING.md,
   },
-  reAddButtonText: {
-    fontSize: 13,
-    fontWeight: '600',
+  rawMeta: {
+    fontSize: FONT_SIZE.xs,
+    marginTop: SPACING.xs,
   },
-  reAddFeedback: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: SPACING.xs,
-    paddingVertical: SPACING.xs,
+  rawText: {
+    fontSize: FONT_SIZE.md,
+    lineHeight: 20,
   },
-  reAddFeedbackText: {
-    fontSize: 13,
-    fontWeight: '600',
-  },
-  reAddRow: {
-    alignItems: 'flex-start',
-    marginTop: SPACING.sm,
+  rawTitle: {
+    fontSize: FONT_SIZE.md,
+    fontWeight: FONT_WEIGHT.bold,
+    lineHeight: 20,
   },
   resultContainer: {
     flex: 1,
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingTop: SPACING.lg,
+  },
+  row: LIST_ROW,
+  rowAmount: {
+    fontSize: FONT_SIZE.base,
+    fontWeight: FONT_WEIGHT.semibold,
+  },
+  rowSubtitle: LIST_ROW_SUBTITLE,
+  rowText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  rowTime: {
+    fontSize: FONT_SIZE.sm,
+    marginTop: 2,
+  },
+  rowTitle: LIST_ROW_TITLE,
+  rowTrailing: {
+    alignItems: 'flex-end',
+    maxWidth: '45%',
   },
   scroll: {
     flex: 1,
