@@ -26,8 +26,9 @@ import LabelInput from './operations/LabelInput';
 import CategoryGridSelector from './CategoryGridSelector';
 import SkipCategoryBindingToggle from './SkipCategoryBindingToggle';
 import { getCategoryDisplayName } from '../utils/categoryUtils';
-import { NotificationCard } from './NotificationsContentPanel';
-import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../styles/designTokens';
+import { NotificationFeedRow, formatDescriptorAmount } from './NotificationsContentPanel';
+import AppAvatar from './notifications/AppAvatar';
+import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, HEIGHTS, HORIZONTAL_PADDING, SPACING } from '../styles/designTokens';
 import { ensureCustomTemplatesLoaded } from '../services/notifications/customTemplates';
 import {
   isBankNotificationsEnabled,
@@ -37,7 +38,8 @@ import {
   reAddNotification,
   resolveAtmTargetAccount,
 } from '../services/notifications/processBankNotifications';
-import { kindRequiresCategory } from '../services/notifications/parseBankNotification';
+import { kindRequiresCategory, parseBankNotification } from '../services/notifications/parseBankNotification';
+import { appDisplayName } from '../services/notifications/appLabels';
 import { getSuggestionMissingField, MISSING_FIELD_MESSAGE_KEYS } from '../hooks/usePendingOperationSuggestions';
 import useFieldFlash from '../hooks/useFieldFlash';
 import {
@@ -54,11 +56,14 @@ import {
   followSkipCategory,
 } from '../services/notifications/skipCategoryChoice';
 import { getRecentNotifications } from '../services/NotificationAccess';
-import { normalizeMerchantLabel, hasLabel } from '../utils/labelUtils';
+import { normalizeMerchantLabel, hasLabel, parseLabels } from '../utils/labelUtils';
+import { cardMasksMatch, parseCardMasks } from '../utils/cardMask';
+import { localDateOf, todayLocalDate } from '../utils/dateUtils';
+import { withAlpha } from '../utils/colorUtils';
 import useLabelSuggestions from '../hooks/useLabelSuggestions';
 import * as Currency from '../services/currency';
 import { startTrace } from '../services/perfTrace';
-import { BUTTON_COMPACT, BUTTON_TEXT, CARD_SURFACE, SECTION_LABEL } from '../styles/componentStyles';
+import { BUTTON_PILL, BUTTON_TEXT, CARD_SURFACE, LIST_GROUP, SECTION_LABEL } from '../styles/componentStyles';
 import EmptyState from './EmptyState';
 
 // How often the panel silently re-runs the pipeline and reloads its lists so
@@ -101,7 +106,7 @@ const CARD_COLLAPSE_ANIMATION = {
  */
 export default function NotificationProcessingContentPanel({ active = true, onCreateTemplate = null, bottomInset = 0 }) {
   const { colors } = useThemeColors();
-  const { t } = useLocalization();
+  const { t, language } = useLocalization();
   const { accounts } = useAccountsData();
   const { categories } = useCategories();
 
@@ -127,6 +132,10 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
   // Each review card's secondary-label editor, by pending id, so Save can commit
   // a label still being typed (see handleSave).
   const secondaryLabelRefs = useRef({});
+  // Review cards whose "name and labels" fields are unfolded, by pending id.
+  // Folded by default: most cards are saved with the learned name as it is, and
+  // two text fields with their help lines were half of every card's height.
+  const [openDetails, setOpenDetails] = useState({});
   // Mirror of `choices` so reloadPending can read the latest values without
   // taking `choices` as a dependency (which would re-create it on every keystroke).
   const choicesRef = useRef(choices);
@@ -469,19 +478,88 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
     [recent, hidden],
   );
 
-  // Give each card a content-stable key (not the array index) so a card keeps
+  // Give each row a content-stable key (not the array index) so a row keeps
   // its identity across refreshes even as newer notifications are prepended —
-  // only genuinely new cards mount, so only they animate. A per-render counter
-  // disambiguates the rare notifications that share every field.
+  // only genuinely new rows mount, so only they animate. A per-render counter
+  // disambiguates the rare notifications that share every field. Each is parsed
+  // once here, for the day summary and the rows alike.
   const keyedRecent = useMemo(() => {
     const counts = {};
     return visibleRecent.map((notification) => {
       const base = `${notification.postTime || 0}|${notification.packageName || ''}|${notification.title || ''}|${notification.text || ''}`;
       counts[base] = (counts[base] || 0) + 1;
       const key = counts[base] > 1 ? `${base}#${counts[base]}` : base;
-      return { notification, key };
+      let descriptor = null;
+      try {
+        descriptor = parseBankNotification(notification);
+      } catch (error) {
+        descriptor = null;
+      }
+      return { notification, key, descriptor, day: localDateOf(notification.postTime) };
     });
   }, [visibleRecent]);
+
+  // The feed as one group per calendar day, newest first (the feed's own order).
+  // Newest first whatever order the native window hands over, and one group
+  // per day even when an undated or out-of-order notification sits between two
+  // of the same day's (the day is the group's key).
+  const dayGroups = useMemo(() => {
+    const sorted = [...keyedRecent].sort(
+      (a, b) => (b.notification.postTime || 0) - (a.notification.postTime || 0),
+    );
+    const byDay = new Map();
+    sorted.forEach((entry) => {
+      const day = entry.day || '';
+      if (!byDay.has(day)) byDay.set(day, { day: entry.day, entries: [] });
+      byDay.get(day).entries.push(entry);
+    });
+    return [...byDay.values()];
+  }, [keyedRecent]);
+
+  // Today's counts for the strip over the queue.
+  const today = todayLocalDate();
+  const summary = useMemo(() => {
+    const todays = keyedRecent.filter((entry) => entry.day === today);
+    return {
+      today: todays.length,
+      bank: todays.filter((entry) => entry.descriptor).length,
+    };
+  }, [keyedRecent, today]);
+
+  // A feed row whose notification is the one waiting in the queue says so.
+  // Queued items keep the text the parser read (`raw`), which is the
+  // notification's text, so app + text pairs the two.
+  const pendingKeys = useMemo(
+    () => new Set(pending.map((item) => `${item.packageName || ''}|${item.raw || ''}`)),
+    [pending],
+  );
+
+  // The account a card is bound to, for the row's subtitle ("Ameriabank ·
+  // Checking" rather than "Ameriabank · •• 7027").
+  // Each account's masks are parsed once per accounts change, not once per row.
+  const boundCards = useMemo(
+    () => accounts.flatMap((a) => parseCardMasks(a.cardMask).map((m) => ({ mask: m, name: a.name }))),
+    [accounts],
+  );
+  const accountNameForCard = useCallback((mask) => {
+    if (!mask) return null;
+    const owner = boundCards.find((card) => cardMasksMatch(card.mask, mask));
+    return owner ? owner.name : null;
+  }, [boundCards]);
+
+  const dayLabel = useCallback((day) => {
+    if (!day) return '';
+    if (day === today) return t('today') || 'Today';
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    if (day === localDateOf(yesterday)) return t('yesterday') || 'Yesterday';
+    const [y, m, d] = day.split('-').map(Number);
+    try {
+      return new Date(y, m - 1, d).toLocaleDateString(language || undefined, { day: 'numeric', month: 'long' });
+    } catch (error) {
+      return day;
+    }
+  }, [language, t, today]);
 
   // Track which keys have been shown. Runs after render, so the render below sees
   // the pre-update set and can flag brand-new cards. The first feed load seeds the
@@ -509,20 +587,56 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
       contentContainerStyle={{ paddingBottom: bottomInset, paddingHorizontal: HORIZONTAL_PADDING }}
       refreshControl={<RefreshControl refreshing={processing} onRefresh={handleRefresh} />}
     >
+      {/* ── Today at a glance ── */}
+      <View style={styles.summaryRow} testID="notification-summary">
+        {[
+          { key: 'today', value: summary.today, label: t('notification_summary_today') || 'today' },
+          { key: 'bank', value: summary.bank, label: t('notification_summary_bank') || 'from banks' },
+          { key: 'review', value: pending.length, label: t('notification_summary_review') || 'to review' },
+        ].map((tile) => {
+          const attention = tile.key === 'review' && tile.value > 0;
+          return (
+            <View
+              key={tile.key}
+              accessible
+              accessibilityLabel={`${tile.value} ${tile.label}`}
+              style={[
+                styles.summaryTile,
+                {
+                  backgroundColor: attention ? withAlpha(colors.warning, 0.14) : colors.surface,
+                  borderColor: attention ? withAlpha(colors.warning, 0.4) : colors.border,
+                },
+              ]}
+              testID={`notification-summary-${tile.key}`}
+            >
+              <Text style={[styles.summaryValue, { color: attention ? colors.warning : colors.text }]}>
+                {tile.value}
+              </Text>
+              <Text style={[styles.summaryLabel, { color: colors.mutedText }]} numberOfLines={2}>
+                {tile.label}
+              </Text>
+            </View>
+          );
+        })}
+      </View>
+
       {/* ── Review queue ── */}
       <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
         {(t('bank_notifications_review') || 'Review queue').toUpperCase()}
       </Text>
 
       {pending.length === 0 ? (
-        <EmptyState
-          icon="checkmark-done-outline"
-          iconSet="ionicons"
-          iconSize={40}
-          fill={false}
-          style={styles.emptyState}
-          message={t('bank_notifications_empty') || 'Nothing to review. Matched notifications are saved automatically.'}
-        />
+        // A clear queue is good news, not an empty screen: one line in the
+        // success tint rather than a centred illustration.
+        <View
+          style={[styles.queueClear, { backgroundColor: withAlpha(colors.success || colors.primary, 0.12) }]}
+          testID="review-queue-empty"
+        >
+          <Ionicons name="checkmark-done" size={20} color={colors.success || colors.primary} />
+          <Text style={[styles.queueClearText, { color: colors.text }]}>
+            {t('bank_notifications_empty') || 'Nothing to review. Matched notifications are saved automatically.'}
+          </Text>
+        </View>
       ) : (
         pending.map((item) => {
           // Mid-save: the full form is collapsed into a compact progress row so
@@ -550,7 +664,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   </Text>
                 </View>
                 <Text style={[styles.cardAmount, { color: colors.mutedText }]}>
-                  {item.amount} {item.currency}
+                  {formatDescriptorAmount(item, language) || `${item.amount} ${item.currency}`}
                 </Text>
               </View>
             );
@@ -578,79 +692,46 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
             chosenAccount && item.currency && chosenAccount.currency !== item.currency
               ? Currency.convertAmount(item.amount, item.currency, chosenAccount.currency)
               : null;
+          const detailsOpen = !!openDetails[item.id];
+          const typedName = (choice.labelOverride ?? '').trim();
+          const extraLabels = !isTransfer ? parseLabels(choice.secondaryLabels || '').length : 0;
+          // What the folded row says it holds: the name this operation will be
+          // booked under, and how many extra labels ride along.
+          const detailsSummary = [
+            typedName || normalizeMerchantLabel(item.merchant) || null,
+            extraLabels > 0 ? `+${extraLabels}` : null,
+          ].filter(Boolean).join(' · ');
           return (
             <View
               key={item.id}
-              style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
+              testID={`pending-card-${item.id}`}
+              style={[
+                styles.card,
+                { backgroundColor: colors.surface, borderColor: withAlpha(colors.warning, 0.45) },
+              ]}
             >
               <View style={styles.cardHeader}>
-                <Text
-                  style={[styles.cardMerchant, { color: colors.text }]}
-                  numberOfLines={1}
-                  testID={`pending-merchant-${item.id}`}
-                >
-                  {item.merchant || item.kind}
-                </Text>
-                <Text style={[styles.cardAmount, { color: colors.text }]}>
-                  {item.amount} {item.currency}
+                <AppAvatar packageName={item.packageName} colors={colors} />
+                <View style={styles.cardHeaderText}>
+                  <Text
+                    style={[styles.cardMerchant, { color: colors.text }]}
+                    numberOfLines={1}
+                    testID={`pending-merchant-${item.id}`}
+                  >
+                    {item.merchant || item.kind}
+                  </Text>
+                  <Text style={[styles.cardMeta, { color: colors.mutedText }]} numberOfLines={1}>
+                    {[appDisplayName(item.packageName), item.date, item.cardMask].filter(Boolean).join(' · ')}
+                  </Text>
+                </View>
+                <Text style={[styles.cardAmount, { color: item.type === 'income' ? colors.income : colors.text }]}>
+                  {formatDescriptorAmount(item, language) || `${item.amount} ${item.currency}`}
                 </Text>
               </View>
-              <Text style={[styles.cardMeta, { color: colors.mutedText }]}>
-                {[item.date, item.cardMask].filter(Boolean).join(' · ')}
-              </Text>
               {convertedPreview && (
                 <Text style={[styles.cardConversion, { color: colors.mutedText }]}>
                   ≈ {convertedPreview} {chosenAccount.currency}
                 </Text>
-              )}
-
-              <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-                {(t('bank_notifications_custom_label') || 'Custom name').toUpperCase()}
-              </Text>
-              <FormInput
-                value={choice.labelOverride ?? ''}
-                onChangeText={(v) => setChoice(item.id, { labelOverride: v })}
-                // The suggested label matches what a blank field books: the raw
-                // shop name tidied from ALL CAPS ("GURMAN" -> "Gurman").
-                placeholder={normalizeMerchantLabel(item.merchant) || ''}
-              />
-              <Text style={[styles.helpText, { color: colors.mutedText }]}>
-                {isTransfer
-                  ? (t('bank_notifications_transfer_label_help')
-                    || 'Optional label for this transfer')
-                  : (t('bank_notifications_custom_label_help')
-                    || 'Used as the label for this and future transactions from this shop')}
-              </Text>
-
-              {!isTransfer && (
-                <>
-                  <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-                    {(t('bank_notifications_secondary_labels') || 'Secondary labels').toUpperCase()}
-                  </Text>
-                  <LabelInput
-                    ref={(editor) => {
-                      if (editor) secondaryLabelRefs.current[item.id] = editor;
-                      else delete secondaryLabelRefs.current[item.id];
-                    }}
-                    value={choice.secondaryLabels ?? ''}
-                    onChangeText={(v) => setChoice(item.id, { secondaryLabels: v })}
-                    // The name is booked first anyway; offering it again is noise.
-                    suggestions={labelSuggestions.filter((label) => !hasLabel(
-                      [(choice.labelOverride ?? '').trim() || normalizeMerchantLabel(item.merchant) || ''],
-                      label,
-                    ))}
-                    placeholder={t('add_label_placeholder') || 'Add a label…'}
-                    colors={colors}
-                    t={t}
-                    containerStyle={styles.secondaryLabels}
-                    suggestionsStyle={styles.secondaryLabelSuggestions}
-                    testID={`pending-secondary-labels-${item.id}`}
-                  />
-                  <Text style={[styles.helpText, { color: colors.mutedText }]}>
-                    {t('bank_notifications_secondary_labels_help')
-                      || 'Added after the name to this transaction only. Not remembered for the shop'}
-                  </Text>
-                </>
               )}
 
               <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
@@ -660,7 +741,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
               </Text>
               <View
                 testID={`pending-account-${item.id}`}
-                style={[styles.pickerWrap, { borderColor: flashBorder('account') }]}
+                style={[styles.pickerWrap, { borderColor: flashBorder('account'), backgroundColor: colors.background }]}
               >
                 <SimplePicker
                   value={choice.accountId}
@@ -681,7 +762,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   </Text>
                   <View
                     testID={`pending-target-account-${item.id}`}
-                    style={[styles.pickerWrap, { borderColor: flashBorder('toAccount') }]}
+                    style={[styles.pickerWrap, { borderColor: flashBorder('toAccount'), backgroundColor: colors.background }]}
                   >
                     <SimplePicker
                       value={choice.toAccountId}
@@ -734,13 +815,91 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                 </>
               )}
 
+              {/* Name and labels: folded to one row that says what they hold. */}
+              <TouchableOpacity
+                onPress={() => setOpenDetails((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
+                style={[styles.detailsToggle, { borderTopColor: colors.border }]}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: detailsOpen }}
+                testID={`pending-details-toggle-${item.id}`}
+              >
+                <Ionicons name="pricetag-outline" size={18} color={colors.mutedText} />
+                <Text style={[styles.detailsToggleText, { color: colors.text }]} numberOfLines={1}>
+                  {isTransfer
+                    ? (t('bank_notifications_custom_label') || 'Custom name')
+                    : (t('bank_notifications_name_and_labels') || 'Name and labels')}
+                </Text>
+                {detailsSummary ? (
+                  <Text style={[styles.detailsSummary, { color: colors.mutedText }]} numberOfLines={1}>
+                    {detailsSummary}
+                  </Text>
+                ) : null}
+                <Ionicons name={detailsOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.mutedText} />
+              </TouchableOpacity>
+
+              {detailsOpen ? (
+                <>
+                  <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
+                    {(t('bank_notifications_custom_label') || 'Custom name').toUpperCase()}
+                  </Text>
+                  <FormInput
+                    value={choice.labelOverride ?? ''}
+                    onChangeText={(v) => setChoice(item.id, { labelOverride: v })}
+                    // The suggested label matches what a blank field books: the raw
+                    // shop name tidied from ALL CAPS ("GURMAN" -> "Gurman").
+                    placeholder={normalizeMerchantLabel(item.merchant) || ''}
+                  />
+                  <Text style={[styles.helpText, { color: colors.mutedText }]}>
+                    {isTransfer
+                      ? (t('bank_notifications_transfer_label_help')
+                        || 'Optional label for this transfer')
+                      : (t('bank_notifications_custom_label_help')
+                        || 'Used as the label for this and future transactions from this shop')}
+                  </Text>
+                </>
+              ) : null}
+
+              {/* The label editor stays mounted while folded, so a label still
+                  being typed when the row is folded is not lost, and Save can
+                  still flush it (see handleSave). */}
+              {!isTransfer && (
+                <View style={detailsOpen ? null : styles.hidden}>
+                  <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
+                    {(t('bank_notifications_secondary_labels') || 'Secondary labels').toUpperCase()}
+                  </Text>
+                  <LabelInput
+                    ref={(editor) => {
+                      if (editor) secondaryLabelRefs.current[item.id] = editor;
+                      else delete secondaryLabelRefs.current[item.id];
+                    }}
+                    value={choice.secondaryLabels ?? ''}
+                    onChangeText={(v) => setChoice(item.id, { secondaryLabels: v })}
+                    // The name is booked first anyway; offering it again is noise.
+                    suggestions={labelSuggestions.filter((label) => !hasLabel(
+                      [(choice.labelOverride ?? '').trim() || normalizeMerchantLabel(item.merchant) || ''],
+                      label,
+                    ))}
+                    placeholder={t('add_label_placeholder') || 'Add a label…'}
+                    colors={colors}
+                    t={t}
+                    containerStyle={styles.secondaryLabels}
+                    suggestionsStyle={styles.secondaryLabelSuggestions}
+                    testID={`pending-secondary-labels-${item.id}`}
+                  />
+                  <Text style={[styles.helpText, { color: colors.mutedText }]}>
+                    {t('bank_notifications_secondary_labels_help')
+                      || 'Added after the name to this transaction only. Not remembered for the shop'}
+                  </Text>
+                </View>
+              )}
+
               <View style={styles.actions}>
                 <TouchableOpacity
                   onPress={() => handleDismiss(item)}
                   style={styles.actionButton}
                   accessibilityRole="button"
                 >
-                  <Text style={[styles.actionLabel, { color: colors.mutedText }]}>
+                  <Text style={[styles.actionLabel, { color: colors.primary }]}>
                     {t('dismiss') || 'Dismiss'}
                   </Text>
                 </TouchableOpacity>
@@ -749,11 +908,11 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   style={[
                     styles.actionButton,
                     styles.actionButtonPrimary,
-                    { backgroundColor: colors.primary },
+                    { backgroundColor: colors.primaryFill || colors.primary },
                   ]}
                   accessibilityRole="button"
                 >
-                  <Text style={[styles.actionLabel, styles.actionLabelPrimary]}>
+                  <Text style={[styles.actionLabel, { color: colors.onPrimaryFill || '#ffffff' }]}>
                     {t('save') || 'Save'}
                   </Text>
                 </TouchableOpacity>
@@ -763,67 +922,86 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
         })
       )}
 
-      {/* ── Recent notifications (bank-parseable ones highlighted) ── */}
-      <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-        {(t('notifications_recent') || 'Recent notifications').toUpperCase()}
-      </Text>
-
+      {/* ── Recent notifications: one grouped list per day ── */}
       {visibleRecent.length === 0 ? (
-        // Distinguish "nothing captured" from "everything is hidden by the
-        // app filters" so an empty feed never looks like a broken listener.
-        <EmptyState
-          icon={recent.length > 0 ? 'funnel-outline' : 'notifications-off-outline'}
-          iconSet="ionicons"
-          iconSize={40}
-          fill={false}
-          style={styles.emptyState}
-          message={recent.length > 0
-            ? (t('notifications_all_filtered') ||
-              'All recent notifications are hidden by your app filters.')
-            : (t('notifications_empty') ||
-              'No notifications recorded yet. New notifications will appear here.')}
-        />
+        <>
+          <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
+            {(t('notifications_recent') || 'Recent notifications').toUpperCase()}
+          </Text>
+          {/* Distinguish "nothing captured" from "everything is hidden by the
+              app filters" so an empty feed never looks like a broken listener. */}
+          <EmptyState
+            icon={recent.length > 0 ? 'funnel-outline' : 'notifications-off-outline'}
+            iconSet="ionicons"
+            iconSize={40}
+            fill={false}
+            style={styles.emptyState}
+            message={recent.length > 0
+              ? (t('notifications_all_filtered') ||
+                'All recent notifications are hidden by your app filters.')
+              : (t('notifications_empty') ||
+                'No notifications recorded yet. New notifications will appear here.')}
+          />
+        </>
       ) : (
-        keyedRecent.map(({ notification, key }) => {
-          // A card is "new" (and animates in) when its key wasn't shown before.
-          // Before the first seed (`null`) nothing is new, so the initial batch
-          // renders at rest.
-          const isNew = previouslySeen != null && !previouslySeen.has(key);
-          const card = (
-            <NotificationCard
-              notification={notification}
-              colors={colors}
-              t={t}
-              onReAdd={(n) => handleReAdd(n, key)}
-              reAddState={reAddState[key]}
-              animateIn={isNew}
-              onCreateTemplate={onCreateTemplate ? handleCreateTemplate : null}
-            />
-          );
-          // Only offer swipe-to-hide when the source app is known — a card with no
-          // packageName can't be filtered by app, so it stays a plain card. A keyed
-          // Fragment carries the list key without adding an extra layout node.
-          if (!notification.packageName) {
-            return <React.Fragment key={key}>{card}</React.Fragment>;
-          }
-          return (
-            <Swipeable
-              key={key}
-              renderRightActions={() => renderDeactivateAction(notification.packageName)}
-              overshootRight={false}
-              friction={2}
-              rightThreshold={60}
-              // The card only reveals right actions (leftward drag). Leave the
-              // rightward direction unrecognized so a rightward swipe passes
-              // through to the panel's swipe-to-dismiss gesture instead of being
-              // swallowed by this Swipeable's pan handler (activeOffsetX positive
-              // threshold is dragOffsetFromLeftEdge).
-              dragOffsetFromLeftEdge={Number.MAX_SAFE_INTEGER}
-            >
-              {card}
-            </Swipeable>
-          );
-        })
+        dayGroups.map((group) => (
+          <View key={group.day || 'undated'}>
+            <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
+              {(dayLabel(group.day) || t('notifications_recent') || 'Recent notifications').toUpperCase()}
+            </Text>
+            <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+              {group.entries.map(({ notification, key, descriptor }, index) => {
+                // A row is "new" (and animates in) when its key wasn't shown
+                // before. Before the first seed (`null`) nothing is new, so the
+                // initial batch renders at rest.
+                const isNew = previouslySeen != null && !previouslySeen.has(key);
+                const row = (
+                  <NotificationFeedRow
+                    notification={notification}
+                    descriptor={descriptor}
+                    first={index === 0}
+                    status={descriptor && pendingKeys.has(`${notification.packageName || ''}|${descriptor.raw || ''}`)
+                      ? 'pending'
+                      : null}
+                    accountName={descriptor ? accountNameForCard(descriptor.cardMask) : null}
+                    colors={colors}
+                    t={t}
+                    language={language}
+                    onReAdd={(n) => handleReAdd(n, key)}
+                    reAddState={reAddState[key]}
+                    animateIn={isNew}
+                    onCreateTemplate={onCreateTemplate ? handleCreateTemplate : null}
+                    testID={`feed-row-${notification.packageName || 'unknown'}`}
+                  />
+                );
+                // Only offer swipe-to-hide when the source app is known — a row
+                // with no packageName can't be filtered by app, so it stays a
+                // plain row. A keyed Fragment carries the list key without adding
+                // an extra layout node.
+                if (!notification.packageName) {
+                  return <React.Fragment key={key}>{row}</React.Fragment>;
+                }
+                return (
+                  <Swipeable
+                    key={key}
+                    renderRightActions={() => renderDeactivateAction(notification.packageName)}
+                    overshootRight={false}
+                    friction={2}
+                    rightThreshold={60}
+                    // The row only reveals right actions (leftward drag). Leave
+                    // the rightward direction unrecognized so a rightward swipe
+                    // passes through to the panel's swipe-to-dismiss gesture
+                    // instead of being swallowed by this Swipeable's pan handler
+                    // (activeOffsetX positive threshold is dragOffsetFromLeftEdge).
+                    dragOffsetFromLeftEdge={Number.MAX_SAFE_INTEGER}
+                  >
+                    {row}
+                  </Swipeable>
+                );
+              })}
+            </View>
+          </View>
+        ))
       )}
     </ScrollView>
   );
@@ -841,14 +1019,12 @@ NotificationProcessingContentPanel.propTypes = {
 };
 
 const styles = StyleSheet.create({
-  actionButton: BUTTON_COMPACT,
+  // Pill-shaped, as M3 draws a card's text and filled buttons.
+  actionButton: BUTTON_PILL,
   actionButtonPrimary: {
-    minWidth: 88,
+    minWidth: 104,
   },
   actionLabel: BUTTON_TEXT,
-  actionLabelPrimary: {
-    color: '#ffffff',
-  },
   actions: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -859,11 +1035,11 @@ const styles = StyleSheet.create({
   card: {
     ...CARD_SURFACE,
     marginBottom: SPACING.md,
-    padding: SPACING.md,
+    padding: SPACING.lg,
   },
   cardAmount: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: FONT_SIZE.base,
+    fontWeight: FONT_WEIGHT.bold,
   },
   cardConversion: {
     fontSize: FONT_SIZE.sm,
@@ -873,13 +1049,15 @@ const styles = StyleSheet.create({
   cardHeader: {
     alignItems: 'center',
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    gap: SPACING.md,
+  },
+  cardHeaderText: {
+    flex: 1,
+    minWidth: 0,
   },
   cardMerchant: {
-    flex: 1,
-    fontSize: 15,
-    fontWeight: '700',
-    marginRight: SPACING.sm,
+    fontSize: FONT_SIZE.base,
+    fontWeight: FONT_WEIGHT.semibold,
   },
   cardMeta: {
     fontSize: FONT_SIZE.sm,
@@ -897,6 +1075,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingVertical: SPACING.xl,
   },
+  detailsSummary: {
+    flexShrink: 1,
+    fontSize: FONT_SIZE.sm,
+    textAlign: 'right',
+  },
+  detailsToggle: {
+    alignItems: 'center',
+    borderTopWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    marginTop: SPACING.md,
+    minHeight: HEIGHTS.listItem,
+  },
+  detailsToggleText: {
+    flex: 1,
+    fontSize: FONT_SIZE.md,
+    fontWeight: FONT_WEIGHT.medium,
+  },
   emptyState: {
     alignItems: 'center',
     gap: SPACING.md,
@@ -908,14 +1104,31 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.xs,
     marginTop: SPACING.sm,
   },
+  group: LIST_GROUP,
   helpText: {
     fontSize: 11,
     lineHeight: 15,
     marginTop: 4,
   },
+  hidden: {
+    display: 'none',
+  },
   pickerWrap: {
-    borderRadius: BORDER_RADIUS.sm,
+    borderRadius: BORDER_RADIUS.md,
     borderWidth: StyleSheet.hairlineWidth,
+  },
+  queueClear: {
+    alignItems: 'center',
+    borderRadius: BORDER_RADIUS.lg,
+    flexDirection: 'row',
+    gap: SPACING.md,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+  },
+  queueClearText: {
+    flex: 1,
+    fontSize: FONT_SIZE.md,
+    lineHeight: 20,
   },
   savingBody: {
     flex: 1,
@@ -945,7 +1158,7 @@ const styles = StyleSheet.create({
   sectionTitle: {
     ...SECTION_LABEL,
     marginBottom: SPACING.sm,
-    marginTop: SPACING.lg,
+    marginTop: SPACING.xl,
   },
   selectedCategoryRow: {
     alignItems: 'center',
@@ -957,17 +1170,32 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.sm,
     fontWeight: '600',
   },
-  // Swipe-to-deactivate action revealed under a recent-notification card. The
-  // marginBottom matches the card's own marginBottom (SPACING.md) so the button's
-  // bottom edge lines up with the card's.
+  summaryLabel: {
+    fontSize: FONT_SIZE.sm,
+    marginTop: 2,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    marginTop: SPACING.lg,
+  },
+  summaryTile: {
+    ...CARD_SURFACE,
+    flex: 1,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.md,
+  },
+  summaryValue: {
+    fontSize: FONT_SIZE.xl,
+    fontWeight: FONT_WEIGHT.bold,
+  },
+  // Swipe-to-deactivate action revealed under a feed row: the row's full
+  // height, flush with the group's edge (the group clips its corners).
   swipeDeactivate: {
     alignItems: 'center',
-    borderRadius: BORDER_RADIUS.md,
     justifyContent: 'center',
-    marginBottom: SPACING.md,
-    marginLeft: SPACING.xs,
     paddingHorizontal: SPACING.md,
-    width: 72,
+    width: 80,
   },
   swipeDeactivateText: {
     color: '#ffffff',
