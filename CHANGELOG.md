@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.318.0](https://github.com/heywood8/money-tracker/compare/penny-v0.317.0...penny-v0.318.0) (2026-12-08)
+
+
+### Features
+
+* **settings:** redesign notification processing panel ([#1928](https://github.com/heywood8/money-tracker/issues/1928)) ([06f47cf](https://github.com/heywood8/money-tracker/commit/06f47cfcfcef45bac5552f163a359099d070962f))
+
 ## [0.317.0](https://github.com/heywood8/money-tracker/compare/penny-v0.316.2...penny-v0.317.0) (2026-12-08)
 
 
