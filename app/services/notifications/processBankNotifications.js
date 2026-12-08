@@ -825,6 +825,9 @@ const runProcess = async () => {
   return summary;
 };
 
+// The types a review card may book a notification as.
+const BOOKABLE_TYPES = ['expense', 'income', 'transfer'];
+
 /**
  * Resolve a pending notification from the review queue: create the operation
  * with the user's chosen account/category, learn the bindings for next time,
@@ -834,9 +837,11 @@ const runProcess = async () => {
  * binding: the suggested (tidied) shop name the review field showed.
  *
  * @param {string} pendingId
- * @param {Object} choices - { accountId, categoryId, labelOverride?,
+ * @param {Object} choices - { type?, accountId, categoryId, labelOverride?,
  *   secondaryLabels?, skipCategoryBinding?, learnCardMask?, learnMerchant?,
  *   learnAccountBinding?, learnSource? }.
+ *   `type` ('expense' | 'income' | 'transfer') books the notification as that type
+ *   instead of the one it was parsed as; a transfer then needs `toAccountId`.
  *   `labelOverride` omitted keeps any learned name; a string (blank included) is
  *   authoritative, and a blank one clears a learned name.
  *   `secondaryLabels` (serialized or an array) are booked after the name on this
@@ -851,10 +856,20 @@ export const resolvePendingNotification = async (pendingId, choices = {}) => {
   const pending = await PendingNotificationsDB.getPendingNotificationById(pendingId);
   if (!pending) return null;
 
-  // Transfers (ATM cash withdrawals) resolve to a source + target account instead
-  // of an account + category, so they take a dedicated path.
-  if (pending.type === 'transfer') {
-    return resolvePendingTransfer(pending, choices);
+  // The user may re-type a notification on the review card (a "payment" that is
+  // really a move between their own accounts). An unknown value is ignored.
+  const type = BOOKABLE_TYPES.includes(choices.type) ? choices.type : pending.type;
+
+  // Transfers (ATM cash withdrawals, or one the user re-typed) resolve to a source
+  // + target account instead of an account + category, so they take a dedicated
+  // path.
+  if (type === 'transfer') {
+    // The ATM target is learned from ATM withdrawals only: a transfer the user
+    // re-typed by hand must not bind its target as where future cash goes.
+    return resolvePendingTransfer(
+      pending,
+      pending.type === 'transfer' ? choices : { learnTargetAccount: false, ...choices },
+    );
   }
 
   const accountId = choices.accountId ?? pending.accountId;
@@ -928,7 +943,7 @@ export const resolvePendingNotification = async (pendingId, choices = {}) => {
   }
 
   const operation = await OperationsDB.createOperation({
-    type: pending.type,
+    type,
     ...currencyFields,
     accountId,
     categoryId: categoryId || null,
@@ -999,9 +1014,14 @@ export const resolvePendingNotification = async (pendingId, choices = {}) => {
   // the operation keeps the category picked for it, but the merchant never learns
   // one. A merchant already flagged stays flagged whatever this save says —
   // upsertMerchantRule leaves such a rule alone; only the bindings UI lifts it.
+  //
+  // A notification the user re-typed learns nothing either: auto-create books
+  // the type the merchant is parsed as, so a rule pointing at a category of the
+  // other type would book the next one under it.
   const canLearnMerchant =
     choices.learnMerchant !== false &&
     pending.merchant &&
+    type === pending.type &&
     !kindRequiresCategory(pending.kind, pending.packageName);
   if (canLearnMerchant && choices.skipCategoryBinding === true) {
     try {

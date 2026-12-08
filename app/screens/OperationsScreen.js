@@ -498,7 +498,8 @@ const OperationsScreen = () => {
     // With no name typed, show the tidied shop name ("GURMAN" -> "Gurman") the
     // resolver books for an unnamed merchant, not the raw ALL-CAPS string.
     const label = trimmedLabel || normalizeMerchantLabel(item.merchant) || '';
-    const isTransfer = item.type === 'transfer';
+    const type = choice.type || item.type;
+    const isTransfer = type === 'transfer';
     // The secondary labels follow the name, as the resolver books them (a
     // transfer has none: it carries no merchant binding).
     const description = isTransfer
@@ -507,7 +508,7 @@ const OperationsScreen = () => {
     const opId = `_pending_notif_${item.id}`;
     addOptimisticOperation({
       id: opId,
-      type: item.type,
+      type,
       accountId: choice.accountId,
       toAccountId: isTransfer ? (choice.toAccountId ?? null) : null,
       categoryId: isTransfer ? null : (choice.categoryId ?? null),

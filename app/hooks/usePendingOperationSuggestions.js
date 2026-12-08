@@ -42,6 +42,18 @@ const CARD_LEAVE_ANIMATION = {
 };
 
 /**
+ * The type a suggestion will be booked as: the one the user switched the card to,
+ * else the type the notification was parsed as. A parsed "expense" can really be a
+ * transfer between the user's own accounts (a top-up of a savings account, a
+ * payment to oneself), which the bank's wording cannot tell apart.
+ *
+ * @param {Object} item - the pending notification
+ * @param {Object} [choice] - the card's editable choice
+ * @returns {'expense'|'income'|'transfer'}
+ */
+export const getSuggestionType = (item, choice = {}) => choice.type || item.type;
+
+/**
  * The first field a suggestion still needs before it can be booked, in the order
  * the card lays them out: 'account', then 'toAccount' for an ATM-withdrawal
  * transfer (a target distinct from the source) or 'category' for anything else.
@@ -57,7 +69,7 @@ const CARD_LEAVE_ANIMATION = {
  */
 export const getSuggestionMissingField = (item, choice = {}) => {
   if (choice.accountId == null) return 'account';
-  if (item.type === 'transfer') {
+  if (getSuggestionType(item, choice) === 'transfer') {
     return choice.toAccountId == null || choice.toAccountId === choice.accountId ? 'toAccount' : null;
   }
   return choice.categoryId == null || choice.categoryId === '' ? 'category' : null;
@@ -440,7 +452,7 @@ export default function usePendingOperationSuggestions({
 
   /**
    * Book the suggestion with the bindings the user picked (or the seeded
-   * defaults): account, category, transfer target, custom label, plus any
+   * defaults): type, account, category, transfer target, custom label, plus any
    * secondary labels for this operation. No-ops while the choice is still
    * invalid. The card never gets here with one: its Save tap flashes the
    * missing field instead (getSuggestionMissingField).
@@ -486,6 +498,9 @@ export default function usePendingOperationSuggestions({
 
     try {
       const resolveChoices = {
+        // Sent only when the user changed it: the resolver otherwise books the
+        // type the notification was parsed as.
+        ...(choice.type && choice.type !== item.type ? { type: choice.type } : {}),
         accountId: choice.accountId,
         categoryId: choice.categoryId || null,
         toAccountId: choice.toAccountId ?? null,

@@ -77,6 +77,16 @@ describe('canSaveSuggestion', () => {
     expect(canSaveSuggestion(INCOME, { accountId: 1, categoryId: 'c1' })).toBe(true);
   });
 
+  it('judges the card by the type the user switched it to', () => {
+    // An expense re-typed as a transfer needs a target account, not a category.
+    expect(canSaveSuggestion(EXPENSE, { accountId: 1, categoryId: 'c1', type: 'transfer' })).toBe(false);
+    expect(canSaveSuggestion(EXPENSE, { accountId: 1, toAccountId: 2, type: 'transfer' })).toBe(true);
+    expect(canSaveSuggestion(EXPENSE, { accountId: 1, toAccountId: 1, type: 'transfer' })).toBe(false);
+    // A transfer re-typed as an expense needs a category instead.
+    expect(canSaveSuggestion(TRANSFER, { accountId: 1, toAccountId: 2, type: 'expense' })).toBe(false);
+    expect(canSaveSuggestion(TRANSFER, { accountId: 1, categoryId: 'c1', type: 'expense' })).toBe(true);
+  });
+
   it('allows a transfer only with a target distinct from the source', () => {
     expect(canSaveSuggestion(TRANSFER, { accountId: 1, toAccountId: null })).toBe(false);
     expect(canSaveSuggestion(TRANSFER, { accountId: 1, toAccountId: 1 })).toBe(false);
@@ -656,6 +666,23 @@ describe('usePendingOperationSuggestions', () => {
       // The seed is best-effort — never authoritative — so it must not be sent as
       // an override (which would wipe the learned label on a failed seed lookup).
       expect(pipeline.resolvePendingNotification).toHaveBeenCalledWith('p1', EXPENSE_RESOLVE);
+    });
+
+    it('sends the type only when the user changed it', async () => {
+      const { result } = await renderHook(() => usePendingOperationSuggestions());
+      await waitFor(() => expect(result.current.choices.p1).toEqual(EXPENSE_CHOICE));
+
+      await act(async () => {
+        result.current.setChoice('p1', { type: 'transfer', toAccountId: 2 });
+      });
+      PendingNotificationsDB.getPendingNotifications.mockResolvedValue([]);
+      await act(async () => {
+        await result.current.accept(EXPENSE);
+      });
+      expect(pipeline.resolvePendingNotification).toHaveBeenCalledWith(
+        'p1',
+        expect.objectContaining({ type: 'transfer', toAccountId: 2 }),
+      );
     });
 
     it('passes the user-edited bindings (account, category, label) to resolve', async () => {

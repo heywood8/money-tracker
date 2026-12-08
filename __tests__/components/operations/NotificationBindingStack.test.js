@@ -243,6 +243,58 @@ describe('NotificationBindingStack', () => {
     expect(onSave).toHaveBeenCalledWith(EXPENSE);
   });
 
+  describe('type switcher', () => {
+    it('marks the type the notification was parsed as', async () => {
+      const { getByTestId } = await renderStack();
+      expect(getByTestId('binding-card-type-expense').props.accessibilityState.selected).toBe(true);
+      expect(getByTestId('binding-card-type-income').props.accessibilityState.selected).toBe(false);
+      expect(getByTestId('binding-card-type-transfer').props.accessibilityState.selected).toBe(false);
+    });
+
+    it('reports the switch of an expense to a transfer as a choice patch', async () => {
+      const onChoiceChange = jest.fn();
+      const { getByTestId } = await renderStack({ onChoiceChange });
+      fireEvent.press(getByTestId('binding-card-type-transfer'));
+      expect(onChoiceChange).toHaveBeenCalledWith('p1', { type: 'transfer' });
+    });
+
+    it('shows the target account instead of categories once the choice holds a transfer', async () => {
+      const { getByTestId, queryByTestId } = await renderStack({
+        choices: { p1: { accountId: 1, categoryId: 'c1', toAccountId: null, type: 'transfer' } },
+      });
+      expect(getByTestId('binding-card-target-account')).toBeTruthy();
+      expect(queryByTestId('binding-card-category-section')).toBeNull();
+      expect(queryByTestId('binding-card-secondary-labels')).toBeNull();
+      expect(getByTestId('binding-card-type-transfer').props.accessibilityState.selected).toBe(true);
+    });
+
+    it('drops a category that belongs to the other type when switching expense to income', async () => {
+      const onChoiceChange = jest.fn();
+      const { getByTestId } = await renderStack({ onChoiceChange });
+      fireEvent.press(getByTestId('binding-card-type-income'));
+      expect(onChoiceChange).toHaveBeenCalledWith('p1', { type: 'income', categoryId: null });
+    });
+
+    it('does nothing when the current type is tapped', async () => {
+      const onChoiceChange = jest.fn();
+      const { getByTestId } = await renderStack({ onChoiceChange });
+      fireEvent.press(getByTestId('binding-card-type-expense'));
+      expect(onChoiceChange).not.toHaveBeenCalled();
+    });
+
+    it('lets an ATM transfer be switched to an expense', async () => {
+      const onChoiceChange = jest.fn();
+      const { getByTestId } = await renderStack({
+        onChoiceChange,
+        suggestions: [TRANSFER],
+        choices: { p2: { accountId: 1, toAccountId: 2 } },
+      });
+      expect(getByTestId('binding-card-type-transfer').props.accessibilityState.selected).toBe(true);
+      fireEvent.press(getByTestId('binding-card-type-expense'));
+      expect(onChoiceChange).toHaveBeenCalledWith('p2', { type: 'expense' });
+    });
+  });
+
   describe('secondary labels', () => {
     it('shows the seeded secondary labels as chips on an expense card', async () => {
       const { getByTestId, getByText } = await renderStack({
