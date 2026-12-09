@@ -230,22 +230,30 @@ export const Z_INDEX = {
  * scale of independent transition speeds.
  *
  *   0-60     hold — the frame still matches the native splash
- *   60-300   Penny raises her arm
- *   300-     she waves, one 115 ms swing after another, for as long as the
- *            reads take: the screen has no idea how long that is
- *   120-440  three coins fall into a stack, 70 ms apart
- *   then     the arm comes down while the surface cross-fades into the app
+ *   60-130   she crouches, pressing down about the coin's lowest point
+ *   130-370  the hop: a 60 ms stretch off the ground as she leaves, 130 ms up
+ *            and 110 ms down in all; her ponytail is left behind, hanging
+ *   370-520  she lands — a 50 ms squash and a 100 ms recovery — and the
+ *            ponytail springs back past rest and settles
+ *   520-     idle for as long as the reads take, which the screen has no idea
+ *            of: a slow bob and a gentle ponytail sway, each a repeat with a
+ *            half-period of its own so the two never lock step
+ *   then     the pose eases back to rest while the surface cross-fades into
+ *            the app
+ *
+ * The coin-stack that used to fall beside her is gone: she is a coin herself,
+ * and a stack beside a coin read as clutter rather than as a story.
  */
 export const COLD_START = {
   hold: 60,               // motionless; reads finishing inside it show no animation at all
-  armRaise: 240,          // Penny lifts her arm clear of her side
-  armSwing: 115,          // one swing of the wave, out or back; it repeats until the data lands
-  armLower: 220,          // and the arm comes back down, riding the cross-fade
-  firstCoin: 120,         // first coin leaves, measured from the start of the sequence
-  coinStagger: 70,        // between coins
-  coinFall: 150,          // the fall itself
-  coinFadeIn: 60,         // a coin appearing below the mark
-  coinSquash: 15,         // landing squash, once down and once back
+  crouch: 70,             // she presses down before the hop
+  stretch: 60,            // and stretches as she leaves the ground; part of the rise
+  rise: 130,              // up to the top of the hop
+  fall: 110,              // and back down; gravity is quicker than a jump
+  landSquash: 50,         // the squash on landing
+  landRecover: 100,       // and back to full height
+  bobHalf: 700,           // idle: half a bob, up or down; it repeats until the data lands
+  swayHalf: 520,          // idle: one swing of the ponytail, out or back
   dissolve: 120,          // cross-fade into a dark-theme app
   dissolveToLight: 200,   // longer: the brand surface and a light app differ more
   captionThreshold: 1600, // after this the wait needs words

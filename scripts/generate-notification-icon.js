@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Generates Penny's monochrome Android icon assets.
+ * Generates the notification icons.
  *
  * Since API 21 Android draws a notification's small icon as an *alpha mask*:
  * every non-transparent pixel is painted flat white and the colour is discarded.
@@ -9,12 +9,17 @@
  * A notification icon has to be authored the other way round: a shape carried by
  * its silhouette, with the detail cut *out* of it.
  *
- * Four assets come out of here:
+ * Three assets come out of here:
  *
  *   assets/notification-icon.png                          96x96   default small icon
  *   assets/android-drawables/notification_icon_added.xml   vector  "operations added"
  *   assets/android-drawables/notification_icon_pending.xml vector  "waiting for review"
- *   assets/monochrome-icon.png                            592x592 themed launcher icon
+ *
+ * None of them is Penny: they are Material banknote glyphs, so they do not
+ * change when the mascot does. The themed launcher icon
+ * (assets/monochrome-icon.png) used to be extracted from the launcher artwork
+ * here; it is now rendered from the logo's vector alongside the other launcher
+ * and splash images, and this script no longer touches it.
  *
  * The two alerts get *different* icons because they ask for different things —
  * one is a receipt, the other is a task — and the status bar is where that
@@ -24,15 +29,9 @@
  * see plugins/withNotificationIcons.js.
  *
  * The variants are Android vector drawables (crisp at every density, one file
- * each) while the two PNGs exist because the config plugins that consume them —
- * expo-notifications' `icon` prop and `android.adaptiveIcon.monochromeImage` —
- * take raster input and generate the density buckets themselves.
- *
- * The themed launcher icon is a different job with the same constraint: Android
- * 13+ paints that layer in one colour drawn from the wallpaper, so it too has to
- * survive as a silhouette. It is not drawn here — it is *extracted* from
- * assets/adaptive-icon.png, so the themed icon stays Penny's own mascot and
- * follows the artwork if the artwork is ever redrawn.
+ * each) while the PNG exists because the config plugin that consumes it —
+ * expo-notifications' `icon` prop — takes raster input and generates the
+ * density buckets itself.
  *
  * Artwork: the notification glyphs are Material Design Icons
  * (github.com/Templarian/MaterialDesign), Apache License 2.0 — the unmodified
@@ -42,9 +41,9 @@
  *
  *   node scripts/generate-notification-icon.js
  *
- * Pure Node: rasterization, PNG decoding and PNG encoding are all done here
- * (zlib + CRC32) rather than pulling in an image dependency for four files that
- * rarely change.
+ * Pure Node: rasterization and PNG encoding are done here (zlib + CRC32) rather
+ * than pulling in an image dependency for three files that rarely change. The
+ * PNG decoder is only here for the tests that check the brand images.
  */
 
 const fs = require('fs');
@@ -446,14 +445,16 @@ const encodePng = (pixels, size) => {
 };
 
 // ---------------------------------------------------------------------------
-// Mascot silhouette
+// PNG decoding
 // ---------------------------------------------------------------------------
 
 /**
- * Decode an 8-bit RGBA PNG into a flat pixel buffer.
+ * Decode an 8-bit RGBA or RGB PNG into a flat RGBA pixel buffer (an RGB image
+ * comes out fully opaque).
  *
- * Handles what the project's own assets are (colour type 6, no interlacing) and
- * refuses anything else rather than returning quietly wrong pixels.
+ * Handles what the project's own assets are (colour type 6 or 2, no
+ * interlacing) and refuses anything else rather than returning quietly wrong
+ * pixels.
  *
  * @param {string} file
  * @returns {{ width: number, height: number, pixels: Buffer }}
@@ -463,6 +464,7 @@ const decodePng = (file) => {
   let offset = 8; // skip the signature
   let width = 0;
   let height = 0;
+  let channels = 4;
   const data = [];
 
   while (offset < png.length) {
@@ -472,9 +474,10 @@ const decodePng = (file) => {
     if (type === 'IHDR') {
       width = chunk.readUInt32BE(0);
       height = chunk.readUInt32BE(4);
-      if (chunk[8] !== 8 || chunk[9] !== 6 || chunk[12] !== 0) {
-        throw new Error(`${file}: expected an 8-bit RGBA non-interlaced PNG`);
+      if (chunk[8] !== 8 || (chunk[9] !== 6 && chunk[9] !== 2) || chunk[12] !== 0) {
+        throw new Error(`${file}: expected an 8-bit RGBA or RGB non-interlaced PNG`);
       }
+      channels = chunk[9] === 6 ? 4 : 3;
     } else if (type === 'IDAT') {
       data.push(chunk);
     }
@@ -482,20 +485,21 @@ const decodePng = (file) => {
   }
 
   const raw = zlib.inflateSync(Buffer.concat(data));
-  const stride = width * 4;
-  const pixels = Buffer.alloc(height * stride);
+  const stride = width * channels;
+  const scanlines = Buffer.alloc(height * stride);
   let read = 0;
 
   // Undo the per-row filter. Each byte is predicted from the one to its left
-  // (a), above (b) and above-left (c); see the PNG spec, "Filtering".
+  // (a), above (b) and above-left (c), one pixel back; see the PNG spec,
+  // "Filtering".
   for (let y = 0; y < height; y += 1) {
     const filter = raw[read];
     read += 1;
     for (let i = 0; i < stride; i += 1) {
       const value = raw[read + i];
-      const a = i >= 4 ? pixels[y * stride + i - 4] : 0;
-      const b = y > 0 ? pixels[(y - 1) * stride + i] : 0;
-      const c = i >= 4 && y > 0 ? pixels[(y - 1) * stride + i - 4] : 0;
+      const a = i >= channels ? scanlines[y * stride + i - channels] : 0;
+      const b = y > 0 ? scanlines[(y - 1) * stride + i] : 0;
+      const c = i >= channels && y > 0 ? scanlines[(y - 1) * stride + i - channels] : 0;
       let restored;
       switch (filter) {
       case 0: restored = value; break;
@@ -512,181 +516,21 @@ const decodePng = (file) => {
       }
       default: throw new Error(`${file}: unknown row filter ${filter}`);
       }
-      pixels[y * stride + i] = restored & 0xff;
+      scanlines[y * stride + i] = restored & 0xff;
     }
     read += stride;
   }
 
+  if (channels === 4) return { width, height, pixels: scanlines };
+
+  const pixels = Buffer.alloc(width * height * 4);
+  for (let i = 0; i < width * height; i += 1) {
+    pixels[i * 4] = scanlines[i * 3];
+    pixels[i * 4 + 1] = scanlines[i * 3 + 1];
+    pixels[i * 4 + 2] = scanlines[i * 3 + 2];
+    pixels[i * 4 + 3] = 255;
+  }
   return { width, height, pixels };
-};
-
-/**
- * How the mascot artwork is read. The character is drawn in warm colours (orange
- * fill, brown line work) on a cold near-black plate, which is what these two
- * thresholds separate — no colour is matched exactly, so a re-coloured mascot
- * still comes out right.
- */
-const PLATE_MAX_CHANNEL = 90; // the plate is dark…
-const LINE_WORK_LUMA = 110; // …and the line work is darker than the fill
-
-/**
- * Extract the mascot as a one-bit silhouette: the character solid, its face cut
- * out of it.
- *
- * The whole point is the cut-outs. Flattened naively, the mascot is a filled
- * disc — the very white blob this script exists to avoid — so the eyes and smile
- * have to become holes. They are found structurally rather than by position: the
- * dark line work is grouped into connected regions, and a region is a hole when
- * it is fully enclosed by the character. The outline and the limbs touch the
- * outside and stay solid; the eyes, lashes and smile do not and are punched out.
- *
- * @param {string} file - the adaptive icon's foreground artwork
- * @returns {{ width: number, height: number, mask: Uint8Array, bounds: { minX: number, minY: number, maxX: number, maxY: number } }}
- */
-const mascotSilhouette = (file) => {
-  const { width, height, pixels } = decodePng(file);
-  const count = width * height;
-  const isCharacter = new Uint8Array(count);
-  const isLineWork = new Uint8Array(count);
-
-  for (let i = 0; i < count; i += 1) {
-    const r = pixels[i * 4];
-    const g = pixels[i * 4 + 1];
-    const b = pixels[i * 4 + 2];
-    if (pixels[i * 4 + 3] < 128) continue;
-    if (b >= r && Math.max(r, g, b) < PLATE_MAX_CHANNEL) continue; // the plate
-    isCharacter[i] = 1;
-    if (0.299 * r + 0.587 * g + 0.114 * b < LINE_WORK_LUMA) isLineWork[i] = 1;
-  }
-
-  // Flood the background in from the border. Anything it cannot reach is inside
-  // the character — which also fills the stray specks the artwork's own
-  // anti-aliasing leaves behind, instead of pitting the silhouette with them.
-  const outside = new Uint8Array(count);
-  const queue = [];
-  const visit = (index) => {
-    if (!isCharacter[index] && !outside[index]) {
-      outside[index] = 1;
-      queue.push(index);
-    }
-  };
-  for (let x = 0; x < width; x += 1) {
-    visit(x);
-    visit((height - 1) * width + x);
-  }
-  for (let y = 0; y < height; y += 1) {
-    visit(y * width);
-    visit(y * width + width - 1);
-  }
-  while (queue.length) {
-    const index = queue.pop();
-    const x = index % width;
-    const y = (index - x) / width;
-    if (x > 0) visit(index - 1);
-    if (x < width - 1) visit(index + 1);
-    if (y > 0) visit(index - width);
-    if (y < height - 1) visit(index + width);
-  }
-
-  // Group the line work, tracking whether each group reaches the outside.
-  const group = new Int32Array(count).fill(-1);
-  const reachesOutside = [];
-  const groupSize = [];
-  for (let start = 0; start < count; start += 1) {
-    if (!isLineWork[start] || group[start] >= 0) continue;
-    const id = reachesOutside.length;
-    reachesOutside.push(false);
-    groupSize.push(0);
-    group[start] = id;
-    queue.push(start);
-    while (queue.length) {
-      const index = queue.pop();
-      const x = index % width;
-      const y = (index - x) / width;
-      groupSize[id] += 1;
-      for (let dy = -1; dy <= 1; dy += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) {
-          const nx = x + dx;
-          const ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= width || ny >= height) {
-            reachesOutside[id] = true;
-            continue;
-          }
-          const neighbour = ny * width + nx;
-          if (outside[neighbour]) reachesOutside[id] = true;
-          else if (isLineWork[neighbour] && group[neighbour] < 0) {
-            group[neighbour] = id;
-            queue.push(neighbour);
-          }
-        }
-      }
-    }
-  }
-
-  // A few pixels of enclosed line work is a compression artefact, not a feature.
-  const minimumFeature = Math.round(count * 0.00005);
-  const isHole = (id) => !reachesOutside[id] && groupSize[id] >= minimumFeature;
-
-  const mask = new Uint8Array(count);
-  const bounds = { minX: width, minY: height, maxX: -1, maxY: -1 };
-  for (let i = 0; i < count; i += 1) {
-    if (outside[i]) continue;
-    const x = i % width;
-    const y = (i - x) / width;
-    if (x < bounds.minX) bounds.minX = x;
-    if (x > bounds.maxX) bounds.maxX = x;
-    if (y < bounds.minY) bounds.minY = y;
-    if (y > bounds.maxY) bounds.maxY = y;
-    if (group[i] >= 0 && isHole(group[i])) continue;
-    mask[i] = 1;
-  }
-
-  if (bounds.maxX < 0) throw new Error(`${file}: found no artwork to extract`);
-  return { width, height, mask, bounds };
-};
-
-/**
- * Draw a silhouette onto a square canvas, fitted to the live area the same way
- * `fitToLiveArea` fits a path — same rule, different input.
- *
- * @param {{ width: number, height: number, mask: Uint8Array, bounds: object }} silhouette
- * @param {number} size - canvas edge in pixels
- * @param {number} liveArea - target size of the glyph's longest side, in viewport units
- * @returns {Buffer}
- */
-const rasterizeSilhouette = (silhouette, size, liveArea) => {
-  const { width, height, mask, bounds } = silhouette;
-  const artWidth = bounds.maxX - bounds.minX + 1;
-  const artHeight = bounds.maxY - bounds.minY + 1;
-  const target = (size * liveArea) / VIEWPORT;
-  const scale = target / Math.max(artWidth, artHeight);
-  const originX = (size - artWidth * scale) / 2;
-  const originY = (size - artHeight * scale) / 2;
-
-  const pixels = Buffer.alloc(size * size * 4);
-  const step = 1 / SUPERSAMPLE;
-  const samples = SUPERSAMPLE * SUPERSAMPLE;
-
-  for (let py = 0; py < size; py += 1) {
-    for (let px = 0; px < size; px += 1) {
-      let hits = 0;
-      for (let sy = 0; sy < SUPERSAMPLE; sy += 1) {
-        for (let sx = 0; sx < SUPERSAMPLE; sx += 1) {
-          const ax = Math.floor((px + (sx + 0.5) * step - originX) / scale) + bounds.minX;
-          const ay = Math.floor((py + (sy + 0.5) * step - originY) / scale) + bounds.minY;
-          if (ax >= 0 && ay >= 0 && ax < width && ay < height && mask[ay * width + ax]) {
-            hits += 1;
-          }
-        }
-      }
-      const offset = (py * size + px) * 4;
-      pixels[offset] = 255;
-      pixels[offset + 1] = 255;
-      pixels[offset + 2] = 255;
-      pixels[offset + 3] = Math.round((hits / samples) * 255);
-    }
-  }
-  return pixels;
 };
 
 // ---------------------------------------------------------------------------
@@ -737,13 +581,6 @@ const vectorDrawable = (pathData, fit) => `<?xml version="1.0" encoding="utf-8"?
  */
 const SMALL_ICON_LIVE_AREA = 20;
 
-/**
- * Themed launcher icons are masked to an arbitrary shape, so the glyph has to
- * stay inside the adaptive safe zone — the inner ~66% of the canvas. 13.5 of 24
- * leaves margin on top of that for the roundest masks.
- */
-const MONOCHROME_LIVE_AREA = 13.5;
-
 const PNG_TARGETS = [
   {
     // The 24dp status-bar icon at its largest density: expo-notifications scales
@@ -755,13 +592,6 @@ const PNG_TARGETS = [
     liveArea: SMALL_ICON_LIVE_AREA,
   },
 ];
-
-/** Source and destination for the themed launcher icon. */
-const ADAPTIVE_ICON = path.join(ASSETS_DIR, 'adaptive-icon.png');
-const MONOCHROME_ICON = path.join(ASSETS_DIR, 'monochrome-icon.png');
-
-/** Themed launcher layers keep the adaptive icon's canvas. */
-const MONOCHROME_SIZE = 592;
 
 const VECTOR_TARGETS = [
   { file: path.join(DRAWABLES_DIR, 'notification_icon_added.xml'), glyph: GLYPHS.cashCheck },
@@ -783,14 +613,6 @@ const generate = () => {
     fs.writeFileSync(target.file, vectorDrawable(target.glyph, fit));
     console.log(`wrote ${path.relative(process.cwd(), target.file)}`);
   }
-
-  const silhouette = mascotSilhouette(ADAPTIVE_ICON);
-  const monochrome = encodePng(
-    rasterizeSilhouette(silhouette, MONOCHROME_SIZE, MONOCHROME_LIVE_AREA),
-    MONOCHROME_SIZE,
-  );
-  fs.writeFileSync(MONOCHROME_ICON, monochrome);
-  console.log(`wrote ${path.relative(process.cwd(), MONOCHROME_ICON)} (${MONOCHROME_SIZE}x${MONOCHROME_SIZE}, ${monochrome.length} bytes)`);
 };
 
 if (require.main === module) {
@@ -804,15 +626,9 @@ module.exports = {
   GLYPHS,
   VIEWPORT,
   SMALL_ICON_LIVE_AREA,
-  MONOCHROME_LIVE_AREA,
-  ADAPTIVE_ICON,
-  MONOCHROME_SIZE,
-  MONOCHROME_ICON,
   decodePng,
   flattenPath,
   fitToLiveArea,
   vectorDrawable,
-  mascotSilhouette,
-  rasterizeSilhouette,
   generate,
 };

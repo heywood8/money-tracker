@@ -350,22 +350,30 @@ describe('Design Tokens', () => {
       });
     });
 
-    const lastCoinLands = () => COLD_START.firstCoin
-      + COLD_START.coinStagger * 2
-      + COLD_START.coinFall
-      + COLD_START.coinSquash * 2;
+    const hopEnd = () => COLD_START.hold
+      + COLD_START.crouch
+      + COLD_START.rise
+      + COLD_START.fall
+      + COLD_START.landSquash
+      + COLD_START.landRecover;
 
-    it('COLD_START adds up to the ~560 ms budget for the sequence', async () => {
-      // What the screen has to *finish* before it can hand over. The wave is
-      // deliberately not in here: it repeats for as long as the reads take and
-      // comes back down underneath the cross-fade, so it gates nothing.
-      expect(lastCoinLands() + COLD_START.dissolve).toBeLessThanOrEqual(600);
+    it('COLD_START hops and lands within the ~600 ms budget for the sequence', async () => {
+      // The hop is the only part with an end; the idle repeats for as long as
+      // the reads take and eases back to rest underneath the cross-fade, so it
+      // gates nothing.
+      expect(hopEnd()).toBeLessThanOrEqual(600);
     });
 
-    it('has Penny up and waving while the coins are still falling', async () => {
-      const armIsUp = COLD_START.hold + COLD_START.armRaise;
+    it('COLD_START has her stretch off the ground inside the rise', async () => {
+      // The squash timeline fits the stretch into the lift's rise, and the
+      // rest of the flight into what is left.
+      expect(COLD_START.stretch).toBeLessThan(COLD_START.rise);
+    });
 
-      expect(armIsUp).toBeLessThan(lastCoinLands());
+    it('COLD_START leaves the old arm and coin keys behind', async () => {
+      const keys = Object.keys(COLD_START);
+
+      expect(keys.filter((key) => /^(arm|coin|firstCoin)/.test(key))).toEqual([]);
     });
   });
 
