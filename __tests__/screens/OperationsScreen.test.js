@@ -10,6 +10,7 @@ import { render, waitFor, act, fireEvent } from '@testing-library/react-native';
 import { SUGGESTION_TIMEOUT_MS } from '../../app/components/operations/DescriptionSuggestionRow';
 import { UNDO_DURATION_MS } from '../../app/components/operations/UndoSnackbar';
 import * as haptics from '../../app/services/haptics';
+import { __setReduceMotionForTests } from '../../app/utils/reducedMotion';
 
 jest.mock('../../app/services/haptics', () => ({
   selection: jest.fn(),
@@ -5972,6 +5973,41 @@ describe('OperationsScreen - find by label or category', () => {
       const utils = await render(<OperationsScreen />);
 
       expect(utils.queryByTestId('facet-strip')).toBeNull();
+    });
+
+    // The strip leaves with a height + fade tween, so it outlives the state change
+    // by the length of that exit; the field's controls are not affected.
+    it('plays its exit before it leaves the tree when search is left', async () => {
+      const { search } = setUp({ mode: 'open' });
+      const utils = await render(<OperationsScreen />);
+      expect(utils.getByTestId('facet-strip')).toBeTruthy();
+
+      search.searchMode = 'collapsed';
+      await utils.rerender(<OperationsScreen />);
+
+      expect(utils.queryByTestId('exit-search-button')).toBeNull();
+      expect(utils.getByTestId('search-input-container')).toBeTruthy();
+      expect(utils.queryByTestId('facet-strip')).toBeTruthy();
+
+      await act(async () => { jest.advanceTimersByTime(400); });
+
+      expect(utils.queryByTestId('facet-strip')).toBeNull();
+    });
+
+    it('drops the strip on the spot with reduced motion', async () => {
+      __setReduceMotionForTests(true);
+      try {
+        const { search } = setUp({ mode: 'open' });
+        const utils = await render(<OperationsScreen />);
+
+        search.searchMode = 'collapsed';
+        await utils.rerender(<OperationsScreen />);
+
+        expect(utils.queryByTestId('facet-strip')).toBeNull();
+        expect(utils.getByTestId('search-input-container')).toBeTruthy();
+      } finally {
+        __setReduceMotionForTests(false);
+      }
     });
 
     it('replaces the filter button and the filter panel', async () => {

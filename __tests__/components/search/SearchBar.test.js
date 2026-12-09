@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import SearchBar from '../../../app/components/search/SearchBar';
 import { BORDER_RADIUS, SPACING } from '../../../app/styles/designTokens';
+import { __setReduceMotionForTests } from '../../../app/utils/reducedMotion';
 
 describe('SearchBar', () => {
   const mockColors = {
@@ -419,6 +420,108 @@ describe('SearchBar', () => {
       );
 
       expect(queryByTestId('search-bar-applied')).toBeNull();
+    });
+  });
+
+  // Opening and leaving search crossfade: the new content is mounted at once and
+  // a picture of the old one fades out over it for a moment. The picture has no
+  // testIDs and is hidden from the accessibility tree, so the real controls stay
+  // the only ones that tests, Maestro and TalkBack can find.
+  describe('Open and exit motion', () => {
+    const hidden = { includeHiddenElements: true };
+    const settle = () => act(async () => { jest.advanceTimersByTime(400); });
+
+    afterEach(() => {
+      __setReduceMotionForTests(false);
+    });
+
+    it('fades the Search affordance out while the field opens, then drops it', async () => {
+      const { rerender, getByTestId, getAllByTestId, queryByText, getByPlaceholderText } = await render(
+        <SearchBar {...defaultProps} collapsed />,
+      );
+      expect(queryByText('search', hidden)).toBeTruthy();
+
+      await rerender(<SearchBar {...defaultProps} collapsed={false} />);
+
+      // The field is reachable on the first frame and exactly one control exists.
+      expect(getByPlaceholderText('search_operations_placeholder')).toBeTruthy();
+      expect(getAllByTestId('exit-search-button')).toHaveLength(1);
+      expect(getAllByTestId('search-input-container')).toHaveLength(1);
+      // The old label is still being faded out, and cannot be touched or read.
+      expect(queryByText('search', hidden)).toBeTruthy();
+      expect(queryByText('search')).toBeNull();
+
+      await settle();
+
+      expect(queryByText('search', hidden)).toBeNull();
+      expect(getByTestId('exit-search-button')).toBeTruthy();
+    });
+
+    it('animates the full-width applied pill too: applied to open and back', async () => {
+      const appliedProps = { ...defaultProps, collapsed: true, pillContent: 'applied', appliedLabel: 'taxi · Transport' };
+      const { rerender, queryByText, getByTestId, queryByTestId } = await render(<SearchBar {...appliedProps} />);
+
+      await rerender(<SearchBar {...appliedProps} collapsed={false} />);
+      expect(queryByText('taxi · Transport', hidden)).toBeTruthy();
+      expect(queryByTestId('search-bar-applied')).toBeNull();
+      expect(getByTestId('exit-search-button')).toBeTruthy();
+      await settle();
+      expect(queryByText('taxi · Transport', hidden)).toBeNull();
+
+      await rerender(<SearchBar {...appliedProps} />);
+      // The open field is the picture now, and the applied pill is live.
+      expect(queryByText('search_operations_placeholder', hidden)).toBeTruthy();
+      expect(getByTestId('search-bar-applied')).toBeTruthy();
+      expect(getByTestId('reset-search-button')).toBeTruthy();
+      await settle();
+      expect(queryByText('search_operations_placeholder', hidden)).toBeNull();
+    });
+
+    it('does not fade anything when the content only changes within a state', async () => {
+      const statusProps = { ...defaultProps, collapsed: true, pillContent: 'status', statusLabel: 'Uploading 1/3' };
+      const { rerender, queryByText } = await render(<SearchBar {...statusProps} />);
+
+      await rerender(<SearchBar {...statusProps} statusLabel="Uploading 2/3" />);
+
+      expect(queryByText('Uploading 1/3', hidden)).toBeNull();
+      expect(queryByText('Uploading 2/3')).toBeTruthy();
+    });
+
+    it('ends up in the same place when states change in quick succession', async () => {
+      const { rerender, getByTestId, queryByTestId, queryByText } = await render(<SearchBar {...defaultProps} collapsed />);
+
+      await rerender(<SearchBar {...defaultProps} collapsed={false} />);
+      await rerender(<SearchBar {...defaultProps} collapsed />);
+      await settle();
+
+      expect(getByTestId('search-input-container')).toBeTruthy();
+      expect(queryByTestId('exit-search-button')).toBeNull();
+      expect(queryByText('search_operations_placeholder', hidden)).toBeNull();
+    });
+
+    it('skips the crossfade when the system asks for reduced motion', async () => {
+      __setReduceMotionForTests(true);
+      const { rerender, queryByText, getByTestId, getByPlaceholderText } = await render(
+        <SearchBar {...defaultProps} collapsed />,
+      );
+
+      await rerender(<SearchBar {...defaultProps} collapsed={false} />);
+
+      // Final state on the spot: no picture of the old one is left behind.
+      expect(queryByText('search', hidden)).toBeNull();
+      expect(getByTestId('exit-search-button')).toBeTruthy();
+      expect(getByPlaceholderText('search_operations_placeholder')).toBeTruthy();
+    });
+
+    it('lands on the applied pill at once with reduced motion', async () => {
+      __setReduceMotionForTests(true);
+      const props = { ...defaultProps, pillContent: 'applied', appliedLabel: 'taxi' };
+      const { rerender, queryByText, getByTestId } = await render(<SearchBar {...props} collapsed={false} />);
+
+      await rerender(<SearchBar {...props} collapsed />);
+
+      expect(queryByText('search_operations_placeholder', hidden)).toBeNull();
+      expect(getByTestId('search-applied-label')).toHaveTextContent('taxi');
     });
   });
 });
