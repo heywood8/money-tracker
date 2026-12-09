@@ -4,6 +4,8 @@ import { appEvents, EVENTS } from '../services/eventEmitter';
 import { deletePreference, PREF_KEYS } from '../services/PreferencesDB';
 import { normalizeSearchText } from '../services/searchNormalize';
 import { matchesAllLabels } from '../utils/labelUtils';
+import { expandCategoryIds } from '../utils/categoryUtils';
+import { summarizeOperations } from '../utils/searchSummary';
 import { useAccountsData } from './AccountsDataContext';
 import { useCategories } from './CategoriesContext';
 import { useLocalization } from './LocalizationContext';
@@ -103,6 +105,22 @@ export const OperationsDataProvider = ({ children }) => {
       }))
       .map(category => category.id);
   }, [searchState.text, categories, getCategoryPath, t]);
+
+  // A category filter that names a folder means the folder and everything under
+  // it. `searchState.categoryIds` keeps what the user picked (so a chip still
+  // reads "Food", and a category added to the folder later is included without
+  // touching the filter); the walk over the in-memory tree happens here, at query
+  // time. The SQL call (see `withLocalMatches` in OperationsActionsContext) and
+  // the in-memory pass below both use this expansion, so the second never drops
+  // a row the first returned.
+  const expandCategoryFilterIds = useCallback(
+    (ids) => expandCategoryIds(ids, categories),
+    [categories],
+  );
+  const expandedCategoryIds = useMemo(
+    () => expandCategoryFilterIds(searchState.categoryIds),
+    [expandCategoryFilterIds, searchState.categoryIds],
+  );
 
   // activeFilters is now a computed property (alias) pointing to searchState
   // maintains backwards compatibility while having single source of truth
@@ -252,7 +270,8 @@ export const OperationsDataProvider = ({ children }) => {
 
     // category filter
     if (searchState.categoryIds.length > 0) {
-      result = result.filter(op => searchState.categoryIds.includes(op.categoryId));
+      const wanted = new Set(expandedCategoryIds);
+      result = result.filter(op => wanted.has(op.categoryId));
     }
 
     // label filter — operation must carry every selected label (AND semantics).
@@ -294,7 +313,23 @@ export const OperationsDataProvider = ({ children }) => {
     }
 
     return result;
-  }, [operations, searchState, accountNameById, getCategoryPath, t]);
+  }, [operations, searchState, expandedCategoryIds, accountNameById, getCategoryPath, t]);
+
+  // Each account's currency, rebuilt only when an account's id or currency
+  // changes (not on every balance edit), for the same reason as the name lookup.
+  const accountCurrenciesKey = accounts.map(a => `${a.id}:${a.currency || ''}`).join('|');
+  const currencyByAccountId = useMemo(
+    () => new Map(accounts.map(a => [a.id, a.currency || 'USD'])),
+    [accountCurrenciesKey],
+  );
+
+  // What the matching operations add up to. While a search is active the loaded
+  // list is the whole match set (every filtered load fetches all matching rows),
+  // so summing `filteredOperations` is exact; null when nothing is searched.
+  const searchSummary = useMemo(
+    () => (hasActiveSearch ? summarizeOperations(filteredOperations, currencyByAccountId) : null),
+    [hasActiveSearch, filteredOperations, currencyByAccountId],
+  );
 
   // Count active filter groups (excluding text search)
   const getSearchFilterCount = useCallback(() => {
@@ -356,7 +391,10 @@ export const OperationsDataProvider = ({ children }) => {
     searchState,
     searchTypes,
     searchCategoryIds,
+    expandedCategoryIds,
+    expandCategoryFilterIds,
     hasActiveSearch,
+    searchSummary,
     getSearchFilterCount,
 
     // Internal setters for actions context (prefixed with _)
@@ -392,7 +430,10 @@ export const OperationsDataProvider = ({ children }) => {
     searchState,
     searchTypes,
     searchCategoryIds,
+    expandedCategoryIds,
+    expandCategoryFilterIds,
     hasActiveSearch,
+    searchSummary,
     oldestLoadedDate,
     newestLoadedDate,
     dataLoaded,
