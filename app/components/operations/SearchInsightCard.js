@@ -39,9 +39,11 @@ const formatTotal = (type, amount, currency, language) => (
  * The card above a search's results: how many operations it found and what they
  * add up to, and, when one category (or one label) is selected and no Period is
  * applied (see getSearchChartType), the last months of the matches as bars, the
- * current month in the accent. A muted "Reset" button at the
- * end of the count row is the card's only clear control. The card does not name
- * the search: the facet chip (or the pill listing the applied filters) does.
+ * current month in the series blue, under a muted caption naming that period
+ * (the count and totals cover every match, the bars only those months). A muted
+ * "Reset" button at the end of the count row is the card's only clear control.
+ * The card does not name the search: the facet chip (or the pill listing the
+ * applied filters) does.
  *
  * Figures come from `insight` (utils/searchInsight), which sums the result rows
  * themselves and decides whether there is a chart; this component only lays them
@@ -79,6 +81,9 @@ const SearchInsightCard = ({ insight, colors, t, language, onReset }) => {
       };
     });
   }, [chart, t, language]);
+
+  // The bars span INSIGHT_MONTHS months whatever the search matched, so they say so.
+  const period = t('operations_insight_months');
 
   const amountColor = (type) => (type === 'expense' ? colors.expense : colors.income);
 
@@ -128,37 +133,48 @@ const SearchInsightCard = ({ insight, colors, t, language, onReset }) => {
           style={styles.chart}
           accessible
           accessibilityRole="image"
-          accessibilityLabel={bars.map((bar) => bar.spoken).join(', ')}
+          accessibilityLabel={`${period}: ${bars.map((bar) => bar.spoken).join(', ')}`}
         >
-          {bars.map((bar) => (
-            <View key={bar.key} style={styles.column}>
-              <View style={styles.track}>
-                <View
-                  testID={`search-insight-bar-${bar.key}`}
+          {/* The count and totals above cover every match; the bars cover only
+              these months. */}
+          <Text
+            testID="search-insight-chart-period"
+            style={[styles.period, { color: colors.mutedText }]}
+            numberOfLines={1}
+          >
+            {period}
+          </Text>
+          <View style={styles.bars}>
+            {bars.map((bar) => (
+              <View key={bar.key} style={styles.column}>
+                <View style={styles.track}>
+                  <View
+                    testID={`search-insight-bar-${bar.key}`}
+                    style={[
+                      styles.bar,
+                      {
+                        height: bar.height,
+                        // A bar is data: the fixed series blue, not the accent.
+                        backgroundColor: bar.current ? primarySeriesColor(colors) : colors.mutedText,
+                      },
+                      !bar.current && styles.barPast,
+                      bar.empty && styles.barEmpty,
+                    ]}
+                  />
+                </View>
+                <Text
                   style={[
-                    styles.bar,
-                    {
-                      height: bar.height,
-                      // A bar is data: the fixed series blue, not the accent.
-                      backgroundColor: bar.current ? primarySeriesColor(colors) : colors.mutedText,
-                    },
-                    !bar.current && styles.barPast,
-                    bar.empty && styles.barEmpty,
+                    styles.month,
+                    { color: bar.current ? colors.text : colors.mutedText },
+                    bar.current && styles.monthCurrent,
                   ]}
-                />
+                  numberOfLines={1}
+                >
+                  {bar.label}
+                </Text>
               </View>
-              <Text
-                style={[
-                  styles.month,
-                  { color: bar.current ? colors.text : colors.mutedText },
-                  bar.current && styles.monthCurrent,
-                ]}
-                numberOfLines={1}
-              >
-                {bar.label}
-              </Text>
-            </View>
-          ))}
+            ))}
+          </View>
         </View>
       )}
     </View>
@@ -202,6 +218,10 @@ const styles = StyleSheet.create({
   barPast: {
     opacity: 0.35,
   },
+  bars: {
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
   card: {
     ...CARD_SURFACE,
     gap: SPACING.sm,
@@ -210,8 +230,7 @@ const styles = StyleSheet.create({
     padding: SPACING.md,
   },
   chart: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
+    gap: SPACING.xs,
     marginTop: SPACING.xs,
   },
   column: {
@@ -234,6 +253,9 @@ const styles = StyleSheet.create({
   },
   monthCurrent: {
     fontWeight: FONT_WEIGHT.semibold,
+  },
+  period: {
+    fontSize: FONT_SIZE.xs,
   },
   pressed: {
     opacity: 0.55,

@@ -792,6 +792,7 @@
   "notification_template_name": "이름",
   "remove": "제거",
   "operations_count": "거래: {count}",
+  "operations_insight_months": "최근 6개월",
   "graphs_settings_hint": "환율 차트",
   "exchange_rate_charts": "환율",
   "rate_charts_empty": "아직 환율 차트가 없습니다. 추가하면 그래프 탭에서 환율을 확인할 수 있습니다.",

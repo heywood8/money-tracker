@@ -21,7 +21,7 @@ describe('SearchContext', () => {
       expect(result.current.openSearch).toBeInstanceOf(Function);
       expect(result.current.setSearchMode).toBeInstanceOf(Function);
       expect(result.current.searchMode).toBe('closed');
-      expect(result.current.reopenSearch).toBeInstanceOf(Function);
+      expect(result.current).not.toHaveProperty('reopenSearch');
       expect(result.current).not.toHaveProperty('filtersExpanded');
       expect(result.current).not.toHaveProperty('toggleFilters');
     });
@@ -138,22 +138,6 @@ describe('SearchContext', () => {
       });
 
       expect(result.current.searchMode).toBe('collapsed');
-    });
-
-    it('reopens search from collapsed', async () => {
-      const { result } = await renderHook(() => useSearch(), {
-        wrapper: SearchProvider,
-      });
-
-      await act(async () => {
-        result.current.setSearchMode('collapsed');
-      });
-
-      await act(async () => {
-        result.current.reopenSearch();
-      });
-
-      expect(result.current.searchMode).toBe('open');
     });
   });
 });

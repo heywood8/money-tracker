@@ -792,6 +792,7 @@
   "notification_template_name": "Name",
   "remove": "Remove",
   "operations_count": "Transactions: {count}",
+  "operations_insight_months": "Last 6 months",
   "graphs_settings_hint": "Exchange rate charts",
   "exchange_rate_charts": "Exchange rates",
   "rate_charts_empty": "No exchange rate charts yet. Add one to follow a rate on the Graphs tab.",

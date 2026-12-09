@@ -24,19 +24,14 @@ export const SearchProvider = ({ children }) => {
     setInternalSearchMode(newMode);
   }, []);
 
-  const reopenSearch = useCallback(() => {
-    setInternalSearchMode('open');
-  }, []);
-
   const value = useMemo(
     () => ({
       openSearch,
       closeSearch,
-      reopenSearch,
       searchMode: internalSearchMode,
       setSearchMode,
     }),
-    [openSearch, closeSearch, reopenSearch, internalSearchMode, setSearchMode],
+    [openSearch, closeSearch, internalSearchMode, setSearchMode],
   );
 
   return (

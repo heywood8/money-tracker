@@ -792,6 +792,7 @@
   "notification_template_name": "Название",
   "remove": "Убрать",
   "operations_count": "Транзакций: {count}",
+  "operations_insight_months": "Последние 6 месяцев",
   "graphs_settings_hint": "Графики курсов валют",
   "exchange_rate_charts": "Курсы валют",
   "rate_charts_empty": "Графиков курсов пока нет. Добавьте пару, чтобы следить за курсом на вкладке «Графики».",

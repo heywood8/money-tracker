@@ -792,6 +792,7 @@
   "notification_template_name": "Անվանում",
   "remove": "Հեռացնել",
   "operations_count": "Գործարքներ՝ {count}",
+  "operations_insight_months": "Վերջին 6 ամիս",
   "graphs_settings_hint": "Փոխարժեքների գրաֆիկներ",
   "exchange_rate_charts": "Փոխարժեքներ",
   "rate_charts_empty": "Փոխարժեքի գրաֆիկներ դեռ չկան։ Ավելացրեք զույգ՝ «Գրաֆիկներ» ներդիրում փոխարժեքին հետևելու համար։",

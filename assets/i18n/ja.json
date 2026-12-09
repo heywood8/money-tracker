@@ -792,6 +792,7 @@
   "notification_template_name": "名前",
   "remove": "削除",
   "operations_count": "取引: {count}",
+  "operations_insight_months": "直近6か月",
   "graphs_settings_hint": "為替レートのグラフ",
   "exchange_rate_charts": "為替レート",
   "rate_charts_empty": "為替レートのグラフはまだありません。追加すると「グラフ」タブでレートを追えます。",
