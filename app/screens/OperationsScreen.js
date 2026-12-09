@@ -242,7 +242,7 @@ const OperationsScreen = () => {
   const quickAddInFlightRef = useRef(null);
   const [quickAddSaving, setQuickAddSaving] = useState(false);
 
-  const { searchMode, openSearch, closeSearch, reopenSearch, setSearchMode } = useSearch();
+  const { searchMode, openSearch, closeSearch, setSearchMode } = useSearch();
   const isSearchOpen = searchMode === 'open';
 
   // The Drive backup reports itself through the resting search pill rather than a
@@ -1699,14 +1699,6 @@ const OperationsScreen = () => {
     if (!isSearchOpen) setActiveFacet(null);
   }, [isSearchOpen]);
 
-  const handleCollapsedPress = useCallback(() => {
-    if (searchMode === 'collapsed') {
-      reopenSearch();
-    } else {
-      openSearch();
-    }
-  }, [searchMode, reopenSearch, openSearch]);
-
   // System back with a facet sheet up closes that sheet and nothing else (the
   // sheet's own modal normally answers first; this covers the gap while it is
   // mounting). With no sheet it leaves search, the same as the arrow in the
@@ -2327,7 +2319,7 @@ const OperationsScreen = () => {
             colors={colors}
             t={t}
             collapsed={!isSearchOpen}
-            onCollapsedPress={handleCollapsedPress}
+            onCollapsedPress={openSearch}
             pillContent={pillContent}
             appliedLabel={appliedFilterLabel}
             onReset={handleResetSearch}

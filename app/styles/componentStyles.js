@@ -137,7 +137,7 @@ export const BUTTON_TEXT = {
 };
 
 /**
- * Count badge — the small round counter on a filter button or a rule card.
+ * Count badge — the small round counter on a filter chip or on the overflow of a card stack.
  */
 export const BADGE = {
   alignItems: 'center',

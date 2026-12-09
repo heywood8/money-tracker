@@ -96,7 +96,6 @@ jest.mock('../../app/contexts/CategoriesContext', () => ({
 
 jest.mock('../../app/contexts/SearchContext', () => ({
   useSearch: jest.fn(() => ({
-    registerSearchHandler: jest.fn(),
     openSearch: jest.fn(),
   })),
 }));
@@ -1700,7 +1699,6 @@ describe('OperationsScreen', () => {
         searchMode: 'open',
         openSearch: jest.fn(),
         closeSearch: jest.fn(),
-        reopenSearch: jest.fn(),
       });
 
       try {
@@ -1708,7 +1706,7 @@ describe('OperationsScreen', () => {
 
         expect(clearDate).toHaveBeenCalled();
       } finally {
-        useSearch.mockReturnValue({ registerSearchHandler: jest.fn(), openSearch: jest.fn() });
+        useSearch.mockReturnValue({ openSearch: jest.fn() });
       }
     });
 
@@ -3740,7 +3738,6 @@ describe('OperationsScreen', () => {
         searchMode: 'open',
         openSearch: jest.fn(),
         closeSearch,
-        reopenSearch: jest.fn(),
       });
       mockSuggestionsHook();
 
@@ -3816,10 +3813,8 @@ describe('OperationsScreen', () => {
         searchMode: 'collapsed',
         openSearch: jest.fn(),
         closeSearch: jest.fn(),
-        reopenSearch: jest.fn(),
       });
       return () => useSearch.mockReturnValue({
-        registerSearchHandler: jest.fn(),
         openSearch: jest.fn(),
       });
     };
@@ -4015,7 +4010,6 @@ describe('OperationsScreen', () => {
         searchMode: 'open',
         openSearch: jest.fn(),
         closeSearch: jest.fn(),
-        reopenSearch: jest.fn(),
       });
       mockSuggestionsHook({ suggestions: [{ id: 'p1', type: 'expense', amount: '10' }] });
 
@@ -4025,7 +4019,7 @@ describe('OperationsScreen', () => {
         expect(queryByTestId('notification-binding-stack', { includeHiddenElements: true }))
           .toBeNull();
       } finally {
-        useSearch.mockReturnValue({ registerSearchHandler: jest.fn(), openSearch: jest.fn() });
+        useSearch.mockReturnValue({ openSearch: jest.fn() });
       }
     });
 
@@ -4172,7 +4166,6 @@ describe('OperationsScreen', () => {
         searchMode: 'open',
         openSearch: jest.fn(),
         closeSearch: jest.fn(),
-        reopenSearch: jest.fn(),
       });
       mockSuggestionsHook({ suggestions: [{ id: 'p1', type: 'expense', amount: '10' }] });
       const handlers = [];
@@ -4202,7 +4195,7 @@ describe('OperationsScreen', () => {
         expect(mockScrollToOffset).not.toHaveBeenCalled();
       } finally {
         AppState.addEventListener.mockRestore();
-        useSearch.mockReturnValue({ registerSearchHandler: jest.fn(), openSearch: jest.fn() });
+        useSearch.mockReturnValue({ openSearch: jest.fn() });
       }
     });
 
@@ -4237,7 +4230,6 @@ describe('OperationsScreen', () => {
           searchMode: 'open',
           openSearch: jest.fn(),
           closeSearch: jest.fn(),
-          reopenSearch: jest.fn(),
         });
         await act(async () => { rerender(<OperationsScreen />); });
 
@@ -4247,7 +4239,7 @@ describe('OperationsScreen', () => {
       } finally {
         logs.mockRestore();
         restoreSearch();
-        useSearch.mockReturnValue({ registerSearchHandler: jest.fn(), openSearch: jest.fn() });
+        useSearch.mockReturnValue({ openSearch: jest.fn() });
         useDisplaySettings.mockReturnValue({});
       }
     });
@@ -4269,7 +4261,6 @@ describe('OperationsScreen', () => {
       searchMode: 'collapsed',
       openSearch: jest.fn(),
       closeSearch: jest.fn(),
-      reopenSearch: jest.fn(),
     });
 
     const setPanelSetting = (showQuickAddPanel) => {
@@ -4289,7 +4280,7 @@ describe('OperationsScreen', () => {
     afterEach(() => {
       // mockReturnValue survives clearAllMocks, so hand the shared mocks back.
       useDisplaySettings.mockReturnValue({});
-      useSearch.mockReturnValue({ registerSearchHandler: jest.fn(), openSearch: jest.fn() });
+      useSearch.mockReturnValue({ openSearch: jest.fn() });
       useLocalization.mockReturnValue({ t: (key) => key, language: 'en' });
       useOperationsData.mockReturnValue({
         operations: [], loading: false, loadingMore: false, hasMoreOperations: false,
@@ -4558,7 +4549,6 @@ describe('OperationsScreen', () => {
         searchMode: 'open',
         openSearch: jest.fn(),
         closeSearch: jest.fn(),
-        reopenSearch: jest.fn(),
       });
 
       const { queryByTestId } = await render(<OperationsScreen />);
@@ -4581,7 +4571,6 @@ describe('OperationsScreen', () => {
       searchMode: 'collapsed',
       openSearch: jest.fn(),
       closeSearch: jest.fn(),
-      reopenSearch: jest.fn(),
     });
 
     const ledger = (overrides = {}) => ({
@@ -4607,7 +4596,7 @@ describe('OperationsScreen', () => {
 
     afterEach(() => {
       useDisplaySettings.mockReturnValue({});
-      useSearch.mockReturnValue({ registerSearchHandler: jest.fn(), openSearch: jest.fn() });
+      useSearch.mockReturnValue({ openSearch: jest.fn() });
       useOperationsData.mockReturnValue(ledger());
       useAccountsData.mockReturnValue({ accounts: [], visibleAccounts: [], loading: false });
       usePendingOperationSuggestions.mockReturnValue({
@@ -5343,9 +5332,7 @@ describe('OperationsScreen - find by label or category', () => {
       searchMode: mode,
       openSearch: jest.fn(),
       closeSearch: jest.fn(),
-      reopenSearch: jest.fn(),
       setSearchMode: jest.fn(),
-      registerSearchHandler: jest.fn(),
     };
     const actions = keep?.actions ?? {
       loadMoreOperations: jest.fn(),
@@ -5893,7 +5880,7 @@ describe('OperationsScreen - find by label or category', () => {
 
       await act(async () => { fireEvent.press(utils.getByTestId('search-input-container')); });
 
-      expect(search.reopenSearch).toHaveBeenCalledTimes(1);
+      expect(search.openSearch).toHaveBeenCalledTimes(1);
       expect(actions.clearAllSearch).not.toHaveBeenCalled();
       expect(actions.updateSearchFilters).not.toHaveBeenCalled();
     });

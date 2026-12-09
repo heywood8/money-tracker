@@ -792,6 +792,7 @@
   "notification_template_name": "名称",
   "remove": "移除",
   "operations_count": "交易：{count}",
+  "operations_insight_months": "最近 6 个月",
   "graphs_settings_hint": "汇率图表",
   "exchange_rate_charts": "汇率",
   "rate_charts_empty": "还没有汇率图表。添加一个即可在“图表”页跟踪汇率。",

@@ -3,6 +3,7 @@ import { StyleSheet } from 'react-native';
 import { render, fireEvent, within } from '@testing-library/react-native';
 import SearchInsightCard from '../../../app/components/operations/SearchInsightCard';
 import { FONT_SIZE, HEIGHTS, SPACING } from '../../../app/styles/designTokens';
+import { INSIGHT_MONTHS } from '../../../app/utils/searchInsight';
 
 const colors = {
   surface: '#fff',
@@ -16,6 +17,7 @@ const colors = {
 
 const t = (key) => ({
   operations_count: 'Transactions: {count}',
+  operations_insight_months: 'Last 6 months',
   month_short_june: 'Jun',
   month_short_july: 'Jul',
   month_short_august: 'Aug',
@@ -94,11 +96,39 @@ describe('SearchInsightCard', () => {
     expect(style('2026-11').height).toBe(Math.round((2040 / 3500) * 36));
   });
 
-  it('reads the months and their amounts to a screen reader', async () => {
+  it('reads the period, the months and their amounts to a screen reader', async () => {
     const { getByTestId } = await renderCard();
     const label = getByTestId('search-insight-chart').props.accessibilityLabel;
-    expect(label).toMatch(/^Jun .*2,400/);
+    expect(label).toMatch(/^Last 6 months: Jun .*2,400/);
     expect(label).toMatch(/Nov .*2,040$/);
+  });
+
+  it('captions the bars with the period they cover, muted and on one line', async () => {
+    const { getByTestId } = await renderCard();
+    const caption = getByTestId('search-insight-chart-period');
+    expect(caption).toHaveTextContent('Last 6 months');
+    expect(caption.props.numberOfLines).toBe(1);
+    const style = StyleSheet.flatten(caption.props.style);
+    expect(style.color).toBe(colors.mutedText);
+    expect(style.fontSize).toBe(FONT_SIZE.xs);
+  });
+
+  it('keeps the caption in step with the number of months the chart covers', () => {
+    // The caption text is a fixed translation; if the chart window changes, so must it.
+    expect(INSIGHT_MONTHS).toBe(6);
+  });
+
+  it('puts the caption above the bars', async () => {
+    const { getByTestId } = await renderCard();
+    const chart = getByTestId('search-insight-chart');
+    expect(chart.children[0]).toBe(getByTestId('search-insight-chart-period'));
+  });
+
+  it('has the caption in every language', () => {
+    ['en', 'it', 'ru', 'es', 'fr', 'zh', 'de', 'hy', 'ja', 'ko', 'pt'].forEach((language) => {
+      const translations = require(`../../../assets/i18n/${language}.json`);
+      expect(translations.operations_insight_months).toMatch(/6/);
+    });
   });
 
   it('draws no chart when there is none', async () => {

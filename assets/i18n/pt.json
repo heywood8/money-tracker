@@ -792,6 +792,7 @@
   "notification_template_name": "Nome",
   "remove": "Remover",
   "operations_count": "Transações: {count}",
+  "operations_insight_months": "Últimos 6 meses",
   "graphs_settings_hint": "Gráficos de câmbio",
   "exchange_rate_charts": "Câmbio",
   "rate_charts_empty": "Ainda não há gráficos de câmbio. Adicione um para acompanhar uma cotação na aba Gráficos.",

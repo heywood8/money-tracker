@@ -792,6 +792,7 @@
   "notification_template_name": "Name",
   "remove": "Entfernen",
   "operations_count": "Transaktionen: {count}",
+  "operations_insight_months": "Letzte 6 Monate",
   "graphs_settings_hint": "Wechselkursdiagramme",
   "exchange_rate_charts": "Wechselkurse",
   "rate_charts_empty": "Noch keine Wechselkursdiagramme. Fügen Sie eines hinzu, um einen Kurs im Tab „Diagramme“ zu verfolgen.",

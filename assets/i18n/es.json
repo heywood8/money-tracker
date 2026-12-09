@@ -792,6 +792,7 @@
   "notification_template_name": "Nombre",
   "remove": "Quitar",
   "operations_count": "Transacciones: {count}",
+  "operations_insight_months": "Últimos 6 meses",
   "graphs_settings_hint": "Gráficos de tipos de cambio",
   "exchange_rate_charts": "Tipos de cambio",
   "rate_charts_empty": "Aún no hay gráficos de tipos de cambio. Añade uno para seguir un tipo en la pestaña Gráficos.",

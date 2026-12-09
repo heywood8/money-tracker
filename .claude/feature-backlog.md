@@ -17,9 +17,9 @@ Findings from a code-level UX audit. Each item is small-scope (no major rework) 
 **Fix**: `text.replace(',', '.')` in `handleAmountChange`.
 
 ### QoL-3. Category/label filters exist in the data layer but have no UI
-**Status**: ⏸️ Deferred (owner decision, 2026-07-20) — not doing for now
-**Problem**: `OperationsDataContext.js:209-216` filters by `categoryIds`/`labels`, the filter badge counts them, `FilterChipStrip` renders their chips and `OperationsScreen.js` can clear them — but `ExpandableFilters.js` only offers Type / Date / Amount / Accounts. The category and label filters can never be set.
-**Fix**: add a Category section and a Labels multi-select to `ExpandableFilters`.
+**Status**: ✅ Completed (Operations search redesign, #1941–#1954)
+**Problem**: `OperationsDataContext.js` filters by `categoryIds`/`labels`, but the old filter panel only offered Type / Date / Amount / Accounts, so the category and label filters could never be set.
+**Implementation**: the old panel is gone. Category is a facet in `FacetStrip` that opens a `FacetSheet` with the shared `CategoryGridSelector`; labels are set from "Find by" on an operation's label (`OperationActionMenu`) and show up as a Label chip in the strip.
 
 ### QoL-4. Category delete: generic dead-end error, no impact preview
 **Status**: ✅ Completed (#1294, merged) — core fix; impact-preview left open
@@ -44,7 +44,7 @@ Findings from a code-level UX audit. Each item is small-scope (no major rework) 
 
 ### QoL-8. Date-range filter presets
 **Status**: ✅ Completed (#1295, merged)
-**Problem**: "show this month" requires opening the native date picker twice (`ExpandableFilters.js:145-181`). No one-tap presets.
+**Problem**: "show this month" requires opening the native date picker twice. No one-tap presets.
 **Fix**: preset chips (Today / This week / This month / Last 30 days) above the manual pickers.
 **Implementation**: preset chips added above the manual pickers — This week / This month / Last 7 days / Last 30 days / This year. Each computes a local `YYYY-MM-DD` range and applies it via `onFilterChange`; the matching chip highlights. `preset_*` keys added to all 11 locales. (Shipped set differs slightly from the proposal — no "Today", added "Last 7 days" + "This year".)
 
@@ -76,7 +76,7 @@ Findings from a code-level UX audit. Each item is small-scope (no major rework) 
 - Database reset gives zero feedback — subpanel closes and the wipe runs invisibly (`SettingsScreen.js:524-532`); reuse the import progress pattern or at least spinner + toast.
 - "Import from Google Sheets" without a configured spreadsheet dead-ends with plain text (`SettingsScreen.js:596-600`, `:1381-1385`); add an inline "Export now" CTA that opens the export subpanel.
 - Update-available modal can interrupt mid-task and its snooze is session-only (`AppInitializer.js:70-128`); persist a "remind me later" and avoid firing over open modals.
-- Amount-range filter commits only on blur and shows no currency hint (`ExpandableFilters.js:189-212`).
+- Amount-range filter commits only on blur and shows no currency hint (the amount facet in `FacetSheet`).
 
 ### QoL-14. Categories: no drag-reorder
 **Status**: ⏸️ Deferred (owner decision, 2026-07-20) — not doing for now
@@ -124,7 +124,7 @@ Findings from a code-level UX audit. Each item is small-scope (no major rework) 
 **Status**: ✅ Completed (with comprehensive test coverage)
 **Description**: Enable users to search operations by text and filter by date range, category, account, or amount.
 **User Value**: Makes it easy to find specific transactions in large datasets.
-**Implementation** (updated 2026-07-19): search lives in `SearchBar`/`SearchOverlay` + `ExpandableFilters` with a filter-count badge and per-group clear chips (`FilterChipStrip`). Filters UI covers type, accounts, date range and amount range. ⚠️ Category and label filters are implemented in the data layer but have no UI to set them — see QoL-3.
+**Implementation** (updated after the search redesign, #1941–#1954): `SearchBar` is the field and the collapsed pill; `FacetStrip` (shown by `FacetStripReveal`) lists one chip per facet, and each opens a `FacetSheet`. Facets cover period, category, type, account and amount, plus a label chip when a label filter is set (see QoL-3).
 **Testing**: 121 tests covering database queries, component behavior, integration workflows, edge cases, and null-safety.
 **Command**: Use architect agent to design search and filters feature
 
