@@ -84,7 +84,9 @@ export default function AppearancePanel({ bottomInset }) {
   }, [colorScheme, setTheme]);
 
   const handleSelectAccent = useCallback((id) => {
-    setAccent(id);
+    // PreferencesDB has already logged a failed write; the colour stays applied
+    // for the session and the next launch falls back to the stored one.
+    Promise.resolve(setAccent(id)).catch(() => {});
   }, [setAccent]);
 
   const handleToggleShowAccountsTab = useCallback(() => {

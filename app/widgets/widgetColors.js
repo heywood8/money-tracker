@@ -65,6 +65,11 @@ export const readSystemPalette = () => {
  * palette gives taken from it. A palette missing any of them is not used at
  * all, so a widget is never drawn half in one scheme and half in the other.
  *
+ * Built from the BASE palettes, which carry the default blue: a widget is drawn
+ * outside the React tree, with no provider to read the user's accent from, and
+ * takes its accent from the phone's own palette where there is one. So the
+ * in-app accent choice deliberately does not reach home-screen widgets.
+ *
  * @param {'light'|'dark'} theme
  * @param {Object|null} [palette] - readSystemPalette's
  * @returns {Object} A colours object, as the app's themes have
