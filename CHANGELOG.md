@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.322.0](https://github.com/heywood8/money-tracker/compare/penny-v0.321.0...penny-v0.322.0) (2026-12-09)
+
+
+### Features
+
+* **accounts:** explain the net worth convert toggle on long press ([#1940](https://github.com/heywood8/money-tracker/issues/1940)) ([baf8e3d](https://github.com/heywood8/money-tracker/commit/baf8e3d5ce17f1c2f2236725c64fb33825ba9051))
+* **search:** period presets, result summary and folder expansion data layer ([#1941](https://github.com/heywood8/money-tracker/issues/1941)) ([6080a08](https://github.com/heywood8/money-tracker/commit/6080a089b22e87180679c3d1e33e2476be51c319))
+
 ## [0.321.0](https://github.com/heywood8/money-tracker/compare/penny-v0.320.2...penny-v0.321.0) (2026-12-09)
 
 
