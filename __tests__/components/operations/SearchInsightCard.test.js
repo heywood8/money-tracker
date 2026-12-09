@@ -77,11 +77,18 @@ describe('SearchInsightCard', () => {
     expect(queryByTestId('search-insight-totals')).toBeNull();
   });
 
-  it('draws one bar per month, the current one in the accent and the tallest at full height', async () => {
+  it('keeps the current bar in the series blue whatever the accent is', async () => {
+    const { getByTestId } = await renderCard({ colors: { ...colors, primary: '#C8641A' } });
+    const style = StyleSheet.flatten(getByTestId('search-insight-bar-2026-11').props.style);
+
+    expect(style.backgroundColor).toBe('#007AFF');
+  });
+
+  it('draws one bar per month, the current one in the series blue and the tallest at full height', async () => {
     const { getByTestId } = await renderCard();
     const style = (key) => StyleSheet.flatten(getByTestId(`search-insight-bar-${key}`).props.style);
 
-    expect(style('2026-11').backgroundColor).toBe(colors.primary);
+    expect(style('2026-11').backgroundColor).toBe('#007AFF');
     expect(style('2026-10').backgroundColor).toBe(colors.mutedText);
     expect(style('2026-09').height).toBe(36);
     expect(style('2026-08').height).toBe(2); // an empty month keeps a stub

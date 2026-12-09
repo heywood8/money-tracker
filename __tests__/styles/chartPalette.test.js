@@ -9,14 +9,16 @@ import {
   ledgerSeriesColors,
   inkOn,
   otherSliceColor,
+  primarySeriesColor,
   relativeLuminance,
   seriesColorForSlot,
 } from '../../app/styles/chartPalette';
+import { ACCENT_IDS, DEFAULT_ACCENT_ID, accentColors } from '../../app/styles/accentPresets';
 import { EXPENSE_ACCENT } from '../../app/components/graphs/ExpenseSummaryCard';
 
 // jest.setup.js swaps ThemeColorsContext for a fixed stub palette, so the real
 // theme values have to be reached past the mock.
-const { darkTheme, lightTheme } = jest.requireActual('../../app/contexts/ThemeColorsContext');
+const { darkTheme, lightTheme, paletteFor } = jest.requireActual('../../app/contexts/ThemeColorsContext');
 
 const LIGHT = { surface: '#ffffff' };
 const DARK = { surface: '#1a1a1a' };
@@ -97,6 +99,27 @@ describe('chartPalette', () => {
 
     it('steps the comparison series per mode', () => {
       expect(comparisonSeriesColor(LIGHT)).not.toBe(comparisonSeriesColor(DARK));
+    });
+  });
+
+  // Accent is UI chrome. The main data series is the original blue and stays it:
+  // the comparison lines were validated as a set with that blue, and an amber or
+  // emerald accent would collide with the yellow and green members.
+  describe('primarySeriesColor', () => {
+    it('is the default accent blue in each mode', () => {
+      expect(primarySeriesColor(LIGHT)).toBe(accentColors(DEFAULT_ACCENT_ID, 'light').primary);
+      expect(primarySeriesColor(DARK)).toBe(accentColors(DEFAULT_ACCENT_ID, 'dark').primary);
+    });
+
+    it('steps per mode', () => {
+      expect(primarySeriesColor(LIGHT)).not.toBe(primarySeriesColor(DARK));
+    });
+
+    describe.each(ACCENT_IDS)('under the %s accent', (id) => {
+      it.each(['light', 'dark'])('does not move in the %s theme', (scheme) => {
+        const colors = paletteFor(scheme, id);
+        expect(primarySeriesColor(colors)).toBe(accentColors(DEFAULT_ACCENT_ID, scheme).primary);
+      });
     });
   });
 

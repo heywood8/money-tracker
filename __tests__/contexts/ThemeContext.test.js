@@ -12,6 +12,8 @@ import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { Appearance } from 'react-native';
 import * as PreferencesDB from '../../app/services/PreferencesDB';
 import { ThemeProvider, useTheme } from '../../app/contexts/ThemeContext';
+import { lightTheme, darkTheme } from '../../app/contexts/ThemeColorsContext';
+import { accentColors } from '../../app/styles/accentPresets';
 
 // Mock PreferencesDB
 jest.mock('../../app/services/PreferencesDB');
@@ -227,6 +229,154 @@ describe('ThemeContext', () => {
       requiredKeys.forEach((key) => {
         expect(result.current.colors).toHaveProperty(key);
       });
+    });
+  });
+
+  describe('Accent', () => {
+    // A store of preferences by key, so theme and accent can be seeded apart.
+    const seed = (stored) => {
+      PreferencesDB.getPreference.mockImplementation(async (key, fallback = null) => (
+        Object.prototype.hasOwnProperty.call(stored, key) ? stored[key] : fallback
+      ));
+    };
+
+    it('defaults to the blue the app always had when nothing is stored', async () => {
+      seed({});
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+
+      await waitFor(() => expect(result.current.isThemeLoaded).toBe(true));
+      expect(result.current.accent).toBe('blue');
+      expect(result.current.colors.primary).toBe('#007AFF');
+      expect(result.current.colors.primaryFill).toBe('#0062CC');
+      expect(result.current.colors.selected).toBe('#a8d0f5');
+    });
+
+    it('hands the default preset the base palette object itself', async () => {
+      seed({ [PreferencesDB.PREF_KEYS.THEME]: 'light' });
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+      await waitFor(() => expect(result.current.isThemeLoaded).toBe(true));
+
+      // Not an equal copy: consumers memoised on `colors` must keep their identity.
+      expect(result.current.colors).toBe(lightTheme.colors);
+    });
+
+    it('loads the stored accent and merges it over the light palette', async () => {
+      seed({ [PreferencesDB.PREF_KEYS.THEME]: 'light', [PreferencesDB.PREF_KEYS.ACCENT]: 'emerald' });
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+
+      await waitFor(() => expect(result.current.accent).toBe('emerald'));
+      expect(result.current.colors).toMatchObject(accentColors('emerald', 'light'));
+      // The rest of the palette is the base, untouched.
+      expect(result.current.colors.background).toBe(lightTheme.colors.background);
+      expect(result.current.colors.text).toBe(lightTheme.colors.text);
+      expect(result.current.colors.destructive).toBe(lightTheme.colors.destructive);
+    });
+
+    it('merges the dark set of the preset over the dark palette', async () => {
+      seed({ [PreferencesDB.PREF_KEYS.THEME]: 'dark', [PreferencesDB.PREF_KEYS.ACCENT]: 'amber' });
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+
+      await waitFor(() => expect(result.current.accent).toBe('amber'));
+      expect(result.current.colors).toMatchObject(accentColors('amber', 'dark'));
+      expect(result.current.colors.background).toBe(darkTheme.colors.background);
+    });
+
+    it('follows a change of scheme without losing the accent', async () => {
+      seed({ [PreferencesDB.PREF_KEYS.THEME]: 'light', [PreferencesDB.PREF_KEYS.ACCENT]: 'violet' });
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+      await waitFor(() => expect(result.current.accent).toBe('violet'));
+      expect(result.current.colors.primary).toBe(accentColors('violet', 'light').primary);
+
+      await act(async () => {
+        await result.current.setTheme('dark');
+      });
+
+      expect(result.current.accent).toBe('violet');
+      expect(result.current.colors.primary).toBe(accentColors('violet', 'dark').primary);
+    });
+
+    it('persists the choice and applies it at once', async () => {
+      seed({ [PreferencesDB.PREF_KEYS.THEME]: 'light' });
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+      await waitFor(() => expect(result.current.isThemeLoaded).toBe(true));
+
+      await act(async () => {
+        await result.current.setAccent('graphite');
+      });
+
+      expect(PreferencesDB.setPreference).toHaveBeenCalledWith(PreferencesDB.PREF_KEYS.ACCENT, 'graphite');
+      expect(result.current.accent).toBe('graphite');
+      expect(result.current.colors.primary).toBe(accentColors('graphite', 'light').primary);
+    });
+
+    it('round-trips: what setAccent stored is what the next launch loads', async () => {
+      const store = { [PreferencesDB.PREF_KEYS.THEME]: 'light' };
+      PreferencesDB.setPreference.mockImplementation(async (key, value) => { store[key] = value; });
+      seed(store);
+
+      const first = await renderHook(() => useTheme(), { wrapper });
+      await waitFor(() => expect(first.result.current.isThemeLoaded).toBe(true));
+      await act(async () => {
+        await first.result.current.setAccent('violet');
+      });
+      await first.unmount();
+
+      const second = await renderHook(() => useTheme(), { wrapper });
+      await waitFor(() => expect(second.result.current.accent).toBe('violet'));
+      expect(second.result.current.colors.primary).toBe(accentColors('violet', 'light').primary);
+    });
+
+    it.each([
+      ['an id no preset has', 'chartreuse'],
+      ['another preference value', 'dark'],
+      ['an empty string', ''],
+    ])('falls back to blue for %s in the store', async (_label, stored) => {
+      seed({ [PreferencesDB.PREF_KEYS.THEME]: 'light', [PreferencesDB.PREF_KEYS.ACCENT]: stored });
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+
+      await waitFor(() => expect(result.current.isThemeLoaded).toBe(true));
+      expect(result.current.accent).toBe('blue');
+      expect(result.current.colors.primary).toBe('#007AFF');
+    });
+
+    it('stores the default rather than an unknown id when asked to set one', async () => {
+      seed({});
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+      await waitFor(() => expect(result.current.isThemeLoaded).toBe(true));
+
+      await act(async () => {
+        await result.current.setAccent('chartreuse');
+      });
+
+      expect(PreferencesDB.setPreference).toHaveBeenCalledWith(PreferencesDB.PREF_KEYS.ACCENT, 'blue');
+      expect(result.current.accent).toBe('blue');
+    });
+
+    it('reports the palette final only once the accent has been read too', async () => {
+      let release;
+      PreferencesDB.getPreference.mockImplementation((key) => {
+        if (key === PreferencesDB.PREF_KEYS.ACCENT) {
+          return new Promise((resolve) => { release = () => resolve('amber'); });
+        }
+        return Promise.resolve('light');
+      });
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+
+      expect(result.current.isThemeLoaded).toBe(false);
+      await act(async () => { release(); });
+      await waitFor(() => expect(result.current.isThemeLoaded).toBe(true));
+      expect(result.current.accent).toBe('amber');
+    });
+
+    it('keeps the colours object stable between renders under a non-default accent', async () => {
+      seed({ [PreferencesDB.PREF_KEYS.ACCENT]: 'emerald' });
+      const { result, rerender } = await renderHook(() => useTheme(), { wrapper });
+      await waitFor(() => expect(result.current.accent).toBe('emerald'));
+
+      const before = result.current.colors;
+      rerender();
+
+      expect(result.current.colors).toBe(before);
     });
   });
 

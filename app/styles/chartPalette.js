@@ -42,9 +42,19 @@ const NEUTRAL = {
   dark: { other: '#9c9c9c', adjustment: '#6f6f6f' },
 };
 
-// Balance-history comparison lines. Picked as a set with the brand primary:
+// The colour of the "main" series: the actual balance line, the trends bars, the
+// exchange-rate line, the spent segment of the budget bar. It is the default
+// blue, written out here as a fixed value rather than read off `colors.primary`,
+// because `colors.primary` is the user's accent and a data colour must not move
+// with it: the comparison lines below were validated as a set with THIS blue,
+// and an amber or emerald accent would land on the yellow and green members of
+// that set. Accent is UI chrome; charts draw the same colours whatever is
+// picked. A test pins these to the default accent preset's `primary`.
+const PRIMARY_SERIES = { light: '#007AFF', dark: '#4da3ff' };
+
+// Balance-history comparison lines. Picked as a set with PRIMARY_SERIES:
 // yellow + magenta + green is the only trio out of the eight that clears the
-// all-pairs separation gates alongside `colors.primary` in both modes.
+// all-pairs separation gates alongside that blue in both modes.
 const BALANCE_LINES = {
   light: { norm: '#eda100', prevMonth: '#e87ba4', yearAvg: '#008300' },
   dark: { norm: '#c98500', prevMonth: '#d55181', yearAvg: '#008300' },
@@ -122,6 +132,12 @@ export const otherSliceColor = (colors) => NEUTRAL[chartMode(colors)].other;
 export const adjustmentSliceColor = (colors) => NEUTRAL[chartMode(colors)].adjustment;
 
 export const balanceLineColors = (colors) => BALANCE_LINES[chartMode(colors)];
+
+/**
+ * The main data series colour. Fixed per mode, independent of the accent: pass
+ * any `colors` object, only its surface is read (to pick the mode).
+ */
+export const primarySeriesColor = (colors) => PRIMARY_SERIES[chartMode(colors)];
 
 export const comparisonSeriesColor = (colors) => COMPARISON[chartMode(colors)];
 

@@ -739,6 +739,7 @@ All persistent financial data is stored in the SQLite database (`penny.db`):
 
 Application preferences are stored separately in AsyncStorage:
 - Theme preference (`theme_preference`)
+- Accent preset id (`accent_preference`): `blue`, `emerald`, `violet`, `graphite` or `amber`; absent or unknown means `blue`
 - Language preference (`app_language`)
 
 ## Data Integrity

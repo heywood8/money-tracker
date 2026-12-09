@@ -2,17 +2,22 @@ import { useMemo } from 'react';
 import { MD3LightTheme, MD3DarkTheme } from 'react-native-paper';
 import { useThemeConfig } from '../contexts/ThemeConfigContext';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
+import { accentPaperColors } from '../styles/accentPresets';
 
 /**
  * Hook to bridge our existing ThemeContext with React Native Paper's theme
  * Maps our custom colors to Material Design 3 color tokens
  */
 export function useMaterialTheme() {
-  const { colorScheme } = useThemeConfig();
+  const { colorScheme, accent } = useThemeConfig();
   const { colors } = useThemeColors();
 
   const paperTheme = useMemo(() => {
     const baseTheme = colorScheme === 'dark' ? MD3DarkTheme : MD3LightTheme;
+    // The three primary roles Paper needs and `colors` has no key for. They come
+    // from the chosen accent preset, so a tonal button or a selected chip is
+    // tinted in the accent rather than in the blue the old literals were.
+    const accentPaper = accentPaperColors(accent, colorScheme);
 
     return {
       ...baseTheme,
@@ -20,9 +25,9 @@ export function useMaterialTheme() {
         ...baseTheme.colors,
         // Primary colors
         primary: colors.primary,
-        primaryContainer: colorScheme === 'dark' ? '#004a77' : '#c0e0ff',
-        onPrimary: colorScheme === 'dark' ? '#ffffff' : '#ffffff',
-        onPrimaryContainer: colorScheme === 'dark' ? '#c0e0ff' : '#001d35',
+        primaryContainer: accentPaper.primaryContainer,
+        onPrimary: accentPaper.onPrimary,
+        onPrimaryContainer: accentPaper.onPrimaryContainer,
 
         // Secondary colors
         secondary: colors.secondary,
@@ -86,7 +91,7 @@ export function useMaterialTheme() {
       // Roundness for Material Design
       roundness: 8,
     };
-  }, [colorScheme, colors]);
+  }, [colorScheme, accent, colors]);
 
   return paperTheme;
 }

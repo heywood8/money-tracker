@@ -3,6 +3,7 @@ import React from 'react';
 import { render } from '@testing-library/react-native';
 import { StyleSheet } from 'react-native';
 import MonthSummaryCard from '../../../app/components/budgets/MonthSummaryCard';
+import { primarySeriesColor } from '../../../app/styles/chartPalette';
 import { currentMonthKey, addMonths, monthElapsedFraction } from '../../../app/utils/monthUtils';
 
 // Only the elapsed fraction is stubbed, and only where a test needs a specific
@@ -224,7 +225,22 @@ describe('MonthSummaryCard', () => {
       expect(free.borderWidth).toBe(1.5);
       // Every other key IS a colour on the bar, so those stay solid.
       expect(StyleSheet.flatten(getByTestId('budget-legend-dot-spent').props.style).backgroundColor)
-        .toBe(COLORS.primary);
+        .toBe(primarySeriesColor(COLORS));
+    });
+
+    // The bar is data, and sits beside the warning amber and the overspend red:
+    // an amber accent painting "spent" would be indistinguishable from
+    // "over-committed". It keeps the fixed series colour whatever the accent is.
+    it('keeps the bar and its legend off the accent colour', async () => {
+      const AMBER = '#FFB366';
+      const { getByTestId } = await renderCard(HEALTHY, { colors: { ...COLORS, primary: AMBER } });
+      const fixed = primarySeriesColor(COLORS);
+      const bg = (id) => StyleSheet.flatten(getByTestId(id).props.style).backgroundColor;
+
+      expect(fixed).not.toBe(AMBER);
+      expect(bg('budget-flow-spent')).toBe(fixed);
+      expect(bg('budget-flow-committed')).toBe(fixed);
+      expect(bg('budget-legend-dot-spent')).toBe(fixed);
     });
 
     it('states the allocation itself while no actual has been computed', async () => {

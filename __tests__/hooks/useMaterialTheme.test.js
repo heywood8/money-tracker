@@ -2,6 +2,7 @@ import { renderHook } from '@testing-library/react-native';
 import { useMaterialTheme } from '../../app/hooks/useMaterialTheme';
 import { useThemeConfig } from '../../app/contexts/ThemeConfigContext';
 import { useThemeColors } from '../../app/contexts/ThemeColorsContext';
+import { ACCENT_IDS, accentPaperColors } from '../../app/styles/accentPresets';
 
 // Mock react-native-paper themes
 jest.mock('react-native-paper', () => ({
@@ -228,6 +229,61 @@ describe('useMaterialTheme', () => {
       expect(result.current.colors.custom.expense).toBe(mockDarkColors.expense);
       expect(result.current.colors.custom.income).toBe(mockDarkColors.income);
       expect(result.current.colors.custom.transfer).toBe(mockDarkColors.transfer);
+    });
+  });
+
+  // The three primary roles Paper cannot derive come from the accent preset, not
+  // from blues hardcoded in the hook.
+  describe('Accent presets', () => {
+    const SCHEMES = [['light', mockLightColors], ['dark', mockDarkColors]];
+    const CASES = ACCENT_IDS.flatMap((id) => SCHEMES.map(([scheme, colors]) => [id, scheme, colors]));
+
+    it.each(CASES)('%s / %s: containers follow the preset', async (id, scheme, colors) => {
+      useThemeConfig.mockReturnValue({ colorScheme: scheme, accent: id });
+      useThemeColors.mockReturnValue({ colors });
+
+      const { result } = await renderHook(() => useMaterialTheme());
+      const expected = accentPaperColors(id, scheme);
+
+      expect(result.current.colors.primaryContainer).toBe(expected.primaryContainer);
+      expect(result.current.colors.onPrimaryContainer).toBe(expected.onPrimaryContainer);
+      expect(result.current.colors.onPrimary).toBe(expected.onPrimary);
+      // `primary` itself is the palette's, which already carries the accent.
+      expect(result.current.colors.primary).toBe(colors.primary);
+    });
+
+    it('gives the non-default presets containers of their own', async () => {
+      const containers = [];
+      for (const id of ACCENT_IDS) {
+        useThemeConfig.mockReturnValue({ colorScheme: 'light', accent: id });
+        useThemeColors.mockReturnValue({ colors: mockLightColors });
+        const { result } = await renderHook(() => useMaterialTheme());
+        containers.push(result.current.colors.primaryContainer);
+      }
+      expect(new Set(containers).size).toBe(ACCENT_IDS.length);
+    });
+
+    it('falls back to the blue containers for an unknown or missing accent', async () => {
+      for (const accent of ['chartreuse', undefined, null]) {
+        useThemeConfig.mockReturnValue({ colorScheme: 'dark', accent });
+        useThemeColors.mockReturnValue({ colors: mockDarkColors });
+        const { result } = await renderHook(() => useMaterialTheme());
+        expect(result.current.colors.primaryContainer).toBe('#004a77');
+        expect(result.current.colors.onPrimaryContainer).toBe('#c0e0ff');
+      }
+    });
+
+    it('recreates the theme when the accent changes', async () => {
+      useThemeConfig.mockReturnValue({ colorScheme: 'light', accent: 'blue' });
+      useThemeColors.mockReturnValue({ colors: mockLightColors });
+      const { result, rerender } = await renderHook(() => useMaterialTheme());
+      const first = result.current;
+
+      useThemeConfig.mockReturnValue({ colorScheme: 'light', accent: 'amber' });
+      await rerender();
+
+      expect(result.current).not.toBe(first);
+      expect(result.current.colors.primaryContainer).toBe(accentPaperColors('amber', 'light').primaryContainer);
     });
   });
 

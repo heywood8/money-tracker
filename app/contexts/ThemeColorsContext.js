@@ -2,15 +2,24 @@ import React, { createContext, useContext, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { useThemeConfig } from './ThemeConfigContext';
 import { DESTRUCTIVE } from '../styles/semanticColors';
+import { DEFAULT_ACCENT_ID, accentColors, resolveAccentId } from '../styles/accentPresets';
 
 const ThemeColorsContext = createContext();
+
+// The five accent keys of the default preset. The palettes below are the base
+// the chosen preset is merged over (see ThemeColorsProvider), and the base
+// carries the default blue, so an unset preference changes nothing.
+const BASE_ACCENT = {
+  light: accentColors(DEFAULT_ACCENT_ID, 'light'),
+  dark: accentColors(DEFAULT_ACCENT_ID, 'dark'),
+};
 
 export const lightTheme = {
   mode: 'light',
   colors: {
     background: '#f8f8f8',
     surface: '#ffffff',
-    primary: '#007AFF',
+    primary: BASE_ACCENT.light.primary,
     secondary: '#e0e0e0',
     text: '#111111',
     mutedText: '#666666',
@@ -52,22 +61,22 @@ export const lightTheme = {
     // under white here, the same light blue under near-black in the dark theme.
     // Anything that only *tints* to show selection uses `selectionTint()`
     // instead — see app/styles/semanticColors.js.
-    primaryFill: '#0062CC',
-    onPrimaryFill: '#ffffff',
+    primaryFill: BASE_ACCENT.light.primaryFill,
+    onPrimaryFill: BASE_ACCENT.light.onPrimaryFill,
     // The accent as TEXT on an accent tint (a selected chip) or on a plain
     // surface. `primary` itself only reaches ~3.4:1 there, so the tinted-chip
     // pattern the grids introduced was an improvement on white-on-solid without
     // actually clearing AA. Darkened here, lightened in the dark theme; the
     // border of such a chip stays `primary`, which only owes 3:1 as a
     // non-text UI component. Pinned by __tests__/styles/contrast.test.js.
-    primaryStrong: '#0057B8',
+    primaryStrong: BASE_ACCENT.light.primaryStrong,
     // Android touch feedback. A single rgba(0,0,0,.08) was invisible on the
     // dark theme, where the ripple has to be lighter than what it ripples over.
     ripple: 'rgba(0,0,0,0.08)',
     // "This completed" — an import that finished, a backup that landed. Not the
     // same as `income`, which is a money direction rather than an outcome.
     success: '#2E7D32',
-    selected: '#a8d0f5',
+    selected: BASE_ACCENT.light.selected,
     altRow: '#ffffff', // Added for alternating rows
     expense: '#5a3030',
     income: '#4a8a4a',
@@ -90,7 +99,7 @@ export const darkTheme = {
   colors: {
     background: '#111111',
     surface: '#1a1a1a',
-    primary: '#4da3ff',
+    primary: BASE_ACCENT.dark.primary,
     secondary: '#333333',
     text: '#ffffff',
     mutedText: '#aaaaaa',
@@ -117,17 +126,17 @@ export const darkTheme = {
     // See lightTheme note. The dark scheme keeps the light accent as the fill and
     // flips the text on it to near-black, which is how a filled accent surface
     // holds AA when the accent itself is light.
-    primaryFill: '#4da3ff',
-    onPrimaryFill: '#062038',
+    primaryFill: BASE_ACCENT.dark.primaryFill,
+    onPrimaryFill: BASE_ACCENT.dark.onPrimaryFill,
     // See lightTheme note. Lifted rather than darkened, and far enough to clear
     // AA over `inputBackground` (#333), which is the lightest thing a tinted
     // chip sits on in this theme.
-    primaryStrong: '#8fc4ff',
+    primaryStrong: BASE_ACCENT.dark.primaryStrong,
     // See lightTheme note. Light ripple over dark surfaces.
     ripple: 'rgba(255,255,255,0.12)',
     // See lightTheme note. Lifted so it reads against a near-black surface.
     success: '#66bb6a',
-    selected: '#003a7a',
+    selected: BASE_ACCENT.dark.selected,
     altRow: '#1a1a1a', // Added for alternating rows
     expense: '#e6cccc',
     income: '#66aa66',
@@ -143,12 +152,25 @@ export const darkTheme = {
   },
 };
 
+/**
+ * The palette for one scheme with the chosen accent preset merged over the base.
+ * The default preset IS the base, so it returns the base object itself rather
+ * than an equal copy: consumers memoised on `colors` keep their identity.
+ */
+export const paletteFor = (colorScheme, accent) => {
+  const scheme = colorScheme === 'dark' ? 'dark' : 'light';
+  const base = scheme === 'dark' ? darkTheme.colors : lightTheme.colors;
+  const id = resolveAccentId(accent);
+  if (id === DEFAULT_ACCENT_ID) return base;
+  return { ...base, ...accentColors(id, scheme) };
+};
+
 export const ThemeColorsProvider = ({ children }) => {
-  const { colorScheme } = useThemeConfig();
+  const { colorScheme, accent } = useThemeConfig();
 
   const value = useMemo(() => ({
-    colors: colorScheme === 'dark' ? darkTheme.colors : lightTheme.colors,
-  }), [colorScheme]);
+    colors: paletteFor(colorScheme, accent),
+  }), [colorScheme, accent]);
 
   return (
     <ThemeColorsContext.Provider value={value}>

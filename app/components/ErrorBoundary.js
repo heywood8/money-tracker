@@ -4,6 +4,7 @@ import PropTypes from 'prop-types';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { captureException } from '../services/sentry';
 import { DESTRUCTIVE } from '../styles/semanticColors';
+import { DEFAULT_ACCENT_ID, accentColors } from '../styles/accentPresets';
 import { BUTTON, BUTTON_TEXT } from '../styles/componentStyles';
 import { FONT_SIZE } from '../styles/designTokens';
 
@@ -58,7 +59,9 @@ class ErrorBoundary extends React.Component {
 const styles = StyleSheet.create({
   button: {
     ...BUTTON,
-    backgroundColor: '#007AFF',
+    // Not the user's accent: this renders because the tree below the providers
+    // threw, so it cannot read them. The default preset, as a plain value.
+    backgroundColor: accentColors(DEFAULT_ACCENT_ID, 'light').primary,
   },
   buttonText: {
     ...BUTTON_TEXT,

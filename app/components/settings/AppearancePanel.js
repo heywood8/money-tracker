@@ -1,14 +1,67 @@
 import React, { useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { StyleSheet, ScrollView } from 'react-native';
+import { Pressable, StyleSheet, ScrollView, View } from 'react-native';
 import { Text } from 'react-native-paper';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
 import { useThemeConfig } from '../../contexts/ThemeConfigContext';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { SettingToggleRow, SETTINGS_LIST_CONTENT } from './SettingsRows';
-import { SECTION_LABEL } from '../../styles/componentStyles';
-import { HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
+import { ACCENT_IDS, ACCENT_PRESETS, accentColors, resolveAccentId } from '../../styles/accentPresets';
+import { CARD_SURFACE, SECTION_LABEL } from '../../styles/componentStyles';
+import {
+  BORDER_RADIUS,
+  FONT_SIZE,
+  FONT_WEIGHT,
+  HORIZONTAL_PADDING,
+  ICON_SIZE,
+  SPACING,
+} from '../../styles/designTokens';
+
+// The selected tile is outlined in the accent at this width, the rest at a
+// hairline. The tile's padding gives the difference back, so choosing one does
+// not nudge its contents (or the row beneath) by the border it just grew.
+const SELECTED_BORDER = 2;
+
+// One swatch: a filled circle in the preset's own fill colour for the scheme in
+// use, so the circle is the colour the accent will actually be on screen, and
+// its name. The selected tile carries a check in the colour that sits on that
+// fill, so the state is not told by the outline alone.
+const AccentTile = ({ id, selected, scheme, label, colors, onSelect }) => {
+  const swatch = accentColors(id, scheme);
+
+  return (
+    <Pressable
+      onPress={() => onSelect(id)}
+      style={[
+        styles.tile,
+        { backgroundColor: colors.surface, borderColor: selected ? colors.primary : colors.border },
+        selected && styles.tileSelected,
+      ]}
+      accessibilityRole="radio"
+      accessibilityState={{ selected, checked: selected }}
+      accessibilityLabel={label}
+      testID={`settings-accent-${id}`}
+    >
+      <View style={[styles.swatch, { backgroundColor: swatch.primaryFill }]}>
+        {selected && <Ionicons name="checkmark" size={ICON_SIZE.base} color={swatch.onPrimaryFill} />}
+      </View>
+      <Text style={[styles.tileLabel, { color: colors.text }]} numberOfLines={2}>
+        {label}
+      </Text>
+    </Pressable>
+  );
+};
+
+AccentTile.propTypes = {
+  id: PropTypes.string.isRequired,
+  selected: PropTypes.bool.isRequired,
+  scheme: PropTypes.string.isRequired,
+  label: PropTypes.string.isRequired,
+  colors: PropTypes.object.isRequired,
+  onSelect: PropTypes.func.isRequired,
+};
 
 // Everything that decides how the app looks and which tabs it offers. These five
 // toggles used to sit on the settings root, where they took up more than half a
@@ -17,8 +70,9 @@ import { HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
 // belongs one tap in rather than in the way.
 export default function AppearancePanel({ bottomInset }) {
   const { colors } = useThemeColors();
-  const { colorScheme, setTheme } = useThemeConfig();
+  const { colorScheme, setTheme, accent, setAccent } = useThemeConfig();
   const { t } = useLocalization();
+  const selectedAccent = resolveAccentId(accent);
   const {
     showAccountsTab, setShowAccountsTab,
     showBudgetTab, setShowBudgetTab,
@@ -28,6 +82,10 @@ export default function AppearancePanel({ bottomInset }) {
   const handleToggleDarkMode = useCallback(() => {
     setTheme(colorScheme === 'dark' ? 'light' : 'dark');
   }, [colorScheme, setTheme]);
+
+  const handleSelectAccent = useCallback((id) => {
+    setAccent(id);
+  }, [setAccent]);
 
   const handleToggleShowAccountsTab = useCallback(() => {
     setShowAccountsTab(!showAccountsTab);
@@ -51,6 +109,24 @@ export default function AppearancePanel({ bottomInset }) {
         onToggle={handleToggleDarkMode}
         testID="settings-theme-row"
       />
+
+      <Text variant="labelLarge" style={[styles.sectionLabel, { color: colors.mutedText }]}>
+        {t('accent') || 'Accent'}
+      </Text>
+      <View style={styles.accentGrid} accessibilityRole="radiogroup" testID="settings-accent-grid">
+        {ACCENT_IDS.map((id) => (
+          <View key={id} style={styles.accentCell}>
+            <AccentTile
+              id={id}
+              selected={id === selectedAccent}
+              scheme={colorScheme}
+              label={t(ACCENT_PRESETS[id].labelKey)}
+              colors={colors}
+              onSelect={handleSelectAccent}
+            />
+          </View>
+        ))}
+      </View>
 
       <SettingToggleRow
         icon="flash-outline"
@@ -93,6 +169,21 @@ AppearancePanel.propTypes = {
 };
 
 const styles = StyleSheet.create({
+  accentCell: {
+    padding: SPACING.xs,
+    width: '33.3333%',
+  },
+  // Three columns. Each tile sits in a cell a third of the row wide with a half
+  // gutter all round, and the grid pulls that half gutter back out at the edges,
+  // so the tiles line up with the rows above and below and the gap between two
+  // of them is one full gutter. A wrap, not a fixed row count: five presets
+  // leave the second row short and the tiles keep their width.
+  accentGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    marginHorizontal: HORIZONTAL_PADDING - SPACING.xs,
+    paddingBottom: SPACING.sm,
+  },
   content: {
     ...SETTINGS_LIST_CONTENT,
   },
@@ -100,5 +191,30 @@ const styles = StyleSheet.create({
     ...SECTION_LABEL,
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingVertical: SPACING.sm,
+  },
+  swatch: {
+    alignItems: 'center',
+    borderRadius: BORDER_RADIUS.pill,
+    height: ICON_SIZE.lg + SPACING.xs,
+    justifyContent: 'center',
+    width: ICON_SIZE.lg + SPACING.xs,
+  },
+  // `flex: 1` so a tile whose name wraps to a second line (Armenian "violet" is
+  // the long one) does not leave its neighbours in the row shorter than it.
+  tile: {
+    ...CARD_SURFACE,
+    alignItems: 'center',
+    flex: 1,
+    gap: SPACING.sm,
+    padding: SPACING.md,
+  },
+  tileLabel: {
+    fontSize: FONT_SIZE.sm,
+    fontWeight: FONT_WEIGHT.medium,
+    textAlign: 'center',
+  },
+  tileSelected: {
+    borderWidth: SELECTED_BORDER,
+    padding: SPACING.md - SELECTED_BORDER + StyleSheet.hairlineWidth,
   },
 });

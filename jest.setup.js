@@ -528,7 +528,8 @@ jest.mock(
         { testID: 'polar-chart' },
         typeof children === 'function' ? null : children,
       );
-    const Line = () => React.createElement(View, { testID: 'vn-line' });
+    // eslint-disable-next-line react/prop-types
+    const Line = ({ color }) => React.createElement(View, { testID: 'vn-line', color });
     // Fill colours are forwarded so tests can assert which colour a series got;
     // everything else about the real primitives is irrelevant under Jest.
     // eslint-disable-next-line react/prop-types

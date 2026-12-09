@@ -3,6 +3,12 @@ import { render, fireEvent, within, act } from '@testing-library/react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import TrendsCard, { canLabelYear, formatYTick, resolveScrollTarget, resolveTapIndex } from '../../../app/components/graphs/TrendsCard';
 import useMonthlyTrendSeries from '../../../app/hooks/useMonthlyTrendSeries';
+import { primarySeriesColor } from '../../../app/styles/chartPalette';
+import { ACCENT_IDS } from '../../../app/styles/accentPresets';
+
+// The global mock of ThemeColorsContext (jest.setup.js) has no palettes; the
+// accent tests below need the real merge.
+const { paletteFor } = jest.requireActual('../../../app/contexts/ThemeColorsContext');
 
 // Mock the hook
 jest.mock('../../../app/hooks/useMonthlyTrendSeries');
@@ -544,7 +550,25 @@ describe('TrendsCard', () => {
       const colours = barGroupColors(getAllByTestId);
       expect(colours).not.toContain(LEDGER_GREEN);
       expect(colours).not.toContain(LEDGER_RED);
-      expect(colours[0]).toBe(defaultColors.primary);
+      // The fixed series blue, NOT `colors.primary`: the primary here is the
+      // user's accent (green in this fixture) and data does not follow it.
+      expect(colours[0]).toBe(primarySeriesColor(defaultColors));
+      expect(colours[0]).not.toBe(defaultColors.primary);
+    });
+
+    it.each(ACCENT_IDS)('draws the bars in the same colour under the %s accent', async (id) => {
+      const accentColors = paletteFor('light', id);
+      const { getByTestId, getAllByTestId } = await render(
+        <TrendsCard
+          {...defaultProps}
+          colors={{ ...defaultColors, ...accentColors }}
+          selectedSeries={{ type: 'expense', categoryId: 'all' }}
+        />,
+      );
+      await fireEvent.press(getByTestId('trend-vs-selector'));
+      await fireEvent.press(getByTestId('trend-category-option-cat-transport'));
+
+      expect(barGroupColors(getAllByTestId)[0]).toBe('#007AFF');
     });
 
     it('gives the header dots the same colours as the bars', async () => {

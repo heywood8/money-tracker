@@ -76,6 +76,18 @@ describe('ExchangeRateCard', () => {
     expect(screen.getByText('1 USD → RUB')).toBeTruthy();
   });
 
+  // The rate line is data: whichever accent the user has picked, it is drawn in
+  // the fixed series blue rather than in `colors.primary`.
+  it('draws the rate line in the fixed series colour whatever the accent is', async () => {
+    const AMBER = '#C8641A';
+    await renderCard({ colors: { ...colors, primary: AMBER } });
+
+    await waitFor(() => expect(screen.getAllByTestId('vn-line').length).toBeGreaterThan(0));
+    const lineColors = screen.getAllByTestId('vn-line').map((node) => node.props.color);
+    expect(lineColors.every((c) => c === '#007AFF')).toBe(true);
+    expect(lineColors).not.toContain(AMBER);
+  });
+
   it('prices the configured amount', async () => {
     fetchRateSeries.mockResolvedValue(series([['2026-10-22', 0.2259], ['2026-10-23', 0.2246]]));
 
