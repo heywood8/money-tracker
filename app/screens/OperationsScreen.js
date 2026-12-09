@@ -1837,6 +1837,17 @@ const OperationsScreen = () => {
     if (searchMode === 'closed') setSearchMode('collapsed');
   }, [undoInfo?.searchState, updateSearchFilters, searchMode, setSearchMode]);
 
+  // The offer to restore a reset search ends the moment a search is started
+  // again: Undo would write the old state over whatever the user has typed since.
+  // (The reset itself clears the search in the same batch that raises the bar, so
+  // this never sees the bar alongside the search it is offering to bring back.)
+  useEffect(() => {
+    if (undoInfo?.kind === 'search-reset' && hasActiveSearch) {
+      undoTokenRef.current += 1;
+      setUndoInfo(null);
+    }
+  }, [undoInfo?.kind, hasActiveSearch]);
+
   // What the one undo bar says and does, by the kind of action it is offering to
   // take back.
   const undoSnackbarProps = useMemo(() => {

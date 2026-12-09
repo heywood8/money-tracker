@@ -19,8 +19,14 @@ const BAR_MIN_HEIGHT = 3;
 const BAR_EMPTY_HEIGHT = 2;
 
 // The Reset text is small and sits in a tight row; the slop brings its touch
-// target to the 44 dp minimum (about 24 dp of text and padding, 10 dp on each side).
-const RESET_HIT_SLOP = { top: 10, bottom: 10, left: SPACING.sm, right: SPACING.sm };
+// target past the 44 dp minimum (the text and its own vertical padding come to
+// at least FONT_SIZE.sm + 2 * SPACING.xs, the slop adds SPACING.md on each side).
+const RESET_HIT_SLOP = {
+  top: SPACING.md,
+  bottom: SPACING.md,
+  left: SPACING.sm,
+  right: SPACING.sm,
+};
 
 // Expenses print with a leading minus, income with a plus, as the day headers
 // and the rows do — the sign is what tells the two apart without colour.

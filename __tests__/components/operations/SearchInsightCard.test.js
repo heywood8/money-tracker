@@ -2,6 +2,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { render, fireEvent, within } from '@testing-library/react-native';
 import SearchInsightCard from '../../../app/components/operations/SearchInsightCard';
+import { FONT_SIZE, HEIGHTS, SPACING } from '../../../app/styles/designTokens';
 
 const colors = {
   surface: '#fff',
@@ -124,8 +125,9 @@ describe('SearchInsightCard', () => {
   it('widens the Reset touch target to 44 dp', async () => {
     const { getByTestId } = await renderCard();
     const { hitSlop } = getByTestId('search-insight-reset').props;
-    // About 24 dp of text and padding plus the slop on both sides.
-    expect(24 + hitSlop.top + hitSlop.bottom).toBeGreaterThanOrEqual(44);
+    // The text and its vertical padding, plus the slop on both sides.
+    const ownHeight = FONT_SIZE.sm + 2 * SPACING.xs;
+    expect(ownHeight + hitSlop.top + hitSlop.bottom).toBeGreaterThanOrEqual(HEIGHTS.buttonCompact);
   });
 
   it('shows Reset muted, not in the accent', async () => {
