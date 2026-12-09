@@ -194,6 +194,18 @@ export const OPACITY = {
   semiTransparent: 0.12,  // Ripple effects, subtle backgrounds
 };
 
+// ============ FLOATING SEARCH ============
+/**
+ * What the search pill and the facet chips under it are drawn with, so the two
+ * read as one floating piece over the list: the surface and the border colour
+ * are laid over their theme colours at these alphas.
+ */
+export const PILL_SURFACE_ALPHA = 0.87;
+export const PILL_BORDER_ALPHA = 0.5;
+// Vertical padding of the facet strip above and below its chips; the strip's
+// measured height (and FacetStripReveal's fallback for it) includes it.
+export const FACET_STRIP_PADDING = SPACING.sm;
+
 // ============ ANIMATION DURATIONS ============
 /**
  * Standard animation/transition durations in milliseconds

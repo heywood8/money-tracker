@@ -3,7 +3,7 @@ import { View, TextInput, TouchableOpacity, StyleSheet, Text, Keyboard, Platform
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, interpolateColor } from 'react-native-reanimated';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
-import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
+import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, PILL_BORDER_ALPHA, PILL_SURFACE_ALPHA, SPACING } from '../../styles/designTokens';
 import { withAlpha, selectionTint } from '../../utils/colorUtils';
 import { TIMING_ENTER, TIMING_EXIT, DURATION_ENTER, DURATION_EXIT } from '../../utils/motion';
 import { isReduceMotionEnabled } from '../../utils/reducedMotion';
@@ -321,8 +321,8 @@ const SearchBar = forwardRef(({
 
   // The colours the pill settles on are in the static style below; this carries
   // them across while the tint tweens.
-  const plainBackground = withAlpha(colors.surface, 0.87);
-  const plainBorder = withAlpha(colors.border, 0.5);
+  const plainBackground = withAlpha(colors.surface, PILL_SURFACE_ALPHA);
+  const plainBorder = withAlpha(colors.border, PILL_BORDER_ALPHA);
   const appliedBackground = selectionTint(colors.primary, colors.surface);
   const tintAnimatedStyle = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(tint.value, [0, 1], [plainBackground, appliedBackground]),

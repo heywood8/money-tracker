@@ -1,5 +1,5 @@
 import React from 'react';
-import { Animated } from 'react-native';
+import { Animated, StyleSheet } from 'react-native';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import FacetSheet from '../../../app/components/search/FacetSheet';
 import { FACET_CLEARS } from '../../../app/utils/searchFacets';
@@ -130,6 +130,31 @@ describe('FacetSheet', () => {
       haptics.selection.mockClear();
       await fireEvent.press(getByTestId('period-custom-start'));
       expect(haptics.selection).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('body', () => {
+    // The shell's scroll area has no bottom padding, so every body carries its own:
+    // without it the last input or button is cut off flush at the bottom edge.
+    it.each(['period', 'category', 'type', 'account', 'amount'])(
+      'pads the bottom of the %s body so its last row is not clipped',
+      async (facet) => {
+        const { getByTestId } = await renderSheet(facet);
+        const style = StyleSheet.flatten(getByTestId('facet-sheet-body').props.style);
+
+        expect(style.paddingBottom).toBeGreaterThan(0);
+      },
+    );
+
+    it('asks the shell for a divider above the footer only while the body scrolls', async () => {
+      const { getByTestId } = await renderSheet('category');
+      const line = () => StyleSheet.flatten(getByTestId('modal-shell-footer').props.style).borderTopColor;
+      expect(line()).toBe('transparent');
+
+      const scroll = getByTestId('modal-shell-scroll');
+      await fireEvent(scroll, 'layout', { nativeEvent: { layout: { height: 300 } } });
+      await fireEvent(scroll, 'contentSizeChange', 300, 900);
+      expect(line()).not.toBe('transparent');
     });
   });
 
