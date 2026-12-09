@@ -40,9 +40,10 @@ const formatTotal = (type, amount, currency, language) => (
  * add up to, and, when one category (or one label) is selected and no Period is
  * applied (see getSearchChartType), the last months of the matches as bars, the
  * current month in the series blue, under a muted caption naming that period
- * (the count and totals cover every match, the bars only those months). A muted "Reset" button at the
- * end of the count row is the card's only clear control. The card does not name
- * the search: the facet chip (or the pill listing the applied filters) does.
+ * (the count and totals cover every match, the bars only those months). A muted
+ * "Reset" button at the end of the count row is the card's only clear control.
+ * The card does not name the search: the facet chip (or the pill listing the
+ * applied filters) does.
  *
  * Figures come from `insight` (utils/searchInsight), which sums the result rows
  * themselves and decides whether there is a chart; this component only lays them
