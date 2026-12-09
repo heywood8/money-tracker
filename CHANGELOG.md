@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.328.0](https://github.com/heywood8/money-tracker/compare/penny-v0.327.0...penny-v0.328.0) (2026-12-09)
+
+
+### Features
+
+* **search:** show month bars beside other filters ([#1953](https://github.com/heywood8/money-tracker/issues/1953)) ([feb1aa6](https://github.com/heywood8/money-tracker/commit/feb1aa676e34f447c97b08d4ba0bfa7ee281c8dc))
+
+
+### Code Refactoring
+
+* **search:** remove the old filter panel ([#1954](https://github.com/heywood8/money-tracker/issues/1954)) ([5bf004b](https://github.com/heywood8/money-tracker/commit/5bf004b60302472f378c9a53cf5e4fac64f5599d))
+
 ## [0.327.0](https://github.com/heywood8/money-tracker/compare/penny-v0.326.0...penny-v0.327.0) (2026-12-09)
 
 
