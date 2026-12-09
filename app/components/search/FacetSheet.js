@@ -5,6 +5,9 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import PropTypes from 'prop-types';
 import ModalShell from '../ModalShell';
 import AccountGridSelector from '../AccountGridSelector';
+import CategoryGridSelector from '../CategoryGridSelector';
+import EmptyState from '../EmptyState';
+import FormInput from '../FormInput';
 import currencies from '../../../assets/currencies.json';
 import { formatDate } from '../../services/BalanceHistoryDB';
 import * as haptics from '../../services/haptics';
@@ -12,12 +15,18 @@ import { BUTTON, BUTTON_TEXT, CHIP, CHIP_TEXT, SECTION_LABEL } from '../../style
 import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, SPACING } from '../../styles/designTokens';
 import { selectionTint } from '../../utils/colorUtils';
 import { matchPeriodPreset, PERIOD_PRESETS, resolvePeriodPreset } from '../../utils/periodPresets';
-import { FACET_CLEARS, isFacetActive, parseAmountBound } from '../../utils/searchFacets';
+import { FACET_CLEARS, isFacetActive, parseAmountBound, setDateBound } from '../../utils/searchFacets';
 
-// Quiet time after the last keystroke in an amount field before it is applied to
-// the search. The fields apply as they are typed (the sheet has no "apply" step),
-// and a query per digit would be wasted work.
+// Quiet time after the last keystroke in an amount field, or the last tap in a
+// category or account grid, before it is applied to the search. The sheets apply as
+// they are used (there is no "apply" step), and a reload per digit or per tap would
+// be wasted work.
 const AMOUNT_APPLY_DELAY = 300;
+const SELECTION_APPLY_DELAY = 300;
+
+// Below this many categories on a side the grid is short enough to read at a
+// glance, so no search field is offered (as in the operation picker).
+const CATEGORY_SEARCH_THRESHOLD = 8;
 
 const TITLE_KEYS = {
   period: 'facet_period',
@@ -67,9 +76,9 @@ const PeriodBody = ({ dateRange, onChange, colors, t, language }) => {
     const side = picking;
     setPicking(null);
     if (event?.type === 'dismissed' || !selectedDate || !side) return;
-    onChange({
-      dateRange: { ...dateRange, [side === 'start' ? 'startDate' : 'endDate']: formatDate(selectedDate) },
-    });
+    // A From after the To (or the reverse) would match nothing: the other end
+    // follows the pick.
+    onChange({ dateRange: setDateBound(dateRange, side, formatDate(selectedDate)) });
   };
 
   const dateButton = (side, value, placeholder) => (
@@ -261,7 +270,167 @@ AmountBody.propTypes = {
   t: PropTypes.func.isRequired,
 };
 
+const SIDES = ['expense', 'income'];
+
+// The side the category switch opens on: the Type facet's side when it holds
+// exactly one of Expense / Income, otherwise Expense.
+const initialCategorySide = (types) => {
+  const sides = types.filter(type => SIDES.includes(type));
+  return sides.length === 1 ? sides[0] : 'expense';
+};
+
+// Transfers have no category, so a Type facet holding only Transfer leaves nothing
+// to pick.
+const isTransferOnly = (types) => types.length > 0 && types.every(type => type === 'transfer');
+
+const CategoryBody = ({ categories, selectedIds, onToggle, types, colors, t }) => {
+  const [side, setSide] = useState(() => initialCategorySide(types));
+  const [query, setQuery] = useState('');
+  const optionStyle = useOptionStyle(colors);
+
+  // How many of the picked categories sit on each side: switching sides never
+  // drops a pick, so the switch says where the others are.
+  const pickedBySide = useMemo(() => {
+    const sideById = new Map(categories.map(category => [category.id, category.categoryType]));
+    const counts = { expense: 0, income: 0 };
+    selectedIds.forEach((id) => {
+      const picked = sideById.get(id);
+      if (picked in counts) counts[picked] += 1;
+    });
+    return counts;
+  }, [categories, selectedIds]);
+
+  const sideSize = useMemo(
+    () => categories.filter(category => !category.isShadow && category.categoryType === side).length,
+    [categories, side],
+  );
+
+  const switchSide = (next) => {
+    if (next === side) return;
+    haptics.selection();
+    setQuery('');
+    setSide(next);
+  };
+
+  return (
+    <View>
+      <View style={styles.optionGrid}>
+        {SIDES.map((key) => {
+          const selected = side === key;
+          const picked = pickedBySide[key];
+          const label = picked > 0 ? `${t(key)} · ${picked}` : t(key);
+          return (
+            <Pressable
+              key={key}
+              testID={`category-side-${key}`}
+              onPress={() => switchSide(key)}
+              accessibilityRole="button"
+              accessibilityState={{ selected }}
+              accessibilityLabel={label}
+              style={[styles.option, styles.typeOption, optionStyle(selected)]}
+            >
+              <Text style={[styles.optionText, { color: selected ? colors.primaryStrong : colors.text }]}>
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {sideSize >= CATEGORY_SEARCH_THRESHOLD && (
+        <View style={styles.categorySearch}>
+          <FormInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t('search')}
+            leftIcon="magnify"
+            testID="facet-category-search"
+          />
+        </View>
+      )}
+
+      <View style={styles.categoryGrid}>
+        <CategoryGridSelector
+          categories={categories}
+          categoryType={side}
+          selectedCategoryIds={selectedIds}
+          onSelect={onToggle}
+          colors={colors}
+          t={t}
+          selectableFolders
+          query={query}
+          onQueryChange={setQuery}
+          testIDPrefix="facet-category-option"
+        />
+      </View>
+    </View>
+  );
+};
+
+CategoryBody.propTypes = {
+  categories: PropTypes.array.isRequired,
+  selectedIds: PropTypes.array.isRequired,
+  onToggle: PropTypes.func.isRequired,
+  types: PropTypes.array.isRequired,
+  colors: PropTypes.object.isRequired,
+  t: PropTypes.func.isRequired,
+};
+
+/**
+ * A list of picked ids that shows each tap at once and tells the search about it
+ * after a pause. A grid of chips is tapped several times in a row, and every change
+ * to the search reloads the list from the database: one reload for the last tap of
+ * a burst is enough.
+ *
+ * `ids` is what the grid shows. `flush` applies a pending change now (the sheet
+ * calls it when it closes, and the hook does on unmount, so the last taps are never
+ * lost); `reset` drops a pending change and shows nothing picked. A change that
+ * arrives from outside (the chip's X) is shown unless a tap of the user's is still
+ * waiting to be applied.
+ */
+const useDebouncedIds = (committed, apply) => {
+  const [ids, setIds] = useState(committed);
+  const idsRef = useRef(committed);
+  const timerRef = useRef(null);
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+
+  const flush = useCallback(() => {
+    if (timerRef.current === null) return;
+    clearTimeout(timerRef.current);
+    timerRef.current = null;
+    applyRef.current(idsRef.current);
+  }, []);
+
+  const toggle = useCallback((id) => {
+    // From the ref, not from state: two taps before a render must both count.
+    const current = idsRef.current;
+    idsRef.current = current.includes(id) ? current.filter(other => other !== id) : [...current, id];
+    setIds(idsRef.current);
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(flush, SELECTION_APPLY_DELAY);
+  }, [flush]);
+
+  const reset = useCallback(() => {
+    if (timerRef.current !== null) clearTimeout(timerRef.current);
+    timerRef.current = null;
+    idsRef.current = [];
+    setIds(idsRef.current);
+  }, []);
+
+  useEffect(() => {
+    if (timerRef.current !== null) return;
+    idsRef.current = committed;
+    setIds(committed);
+  }, [committed]);
+
+  useEffect(() => flush, [flush]);
+
+  return { ids, toggle, flush, reset };
+};
+
 const NO_ACCOUNTS = [];
+const NO_CATEGORIES = [];
 
 const FacetSheet = ({
   facet = null,
@@ -271,23 +440,44 @@ const FacetSheet = ({
   resultCount,
   hasActiveSearch,
   accounts = NO_ACCOUNTS,
+  categories = NO_CATEGORIES,
   colors,
   t,
   language = undefined,
 }) => {
   const visible = facet !== null;
-  const active = visible && isFacetActive(searchState, facet);
 
+  // Category and account picks are applied after a pause (see useDebouncedIds), so
+  // what the grids show and what "reset" is enabled by come from the picks, which
+  // are ahead of `searchState` by up to a pause.
+  const applyCategories = useCallback((categoryIds) => onChange({ categoryIds }), [onChange]);
+  const applyAccounts = useCallback((accountIds) => onChange({ accountIds }), [onChange]);
+  const pickedCategories = useDebouncedIds(searchState.categoryIds, applyCategories);
+  const pickedAccounts = useDebouncedIds(searchState.accountIds, applyAccounts);
+  const flushCategories = pickedCategories.flush;
+  const flushAccounts = pickedAccounts.flush;
+
+  // Closing the sheet by any route keeps the last taps.
+  useEffect(() => {
+    if (visible) return;
+    flushCategories();
+    flushAccounts();
+  }, [visible, flushCategories, flushAccounts]);
+
+  const active = visible && isFacetActive(
+    { ...searchState, categoryIds: pickedCategories.ids, accountIds: pickedAccounts.ids },
+    facet,
+  );
+
+  const resetCategories = pickedCategories.reset;
+  const resetAccounts = pickedAccounts.reset;
   const handleReset = useCallback(() => {
     if (!facet) return;
     haptics.selection();
+    if (facet === 'category') resetCategories();
+    if (facet === 'account') resetAccounts();
     onChange(FACET_CLEARS[facet]);
-  }, [facet, onChange]);
-
-  const toggleAccount = useCallback((accountId) => {
-    const ids = searchState.accountIds;
-    onChange({ accountIds: ids.includes(accountId) ? ids.filter(id => id !== accountId) : [...ids, accountId] });
-  }, [searchState.accountIds, onChange]);
+  }, [facet, onChange, resetCategories, resetAccounts]);
 
   let body = <View />;
   if (facet === 'period') {
@@ -300,21 +490,32 @@ const FacetSheet = ({
     body = (
       <AccountGridSelector
         accounts={accounts}
-        selectedAccountIds={searchState.accountIds}
-        onSelect={toggleAccount}
+        selectedAccountIds={pickedAccounts.ids}
+        onSelect={pickedAccounts.toggle}
         colors={colors}
         t={t}
         testIDPrefix="facet-account-option"
       />
     );
   } else if (facet === 'category') {
-    // The category picker (the shared grid) comes with the Category sheet; until
-    // then a category is chosen with "Find by" in an operation's long-press menu,
-    // and this sheet shows and resets what that set.
-    body = (
-      <Text testID="facet-category-hint" style={[styles.hint, { color: colors.mutedText }]}>
-        {t('facet_category_hint')}
-      </Text>
+    body = isTransferOnly(searchState.types) ? (
+      // Nothing to pick: the sheet still resets a category filter that is set, so
+      // a search that now matches nothing can be cleared from here.
+      <EmptyState
+        testID="facet-category-transfer-only"
+        icon="swap-horizontal"
+        message={t('facet_category_transfer_only')}
+        fill={false}
+      />
+    ) : (
+      <CategoryBody
+        categories={categories}
+        selectedIds={pickedCategories.ids}
+        onToggle={pickedCategories.toggle}
+        types={searchState.types}
+        colors={colors}
+        t={t}
+      />
     );
   }
 
@@ -379,6 +580,8 @@ FacetSheet.propTypes = {
   // Without an active search nothing "matches", so the button says plain "Show".
   hasActiveSearch: PropTypes.bool.isRequired,
   accounts: PropTypes.array,
+  // Every category (folders too): the Category sheet's grid slices the tree itself.
+  categories: PropTypes.array,
   colors: PropTypes.object.isRequired,
   t: PropTypes.func.isRequired,
   language: PropTypes.string,
@@ -418,6 +621,12 @@ const styles = StyleSheet.create({
   buttonText: {
     ...BUTTON_TEXT,
   },
+  categoryGrid: {
+    marginTop: SPACING.md,
+  },
+  categorySearch: {
+    marginTop: SPACING.md,
+  },
   dateInput: {
     alignItems: 'center',
     borderRadius: BORDER_RADIUS.md,
@@ -438,10 +647,6 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.4,
-  },
-  hint: {
-    fontSize: FONT_SIZE.md,
-    paddingVertical: SPACING.md,
   },
   option: {
     ...CHIP,

@@ -590,7 +590,7 @@
   "facet_show_count": "{count} anzeigen",
   "facet_open_hint": "Öffnet den Filter {facet}",
   "clear_facet": "{facet} zurücksetzen",
-  "facet_category_hint": "Um nach Kategorie zu filtern, eine Transaktion lange drücken und unter „Suchen nach“ eine Kategorie wählen.",
+  "facet_category_transfer_only": "Umbuchungen haben keine Kategorien",
   "exit_search": "Suche verlassen",
   "clear_text": "Text löschen",
   "operation_added": "Vorgang hinzugefügt",

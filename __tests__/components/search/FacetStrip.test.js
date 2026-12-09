@@ -111,9 +111,29 @@ describe('FacetStrip', () => {
       expect(flat('facet-chip-period-pill').backgroundColor).toBe(colors.surface);
     });
 
-    it('summarises several values by count', async () => {
-      const { getByTestId } = await renderStrip({ accountIds: ['a1', 'a2', 'a3'] });
-      expect(getByTestId('facet-chip-account-open')).toHaveTextContent('accounts: 3');
+    it('summarises several values as the first name and "+N"', async () => {
+      const { getByTestId } = await renderStrip({ accountIds: ['a1', 'a2', 'a3'], categoryIds: ['c2', 'c1'] });
+      expect(getByTestId('facet-chip-account-open')).toHaveTextContent('Savings +2');
+      expect(getByTestId('facet-chip-category-open')).toHaveTextContent('Food +1');
+    });
+
+    it('names facet and whole value for TalkBack', async () => {
+      const { getByTestId } = await renderStrip({ categoryIds: ['c1', 'c2'] });
+      const chip = getByTestId('facet-chip-category-open');
+      expect(chip.props.accessibilityLabel).toBe('category: Transport +1');
+      expect(chip.props.accessibilityState.selected).toBe(true);
+      expect(chip.props.accessibilityHint).toBe('facet_open_hint');
+    });
+
+    it('keeps "+N" a separate piece of text, so a long name is cut and the count is not', async () => {
+      const { getByText } = await renderStrip({ categoryIds: ['c1', 'c2', 'c3'] });
+      expect(getByText('Transport').props.numberOfLines).toBe(1);
+      expect(getByText('+2')).toBeTruthy();
+    });
+
+    it('counts when the first value cannot be named', async () => {
+      const { getByTestId } = await renderStrip({ accountIds: ['x', 'y'] });
+      expect(getByTestId('facet-chip-account-open')).toHaveTextContent('accounts: 2');
     });
   });
 

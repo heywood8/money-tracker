@@ -590,7 +590,7 @@
   "facet_show_count": "Ցույց տալ ({count})",
   "facet_open_hint": "Բացում է «{facet}» զտիչը",
   "clear_facet": "Մաքրել «{facet}»",
-  "facet_category_hint": "Կատեգորիայով զտելու համար երկար սեղմեք գործարքի վրա և «Գտնել ըստ» բաժնում ընտրեք կատեգորիա։",
+  "facet_category_transfer_only": "Փոխանցումները կատեգորիա չունեն",
   "exit_search": "Դուրս գալ որոնումից",
   "clear_text": "Մաքրել տեքստը",
   "operation_added": "Գործարքն ավելացվեց",

@@ -590,7 +590,7 @@
   "facet_show_count": "Afficher {count}",
   "facet_open_hint": "Ouvre le filtre {facet}",
   "clear_facet": "Effacer {facet}",
-  "facet_category_hint": "Pour filtrer par catégorie, appuyez longuement sur une transaction et choisissez une catégorie sous « Rechercher par ».",
+  "facet_category_transfer_only": "Les virements n’ont pas de catégorie",
   "exit_search": "Quitter la recherche",
   "clear_text": "Effacer le texte",
   "operation_added": "Opération ajoutée",

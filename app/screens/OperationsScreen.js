@@ -39,7 +39,7 @@ import SearchBar, { PILL_CONTENT } from '../components/search/SearchBar';
 import FacetStrip from '../components/search/FacetStrip';
 import FacetSheet from '../components/search/FacetSheet';
 import SearchInsightCard from '../components/operations/SearchInsightCard';
-import { buildSearchInsight } from '../utils/searchInsight';
+import { buildSearchInsight, getSearchChartType } from '../utils/searchInsight';
 import { buildAppliedFilterLabel } from '../utils/appliedFilters';
 import { FACET_CLEARS } from '../utils/searchFacets';
 import { getCategoryNames } from '../utils/categoryUtils';
@@ -808,23 +808,13 @@ const OperationsScreen = () => {
     return groups;
   }, [visibleOperations, accounts]);
 
-  // Which side the card's month bars draw, when the search is about one thing:
-  // one label or one category, which is what the long-press menu's "Find by"
-  // chips set (the facet chip then names it; the card no longer does). Null means
-  // no bars. Other filters may sit beside it; the card's figures cover whatever
-  // the list shows. A category's chart draws its own side (expense or income); a
-  // label can be on either, so its chart draws whichever the results hold more of.
-  const searchChartType = useMemo(() => {
-    const labels = searchState?.labels ?? [];
-    const categoryIds = searchState?.categoryIds ?? [];
-    if (labels.length === 1 && categoryIds.length === 0) return 'auto';
-    if (categoryIds.length === 1 && labels.length === 0) {
-      const category = categories.find(cat => cat.id === categoryIds[0]);
-      if (!category) return null;
-      return category.categoryType === 'income' ? 'income' : 'expense';
-    }
-    return null;
-  }, [searchState?.labels, searchState?.categoryIds, categories]);
+  // Which side the card's month bars draw: set when exactly one category or one
+  // label is the whole search, however it was chosen (the Category facet's sheet
+  // or "Find by"). Null means no bars; see getSearchChartType.
+  const searchChartType = useMemo(
+    () => getSearchChartType(searchState, categories),
+    [searchState, categories],
+  );
 
   const currencyByAccountId = useMemo(
     () => new Map(accounts.map(account => [account.id, account.currency || 'USD'])),
@@ -2458,6 +2448,7 @@ const OperationsScreen = () => {
         // memory, and the button would announce a number that is about to change.
         hasActiveSearch={hasActiveSearch && !operationsLoading && !hasMoreOperations && resultsFilters === activeFilters}
         accounts={visibleAccounts}
+        categories={categories}
         colors={colors}
         t={t}
         language={language}

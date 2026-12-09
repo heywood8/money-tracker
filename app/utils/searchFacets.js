@@ -1,3 +1,5 @@
+import { normalizeDecimalComma } from './amountInput';
+
 /**
  * The facets of the operations search: what each one is called, which field of
  * the search state it reads and what clearing it writes. The facet strip lays the
@@ -51,16 +53,38 @@ export const isFacetActive = (searchState, key) => {
 };
 
 /**
- * Parses what the user typed into an amount bound. Locale-tolerant: "1,5" reads
- * as 1.5. Empty, a lone sign or point, anything unparsable and negatives are no
- * bound (null).
+ * Parses what the user typed into an amount bound, with the comma convention the
+ * rest of the app uses for amounts (`normalizeDecimalComma`): "12,50" and "1,5"
+ * are decimals, "1,000" and "1,234,567" are grouped thousands, and when both
+ * separators appear the later one is the decimal point. Empty, a lone sign or
+ * point, anything unparsable and negatives are no bound (null).
  *
  * @param {string} text
  * @returns {number|null}
  */
 export const parseAmountBound = (text) => {
   if (text === '' || text === '-' || text === '.' || text == null) return null;
-  const value = parseFloat(String(text).replace(',', '.'));
+  const value = parseFloat(normalizeDecimalComma(String(text)));
   if (isNaN(value) || value < 0) return null;
   return value;
+};
+
+/**
+ * Sets one end of a date range. A From later than To (or a To earlier than From)
+ * has no days in it and would match nothing, so the end the user did not touch is
+ * pulled onto the picked day: the pick always stands, and the range collapses to
+ * that single day instead of silently reordering what the user chose.
+ *
+ * @param {{ startDate: ?string, endDate: ?string }} dateRange
+ * @param {'start'|'end'} side - the end being set
+ * @param {string} date - local `YYYY-MM-DD`
+ * @returns {{ startDate: ?string, endDate: ?string }}
+ */
+export const setDateBound = (dateRange, side, date) => {
+  const next = { ...dateRange, [side === 'start' ? 'startDate' : 'endDate']: date };
+  if (next.startDate && next.endDate && next.startDate > next.endDate) {
+    // YYYY-MM-DD strings order the same as the days they name.
+    return side === 'start' ? { ...next, endDate: date } : { ...next, startDate: date };
+  }
+  return next;
 };

@@ -110,6 +110,19 @@ describe('matchPeriodPreset', () => {
     expect(matchPeriodPreset(november, day(2027, 1, 5))).toBeNull();
   });
 
+  // On the 30th of a 30-day month "Last 30 days" is the whole calendar month too.
+  it('names the calendar preset when "Last 30 days" gives the same range', () => {
+    const lastDayOfNovember = day(2026, 11, 30);
+    const thirtyDays = resolvePeriodPreset('last_30_days', lastDayOfNovember);
+    expect(thirtyDays).toEqual(resolvePeriodPreset('this_month', lastDayOfNovember));
+    expect(matchPeriodPreset(thirtyDays, lastDayOfNovember)).toBe('this_month');
+  });
+
+  it('keeps "Last 30 days" for the days its range is not a calendar month', () => {
+    const range = resolvePeriodPreset('last_30_days', day(2026, 11, 29));
+    expect(matchPeriodPreset(range, day(2026, 11, 29))).toBe('last_30_days');
+  });
+
   it('answers for the day it is asked on', () => {
     const range = resolvePeriodPreset('last_30_days', day(2026, 12, 9));
     expect(matchPeriodPreset(range, day(2026, 12, 9))).toBe('last_30_days');

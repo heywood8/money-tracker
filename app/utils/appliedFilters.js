@@ -57,6 +57,20 @@ export const formatAmountLabel = (amountRange) => {
 };
 
 /**
+ * A part for a facet that holds ids (categories, accounts): the first name the
+ * host can resolve, followed by "+N" for the others ("Food +2"). Without a name to
+ * show, the count, worded by `countLabel`. A part with others also carries `name`
+ * and `more`, so the facet chip can keep "+N" visible when the name has to be cut.
+ */
+const namedPart = (key, ids, getName, countLabel) => {
+  const name = getName ? ids.map(id => getName(id)).find(Boolean) : null;
+  if (!name) return { key, label: countLabel };
+  const more = ids.length - 1;
+  if (more === 0) return { key, label: name };
+  return { key, label: `${name} +${more}`, name, more };
+};
+
+/**
  * The applied parts of a search state, in the order the facets are laid out:
  * text, period, category, type, account, amount, label.
  *
@@ -64,16 +78,18 @@ export const formatAmountLabel = (amountRange) => {
  * @param {Object} options
  * @param {(key: string) => string} options.t
  * @param {string} [options.language] - The app's language, for dates.
- * @param {(id: string) => ?string} [options.getCategoryName] - Names a single
- *   category; without it a category filter reads as a count.
- * @param {(id: string) => ?string} [options.getAccountName] - Names a single
- *   account; without it an account filter reads as a count.
+ * @param {(id: string) => ?string} [options.getCategoryName] - Names a category;
+ *   several read as the first name and "+N". Without it a category filter reads as
+ *   a count.
+ * @param {(id: string) => ?string} [options.getAccountName] - Names an account,
+ *   worded like categories. Without it an account filter reads as a count.
  * @param {Date} [options.today] - The day the period is read against; defaults to
  *   now. A range equal to a preset for that day reads as the preset's name.
- * @returns {Array<{key: string, label: string}>} `key` is the searchState field
- *   the part comes from (`text`, `dateRange`, `categoryIds`, `types`,
- *   `accountIds`, `amountRange`, `labels`). The text part is the trimmed text,
- *   unquoted and untruncated.
+ * @returns {Array<{key: string, label: string, name?: string, more?: number}>}
+ *   `key` is the searchState field the part comes from (`text`, `dateRange`,
+ *   `categoryIds`, `types`, `accountIds`, `amountRange`, `labels`). The text part
+ *   is the trimmed text, unquoted and untruncated. `name` and `more` are set on a
+ *   category or account part that lists several ("Food +2" is name "Food", more 2).
  */
 export const getAppliedFilterParts = (searchState, { t, language, getCategoryName, getAccountName, today }) => {
   const parts = [];
@@ -91,8 +107,7 @@ export const getAppliedFilterParts = (searchState, { t, language, getCategoryNam
 
   const categoryIds = searchState.categoryIds;
   if (categoryIds && categoryIds.length > 0) {
-    const name = categoryIds.length === 1 && getCategoryName ? getCategoryName(categoryIds[0]) : null;
-    parts.push({ key: 'categoryIds', label: name || `${t('categories')}: ${categoryIds.length}` });
+    parts.push(namedPart('categoryIds', categoryIds, getCategoryName, `${t('categories')}: ${categoryIds.length}`));
   }
 
   const types = searchState.types;
@@ -105,8 +120,7 @@ export const getAppliedFilterParts = (searchState, { t, language, getCategoryNam
 
   const accountIds = searchState.accountIds;
   if (accountIds && accountIds.length > 0) {
-    const name = accountIds.length === 1 && getAccountName ? getAccountName(accountIds[0]) : null;
-    parts.push({ key: 'accountIds', label: name || `${t('accounts')}: ${accountIds.length}` });
+    parts.push(namedPart('accountIds', accountIds, getAccountName, `${t('accounts')}: ${accountIds.length}`));
   }
 
   const amountRange = searchState.amountRange;

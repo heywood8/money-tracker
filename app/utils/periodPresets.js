@@ -47,7 +47,10 @@ export const resolvePeriodPreset = (preset, today = new Date()) => {
 };
 
 /**
- * The preset whose range for `today` equals `dateRange`, or null.
+ * The preset whose range for `today` equals `dateRange`, or null. Two presets can
+ * give the same range (on the 30th of a 30-day month "Last 30 days" is the whole
+ * month); the first in `PERIOD_PRESETS` wins, so the calendar presets are named
+ * before "Last 30 days".
  * @param {{ startDate: string|null, endDate: string|null }|null|undefined} dateRange
  * @param {Date} [today=new Date()]
  * @returns {string|null}

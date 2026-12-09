@@ -1,4 +1,4 @@
-import { buildSearchInsight, lastMonths, INSIGHT_MONTHS } from '../../app/utils/searchInsight';
+import { buildSearchInsight, getSearchChartType, lastMonths, INSIGHT_MONTHS } from '../../app/utils/searchInsight';
 
 const NOW = new Date(2026, 10, 16); // 16 November 2026, local time
 
@@ -198,5 +198,66 @@ describe('searchInsight', () => {
       ], currencies, { chartType: 'expense', now: NOW });
       expect(chart.months.every((m) => Number(m.amount) === 0)).toBe(true);
     });
+  });
+});
+
+describe('getSearchChartType', () => {
+  const BLANK = {
+    text: '',
+    types: [],
+    accountIds: [],
+    categoryIds: [],
+    labels: [],
+    dateRange: { startDate: null, endDate: null },
+    amountRange: { min: null, max: null },
+  };
+  const categories = [
+    { id: 'cafe', categoryType: 'expense' },
+    { id: 'food', categoryType: 'expense', type: 'folder' },
+    { id: 'salary', categoryType: 'income' },
+  ];
+
+  it('draws the category\'s own side when one category is the whole search', () => {
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe'] }, categories)).toBe('expense');
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['salary'] }, categories)).toBe('income');
+  });
+
+  it('draws a folder picked as a whole the same way', () => {
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['food'] }, categories)).toBe('expense');
+  });
+
+  it('lets the results pick the side for one label', () => {
+    expect(getSearchChartType({ ...BLANK, labels: ['coffee'] }, categories)).toBe('auto');
+  });
+
+  it('draws nothing for several categories, several labels, or a label with a category', () => {
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe', 'salary'] }, categories)).toBeNull();
+    expect(getSearchChartType({ ...BLANK, labels: ['a', 'b'] }, categories)).toBeNull();
+    expect(getSearchChartType({ ...BLANK, labels: ['a'], categoryIds: ['cafe'] }, categories)).toBeNull();
+  });
+
+  it('draws nothing for a category that is no longer there', () => {
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['gone'] }, categories)).toBeNull();
+  });
+
+  it.each([
+    ['text', { text: 'taxi' }],
+    ['a period', { dateRange: { startDate: '2026-11-01', endDate: null } }],
+    ['a type', { types: ['expense'] }],
+    ['an account', { accountIds: ['card'] }],
+    ['a minimum amount', { amountRange: { min: 5, max: null } }],
+    ['a maximum amount of zero', { amountRange: { min: null, max: 0 } }],
+  ])('draws nothing once %s is applied beside the category', (_, other) => {
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe'], ...other }, categories)).toBeNull();
+    expect(getSearchChartType({ ...BLANK, labels: ['coffee'], ...other }, categories)).toBeNull();
+  });
+
+  it('ignores text that is only spaces', () => {
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe'], text: '   ' }, categories)).toBe('expense');
+  });
+
+  it('draws nothing for no search at all', () => {
+    expect(getSearchChartType(BLANK, categories)).toBeNull();
+    expect(getSearchChartType(undefined, categories)).toBeNull();
   });
 });

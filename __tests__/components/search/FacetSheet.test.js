@@ -261,6 +261,32 @@ describe('FacetSheet', () => {
         expect(onChange).toHaveBeenCalledWith({ dateRange: { startDate: null, endDate: '2026-10-20' } });
       });
 
+      it('pulls To onto a From picked after it, so the range is never empty', async () => {
+        const onChange = jest.fn();
+        const { getByTestId } = await renderSheet('period', {
+          onChange,
+          searchState: { ...BLANK, dateRange: { startDate: '2026-10-05', endDate: '2026-10-20' } },
+        });
+        await act(async () => { fireEvent.press(getByTestId('period-custom-start')); });
+
+        await act(async () => { pickerProps.onChange({ type: 'set' }, new Date(2026, 10, 2)); });
+
+        expect(onChange).toHaveBeenCalledWith({ dateRange: { startDate: '2026-11-02', endDate: '2026-11-02' } });
+      });
+
+      it('pulls From onto a To picked before it', async () => {
+        const onChange = jest.fn();
+        const { getByTestId } = await renderSheet('period', {
+          onChange,
+          searchState: { ...BLANK, dateRange: { startDate: '2026-10-05', endDate: '2026-10-20' } },
+        });
+        await act(async () => { fireEvent.press(getByTestId('period-custom-end')); });
+
+        await act(async () => { pickerProps.onChange({ type: 'set' }, new Date(2026, 8, 1)); });
+
+        expect(onChange).toHaveBeenCalledWith({ dateRange: { startDate: '2026-09-01', endDate: '2026-09-01' } });
+      });
+
       it('leaves the range alone when the picker is cancelled', async () => {
         const onChange = jest.fn();
         const { getByTestId } = await renderSheet('period', { onChange });
@@ -345,6 +371,21 @@ describe('FacetSheet', () => {
       await act(async () => { jest.advanceTimersByTime(300); });
 
       expect(onChange).toHaveBeenCalledWith({ amountRange: { min: null, max: 1.5 } });
+
+      await fireEvent.changeText(getByTestId('amount-max-input'), '12,50');
+      await act(async () => { jest.advanceTimersByTime(300); });
+
+      expect(onChange).toHaveBeenLastCalledWith({ amountRange: { min: null, max: 12.5 } });
+    });
+
+    it('reads a grouping comma as thousands: "1,000" is 1000, not 1', async () => {
+      const onChange = jest.fn();
+      const { getByTestId } = await renderSheet('amount', { onChange });
+
+      await fireEvent.changeText(getByTestId('amount-min-input'), '1,000');
+      await act(async () => { jest.advanceTimersByTime(300); });
+
+      expect(onChange).toHaveBeenCalledWith({ amountRange: { min: 1000, max: null } });
     });
 
     it('treats a negative or unparsable entry as no bound', async () => {
@@ -448,6 +489,11 @@ describe('FacetSheet', () => {
   });
 
   describe('Account', () => {
+    beforeEach(() => { jest.useFakeTimers(); });
+    afterEach(() => { jest.useRealTimers(); });
+
+    const settle = () => act(async () => { jest.advanceTimersByTime(300); });
+
     it('toggles accounts on and off through the shared account grid', async () => {
       const onChange = jest.fn();
       const { getByTestId } = await renderSheet('account', {
@@ -456,24 +502,332 @@ describe('FacetSheet', () => {
       });
 
       await act(async () => { fireEvent.press(getByTestId('facet-account-option-a2')); });
+      await settle();
       expect(onChange).toHaveBeenLastCalledWith({ accountIds: ['a1', 'a2'] });
 
       await act(async () => { fireEvent.press(getByTestId('facet-account-option-a1')); });
-      expect(onChange).toHaveBeenLastCalledWith({ accountIds: [] });
+      await settle();
+      expect(onChange).toHaveBeenLastCalledWith({ accountIds: ['a2'] });
+    });
+
+    it('shows each tap at once, but applies a burst of taps as one change', async () => {
+      const onChange = jest.fn();
+      const { getByTestId } = await renderSheet('account', { onChange });
+
+      await act(async () => { fireEvent.press(getByTestId('facet-account-option-a1')); });
+      await act(async () => { jest.advanceTimersByTime(100); });
+      await act(async () => { fireEvent.press(getByTestId('facet-account-option-a2')); });
+
+      // Both are ticked in the grid; nothing has reached the search yet.
+      expect(getByTestId('facet-account-option-a1').props.accessibilityState.checked).toBe(true);
+      expect(getByTestId('facet-account-option-a2').props.accessibilityState.checked).toBe(true);
+      expect(onChange).not.toHaveBeenCalled();
+
+      await act(async () => { jest.advanceTimersByTime(299); });
+      expect(onChange).not.toHaveBeenCalled();
+      await act(async () => { jest.advanceTimersByTime(1); });
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith({ accountIds: ['a1', 'a2'] });
+    });
+
+    it('applies the last taps when the sheet closes inside the pause', async () => {
+      const onChange = jest.fn();
+      const { getByTestId, rerender } = await renderSheet('account', { onChange });
+
+      await act(async () => { fireEvent.press(getByTestId('facet-account-option-a2')); });
+      expect(onChange).not.toHaveBeenCalled();
+      await rerender(
+        <FacetSheet
+          facet={null}
+          onClose={jest.fn()}
+          searchState={BLANK}
+          onChange={onChange}
+          resultCount={0}
+          hasActiveSearch
+          accounts={ACCOUNTS}
+          colors={colors}
+          t={t}
+        />,
+      );
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith({ accountIds: ['a2'] });
+      // ...and the timer that was waiting does not apply it a second time.
+      await settle();
+      expect(onChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('applies nothing on close when nothing was tapped', async () => {
+      const onChange = jest.fn();
+      const { rerender } = await renderSheet('account', { onChange });
+      await rerender(
+        <FacetSheet
+          facet={null}
+          onClose={jest.fn()}
+          searchState={BLANK}
+          onChange={onChange}
+          resultCount={0}
+          hasActiveSearch
+          accounts={ACCOUNTS}
+          colors={colors}
+          t={t}
+        />,
+      );
+      expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('resets at once, dropping taps that were still waiting', async () => {
+      const onChange = jest.fn();
+      const { getByTestId } = await renderSheet('account', { onChange });
+
+      await act(async () => { fireEvent.press(getByTestId('facet-account-option-a1')); });
+      // The reset is available as soon as something is picked, before it is applied.
+      expect(getByTestId('facet-reset').props.accessibilityState.disabled).toBe(false);
+      await act(async () => { fireEvent.press(getByTestId('facet-reset')); });
+      await settle();
+
+      expect(onChange).toHaveBeenCalledTimes(1);
+      expect(onChange).toHaveBeenCalledWith({ accountIds: [] });
+      expect(getByTestId('facet-account-option-a1').props.accessibilityState.checked).toBe(false);
+    });
+
+    it('follows a change made outside the sheet (the chip\'s X)', async () => {
+      const { getByTestId, rerender } = await renderSheet('account', {
+        searchState: { ...BLANK, accountIds: ['a1'] },
+      });
+      expect(getByTestId('facet-account-option-a1').props.accessibilityState.checked).toBe(true);
+
+      await rerender(
+        <FacetSheet
+          facet="account"
+          onClose={jest.fn()}
+          searchState={BLANK}
+          onChange={jest.fn()}
+          resultCount={0}
+          hasActiveSearch
+          accounts={ACCOUNTS}
+          colors={colors}
+          t={t}
+        />,
+      );
+
+      expect(getByTestId('facet-account-option-a1').props.accessibilityState.checked).toBe(false);
     });
   });
 
   describe('Category', () => {
-    it('points to "Find by" until the category picker lands, and still resets', async () => {
-      const onChange = jest.fn();
-      const { getByTestId } = await renderSheet('category', {
-        onChange,
-        searchState: { ...BLANK, categoryIds: ['c1'] },
+    beforeEach(() => { jest.useFakeTimers(); });
+    afterEach(() => { jest.useRealTimers(); });
+
+    // Food > Groceries, Food > Cafe; Transport; Salary (income) and Bonus (income).
+    const CATEGORIES = [
+      { id: 'food', name: 'Food', type: 'folder', categoryType: 'expense', parentId: null },
+      { id: 'groceries', name: 'Groceries', type: 'entry', categoryType: 'expense', parentId: 'food' },
+      { id: 'cafe', name: 'Cafe', type: 'entry', categoryType: 'expense', parentId: 'food' },
+      { id: 'transport', name: 'Transport', type: 'entry', categoryType: 'expense', parentId: null },
+      { id: 'salary', name: 'Salary', type: 'entry', categoryType: 'income', parentId: null },
+      { id: 'bonus', name: 'Bonus', type: 'entry', categoryType: 'income', parentId: null },
+    ];
+    const MANY = [
+      ...CATEGORIES,
+      ...Array.from({ length: 8 }, (_, i) => (
+        { id: `extra-${i}`, name: `Extra ${i}`, type: 'entry', categoryType: 'expense', parentId: null }
+      )),
+    ];
+
+    const settle = () => act(async () => { jest.advanceTimersByTime(300); });
+    const press = (utils, testID) => act(async () => { fireEvent.press(utils.getByTestId(testID)); });
+    const sheet = (props = {}) => renderSheet('category', { categories: CATEGORIES, ...props });
+
+    describe('the Expense / Income switch', () => {
+      it('opens on Expense with nothing chosen in the Type facet', async () => {
+        const utils = await sheet();
+        expect(utils.getByTestId('category-side-expense').props.accessibilityState.selected).toBe(true);
+        expect(utils.getByTestId('category-side-income').props.accessibilityState.selected).toBe(false);
+        expect(utils.getByTestId('facet-category-option-transport')).toBeTruthy();
+        expect(utils.queryByTestId('facet-category-option-salary')).toBeNull();
       });
 
-      expect(getByTestId('facet-category-hint')).toHaveTextContent('facet_category_hint');
-      await act(async () => { fireEvent.press(getByTestId('facet-reset')); });
-      expect(onChange).toHaveBeenCalledWith({ categoryIds: [] });
+      it('opens on the side the Type facet holds when it holds exactly one', async () => {
+        const utils = await sheet({ searchState: { ...BLANK, types: ['income'] } });
+        expect(utils.getByTestId('category-side-income').props.accessibilityState.selected).toBe(true);
+        expect(utils.getByTestId('facet-category-option-salary')).toBeTruthy();
+        expect(utils.queryByTestId('facet-category-option-transport')).toBeNull();
+      });
+
+      it('opens on Expense when the Type facet holds both sides, and on the one side when Transfer joins it', async () => {
+        const both = await sheet({ searchState: { ...BLANK, types: ['income', 'expense'] } });
+        expect(both.getByTestId('category-side-expense').props.accessibilityState.selected).toBe(true);
+        await both.unmount();
+
+        const withTransfer = await sheet({ searchState: { ...BLANK, types: ['transfer', 'income'] } });
+        expect(withTransfer.getByTestId('category-side-income').props.accessibilityState.selected).toBe(true);
+      });
+
+      it('shows the other side on a tap, and a side with picks says how many', async () => {
+        const utils = await sheet({ searchState: { ...BLANK, categoryIds: ['salary', 'bonus', 'cafe'] } });
+        expect(utils.getByTestId('category-side-expense')).toHaveTextContent('expense · 1');
+        expect(utils.getByTestId('category-side-income')).toHaveTextContent('income · 2');
+        expect(utils.getByTestId('category-side-income').props.accessibilityLabel).toBe('income · 2');
+
+        await press(utils, 'category-side-income');
+
+        expect(utils.getByTestId('category-side-income').props.accessibilityState.selected).toBe(true);
+        expect(utils.getByTestId('facet-category-option-salary').props.accessibilityState.checked).toBe(true);
+      });
+
+      it('keeps picks from both sides together, whichever side is showing', async () => {
+        const onChange = jest.fn();
+        const utils = await sheet({ onChange });
+
+        await press(utils, 'facet-category-option-transport');
+        await press(utils, 'category-side-income');
+        await press(utils, 'facet-category-option-salary');
+        await press(utils, 'category-side-expense');
+
+        // Switching back, the first pick is still ticked.
+        expect(utils.getByTestId('facet-category-option-transport').props.accessibilityState.checked).toBe(true);
+        await settle();
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledWith({ categoryIds: ['transport', 'salary'] });
+      });
+    });
+
+    describe('picking', () => {
+      it('toggles a category on and off, as a multi-select grid', async () => {
+        const onChange = jest.fn();
+        const utils = await sheet({ onChange });
+
+        await press(utils, 'facet-category-option-transport');
+        expect(utils.getByTestId('facet-category-option-transport').props.accessibilityState.checked).toBe(true);
+        await settle();
+        expect(onChange).toHaveBeenLastCalledWith({ categoryIds: ['transport'] });
+
+        await press(utils, 'facet-category-option-transport');
+        expect(utils.getByTestId('facet-category-option-transport').props.accessibilityState.checked).toBe(false);
+        await settle();
+        expect(onChange).toHaveBeenLastCalledWith({ categoryIds: [] });
+      });
+
+      it('picks a folder as a whole from inside it, and keeps its place in the tree', async () => {
+        const onChange = jest.fn();
+        const utils = await sheet({ onChange });
+
+        // A tap on the folder walks in; the "whole category" chip inside picks it.
+        await press(utils, 'facet-category-option-food');
+        expect(onChange).not.toHaveBeenCalled();
+        expect(utils.getByTestId('facet-category-option-breadcrumb')).toHaveTextContent('Food');
+        await press(utils, 'facet-category-option-whole-food');
+        await settle();
+
+        expect(onChange).toHaveBeenCalledWith({ categoryIds: ['food'] });
+        expect(utils.getByTestId('facet-category-option-whole-food').props.accessibilityState.checked).toBe(true);
+      });
+
+      it('applies a burst of taps as one change', async () => {
+        const onChange = jest.fn();
+        const utils = await sheet({ onChange });
+
+        await press(utils, 'facet-category-option-transport');
+        await press(utils, 'facet-category-option-food');
+        await press(utils, 'facet-category-option-groceries');
+        await press(utils, 'facet-category-option-cafe');
+        expect(onChange).not.toHaveBeenCalled();
+        await settle();
+
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledWith({ categoryIds: ['transport', 'groceries', 'cafe'] });
+      });
+
+      it('applies the last taps when the sheet closes inside the pause', async () => {
+        const onChange = jest.fn();
+        const utils = await sheet({ onChange });
+        await press(utils, 'facet-category-option-transport');
+
+        await utils.rerender(
+          <FacetSheet
+            facet={null}
+            onClose={jest.fn()}
+            searchState={BLANK}
+            onChange={onChange}
+            resultCount={0}
+            hasActiveSearch
+            categories={CATEGORIES}
+            colors={colors}
+            t={t}
+          />,
+        );
+
+        expect(onChange).toHaveBeenCalledWith({ categoryIds: ['transport'] });
+        await settle();
+        expect(onChange).toHaveBeenCalledTimes(1);
+      });
+
+      it('searches the whole tree once a side has many categories', async () => {
+        const utils = await sheet({ categories: MANY });
+
+        await fireEvent.changeText(utils.getByTestId('facet-category-search'), 'extra 3');
+
+        expect(utils.getByTestId('facet-category-option-extra-3')).toBeTruthy();
+        expect(utils.queryByTestId('facet-category-option-extra-4')).toBeNull();
+      });
+
+      it('offers no search field for a short list', async () => {
+        const utils = await sheet();
+        expect(utils.queryByTestId('facet-category-search')).toBeNull();
+      });
+    });
+
+    describe('reset', () => {
+      it('clears the category facet only, from either side', async () => {
+        const onChange = jest.fn();
+        const utils = await sheet({
+          onChange,
+          searchState: { ...BLANK, text: 'taxi', categoryIds: ['transport', 'salary'] },
+        });
+
+        await press(utils, 'facet-reset');
+
+        expect(onChange).toHaveBeenCalledTimes(1);
+        expect(onChange).toHaveBeenCalledWith({ categoryIds: [] });
+        expect(utils.getByTestId('facet-category-option-transport').props.accessibilityState.checked).toBe(false);
+      });
+    });
+
+    describe('with only Transfer in the Type facet', () => {
+      const TRANSFER = { ...BLANK, types: ['transfer'] };
+
+      it('shows a hint instead of the switch and the grid', async () => {
+        const utils = await sheet({ searchState: TRANSFER });
+
+        expect(utils.getByTestId('facet-category-transfer-only')).toHaveTextContent(/facet_category_transfer_only$/);
+        expect(utils.queryByTestId('category-side-expense')).toBeNull();
+        expect(utils.queryByTestId('category-side-income')).toBeNull();
+        expect(utils.queryByTestId('facet-category-option-transport')).toBeNull();
+      });
+
+      it('has nothing to reset while no category is set', async () => {
+        const utils = await sheet({ searchState: TRANSFER });
+        expect(utils.getByTestId('facet-reset').props.accessibilityState.disabled).toBe(true);
+      });
+
+      it('still resets a category filter that now matches nothing', async () => {
+        const onChange = jest.fn();
+        const utils = await sheet({ onChange, searchState: { ...TRANSFER, categoryIds: ['transport'] } });
+
+        expect(utils.getByTestId('facet-reset').props.accessibilityState.disabled).toBe(false);
+        await press(utils, 'facet-reset');
+
+        expect(onChange).toHaveBeenCalledWith({ categoryIds: [] });
+      });
+
+      it('shows the grid again once another type is in the facet', async () => {
+        const utils = await sheet({ searchState: { ...TRANSFER, types: ['transfer', 'expense'] } });
+
+        expect(utils.queryByTestId('facet-category-transfer-only')).toBeNull();
+        expect(utils.getByTestId('facet-category-option-transport')).toBeTruthy();
+      });
     });
   });
 

@@ -20,6 +20,44 @@ const MONEY_TYPES = ['expense', 'income'];
 const isAmount = (value) => !isNaN(parseFloat(value));
 
 /**
+ * Which side the card's month bars draw, when the search is about one thing: one
+ * label or one category and nothing else. However the one thing was chosen (the
+ * Category facet's sheet, or "Find by" in an operation's long-press menu) the
+ * search state is the same, so this reads the state alone. Text, a period, a type,
+ * an account or an amount beside it make the search a mixed one, and the bars (a
+ * fixed six months of that one thing) would no longer describe the list.
+ *
+ * A category's bars draw its own side (expense or income); a label can sit on
+ * either, so its bars draw whichever the results hold more of.
+ *
+ * @param {Object} searchState
+ * @param {Array} categories - every category (folders too)
+ * @returns {'auto'|'expense'|'income'|null} null means no bars
+ */
+export const getSearchChartType = (searchState, categories) => {
+  if (!searchState) return null;
+  const { text, types, accountIds, dateRange, amountRange } = searchState;
+  const labels = searchState.labels ?? [];
+  const categoryIds = searchState.categoryIds ?? [];
+
+  const otherFacet = (text && text.trim() !== '')
+    || (types?.length ?? 0) > 0
+    || (accountIds?.length ?? 0) > 0
+    || Boolean(dateRange?.startDate || dateRange?.endDate)
+    || amountRange?.min != null
+    || amountRange?.max != null;
+  if (otherFacet) return null;
+
+  if (labels.length === 1 && categoryIds.length === 0) return 'auto';
+  if (categoryIds.length === 1 && labels.length === 0) {
+    const category = (categories || []).find(cat => cat.id === categoryIds[0]);
+    if (!category) return null;
+    return category.categoryType === 'income' ? 'income' : 'expense';
+  }
+  return null;
+};
+
+/**
  * The last `count` calendar months ending with `now`'s, oldest first.
  * @param {Date} now
  * @param {number} count
