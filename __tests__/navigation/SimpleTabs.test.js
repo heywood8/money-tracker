@@ -8,6 +8,16 @@ import React from 'react';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import { Dimensions, Linking, StyleSheet } from 'react-native';
 import SimpleTabs from '../../app/navigation/SimpleTabs';
+import * as haptics from '../../app/services/haptics';
+
+jest.mock('../../app/services/haptics', () => ({
+  selection: jest.fn(),
+  tapLight: jest.fn(),
+  success: jest.fn(),
+  warning: jest.fn(),
+  error: jest.fn(),
+  longPress: jest.fn(),
+}));
 
 // Mock ThemeColorsContext
 jest.mock('../../app/contexts/ThemeColorsContext', () => ({
@@ -2250,5 +2260,96 @@ describe('SimpleTabs navigation diagnostics', () => {
     await waitFor(() => {
       expect(getByTestId('tab-Graphs').props.accessibilityState).toEqual({ selected: true });
     });
+  });
+});
+
+describe('SimpleTabs haptics', () => {
+  const { Gesture } = require('react-native-gesture-handler');
+  const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
+
+  const lastPanHandler = (name) => {
+    const calls = Gesture.Pan()[name].mock.calls;
+    return calls[calls.length - 1][0];
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockShowAccountsTab = false;
+    mockShowBudgetTab = true;
+  });
+
+  it('does not fire on mount', async () => {
+    await render(<SimpleTabs />);
+
+    expect(haptics.selection).not.toHaveBeenCalled();
+  });
+
+  it('ticks once when a tap switches tabs', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    await act(async () => { fireEvent.press(getByTestId('tab-Graphs')); });
+
+    expect(haptics.selection).toHaveBeenCalledTimes(1);
+  });
+
+  it('ticks for a non-adjacent switch as well', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    await act(async () => { fireEvent.press(getByTestId('tab-Settings')); });
+
+    expect(haptics.selection).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays silent when the active tab is tapped again', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    await act(async () => { fireEvent.press(getByTestId('tab-Operations')); });
+
+    expect(haptics.selection).not.toHaveBeenCalled();
+  });
+
+  it('stays silent for a tap the transition guard turns away', async () => {
+    // A non-adjacent spring that never finishes leaves the guard up.
+    global.__mockSpringPending = true;
+    const { getByTestId } = await render(<SimpleTabs />);
+    await act(async () => { fireEvent.press(getByTestId('tab-Settings')); });
+    haptics.selection.mockClear();
+
+    await act(async () => { fireEvent.press(getByTestId('tab-Graphs')); });
+    delete global.__mockSpringPending;
+
+    expect(haptics.selection).not.toHaveBeenCalled();
+  });
+
+  it('does not fire when a deep link switches the tab', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    await act(async () => { fireEvent.press(getByTestId('tab-Settings')); });
+    haptics.selection.mockClear();
+
+    await act(async () => { appEvents.emit(EVENTS.OPEN_PENDING_OPERATIONS); });
+    await waitFor(() => {
+      expect(getByTestId('tab-Operations').props.accessibilityState).toEqual({ selected: true });
+    });
+
+    expect(haptics.selection).not.toHaveBeenCalled();
+  });
+
+  it('ticks when a swipe commits to another tab', async () => {
+    await render(<SimpleTabs />);
+    await act(async () => {
+      lastPanHandler('onStart')();
+      lastPanHandler('onEnd')({ translationX: -120, velocityX: 0 });
+      lastPanHandler('onFinalize')();
+    });
+
+    expect(haptics.selection).toHaveBeenCalledTimes(1);
+  });
+
+  it('stays silent when a swipe falls short and springs back', async () => {
+    await render(<SimpleTabs />);
+    await act(async () => {
+      lastPanHandler('onStart')();
+      lastPanHandler('onEnd')({ translationX: -20, velocityX: 0 });
+      lastPanHandler('onFinalize')();
+    });
+
+    expect(haptics.selection).not.toHaveBeenCalled();
   });
 });

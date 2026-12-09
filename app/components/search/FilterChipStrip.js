@@ -5,6 +5,7 @@ import PropTypes from 'prop-types';
 import { HORIZONTAL_PADDING } from '../../styles/designTokens';
 import { CHIP, CHIP_TEXT } from '../../styles/componentStyles';
 import { displayLabel } from '../../utils/labelUtils';
+import * as haptics from '../../services/haptics';
 
 const formatDateLabel = (dateRange, language) => {
   const { startDate, endDate } = dateRange;
@@ -100,7 +101,11 @@ const FilterChipStrip = ({ searchState, onClearGroup, colors, t, language, getCa
           <Text style={[styles.chipText, { color: colors.primary }]}>{label}</Text>
           <TouchableOpacity
             testID={`clear-chip-${key}`}
-            onPress={() => onClearGroup(key)}
+            onPress={() => {
+              // Dropping a chip is the other half of toggling its filter.
+              haptics.selection();
+              onClearGroup(key);
+            }}
             hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
           >
             <Icon name="close" size={13} color={colors.primary} />

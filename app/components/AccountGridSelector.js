@@ -7,6 +7,7 @@ import * as Currency from '../services/currency';
 import currencies from '../../assets/currencies.json';
 import { SPACING, BORDER_RADIUS, FONT_SIZE, HEIGHTS } from '../styles/designTokens';
 import { selectionTint } from '../utils/colorUtils';
+import * as haptics from '../services/haptics';
 
 // Three across, matching the category grid. An account chip carries a name AND a
 // balance, so the name gets two lines and the balance a smaller size than the
@@ -124,7 +125,11 @@ export default function AccountGridSelector({
       <Pressable
         key={key}
         testID={`${testIDPrefix}-${account.id}`}
-        onPress={() => onSelect(account.id)}
+        onPress={() => {
+          // Only a multi-select chip is a toggle; see CategoryGridSelector.
+          if (multiSelect) haptics.selection();
+          onSelect(account.id);
+        }}
         accessibilityRole={multiSelect ? 'checkbox' : 'button'}
         accessibilityState={multiSelect ? { checked: isSelected } : { selected: isSelected }}
         accessibilityLabel={account.name}

@@ -1,6 +1,16 @@
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
 import ExpandableFilters from '../../../app/components/search/ExpandableFilters';
+import * as haptics from '../../../app/services/haptics';
+
+jest.mock('../../../app/services/haptics', () => ({
+  selection: jest.fn(),
+  tapLight: jest.fn(),
+  success: jest.fn(),
+  warning: jest.fn(),
+  error: jest.fn(),
+  longPress: jest.fn(),
+}));
 
 // The global mock renders a bare host element and drops its props; this one
 // hands the change handler back so the date pickers can be driven.
@@ -121,6 +131,17 @@ describe('ExpandableFilters', () => {
     expect(defaultProps.onFilterChange).toHaveBeenCalledWith({
       types: ['expense'],
     });
+  });
+
+  it('ticks when a type chip or an account chip is toggled, not when a date is picked', async () => {
+    const { getByText } = await render(<ExpandableFilters {...defaultProps} />);
+
+    await fireEvent.press(getByText('expense'));
+    await fireEvent.press(getByText('Checking Account'));
+    expect(haptics.selection).toHaveBeenCalledTimes(2);
+
+    await fireEvent.press(getByText('from_date'));
+    expect(haptics.selection).toHaveBeenCalledTimes(2);
   });
 
   it('renders account checkboxes', async () => {

@@ -5,6 +5,7 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import currencyMeta from '../../assets/currencies.json';
 import { SPACING } from '../styles/designTokens';
 import { withAlpha } from '../utils/colorUtils';
+import * as haptics from '../services/haptics';
 
 /**
  * The sticky "what am I looking at" header shared by the Budgets and Graphs
@@ -181,6 +182,17 @@ const PeriodHeader = memo(({
     onHeightChange?.(event.nativeEvent.layout.height);
   }, [onHeightChange]);
 
+  // Stepping a month is a choice registered, so the arrows tick. Only the
+  // arrows: the jump glyph and the pickers open something rather than choose.
+  const handlePrev = useCallback((event) => {
+    haptics.selection();
+    onPrev(event);
+  }, [onPrev]);
+  const handleNext = useCallback((event) => {
+    haptics.selection();
+    onNext(event);
+  }, [onNext]);
+
   return (
     // `box-none` so the header's own box — which extends past the controls to
     // carry the fade — never swallows a tap meant for the content under it.
@@ -202,7 +214,7 @@ const PeriodHeader = memo(({
             testID={`${testIDPrefix}-nav-start`}
           >
             <Pressable
-              onPress={onPrev}
+              onPress={handlePrev}
               hitSlop={8}
               style={styles.navButton}
               accessibilityRole="button"
@@ -320,7 +332,7 @@ const PeriodHeader = memo(({
             testID={`${testIDPrefix}-nav-end`}
           >
             <Pressable
-              onPress={onNext}
+              onPress={handleNext}
               hitSlop={8}
               style={styles.navButton}
               accessibilityRole="button"

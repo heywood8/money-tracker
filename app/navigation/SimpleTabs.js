@@ -57,6 +57,7 @@ import UpdateReadyButton from '../components/UpdateReadyButton';
 import SettingsScreen from '../screens/SettingsScreen';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { recordNav, reportNavAnomaly } from '../services/navDiagnostics';
+import * as haptics from '../services/haptics';
 import { BORDER_RADIUS } from '../styles/designTokens';
 import { withAlpha } from '../utils/colorUtils';
 
@@ -495,6 +496,12 @@ export default function SimpleTabs() {
     case 'swipe-end':
       diag.markMotion();
       diag.recordNav('swipe-end', { from: key(a), to: key(b), dx: c, vx: d });
+      // A swipe that commits to another tab ticks on release, like a tap does;
+      // one that falls short and springs back does not. Release, not settle:
+      // the tick belongs to the finger's decision, and waiting for the spring
+      // would put it a quarter second behind the touch. A second touch that
+      // cuts the spring short still got its tick for the first decision.
+      if (a !== b) haptics.selection();
       break;
     case 'swipe-ignored':
       diag.recordNav('swipe-end-ignored', { reason: 'transitioning' });
@@ -874,6 +881,9 @@ export default function SimpleTabs() {
   const handleTabButtonPress = useCallback((tabKey) => {
     const before = checkNav('tab-tap');
     const outcome = handleTabPress(tabKey);
+    // Only a tab that actually changed ticks: re-tapping the active tab, or a
+    // tap the transition guard turned away, did nothing the user could feel.
+    if (outcome === 'moved') haptics.selection();
     recordNav('tab-tap', {
       to: tabKey, outcome, from: before.active, fromStrip: before.stripIdx, stripPos: before.stripPos,
     });

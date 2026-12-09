@@ -1,6 +1,7 @@
 import { useCallback, useRef } from 'react';
 import { useOverlayHost } from '../contexts/OverlayHostContext';
 import { measureAnchorRect } from '../utils/overlayGeometry';
+import * as haptics from '../services/haptics';
 
 /**
  * Wiring for a row that lifts itself into an action menu on long press.
@@ -27,6 +28,10 @@ export default function useAnchoredLongPress(onMeasured) {
   const { hostRef } = useOverlayHost();
 
   const handleLongPress = useCallback(() => {
+    // The press that lifts a row into its action menu. Every row that lifts
+    // into a RowActionMenu (operations, budget lines and groups) goes through
+    // this hook, so those menus feel the same wherever they open.
+    haptics.longPress();
     measureAnchorRect(rowRef.current, hostRef?.current, onMeasured);
   }, [hostRef, onMeasured]);
 
