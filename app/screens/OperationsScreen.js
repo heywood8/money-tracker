@@ -33,12 +33,14 @@ import QuickAddRateSync from '../components/operations/QuickAddRateSync';
 import NotificationBindingStack from '../components/operations/NotificationBindingStack';
 import PickerModal from '../components/operations/PickerModal';
 import UndoSnackbar, { UNDO_DURATION_MS } from '../components/operations/UndoSnackbar';
+import StatusSnackbar from '../components/operations/StatusSnackbar';
 import { SUGGESTION_TIMEOUT_MS } from '../components/operations/DescriptionSuggestionRow';
 import SearchOverlay from '../components/search/SearchOverlay';
-import SearchBar from '../components/search/SearchBar';
+import SearchBar, { PILL_CONTENT } from '../components/search/SearchBar';
 import FilterChipStrip from '../components/search/FilterChipStrip';
 import SearchInsightCard from '../components/operations/SearchInsightCard';
 import { buildSearchInsight } from '../utils/searchInsight';
+import { buildAppliedFilterLabel } from '../utils/appliedFilters';
 import { getCategoryNames } from '../utils/categoryUtils';
 import { displayLabel } from '../utils/labelUtils';
 import * as Currency from '../services/currency';
@@ -1707,19 +1709,17 @@ const OperationsScreen = () => {
     }
   }, [searchMode, searchState, reopenSearch, filtersExpanded, toggleFilters, openSearch]);
 
-  // Back handler for search mode
+  // System back leaves search, the same as the arrow in the field: the filters
+  // are kept and the collapsed pill lists them. (Closing also folds the filter
+  // panel, so there is no separate "fold it first" step.)
   useEffect(() => {
     if (!isSearchOpen) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (filtersExpanded) {
-        toggleFilters();
-      } else {
-        handleCloseSearch();
-      }
+      handleCloseSearch();
       return true;
     });
     return () => sub.remove();
-  }, [isSearchOpen, filtersExpanded, toggleFilters, handleCloseSearch]);
+  }, [isSearchOpen, handleCloseSearch]);
 
   const quickAddFormComponent = useMemo(() => (
     <>
@@ -1890,6 +1890,37 @@ const OperationsScreen = () => {
     return getCategoryNames(categoryId, categories, t).categoryName;
   }, [categories, t]);
 
+  const getFilterAccountName = useCallback((accountId) => {
+    const account = accounts.find(acc => acc.id === accountId);
+    return account ? account.name : null;
+  }, [accounts]);
+
+  // What the collapsed pill lists: the applied text and facet values, joined.
+  const appliedFilterLabel = useMemo(() => buildAppliedFilterLabel(searchState, {
+    t,
+    language,
+    getCategoryName: getFilterCategoryName,
+    getAccountName: getFilterAccountName,
+  }), [searchState, t, language, getFilterCategoryName, getFilterAccountName]);
+
+  // One router for the pill and the snackbar slot. The Drive status takes the
+  // resting pill only while that pill is plain: search closed and nothing applied.
+  // Anywhere else (search open, or the pill busy listing filters) it goes to a
+  // snackbar with the same text and cancel action, which waits for the undo bar
+  // to be gone — the undo is the more urgent of the two and expires on its own.
+  // Keyed on the label, not on `hasActiveSearch`: text of only spaces counts as a
+  // search there but has nothing to list, and an empty accent pill would be worse
+  // than a plain one.
+  const pillListsFilters = appliedFilterLabel !== '';
+  const pillIsPlain = !isSearchOpen && !pillListsFilters;
+  let pillContent = PILL_CONTENT.plain;
+  if (!isSearchOpen) {
+    if (driveBackupLabel && pillIsPlain) pillContent = PILL_CONTENT.status;
+    else if (pillListsFilters) pillContent = PILL_CONTENT.applied;
+  }
+  const showStatusSnackbar = Boolean(driveBackupLabel) && !pillIsPlain && !undoInfo;
+  const bottomBarShown = Boolean(undoInfo) || showStatusSnackbar;
+
   // Auto-scroll to top when filter panel closes, but only if the user is still
   // near the top (hasn't scrolled into past dates). The threshold is filterPanelHeight:
   // if the offset is within the spacer region the user was viewing recent entries.
@@ -1953,9 +1984,9 @@ const OperationsScreen = () => {
   const fabLift = useSharedValue(0);
   useEffect(() => {
     const barTop = insets.bottom + HEIGHTS.tabBar + undoAreaHeight + SPACING.sm;
-    const overlap = undoInfo ? Math.max(0, barTop - FAB_BOTTOM_OFFSET) : 0;
+    const overlap = bottomBarShown ? Math.max(0, barTop - FAB_BOTTOM_OFFSET) : 0;
     fabLift.value = withSpring(-overlap, SPRING_SETTLE);
-  }, [undoInfo, undoAreaHeight, insets.bottom, fabLift]);
+  }, [bottomBarShown, undoAreaHeight, insets.bottom, fabLift]);
   const animatedFabStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: fabLift.value }],
   }));
@@ -2253,22 +2284,33 @@ const OperationsScreen = () => {
           virtualization / removeClippedSubviews can't clip it (see UndoSnackbar
           docblock and PENNY-16). The token key restarts its countdown whenever a
           newer operation replaces the one being offered for undo. */}
-      {undoInfo && (
+      {bottomBarShown && (
         <View
           style={[styles.floatingUndoArea, { bottom: insets.bottom + HEIGHTS.tabBar }]}
           pointerEvents="box-none"
           onLayout={handleUndoAreaLayout}
         >
-          <UndoSnackbar
-            key={undoInfo.token}
-            operationId={undoInfo.id}
-            message={undoSnackbarProps.message}
-            icon={undoSnackbarProps.icon}
-            actionLabel={t('undo')}
-            colors={colors}
-            onUndo={undoSnackbarProps.onUndo}
-            onClosed={handleBarClosed}
-          />
+          {undoInfo ? (
+            <UndoSnackbar
+              key={undoInfo.token}
+              operationId={undoInfo.id}
+              message={undoSnackbarProps.message}
+              icon={undoSnackbarProps.icon}
+              actionLabel={t('undo')}
+              colors={colors}
+              onUndo={undoSnackbarProps.onUndo}
+              onClosed={handleBarClosed}
+            />
+          ) : (
+            // The Drive status when the pill cannot carry it. It shares this slot
+            // with the undo bar and waits its turn; it lasts as long as the job.
+            <StatusSnackbar
+              message={driveBackupLabel}
+              cancelLabel={t('cancel')}
+              colors={colors}
+              onCancel={cancelDriveBackup}
+            />
+          )}
         </View>
       )}
 
@@ -2290,6 +2332,9 @@ const OperationsScreen = () => {
           t={t}
           collapsed={!isSearchOpen}
           onCollapsedPress={handleCollapsedPress}
+          pillContent={pillContent}
+          appliedLabel={appliedFilterLabel}
+          onReset={handleResetSearch}
           statusLabel={driveBackupLabel}
           onCancelStatus={cancelDriveBackup}
         />
@@ -2413,7 +2458,6 @@ const OperationsScreen = () => {
         colors={colors}
         t={t}
         language={language}
-        onClose={handleCloseSearch}
       />
     </View>
   );

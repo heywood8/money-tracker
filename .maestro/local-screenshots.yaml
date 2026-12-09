@@ -137,7 +137,7 @@ appId: com.heywood8.monkeep.dev
     timeout: 250
 - takeScreenshot: local/screenshots/09_filter_modal_light
 - tapOn:
-    id: "close-search-button"
+    id: "exit-search-button"
 - waitForAnimationToEnd:
     timeout: 250
 
@@ -424,7 +424,7 @@ appId: com.heywood8.monkeep.dev
     timeout: 250
 - takeScreenshot: local/screenshots/09_filter_modal_dark
 - tapOn:
-    id: "close-search-button"
+    id: "exit-search-button"
 - waitForAnimationToEnd:
     timeout: 250
 

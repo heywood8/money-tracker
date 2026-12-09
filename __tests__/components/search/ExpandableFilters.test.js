@@ -165,36 +165,10 @@ describe('ExpandableFilters', () => {
     expect(queryByTestId('clear-all-button')).toBeNull();
   });
 
-  describe('Close button', () => {
-    it('does not render the close button when onCloseSearch is not provided', async () => {
-      const { queryByTestId } = await render(<ExpandableFilters {...defaultProps} />);
-      expect(queryByTestId('close-search-footer-button')).toBeNull();
-    });
-
-    it('renders the close button when onCloseSearch is provided', async () => {
-      const { getByTestId } = await render(
-        <ExpandableFilters {...defaultProps} onCloseSearch={jest.fn()} />,
-      );
-      expect(getByTestId('close-search-footer-button')).toBeTruthy();
-    });
-
-    it('calls onCloseSearch when the close button is pressed', async () => {
-      const onCloseSearch = jest.fn();
-      const { getByTestId } = await render(
-        <ExpandableFilters {...defaultProps} onCloseSearch={onCloseSearch} />,
-      );
-      await fireEvent.press(getByTestId('close-search-footer-button'));
-      expect(onCloseSearch).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not clear filters when the close button is pressed', async () => {
-      const onCloseSearch = jest.fn();
-      const { getByTestId } = await render(
-        <ExpandableFilters {...defaultProps} onCloseSearch={onCloseSearch} />,
-      );
-      await fireEvent.press(getByTestId('close-search-footer-button'));
-      expect(defaultProps.onFilterChange).not.toHaveBeenCalled();
-    });
+  it('renders no Close control: leaving search is the arrow in the field', async () => {
+    const { queryByTestId, queryByText } = await render(<ExpandableFilters {...defaultProps} />);
+    expect(queryByTestId('close-search-footer-button')).toBeNull();
+    expect(queryByText('close')).toBeNull();
   });
 
   describe('Amount range input', () => {

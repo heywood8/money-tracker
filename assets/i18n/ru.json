@@ -583,6 +583,8 @@
   "undo": "Отменить",
   "search_reset": "Поиск сброшен",
   "reset_all_filters": "Сбросить все фильтры",
+  "exit_search": "Выйти из поиска",
+  "clear_text": "Очистить текст",
   "operation_added": "Операция добавлена",
   "operation_deleted": "Операция удалена",
   "loading_accounts": "Загрузка счетов...",

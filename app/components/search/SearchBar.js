@@ -4,7 +4,7 @@ import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing } from '
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
-import { withAlpha } from '../../utils/colorUtils';
+import { withAlpha, selectionTint } from '../../utils/colorUtils';
 import FilterBadge from './FilterBadge';
 
 
@@ -16,17 +16,33 @@ const SEARCH_PILL_HEIGHT = 38;
 const COLLAPSED_WIDTH_RATIO = 0.7;
 const MORPH_DURATION = 260;
 
-// Append an alpha channel to a 6-digit hex color (alpha 0..1).
+// What the resting (collapsed) pill says. One value, chosen by the host:
+//   plain   - the "Search" affordance;
+//   applied - the accent-tinted list of what is applied, with an X that resets it;
+//   status  - a background job's status line (today the Drive backup).
+export const PILL_CONTENT = {
+  plain: 'plain',
+  applied: 'applied',
+  status: 'status',
+};
+
 const SearchBar = ({
   searchText,
   onSearchTextChange,
   onToggleFilters,
+  // Leaves search. Never touches the filters: the way out and the way to erase
+  // are different controls (the X below only erases).
   onClose,
   filterCount = 0,
   colors,
   t,
   collapsed = false,
   onCollapsedPress = undefined,
+  pillContent = PILL_CONTENT.plain,
+  // The applied text and facet values, already joined, for the `applied` pill.
+  appliedLabel = '',
+  // The X on the `applied` pill: resets the whole search (the host offers undo).
+  onReset = undefined,
   statusLabel = null,
   onCancelStatus = undefined,
 }) => {
@@ -76,9 +92,11 @@ const SearchBar = ({
   // A background job (today: the Drive backup) borrows the pill to say what it is
   // doing. It takes over only the resting bar: a pill the user has opened is one
   // they are typing into, and a status that swallowed the query mid-word would
-  // cost more than the notice is worth. The job is still running when they close
-  // search, and the status appears then.
-  const showStatus = Boolean(statusLabel) && collapsed;
+  // cost more than the notice is worth. The host decides whether the pill is free
+  // to carry it (see `pillContent`); a pill listing applied filters is not, and
+  // the host shows the status elsewhere.
+  const showStatus = collapsed && pillContent === PILL_CONTENT.status && Boolean(statusLabel);
+  const showApplied = collapsed && !showStatus && pillContent === PILL_CONTENT.applied;
 
   // ---- width morph between collapsed (~70%) and open (100%) ----
   // The width is animated in PIXELS (smooth numeric tween, both directions) via
@@ -93,9 +111,10 @@ const SearchBar = ({
   // layout does not seed the width of the screen the app started on.
   const { width: screenWidth } = useWindowDimensions();
   const [available, setAvailable] = useState(() => Math.max(0, screenWidth - 2 * HORIZONTAL_PADDING));
-  // Full width for the open bar and for a status line, which carries a label, a
-  // spinner and a cancel button and would clip at the resting 70%.
-  const expanded = !collapsed || showStatus;
+  // Full width for the open bar, for a status line (a label, a spinner and a
+  // cancel button) and for the applied-filters list, which would clip at the
+  // resting 70%.
+  const expanded = !collapsed || showStatus || showApplied;
   // 0 = collapsed (~70%), 1 = open (100%). Driven by withTiming on the UI thread.
   const morph = useSharedValue(expanded ? 1 : 0);
 
@@ -133,6 +152,11 @@ const SearchBar = ({
     onSearchTextChange('');
   }, [onSearchTextChange]);
 
+  const handleExit = useCallback(() => {
+    Keyboard.dismiss();
+    onClose();
+  }, [onClose]);
+
   return (
     <View
       testID="search-bar-container"
@@ -145,10 +169,12 @@ const SearchBar = ({
         style={[
           styles.pill,
           pillAnimatedStyle,
-          {
-            backgroundColor: withAlpha(colors.surface, 0.87),
-            borderColor: withAlpha(colors.border, 0.5),
-          },
+          showApplied
+            ? { backgroundColor: selectionTint(colors.primary, colors.surface), borderColor: colors.primary }
+            : {
+              backgroundColor: withAlpha(colors.surface, 0.87),
+              borderColor: withAlpha(colors.border, 0.5),
+            },
         ]}
       >
         {/* Fixed-width content holder — laid out once at the full width and
@@ -180,6 +206,38 @@ const SearchBar = ({
                 </TouchableOpacity>
               )}
             </View>
+          ) : showApplied ? (
+            <View style={styles.appliedRow} testID="search-bar-applied">
+              {/* Tapping anywhere but the X reopens search with the same state. */}
+              <TouchableOpacity
+                testID="search-input-container"
+                activeOpacity={0.6}
+                onPress={onCollapsedPress}
+                accessibilityRole="button"
+                accessibilityLabel={`${t('search')}: ${appliedLabel}`}
+                style={styles.appliedTouchable}
+              >
+                <Icon name="magnify" size={18} color={colors.primaryStrong || colors.primary} />
+                <Text
+                  testID="search-applied-label"
+                  style={[styles.appliedLabel, { color: colors.primaryStrong || colors.primary }]}
+                  numberOfLines={1}
+                  ellipsizeMode="tail"
+                >
+                  {appliedLabel}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="reset-search-button"
+                onPress={onReset}
+                style={styles.iconButton}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel={t('reset_all_filters')}
+              >
+                <Icon name="close" size={20} color={colors.primaryStrong || colors.primary} />
+              </TouchableOpacity>
+            </View>
           ) : collapsed ? (
             <TouchableOpacity
               testID="search-input-container"
@@ -189,18 +247,24 @@ const SearchBar = ({
               accessibilityLabel={t('search')}
               style={styles.collapsedTouchable}
             >
-              <View style={styles.iconWrapper}>
-                <Icon name="magnify" size={18} color={colors.text} />
-                <FilterBadge count={filterCount} colors={colors} testID="filter-count-badge-collapsed" />
-              </View>
+              <Icon name="magnify" size={18} color={colors.text} />
               <Text style={[styles.collapsedLabel, { color: colors.mutedText }]} numberOfLines={1}>
                 {t('search')}
               </Text>
             </TouchableOpacity>
           ) : (
             <View style={styles.openRow}>
+              <TouchableOpacity
+                testID="exit-search-button"
+                onPress={handleExit}
+                style={styles.iconButton}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityLabel={t('exit_search')}
+              >
+                <Icon name="arrow-left" size={22} color={colors.text} />
+              </TouchableOpacity>
               <View testID="search-input-container" style={styles.searchInputContainer}>
-                <Icon name="magnify" size={20} color={colors.text} />
                 <TextInput
                   style={[styles.searchInput, { color: colors.text }]}
                   value={localText}
@@ -215,7 +279,10 @@ const SearchBar = ({
                   <TouchableOpacity
                     testID="clear-search-button"
                     onPress={handleClear}
-                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    style={styles.clearTextButton}
+                    hitSlop={{ top: 10, bottom: 10, left: 4, right: 4 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('clear_text')}
                   >
                     <Icon name="close-circle" size={20} color={colors.mutedText} />
                   </TouchableOpacity>
@@ -228,19 +295,13 @@ const SearchBar = ({
                   style={[styles.iconButton, filterCount > 0 && { backgroundColor: `${colors.primary}15` }]}
                   hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
                   activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('filter_operations')}
                 >
                   <View style={styles.filterButtonContent}>
                     <Icon name="filter-variant" size={22} color={filterCount > 0 ? colors.primary : colors.text} />
                     <FilterBadge count={filterCount} colors={colors} testID="filter-count-badge" />
                   </View>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  testID="close-search-button"
-                  onPress={onClose}
-                  style={styles.iconButton}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <Icon name="close" size={22} color={colors.text} />
                 </TouchableOpacity>
               </View>
             </View>
@@ -263,20 +324,48 @@ SearchBar.propTypes = {
     text: PropTypes.string.isRequired,
     mutedText: PropTypes.string.isRequired,
     primary: PropTypes.string.isRequired,
+    primaryStrong: PropTypes.string,
   }).isRequired,
   t: PropTypes.func.isRequired,
   collapsed: PropTypes.bool,
   onCollapsedPress: PropTypes.func,
+  pillContent: PropTypes.oneOf(Object.values(PILL_CONTENT)),
+  appliedLabel: PropTypes.string,
+  onReset: PropTypes.func,
   statusLabel: PropTypes.string,
   onCancelStatus: PropTypes.func,
 };
 
 const styles = StyleSheet.create({
+  appliedLabel: {
+    flexShrink: 1,
+    fontSize: FONT_SIZE.md,
+    fontWeight: '600',
+  },
+  appliedRow: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    paddingLeft: SPACING.lg,
+    paddingRight: SPACING.xs,
+  },
+  appliedTouchable: {
+    alignItems: 'center',
+    flex: 1,
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    height: '100%',
+  },
   buttonContainer: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: SPACING.sm,
-    width: 96, // 44 + 44 + 8
+    width: 44,
+  },
+  clearTextButton: {
+    alignItems: 'center',
+    height: 36,
+    justifyContent: 'center',
+    width: 44,
   },
   collapsedLabel: {
     fontSize: FONT_SIZE.md,
@@ -310,14 +399,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 44,
   },
-  iconWrapper: {
-    position: 'relative',
-  },
   openRow: {
     alignItems: 'center',
     flex: 1,
     flexDirection: 'row',
-    paddingLeft: SPACING.lg,
+    paddingLeft: SPACING.xs,
     paddingRight: SPACING.xs,
   },
   pill: {
@@ -350,7 +436,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flex: 1,
     flexDirection: 'row',
-    gap: SPACING.md,
+    gap: SPACING.xs,
     height: '100%',
   },
   statusLabel: {
