@@ -5,7 +5,6 @@ import { deletePreference, PREF_KEYS } from '../services/PreferencesDB';
 import { normalizeSearchText } from '../services/searchNormalize';
 import { matchesAllLabels } from '../utils/labelUtils';
 import { expandCategoryIds } from '../utils/categoryUtils';
-import { summarizeOperations } from '../utils/searchSummary';
 import { useAccountsData } from './AccountsDataContext';
 import { useCategories } from './CategoriesContext';
 import { useLocalization } from './LocalizationContext';
@@ -315,32 +314,6 @@ export const OperationsDataProvider = ({ children }) => {
     return result;
   }, [operations, searchState, expandedCategoryIds, accountNameById, getCategoryPath, t]);
 
-  // Each account's currency, rebuilt only when an account's id or currency
-  // changes (not on every balance edit), for the same reason as the name lookup.
-  const accountCurrenciesKey = accounts.map(a => `${a.id}:${a.currency || ''}`).join('|');
-  const currencyByAccountId = useMemo(
-    () => new Map(accounts.map(a => [a.id, a.currency || 'USD'])),
-    [accountCurrenciesKey],
-  );
-
-  // What the matching operations add up to; null when nothing is searched, and
-  // null whenever the loaded rows are not the whole, current answer:
-  //  - the rows must be the ones loaded FOR these filters: changing a filter
-  //    first narrows the old rows in memory, and a total over those would be the
-  //    old search's answer under the new search's name (`resultsFilters` is the
-  //    set the rows were loaded for, compared by reference);
-  //  - and all of them: a filtered load fetches every match at once
-  //    (`hasMoreOperations` false), whereas whitespace-only text counts as a
-  //    search here but loads only the current week.
-  // Consumers that want to keep showing the last whole answer while a new one
-  // loads (the search card does) hold on to the previous non-null value.
-  const searchSummary = useMemo(() => {
-    if (!hasActiveSearch || loading || hasMoreOperations || resultsFilters !== activeFilters) {
-      return null;
-    }
-    return summarizeOperations(filteredOperations, currencyByAccountId);
-  }, [hasActiveSearch, loading, hasMoreOperations, resultsFilters, activeFilters, filteredOperations, currencyByAccountId]);
-
   // Count active filter groups (excluding text search)
   const getSearchFilterCount = useCallback(() => {
     let count = 0;
@@ -404,7 +377,6 @@ export const OperationsDataProvider = ({ children }) => {
     expandedCategoryIds,
     expandCategoryFilterIds,
     hasActiveSearch,
-    searchSummary,
     getSearchFilterCount,
 
     // Internal setters for actions context (prefixed with _)
@@ -443,7 +415,6 @@ export const OperationsDataProvider = ({ children }) => {
     expandedCategoryIds,
     expandCategoryFilterIds,
     hasActiveSearch,
-    searchSummary,
     oldestLoadedDate,
     newestLoadedDate,
     dataLoaded,

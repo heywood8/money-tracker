@@ -581,6 +581,8 @@
   "drag_to_reorder": "Перетащите для изменения порядка",
   "error_loading_accounts": "Не удалось загрузить счета",
   "undo": "Отменить",
+  "search_reset": "Поиск сброшен",
+  "reset_all_filters": "Сбросить все фильтры",
   "operation_added": "Операция добавлена",
   "operation_deleted": "Операция удалена",
   "loading_accounts": "Загрузка счетов...",

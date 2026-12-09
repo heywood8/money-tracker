@@ -195,11 +195,13 @@ const OperationsScreen = () => {
   // a ref so applying a label does not depend on the freshly-created operation
   // having already been re-loaded into `operations` (which is async).
   const pendingOpDescRef = useRef('');
-  // Undo bar for the last reversible action — a just-added operation or a
-  // just-deleted one. `token` bumps on every action so the snackbar remounts
+  // Undo bar for the last reversible action — a just-added operation, a
+  // just-deleted one, or a search reset (which carries the `searchState` it
+  // cleared, and no id). `token` bumps on every action so the snackbar remounts
   // (restarting its countdown/animation) when actions land back-to-back within
-  // the 5-second window.
-  const [undoInfo, setUndoInfo] = useState(null); // null | { kind: 'add' | 'delete', id, token }
+  // the 5-second window; a newer bar replaces the pending one.
+  // null | { kind: 'add' | 'delete', id, token } | { kind: 'search-reset', id: null, token, searchState }
+  const [undoInfo, setUndoInfo] = useState(null);
   const undoTokenRef = useRef(0);
   // Operations hidden from the list because a delete is in flight for them. An
   // id goes in the moment Delete is tapped and comes out either on Undo (the
@@ -996,10 +998,10 @@ const OperationsScreen = () => {
   // A single bar serves every undoable action, so raising a new one closes the
   // previous one's window — a deferred delete losing its bar must be committed
   // here, not silently dropped.
-  const showUndo = useCallback((kind, id) => {
+  const showUndo = useCallback((kind, id, extra) => {
     commitPendingDelete();
     undoTokenRef.current += 1;
-    setUndoInfo({ kind, id, token: undoTokenRef.current });
+    setUndoInfo({ kind, id, token: undoTokenRef.current, ...extra });
   }, [commitPendingDelete]);
 
   // Delete is optimistic: the row leaves the list at once and the real delete
@@ -1814,12 +1816,49 @@ const OperationsScreen = () => {
     </>
   ), [animatedQuickAddClipStyle, animatedQuickAddSlideStyle, handleQuickAddClipLayout, quickAddCollapsed, quickAddCollapseSettled, deckUp, colors, t, quickAddValuesStore, setQuickAddValues, isMultiCurrencyTransfer, sourceAccount, destinationAccount, lastEditedField, setLastEditedField, setRateSource, visibleAccounts, filteredCategories, topCategoriesForType, getCategoryInfo, getAccountName, getAccountBalance, getCategoryName, openPicker, handleQuickAdd, handleAmountChange, handleExchangeRateChange, handleDestinationAmountChange, handleAutoAddWithCategory, topTransferAccountsForForm, handleAutoAddWithAccount, TYPES, rateSource, handleOperationCurrencyChange, foreignRateSource, foreignExchangeRate, filterPanelHeight, filtersExpanded, quickAddFlash, quickAddSaving, operationSuggestions, hasSuggestions, quickAddHeight, handleQuickAddLayout, handleDeckHostLayout, accounts, categories, suggestionSaveErrors, suggestionChoices, setSuggestionChoice, acceptSuggestion, dismissSuggestion]);
 
-  // The card's ✕ ends the search outright, the way the menu chip started it:
-  // every filter goes and the bar returns to rest.
-  const handleClearSearchInsight = useCallback(() => {
+  // The card's Reset ends the search outright, the way the menu chip started it:
+  // every filter goes and a bar that was not open returns to rest. An open bar
+  // stays open, so the user keeps their keyboard and field. The snapshot taken
+  // first rides on the undo bar, so Undo can put back exactly what was cleared.
+  const handleResetSearch = useCallback(() => {
+    if (!hasActiveSearch) return;
+    showUndo('search-reset', null, { searchState });
     clearAllSearch();
-    closeSearch(false);
-  }, [clearAllSearch, closeSearch]);
+    if (searchMode !== 'open') closeSearch(false);
+  }, [hasActiveSearch, showUndo, searchState, clearAllSearch, searchMode, closeSearch]);
+
+  // The snapshot is a whole search state, so applying it over the cleared one
+  // restores every facet and the text. A bar that went back to rest comes back
+  // as the collapsed pill listing the restored filters.
+  const handleUndoSearchReset = useCallback(() => {
+    const snapshot = undoInfo?.searchState;
+    if (!snapshot) return;
+    updateSearchFilters(snapshot);
+    if (searchMode === 'closed') setSearchMode('collapsed');
+  }, [undoInfo?.searchState, updateSearchFilters, searchMode, setSearchMode]);
+
+  // The offer to restore a reset search ends the moment a search is started
+  // again: Undo would write the old state over whatever the user has typed since.
+  // (The reset itself clears the search in the same batch that raises the bar, so
+  // this never sees the bar alongside the search it is offering to bring back.)
+  useEffect(() => {
+    if (undoInfo?.kind === 'search-reset' && hasActiveSearch) {
+      undoTokenRef.current += 1;
+      setUndoInfo(null);
+    }
+  }, [undoInfo?.kind, hasActiveSearch]);
+
+  // What the one undo bar says and does, by the kind of action it is offering to
+  // take back.
+  const undoSnackbarProps = useMemo(() => {
+    if (undoInfo?.kind === 'delete') {
+      return { message: t('operation_deleted'), icon: 'trash-can-outline', onUndo: handleUndoDelete };
+    }
+    if (undoInfo?.kind === 'search-reset') {
+      return { message: t('search_reset'), icon: 'filter-remove-outline', onUndo: handleUndoSearchReset };
+    }
+    return { message: t('operation_added'), icon: 'check-circle', onUndo: handleUndoAdd };
+  }, [undoInfo?.kind, t, handleUndoDelete, handleUndoAdd, handleUndoSearchReset]);
 
   const searchInsightCard = useMemo(() => (
     searchInsight ? (
@@ -1829,10 +1868,10 @@ const OperationsScreen = () => {
         colors={colors}
         t={t}
         language={language}
-        onClear={handleClearSearchInsight}
+        onReset={handleResetSearch}
       />
     ) : null
-  ), [searchInsight, colors, t, language, handleClearSearchInsight]);
+  ), [searchInsight, colors, t, language, handleResetSearch]);
 
   // The card sits under the quick-add block (and the filter panel's spacer), so
   // it lands directly above the first result. One shape whether or not the card
@@ -2223,11 +2262,11 @@ const OperationsScreen = () => {
           <UndoSnackbar
             key={undoInfo.token}
             operationId={undoInfo.id}
-            message={undoInfo.kind === 'delete' ? t('operation_deleted') : t('operation_added')}
-            icon={undoInfo.kind === 'delete' ? 'trash-can-outline' : 'check-circle'}
+            message={undoSnackbarProps.message}
+            icon={undoSnackbarProps.icon}
             actionLabel={t('undo')}
             colors={colors}
-            onUndo={undoInfo.kind === 'delete' ? handleUndoDelete : handleUndoAdd}
+            onUndo={undoSnackbarProps.onUndo}
             onClosed={handleBarClosed}
           />
         </View>

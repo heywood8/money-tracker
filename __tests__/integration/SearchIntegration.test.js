@@ -187,20 +187,11 @@ describe('Search Integration', () => {
       expect(mockUpdateSearchFilters).toHaveBeenCalledWith({ accountIds: [] });
     });
 
-    it('clear all button resets all filters via updateSearchFilters', async () => {
-      const { getByTestId } = await render(
+    it('has no clear all button: resetting lives in the result card', async () => {
+      const { queryByTestId } = await render(
         <SearchOverlay visible={true} onClose={jest.fn()} colors={mockColors} t={mockT} />,
       );
-      await fireEvent.press(getByTestId('clear-all-button'));
-      expect(mockUpdateSearchFilters).toHaveBeenCalledWith({
-        text: '',
-        types: [],
-        accountIds: [],
-        categoryIds: [],
-        labels: [],
-        dateRange: { startDate: null, endDate: null },
-        amountRange: { min: null, max: null },
-      });
+      expect(queryByTestId('clear-all-button')).toBeNull();
     });
   });
 });

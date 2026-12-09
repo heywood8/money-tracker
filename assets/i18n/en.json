@@ -581,6 +581,8 @@
   "drag_to_reorder": "Drag to reorder",
   "error_loading_accounts": "Failed to load accounts",
   "undo": "Undo",
+  "search_reset": "Search reset",
+  "reset_all_filters": "Reset all filters",
   "operation_added": "Operation added",
   "operation_deleted": "Operation deleted",
   "loading_accounts": "Loading accounts...",

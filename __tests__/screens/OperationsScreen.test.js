@@ -5361,8 +5361,11 @@ describe('OperationsScreen - find by label or category', () => {
   // before its reload lands: the rows held were loaded for another filter set.
   const setUp = ({
     mode = 'closed', searchState = BLANK, operations = [], hasMoreOperations = false, resultsCurrent = true,
+    // Mocks from an earlier setUp, kept when a test changes the data under a
+    // screen that is already rendered and still has to count the calls.
+    keep = null,
   } = {}) => {
-    const search = {
+    const search = keep?.search ?? {
       searchMode: mode,
       filtersExpanded: false,
       openSearch: jest.fn(),
@@ -5372,7 +5375,7 @@ describe('OperationsScreen - find by label or category', () => {
       setSearchMode: jest.fn(),
       registerSearchHandler: jest.fn(),
     };
-    const actions = {
+    const actions = keep?.actions ?? {
       loadMoreOperations: jest.fn(),
       loadInitialOperations: jest.fn(() => Promise.resolve()),
       addOperation: jest.fn(),
@@ -5572,17 +5575,156 @@ describe('OperationsScreen - find by label or category', () => {
       await waitFor(() => expect(screen.queryByTestId('search-insight')).toBeNull());
     });
 
-    it('ends the search from its ✕', async () => {
-      const { search, actions } = setUp({
-        searchState: { ...BLANK, labels: ['coffee'] },
-        operations: [coffee('a', '4.20')],
-      });
+    it('is present, with Reset, for a text-only search', async () => {
+      setUp({ searchState: { ...BLANK, text: 'taxi' }, operations: [coffee('a', '4.20')] });
       const { getByTestId } = await render(<OperationsScreen />);
 
-      fireEvent.press(getByTestId('search-insight-clear'));
+      expect(getByTestId('search-insight')).toBeTruthy();
+      expect(getByTestId('search-insight-reset')).toBeTruthy();
+    });
+
+    it('has no ✕ in its title row', async () => {
+      setUp({ searchState: { ...BLANK, labels: ['coffee'] }, operations: [coffee('a', '4.20')] });
+      const { getByTestId, queryByTestId } = await render(<OperationsScreen />);
+
+      expect(getByTestId('search-insight-title')).toBeTruthy();
+      expect(queryByTestId('search-insight-clear')).toBeNull();
+    });
+  });
+
+  describe('Reset with undo', () => {
+    const FULL_SEARCH = {
+      text: 'taxi',
+      types: ['expense'],
+      accountIds: ['acc-1'],
+      categoryIds: ['cat-cafe'],
+      labels: ['coffee'],
+      dateRange: { startDate: '2026-11-01', endDate: '2026-11-30' },
+      amountRange: { min: 5, max: 500 },
+    };
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      // Resolve the bar's entry and exit animations synchronously so `onClosed`
+      // fires deterministically off the timer.
+      jest.spyOn(Animated, 'timing').mockImplementation(() => ({
+        start: (cb) => { if (cb) cb({ finished: true }); },
+      }));
+    });
+
+    afterEach(() => {
+      Animated.timing.mockRestore();
+      jest.useRealTimers();
+    });
+
+    // The mocked context does not clear itself, so clearAllSearch swaps the data
+    // for the cleared state the real context would produce in the same batch as
+    // the undo bar being raised.
+    const pressReset = async (utils, mocks) => {
+      mocks.actions.clearAllSearch.mockImplementation(() => {
+        setUp({ searchState: BLANK, keep: mocks });
+      });
+      await act(async () => { fireEvent.press(utils.getByTestId('search-insight-reset')); });
+    };
+
+    it('clears the search, rests the bar and offers Undo', async () => {
+      const mocks = setUp({ searchState: FULL_SEARCH, operations: [coffee('a', '4.20')] });
+      const { search, actions } = mocks;
+      const utils = await render(<OperationsScreen />);
+
+      await pressReset(utils, mocks);
 
       expect(actions.clearAllSearch).toHaveBeenCalledTimes(1);
       expect(search.closeSearch).toHaveBeenCalledWith(false);
+      expect(utils.getByTestId('undo-snackbar')).toBeTruthy();
+      expect(utils.getByText('search_reset')).toBeTruthy();
+    });
+
+    it('leaves a search the user has open, open', async () => {
+      const mocks = setUp({
+        mode: 'open', searchState: FULL_SEARCH, operations: [coffee('a', '4.20')],
+      });
+      const { search, actions } = mocks;
+      const utils = await render(<OperationsScreen />);
+
+      await pressReset(utils, mocks);
+
+      expect(actions.clearAllSearch).toHaveBeenCalledTimes(1);
+      expect(search.closeSearch).not.toHaveBeenCalled();
+    });
+
+    it('restores the text and every facet on Undo, as the collapsed pill', async () => {
+      const mocks = setUp({ searchState: FULL_SEARCH, operations: [coffee('a', '4.20')] });
+      const { search, actions } = mocks;
+      const utils = await render(<OperationsScreen />);
+      await pressReset(utils, mocks);
+
+      await act(async () => { fireEvent.press(utils.getByLabelText('undo')); });
+
+      expect(actions.updateSearchFilters).toHaveBeenCalledTimes(1);
+      expect(actions.updateSearchFilters).toHaveBeenCalledWith(FULL_SEARCH);
+      expect(search.setSearchMode).toHaveBeenCalledWith('collapsed');
+    });
+
+    it('does not collapse a bar that is open when Undo restores', async () => {
+      const mocks = setUp({
+        mode: 'open', searchState: FULL_SEARCH, operations: [coffee('a', '4.20')],
+      });
+      const { search, actions } = mocks;
+      const utils = await render(<OperationsScreen />);
+      await pressReset(utils, mocks);
+
+      await act(async () => { fireEvent.press(utils.getByLabelText('undo')); });
+
+      expect(actions.updateSearchFilters).toHaveBeenCalledWith(FULL_SEARCH);
+      expect(search.setSearchMode).not.toHaveBeenCalled();
+    });
+
+    it('lets the reset stand when the window elapses', async () => {
+      const mocks = setUp({ searchState: FULL_SEARCH, operations: [coffee('a', '4.20')] });
+      const { actions } = mocks;
+      const utils = await render(<OperationsScreen />);
+      await pressReset(utils, mocks);
+      expect(utils.getByTestId('undo-snackbar')).toBeTruthy();
+
+      await act(async () => { jest.advanceTimersByTime(UNDO_DURATION_MS + 2000); });
+
+      expect(utils.queryByTestId('undo-snackbar')).toBeNull();
+      expect(actions.clearAllSearch).toHaveBeenCalledTimes(1);
+      expect(actions.updateSearchFilters).not.toHaveBeenCalled();
+    });
+
+    it('withdraws the offer once a new search is started, so Undo cannot overwrite it', async () => {
+      const mocks = setUp({ searchState: FULL_SEARCH, operations: [coffee('a', '4.20')] });
+      const utils = await render(<OperationsScreen />);
+      await pressReset(utils, mocks);
+      expect(utils.getByTestId('undo-snackbar')).toBeTruthy();
+
+      setUp({ searchState: { ...BLANK, text: 'bus' }, operations: [coffee('a', '4.20')], keep: mocks });
+      await utils.rerender(<OperationsScreen />);
+
+      await waitFor(() => expect(utils.queryByTestId('undo-snackbar')).toBeNull());
+      expect(mocks.actions.updateSearchFilters).not.toHaveBeenCalled();
+    });
+
+    it('lets a newer reset replace a pending one, and Undo restores the newer search', async () => {
+      const mocks = setUp({ searchState: FULL_SEARCH, operations: [coffee('a', '4.20')] });
+      const { actions } = mocks;
+      const utils = await render(<OperationsScreen />);
+      await pressReset(utils, mocks);
+
+      // Undo is taken, the user searches again, and resets that search too.
+      const second = { ...BLANK, labels: ['starbucks'] };
+      setUp({ searchState: second, operations: [coffee('b', '6.00')], keep: mocks });
+      await utils.rerender(<OperationsScreen />);
+      await pressReset(utils, mocks);
+
+      expect(utils.getAllByTestId('undo-snackbar')).toHaveLength(1);
+      await act(async () => { fireEvent.press(utils.getByLabelText('undo')); });
+
+      expect(actions.clearAllSearch).toHaveBeenCalledTimes(2);
+      expect(actions.updateSearchFilters).toHaveBeenCalledTimes(1);
+      expect(actions.updateSearchFilters).toHaveBeenCalledWith(second);
     });
   });
 });
