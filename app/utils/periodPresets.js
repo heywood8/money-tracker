@@ -47,18 +47,30 @@ export const resolvePeriodPreset = (preset, today = new Date()) => {
 };
 
 /**
- * The preset whose range for `today` equals `dateRange`, or null.
+ * Every preset whose range for `today` equals `dateRange`, in `PERIOD_PRESETS`
+ * order. Two presets can give the same range (on the 30th of a 30-day month
+ * "Last 30 days" is the whole month). The Period sheet marks all of them, so the
+ * one the user tapped is never left unmarked.
+ * @param {{ startDate: string|null, endDate: string|null }|null|undefined} dateRange
+ * @param {Date} [today=new Date()]
+ * @returns {string[]}
+ */
+export const matchPeriodPresets = (dateRange, today = new Date()) => {
+  if (!dateRange || !dateRange.startDate || !dateRange.endDate) return [];
+  return PERIOD_PRESETS.filter((preset) => {
+    const resolved = resolvePeriodPreset(preset, today);
+    return resolved.startDate === dateRange.startDate && resolved.endDate === dateRange.endDate;
+  });
+};
+
+/**
+ * The preset whose range for `today` equals `dateRange`, or null. When several
+ * match, the first in `PERIOD_PRESETS` wins, so the calendar presets are named
+ * before "Last 30 days"; this is what the chip and the pill read.
  * @param {{ startDate: string|null, endDate: string|null }|null|undefined} dateRange
  * @param {Date} [today=new Date()]
  * @returns {string|null}
  */
-export const matchPeriodPreset = (dateRange, today = new Date()) => {
-  if (!dateRange || !dateRange.startDate || !dateRange.endDate) return null;
-  for (const preset of PERIOD_PRESETS) {
-    const resolved = resolvePeriodPreset(preset, today);
-    if (resolved.startDate === dateRange.startDate && resolved.endDate === dateRange.endDate) {
-      return preset;
-    }
-  }
-  return null;
-};
+export const matchPeriodPreset = (dateRange, today = new Date()) => (
+  matchPeriodPresets(dateRange, today)[0] ?? null
+);

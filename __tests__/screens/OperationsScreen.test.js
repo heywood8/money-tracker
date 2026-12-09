@@ -5502,6 +5502,31 @@ describe('OperationsScreen - find by label or category', () => {
       expect(getByTestId('search-insight-chart')).toBeTruthy();
     });
 
+    it('draws the month bars for a folder picked as a whole, the way a leaf category does', async () => {
+      setUp({
+        searchState: { ...BLANK, categoryIds: ['cat-food'] },
+        operations: [coffee('a', '4.20')],
+      });
+      const { getByTestId } = await render(<OperationsScreen />);
+
+      expect(getByTestId('search-insight-chart')).toBeTruthy();
+    });
+
+    it.each([
+      ['text', { text: 'cof' }],
+      ['a period', { dateRange: { startDate: '2026-11-01', endDate: '2026-11-30' } }],
+      ['a type', { types: ['expense'] }],
+    ])('draws no month bars once %s sits beside the category', async (_, other) => {
+      setUp({
+        searchState: { ...BLANK, categoryIds: ['cat-cafe'], ...other },
+        operations: [coffee('a', '4.20')],
+      });
+      const { getByTestId, queryByTestId } = await render(<OperationsScreen />);
+
+      expect(getByTestId('search-insight-count')).toBeTruthy();
+      expect(queryByTestId('search-insight-chart')).toBeNull();
+    });
+
     it('gives any other search the count and totals, without a title or chart', async () => {
       setUp({ searchState: { ...BLANK, text: 'cof' }, operations: [coffee('a', '4.20')] });
       const { getByTestId, queryByTestId } = await render(<OperationsScreen />);
@@ -6005,6 +6030,51 @@ describe('OperationsScreen - find by label or category', () => {
       expect(utils.getByTestId('facet-chip-category-open')).toHaveTextContent('Cafe');
       expect(utils.getByTestId('facet-chip-category-open').props.accessibilityState.selected).toBe(true);
       expect(utils.getByTestId('facet-chip-period-open')).toHaveTextContent('period_last_month');
+    });
+
+    it('summarises several categories as the first name and "+N", on the chip and on the pill', async () => {
+      const searchState = { ...BLANK, categoryIds: ['cat-cafe', 'cat-food', 'cat-other'] };
+      setUp({ mode: 'open', searchState, operations: [coffee('a', '4.20')] });
+      const open = await render(<OperationsScreen />);
+      expect(open.getByTestId('facet-chip-category-open')).toHaveTextContent('Cafe +2');
+      expect(open.getByTestId('facet-chip-category-open').props.accessibilityLabel).toBe('category: Cafe +2');
+      await open.unmount();
+
+      setUp({ mode: 'collapsed', searchState, operations: [coffee('a', '4.20')], keep: null });
+      const pill = await render(<OperationsScreen />);
+      expect(pill.getByTestId('search-applied-label')).toHaveTextContent('Cafe +2');
+    });
+
+    it('opens the category sheet with the shared grid, and applies a pick after a short pause', async () => {
+      const { actions } = setUp({ mode: 'open', operations: [coffee('a', '4.20')] });
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('facet-chip-category-open')); });
+      await act(async () => { fireEvent.press(utils.getByTestId('facet-category-option-cat-cafe')); });
+      expect(actions.updateSearchFilters).not.toHaveBeenCalled();
+      await act(async () => { jest.advanceTimersByTime(300); });
+
+      expect(actions.updateSearchFilters).toHaveBeenCalledTimes(1);
+      expect(actions.updateSearchFilters).toHaveBeenCalledWith({ categoryIds: ['cat-cafe'] });
+    });
+
+    it('opens the category sheet on the Type facet\'s side', async () => {
+      setUp({ mode: 'open', searchState: { ...BLANK, types: ['income'] } });
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('facet-chip-category-open')); });
+
+      expect(utils.getByTestId('category-side-income').props.accessibilityState.selected).toBe(true);
+    });
+
+    it('says there are no categories to pick when the Type facet holds only Transfer', async () => {
+      setUp({ mode: 'open', searchState: { ...BLANK, types: ['transfer'] } });
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('facet-chip-category-open')); });
+
+      expect(utils.getByTestId('facet-category-transfer-only')).toBeTruthy();
+      expect(utils.queryByTestId('category-side-expense')).toBeNull();
     });
 
     it('names a category inside a folder with its folder, on the chip and on the pill', async () => {

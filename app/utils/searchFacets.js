@@ -1,3 +1,5 @@
+import { normalizeDecimalComma } from './amountInput';
+
 /**
  * The facets of the operations search: what each one is called, which field of
  * the search state it reads and what clearing it writes. The facet strip lays the
@@ -51,16 +53,55 @@ export const isFacetActive = (searchState, key) => {
 };
 
 /**
- * Parses what the user typed into an amount bound. Locale-tolerant: "1,5" reads
- * as 1.5. Empty, a lone sign or point, anything unparsable and negatives are no
- * bound (null).
+ * Parses what the user typed into an amount bound, with the comma convention the
+ * rest of the app uses for amounts (`normalizeDecimalComma`): "12,50" and "1,5"
+ * are decimals, "1,000" and "1,234,567" are grouped thousands, and when both
+ * separators appear the later one is the decimal point. Empty, a lone sign or
+ * point, anything unparsable and negatives are no bound (null).
  *
  * @param {string} text
  * @returns {number|null}
  */
 export const parseAmountBound = (text) => {
   if (text === '' || text === '-' || text === '.' || text == null) return null;
-  const value = parseFloat(String(text).replace(',', '.'));
+  const typed = String(text);
+  // A thousands group never follows a leading zero: "0,125" and "0,500" are
+  // 0.125 and 0.5, where normalizeDecimalComma alone would read them as 125 and 500.
+  const value = parseFloat(/^0\d*,\d+$/.test(typed) ? typed.replace(',', '.') : normalizeDecimalComma(typed));
   if (isNaN(value) || value < 0) return null;
   return value;
+};
+
+/**
+ * Puts the smaller amount first. A minimum above the maximum matches nothing, so
+ * once both are given in the wrong order they trade places; an open end is left
+ * alone.
+ *
+ * @param {{ min: ?number, max: ?number }} amountRange
+ * @returns {{ min: ?number, max: ?number }}
+ */
+export const orderAmountRange = (amountRange) => {
+  const { min, max } = amountRange;
+  return min != null && max != null && min > max ? { min: max, max: min } : amountRange;
+};
+
+/**
+ * Sets one end of a date range. A From later than To (or a To earlier than From)
+ * has no days in it and would match nothing, so the end the user did not touch is
+ * cleared: the pick stands, and the range reads "from that day on" (or "until
+ * that day"). Open-ended ranges are supported all the way down (the SQL filter,
+ * the in-memory pass and the chip each take either end alone).
+ *
+ * @param {{ startDate: ?string, endDate: ?string }} dateRange
+ * @param {'start'|'end'} side - the end being set
+ * @param {string} date - local `YYYY-MM-DD`
+ * @returns {{ startDate: ?string, endDate: ?string }}
+ */
+export const setDateBound = (dateRange, side, date) => {
+  const next = { ...dateRange, [side === 'start' ? 'startDate' : 'endDate']: date };
+  if (next.startDate && next.endDate && next.startDate > next.endDate) {
+    // YYYY-MM-DD strings order the same as the days they name.
+    return side === 'start' ? { ...next, endDate: null } : { ...next, startDate: null };
+  }
+  return next;
 };

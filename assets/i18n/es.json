@@ -590,7 +590,7 @@
   "facet_show_count": "Mostrar {count}",
   "facet_open_hint": "Abre el filtro {facet}",
   "clear_facet": "Borrar {facet}",
-  "facet_category_hint": "Para filtrar por categoría, mantén pulsada una transacción y elige una categoría en «Buscar por».",
+  "facet_category_transfer_only": "Las transferencias no tienen categorías",
   "exit_search": "Salir de la búsqueda",
   "clear_text": "Borrar texto",
   "operation_added": "Operación añadida",

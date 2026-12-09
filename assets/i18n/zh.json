@@ -590,7 +590,7 @@
   "facet_show_count": "显示 {count} 条",
   "facet_open_hint": "打开“{facet}”筛选",
   "clear_facet": "清除{facet}",
-  "facet_category_hint": "要按类别筛选，请长按一条交易，在“查找”中选择类别。",
+  "facet_category_transfer_only": "转账没有类别",
   "exit_search": "退出搜索",
   "clear_text": "清除文字",
   "operation_added": "已添加操作",

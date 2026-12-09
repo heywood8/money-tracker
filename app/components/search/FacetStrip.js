@@ -37,12 +37,12 @@ const FacetStrip = ({
   // The period reads against today, so the day is a dependency: past midnight a
   // "This month" that has become last month is worded as the range it is.
   const todayKey = formatLocalDate(new Date());
-  const valueByField = useMemo(() => {
+  const partByField = useMemo(() => {
     const parts = getAppliedFilterParts(searchState, { t, language, getCategoryName, getAccountName });
-    return Object.fromEntries(parts.map(part => [part.key, part.label]));
+    return Object.fromEntries(parts.map(part => [part.key, part]));
   }, [searchState, t, language, getCategoryName, getAccountName, todayKey]);
 
-  const facets = valueByField.labels ? [...FACETS, LABEL_FACET] : FACETS;
+  const facets = partByField.labels ? [...FACETS, LABEL_FACET] : FACETS;
   const selectedBackground = selectionTint(colors.primary, colors.surface);
 
   return (
@@ -55,7 +55,8 @@ const FacetStrip = ({
       contentContainerStyle={styles.content}
     >
       {facets.map(({ key, field, nameKey }) => {
-        const value = valueByField[field] || null;
+        const part = partByField[field];
+        const value = part ? part.label : null;
         const active = value !== null;
         const name = t(nameKey);
         const textColor = active ? colors.primaryStrong || colors.primary : colors.text;
@@ -66,7 +67,14 @@ const FacetStrip = ({
         // The label chip has no sheet to open (a label cannot be picked here), so
         // its body is plain text and only the X acts.
         const opensSheet = key !== 'label';
-        const body = (
+        // "Food +2": when the name is too long for the chip it is the name that is
+        // cut, never the "+2" saying how many more the facet holds.
+        const body = active && part.more ? (
+          <View style={styles.valueRow}>
+            <Text style={[styles.chipText, { color: textColor }]} numberOfLines={1}>{part.name}</Text>
+            <Text style={[styles.chipText, styles.more, { color: textColor }]}>{` +${part.more}`}</Text>
+          </View>
+        ) : (
           <Text style={[styles.chipText, { color: textColor }]} numberOfLines={1}>
             {active ? value : name}
           </Text>
@@ -196,6 +204,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingVertical: SPACING.xs,
   },
+  more: {
+    flexShrink: 0,
+  },
   // The drawn chip, centred in the touch box.
   pill: {
     ...CHIP,
@@ -204,6 +215,12 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 0,
     top: (TARGET - CHIP_HEIGHT) / 2,
+  },
+  // The name and its "+N", side by side.
+  valueRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexShrink: 1,
   },
 });
 

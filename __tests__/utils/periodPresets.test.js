@@ -1,4 +1,4 @@
-import { resolvePeriodPreset, matchPeriodPreset } from '../../app/utils/periodPresets';
+import { resolvePeriodPreset, matchPeriodPreset, matchPeriodPresets } from '../../app/utils/periodPresets';
 
 // Local-time constructor: months are 0-based.
 const day = (y, m, d) => new Date(y, m - 1, d, 15, 30);
@@ -108,6 +108,28 @@ describe('matchPeriodPreset', () => {
     const november = resolvePeriodPreset('this_month', day(2026, 11, 20));
     expect(matchPeriodPreset(november, today)).toBe('last_month');
     expect(matchPeriodPreset(november, day(2027, 1, 5))).toBeNull();
+  });
+
+  // On the 30th of a 30-day month "Last 30 days" is the whole calendar month too.
+  it('names the calendar preset when "Last 30 days" gives the same range', () => {
+    const lastDayOfNovember = day(2026, 11, 30);
+    const thirtyDays = resolvePeriodPreset('last_30_days', lastDayOfNovember);
+    expect(thirtyDays).toEqual(resolvePeriodPreset('this_month', lastDayOfNovember));
+    expect(matchPeriodPreset(thirtyDays, lastDayOfNovember)).toBe('this_month');
+  });
+
+  it('lists every preset that gives the range, for the sheet to mark', () => {
+    const lastDayOfNovember = day(2026, 11, 30);
+    const range = resolvePeriodPreset('last_30_days', lastDayOfNovember);
+    expect(matchPeriodPresets(range, lastDayOfNovember)).toEqual(['this_month', 'last_30_days']);
+    expect(matchPeriodPresets(resolvePeriodPreset('last_month', today), today)).toEqual(['last_month']);
+    expect(matchPeriodPresets({ startDate: '2026-10-05', endDate: '2026-10-20' }, today)).toEqual([]);
+    expect(matchPeriodPresets(null, today)).toEqual([]);
+  });
+
+  it('keeps "Last 30 days" for the days its range is not a calendar month', () => {
+    const range = resolvePeriodPreset('last_30_days', day(2026, 11, 29));
+    expect(matchPeriodPreset(range, day(2026, 11, 29))).toBe('last_30_days');
   });
 
   it('answers for the day it is asked on', () => {

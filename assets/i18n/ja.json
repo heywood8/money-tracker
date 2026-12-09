@@ -590,7 +590,7 @@
   "facet_show_count": "{count}件を表示",
   "facet_open_hint": "「{facet}」フィルターを開く",
   "clear_facet": "「{facet}」をクリア",
-  "facet_category_hint": "カテゴリーで絞り込むには、取引を長押しして「検索」からカテゴリーを選びます。",
+  "facet_category_transfer_only": "振替にはカテゴリーがありません",
   "exit_search": "検索を終了",
   "clear_text": "テキストを消去",
   "operation_added": "取引を追加しました",

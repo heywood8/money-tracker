@@ -593,7 +593,7 @@
   "facet_show_count": "Show {count}",
   "facet_open_hint": "Opens the {facet} filter",
   "clear_facet": "Clear {facet}",
-  "facet_category_hint": "To filter by category, long-press a transaction and choose a category under “Find by”.",
+  "facet_category_transfer_only": "Transfers have no categories",
   "exit_search": "Exit search",
   "clear_text": "Clear text",
   "operation_added": "Operation added",

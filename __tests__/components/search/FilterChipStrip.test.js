@@ -177,7 +177,7 @@ describe('FilterChipStrip', () => {
       expect(getCategoryName).toHaveBeenCalledWith('cat-cafe');
     });
 
-    it('counts several categories', async () => {
+    it('names several categories as the first name and "+N"', async () => {
       const { getByTestId } = await render(
         <FilterChipStrip
           {...defaultProps}
@@ -185,7 +185,7 @@ describe('FilterChipStrip', () => {
           getCategoryName={() => 'Cafe'}
         />,
       );
-      expect(getByTestId('chip-categoryIds')).toHaveTextContent(/^categories: 2/);
+      expect(getByTestId('chip-categoryIds')).toHaveTextContent(/^Cafe \+1/);
     });
 
     it('counts a category it cannot name', async () => {

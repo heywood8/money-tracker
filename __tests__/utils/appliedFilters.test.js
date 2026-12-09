@@ -55,23 +55,32 @@ describe('appliedFilters', () => {
       expect(keys).toEqual(['text', 'dateRange', 'categoryIds', 'types', 'accountIds', 'amountRange', 'labels']);
     });
 
-    it('names a single category and counts several', () => {
-      expect(getAppliedFilterParts({ ...BLANK, categoryIds: ['c1'] }, { t, ...names })[0].label).toBe('Transport');
-      expect(getAppliedFilterParts({ ...BLANK, categoryIds: ['c1', 'c2'] }, { t, ...names })[0].label)
-        .toBe('categories: 2');
+    it('names a single category, and several as the first name and "+N"', () => {
+      expect(getAppliedFilterParts({ ...BLANK, categoryIds: ['c1'] }, { t, ...names })[0])
+        .toEqual({ key: 'categoryIds', label: 'Transport' });
+      expect(getAppliedFilterParts({ ...BLANK, categoryIds: ['c1', 'c2'] }, { t, ...names })[0])
+        .toEqual({ key: 'categoryIds', label: 'Transport +1', name: 'Transport', more: 1 });
+      expect(getAppliedFilterParts({ ...BLANK, categoryIds: ['c1', 'c2', 'c3'] }, { t, ...names })[0].label)
+        .toBe('Transport +2');
     });
 
     it('counts a category when the host cannot name it', () => {
       expect(getAppliedFilterParts({ ...BLANK, categoryIds: ['gone'] }, { t, ...names })[0].label)
         .toBe('categories: 1');
       expect(getAppliedFilterParts({ ...BLANK, categoryIds: ['c1'] }, { t })[0].label).toBe('categories: 1');
+      expect(getAppliedFilterParts({ ...BLANK, categoryIds: ['c1', 'c2'] }, { t })[0].label).toBe('categories: 2');
     });
 
-    it('names a single account when asked to, and counts it otherwise', () => {
+    it('starts from the first category that can be named', () => {
+      expect(getAppliedFilterParts({ ...BLANK, categoryIds: ['gone', 'c2'] }, { t, ...names })[0].label)
+        .toBe('Food +1');
+    });
+
+    it('names an account the same way, and counts when it cannot', () => {
       expect(getAppliedFilterParts({ ...BLANK, accountIds: ['a1'] }, { t, ...names })[0].label).toBe('Savings');
       expect(getAppliedFilterParts({ ...BLANK, accountIds: ['a1'] }, { t })[0].label).toBe('accounts: 1');
-      expect(getAppliedFilterParts({ ...BLANK, accountIds: ['a1', 'a2'] }, { t, ...names })[0].label)
-        .toBe('accounts: 2');
+      expect(getAppliedFilterParts({ ...BLANK, accountIds: ['a1', 'a2', 'a3'] }, { t, ...names })[0])
+        .toEqual({ key: 'accountIds', label: 'Savings +2', name: 'Savings', more: 2 });
     });
 
     it('names a single type and counts several', () => {
