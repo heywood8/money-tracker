@@ -491,7 +491,7 @@ const styles = StyleSheet.create({
 });
 ```
 
-Available: `CARD_SURFACE`, `CHIP` / `CHIP_TEXT`, `BADGE` / `BADGE_TEXT`, `BUTTON` / `BUTTON_COMPACT` / `BUTTON_TEXT`, `SECTION_LABEL` (eyebrow), `SECTION_HEADING`, `MODAL_TITLE`. Spread them and add the host's own layout (margins, flex, fixed sizes) alongside — the constants deliberately carry no spacing that varies by context.
+Available: `CARD_SURFACE`, `CHIP` / `CHIP_TEXT`, `BADGE` / `BADGE_TEXT`, `BUTTON` / `BUTTON_COMPACT` / `BUTTON_TEXT`, `SECTION_LABEL` (eyebrow), `SECTION_HEADING`, `MODAL_TITLE`, `AMOUNT_TEXT` (tabular numerals for a money amount in a list or column). Spread them and add the host's own layout (margins, flex, fixed sizes) alongside — the constants deliberately carry no spacing that varies by context.
 
 Two supporting rules:
 

@@ -5,6 +5,7 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import * as Currency from '../../services/currency';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
+import { AMOUNT_TEXT } from '../../styles/componentStyles';
 
 const CustomLegend = ({ data, currency, colors, language, t = (key) => key, onItemPress, isClickable }) => {
   const { hideBalances } = useDisplaySettings();
@@ -121,6 +122,7 @@ const styles = StyleSheet.create({
     width: 8,
   },
   legendAmount: {
+    ...AMOUNT_TEXT,
     fontSize: FONT_SIZE.sm,
     fontWeight: '600',
   },

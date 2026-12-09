@@ -3,6 +3,7 @@ import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-nati
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, SPACING } from '../styles/designTokens';
+import { AMOUNT_TEXT } from '../styles/componentStyles';
 import { hasOperation as checkHasOperation, evaluateExpression as evalExpr } from '../utils/calculatorUtils';
 import { getDecimalPlaces } from '../services/currency';
 
@@ -567,6 +568,7 @@ const styles = StyleSheet.create({
     width: 80,
   },
   displayText: {
+    ...AMOUNT_TEXT,
     flex: 1,
     fontSize: FONT_SIZE.xl,
     fontWeight: '600',

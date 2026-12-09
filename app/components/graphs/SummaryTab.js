@@ -5,6 +5,7 @@ import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { FONT_SIZE, SPACING } from '../../styles/designTokens';
+import { AMOUNT_TEXT } from '../../styles/componentStyles';
 
 /**
  * One half of the income/expense tab strip. The whole tab is the press target —
@@ -77,6 +78,7 @@ SummaryTab.propTypes = {
 
 const styles = StyleSheet.create({
   amount: {
+    ...AMOUNT_TEXT,
     fontSize: FONT_SIZE.base,
     fontWeight: '700',
     letterSpacing: -0.3,

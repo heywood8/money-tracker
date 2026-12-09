@@ -32,7 +32,7 @@ import {
   measureWidestLabel,
   resolveLabelStride,
 } from './monthLabels';
-import { CARD_SURFACE } from '../../styles/componentStyles';
+import { AMOUNT_TEXT, CARD_SURFACE } from '../../styles/componentStyles';
 import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, SPACING } from '../../styles/designTokens';
 
 // Size the axis labels are drawn at, and the size their widths are estimated
@@ -1538,6 +1538,7 @@ const styles = StyleSheet.create({
     fontWeight: FONT_WEIGHT.semibold,
   },
   balanceAmount: {
+    ...AMOUNT_TEXT,
     // The row is right-aligned, so an amount that outgrows the header would
     // spill past the container's *left* edge and get clipped there — leading
     // digits and the currency symbol first. Shrinking ellipsises the tail
@@ -1650,6 +1651,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   legendTableValue: {
+    ...AMOUNT_TEXT,
     flex: 1,
     fontSize: FONT_SIZE.sm,
     textAlign: 'right',
