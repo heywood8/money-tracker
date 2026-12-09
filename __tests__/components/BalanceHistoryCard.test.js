@@ -525,6 +525,47 @@ describe('BalanceHistoryCard', () => {
       expect(series).toHaveLength(4);
     });
 
+    // Accent is UI chrome. The balance line was validated as a set with the
+    // comparison lines beside it, and an amber or emerald accent would land on
+    // the yellow and green members of that set.
+    it('draws the actual-balance line in the fixed series colour whatever the accent is', async () => {
+      const draw = async (colors) => render(
+        <BalanceHistoryCard
+          colors={colors}
+          t={mockT}
+          selectedAccount="acc1"
+          onAccountChange={jest.fn()}
+          accountItems={mockAccountItems}
+          loadingBalanceHistory={false}
+          balanceHistoryData={mockBalanceHistoryData}
+          selectedYear={2024}
+          selectedMonth={0}
+          accounts={mockAccounts}
+          isCurrentMonth={false}
+          spendingPrediction={null}
+          balanceHistoryTableData={[]}
+          editingBalanceValue=""
+          onEditingBalanceValueChange={jest.fn()}
+          onEditBalance={jest.fn()}
+          onCancelEdit={jest.fn()}
+          onSaveBalance={jest.fn()}
+          onDeleteBalance={jest.fn()}
+          onShowCalendar={jest.fn()}
+        />,
+      );
+      const lineColors = (container) => container
+        .queryAll(n => n.props.testID === 'vn-line')
+        .map(n => n.props.color);
+
+      const violet = await draw({ ...mockColors, primary: '#6A4DE0' });
+      const amber = await draw({ ...mockColors, primary: '#C8641A' });
+
+      expect(lineColors(violet.container)).toEqual(lineColors(amber.container));
+      expect(lineColors(amber.container)).toContain('#007AFF');
+      expect(lineColors(amber.container)).not.toContain('#C8641A');
+      expect(lineColors(violet.container)).not.toContain('#6A4DE0');
+    });
+
     it('includes actual dataset with correct styling', async () => {
       const { container } = await render(
         <BalanceHistoryCard

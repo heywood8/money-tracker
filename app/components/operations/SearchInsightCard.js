@@ -5,6 +5,7 @@ import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
 import { getMonthAbbreviations } from '../graphs/monthLabels';
 import { CARD_SURFACE } from '../../styles/componentStyles';
+import { primarySeriesColor } from '../../styles/chartPalette';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HORIZONTAL_PADDING, BORDER_RADIUS } from '../../styles/designTokens';
 
 // Tallest bar. Small on purpose: this is a glance above a list, not a chart to
@@ -130,7 +131,8 @@ const SearchInsightCard = ({ subject = null, insight, colors, t, language, onCle
                     styles.bar,
                     {
                       height: bar.height,
-                      backgroundColor: bar.current ? colors.primary : colors.mutedText,
+                      // A bar is data: the fixed series blue, not the accent.
+                      backgroundColor: bar.current ? primarySeriesColor(colors) : colors.mutedText,
                     },
                     !bar.current && styles.barPast,
                     bar.empty && styles.barEmpty,

@@ -9,7 +9,7 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import * as Currency from '../../services/currency';
 import useMonthlyTrendSeries, { ALL_CATEGORIES } from '../../hooks/useMonthlyTrendSeries';
 import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
-import { comparisonSeriesColor, ledgerSeriesColors } from '../../styles/chartPalette';
+import { comparisonSeriesColor, ledgerSeriesColors, primarySeriesColor } from '../../styles/chartPalette';
 import {
   getMonthAbbreviations,
   labelGapFor,
@@ -367,7 +367,10 @@ const TrendBarChart = ({
   );
 
   // Translucent column behind the selected month — replaces the old dashed RN
-  // overlay and works identically in all three layouts.
+  // overlay and works identically in all three layouts. Drawn on the chart, so
+  // in the fixed series blue and not the accent: it sits behind bars that are
+  // that blue, and an amber wash over blue bars would read as a second series.
+  const highlightColor = primarySeriesColor(colors);
   const renderHighlight = useCallback(
     (points, chartBounds, slot) => {
       const anchor = points[hasVs ? 'primary' : 'amount']?.[selectedIndex];
@@ -379,12 +382,12 @@ const TrendBarChart = ({
           width={slot}
           height={chartBounds.bottom - chartBounds.top}
           r={6}
-          color={colors.primary}
+          color={highlightColor}
           opacity={0.12}
         />
       );
     },
-    [hasVs, selectedIndex, colors.primary],
+    [hasVs, selectedIndex, highlightColor],
   );
 
   const renderSeries = useCallback(
@@ -680,7 +683,8 @@ const TrendsCard = ({
   // asserting a meaning the chart does not carry.
   const crossLedger = vs !== null && vs.type !== primary.type;
   const ledgerColors = ledgerSeriesColors(colors);
-  const seriesColor = crossLedger ? ledgerColors[primary.type] : colors.primary;
+  // The bars are data: the fixed series blue, not the user's accent.
+  const seriesColor = crossLedger ? ledgerColors[primary.type] : primarySeriesColor(colors);
   const vsColor = crossLedger ? ledgerColors[vs.type] : comparisonSeriesColor(colors);
 
   const seriesLabel = useCallback((series) => {

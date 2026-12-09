@@ -179,6 +179,20 @@ describe('BackupRestore', () => {
       expect(mockDb.queryAll).toHaveBeenCalledTimes(15);
     });
 
+    it('exports the accent preference with the rest of app_metadata', async () => {
+      const preferences = [
+        { key: 'theme_preference', value: 'dark', updated_at: '2024-01-01T00:00:00.000Z' },
+        { key: 'accent_preference', value: 'amber', updated_at: '2024-01-02T00:00:00.000Z' },
+      ];
+      mockDb.queryAll.mockImplementation((query) => (
+        query.includes('FROM app_metadata') ? Promise.resolve(preferences) : Promise.resolve([])
+      ));
+
+      const backup = await BackupRestore.createBackup();
+
+      expect(backup.data.app_metadata).toEqual(preferences);
+    });
+
     it('includes empty arrays when tables are empty', async () => {
       mockDb.queryAll.mockResolvedValue([]);
 
@@ -1281,6 +1295,49 @@ language,en,
         expect(params[1]).not.toBeNull();
         expect(params[2]).not.toBeNull();
       });
+    });
+
+    // The accent is an app_metadata row like the theme, so it travels with every
+    // backup format that carries the table; nothing filters it out on restore.
+    it('restores the accent preference alongside the theme', async () => {
+      const csvContent = `# Money Tracker Backup
+# Version: 1
+
+[ACCOUNTS]
+id,name,balance,currency
+acc-1,Cash,100,USD
+
+[CATEGORIES]
+id,name,type,category_type
+cat-1,Food,folder,expense
+
+[OPERATIONS]
+id,type,amount,account_id,category_id
+
+[APP_METADATA]
+key,value,updated_at
+theme_preference,dark,2024-01-01T00:00:00.000Z
+accent_preference,emerald,2024-01-02T00:00:00.000Z
+`;
+
+      mockDocumentPicker.getDocumentAsync.mockResolvedValue({
+        canceled: false,
+        assets: [{ uri: 'file:///mock/backup.csv', name: 'backup.csv' }],
+      });
+      mockFileSystem.readAsStringAsync.mockResolvedValue(csvContent);
+      const runAsync = jest.fn().mockResolvedValue({ lastInsertRowId: 1 });
+      mockDb.executeTransaction.mockImplementation(async (callback) => {
+        await callback({ runAsync, getAllAsync: jest.fn().mockResolvedValue([]) });
+      });
+
+      await BackupRestore.importBackup();
+
+      const byKey = Object.fromEntries(runAsync.mock.calls
+        .filter(([sql]) => sql.startsWith('INSERT OR REPLACE INTO app_metadata'))
+        .map(([, params]) => [params[0], params]));
+
+      expect(byKey.theme_preference).toEqual(['theme_preference', 'dark', '2024-01-01T00:00:00.000Z']);
+      expect(byKey.accent_preference).toEqual(['accent_preference', 'emerald', '2024-01-02T00:00:00.000Z']);
     });
   });
 

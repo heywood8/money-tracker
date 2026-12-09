@@ -14,7 +14,8 @@
 
 jest.unmock('../../app/contexts/ThemeColorsContext');
 
-import { lightTheme, darkTheme } from '../../app/contexts/ThemeColorsContext';
+import { paletteFor } from '../../app/contexts/ThemeColorsContext';
+import { ACCENT_IDS, accentPaperColors } from '../../app/styles/accentPresets';
 import { selectionTint } from '../../app/utils/colorUtils';
 
 /** WCAG 2.1 minimum for normal-size text. */
@@ -63,10 +64,11 @@ const contrast = (a, b) => {
 // use `inputBackground`, the language cards `surface`.
 const CHIP_BACKGROUNDS = (colors) => [colors.inputBackground, colors.surface];
 
-const THEMES = [
-  ['light', lightTheme.colors],
-  ['dark', darkTheme.colors],
-];
+// Every accent preset in both schemes. The floors below are not a property of
+// the default blue: a user can pick any preset, so each must clear them.
+const THEMES = ACCENT_IDS.flatMap((id) => (
+  ['light', 'dark'].map((scheme) => [`${id} / ${scheme}`, id, scheme, paletteFor(scheme, id)])
+));
 
 describe('palette contrast (#1710)', () => {
   // Sanity check on the maths itself: black on white is exactly 21:1.
@@ -74,7 +76,12 @@ describe('palette contrast (#1710)', () => {
     expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);
   });
 
-  describe.each(THEMES)('%s theme', (name, colors) => {
+  it('covers every preset in both schemes', () => {
+    expect(ACCENT_IDS).toEqual(['blue', 'emerald', 'violet', 'graphite', 'amber']);
+    expect(THEMES).toHaveLength(ACCENT_IDS.length * 2);
+  });
+
+  describe.each(THEMES)('%s', (label, id, name, colors) => {
     it('selected chip text clears AA against its tinted fill', () => {
       // `primaryStrong`, not `primary`: the accent itself only reaches ~3.4:1
       // on its own tint, so the tinted-chip pattern needed a text tone of its
@@ -114,9 +121,52 @@ describe('palette contrast (#1710)', () => {
       }
     });
 
-    // The regression itself: what the chips used to do.
+    // The accent is drawn as a line, an icon, a link and a border straight on
+    // the page and card surfaces, so it owes the non-text floor there too.
+    it('accent clears the 3:1 floor against the surfaces it is drawn on', () => {
+      for (const surface of [colors.surface, colors.background, colors.card]) {
+        expect(contrast(colors.primary, surface)).toBeGreaterThanOrEqual(3);
+      }
+    });
+
+    // `selected` is the flat fill behind a pressed or active row, under ordinary
+    // body text.
+    it('body text clears AA against the selected-row fill', () => {
+      expect(contrast(colors.text, colors.selected)).toBeGreaterThanOrEqual(AA_NORMAL);
+    });
+
+    it('selected-row fill is distinguishable from the surface it sits on', () => {
+      expect(contrast(colors.selected, colors.surface)).toBeGreaterThan(1.1);
+    });
+
+    // Paper's tonal surfaces (a tonal button, a selected segment).
+    it('Paper container text clears AA against its container', () => {
+      const paper = accentPaperColors(id, name);
+      expect(contrast(paper.onPrimaryContainer, paper.primaryContainer)).toBeGreaterThanOrEqual(AA_NORMAL);
+    });
+
+    // Paper's contained button sets `onPrimary` text on `primary`. `primary` is
+    // tuned to be read as a line or a link on the page, not as a button fill, so
+    // white on it only reaches the 3:1 large-text floor in the light scheme (the
+    // default blue sits at ~4.0:1 there, and the new presets are no worse). The
+    // dark scheme flips to near-black ink on the lifted accent and holds AA. The
+    // default blue keeps the white it always had in both schemes (~2.6:1 on the
+    // dark #4da3ff, the problem this file's header describes) because it is
+    // byte-identical on purpose, so it is the one preset not held to this.
+    it('Paper onPrimary holds its floor against the accent', () => {
+      if (id === 'blue') return;
+      const paper = accentPaperColors(id, name);
+      const floor = name === 'dark' ? AA_NORMAL : 3;
+      expect(contrast(paper.onPrimary, colors.primary)).toBeGreaterThanOrEqual(floor);
+    });
+  });
+
+  // The regression itself: what the chips used to do. A property of the blue
+  // alone — a darker accent (graphite) legitimately carries white at AA, which is
+  // exactly why the other presets are not asked to fail it.
+  describe.each(['light', 'dark'])('default blue, %s theme', (name) => {
     it('is why white on a solid accent was replaced', () => {
-      expect(contrast('#ffffff', colors.primary)).toBeLessThan(AA_NORMAL);
+      expect(contrast('#ffffff', paletteFor(name, 'blue').primary)).toBeLessThan(AA_NORMAL);
     });
   });
 });

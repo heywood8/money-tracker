@@ -3,6 +3,9 @@ import { queryFirst, executeQuery, queryAll } from './db';
 // Preference keys
 export const PREF_KEYS = {
   THEME: 'theme_preference',
+  // Id of the accent preset (app/styles/accentPresets.js). Absent or unknown
+  // means the default blue. Lives next to THEME so it travels with backups.
+  ACCENT: 'accent_preference',
   LANGUAGE: 'app_language',
   LAST_ACCOUNT: 'last_accessed_account_id',
   OPERATIONS_FILTERS: 'operations_active_filters',

@@ -4,6 +4,7 @@ import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
 import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, SPACING } from '../../styles/designTokens';
 import { CARD_SURFACE } from '../../styles/componentStyles';
+import { primarySeriesColor } from '../../styles/chartPalette';
 import { currentMonthKey, monthElapsedFraction } from '../../utils/monthUtils';
 
 /** Height of the flow bar, and the pill radius it is drawn with. */
@@ -138,10 +139,14 @@ const MonthSummaryCard = ({
 
   const segments = useMemo(() => {
     if (!flow || flow.total <= 0) return [];
+    // The bar is data: spent and committed sit beside the warning amber and the
+    // overspend red, so they keep the fixed series blue whatever accent is chosen
+    // (an amber accent here would be indistinguishable from "over-committed").
+    const planColor = primarySeriesColor(colors);
     return [
-      { key: 'spent', value: flow.spent, style: null, color: colors.primary },
+      { key: 'spent', value: flow.spent, style: null, color: planColor },
       { key: 'overspent', value: flow.overspent, style: null, color: colors.overspend },
-      { key: 'committed', value: flow.committed, style: styles.committed, color: colors.primary },
+      { key: 'committed', value: flow.committed, style: styles.committed, color: planColor },
       {
         key: 'over-committed',
         value: flow.overCommitted,
@@ -166,6 +171,8 @@ const MonthSummaryCard = ({
   const legend = useMemo(() => {
     if (!flow || flow.total <= 0) return [];
     const items = [];
+    // The legend keys the bar's colours, so it reads the same fixed blue.
+    const planColor = primarySeriesColor(colors);
     // Gated on the segment, not on having an actual: with nothing allocated the
     // whole actual is the overrun, and an entry reading "Spent 0" under a solid
     // dot would key a colour that is nowhere on the bar.
@@ -177,7 +184,7 @@ const MonthSummaryCard = ({
         // excess is the entry beside this one, and printing the full figure
         // here would count it twice under two dots that are drawn side by side.
         amount: minAmount(totals.actual, totals.allocated),
-        color: colors.primary,
+        color: planColor,
       });
     }
     if (flow.overspent > 0) {
@@ -202,7 +209,7 @@ const MonthSummaryCard = ({
         // which is what "still to spend" says and what the amount beside it means.
         label: flow.hasActual || flow.overCommitted > 0 ? t('budget_committed') : t('allocated'),
         amount: flow.hasActual ? Currency.subtract(ceiling, totals.actual) : ceiling,
-        color: colors.primary,
+        color: planColor,
         dim: true,
       });
     }

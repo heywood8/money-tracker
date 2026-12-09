@@ -24,7 +24,7 @@ import * as Currency from '../../services/currency';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { getJsonPreference, setJsonPreference, PREF_KEYS } from '../../services/PreferencesDB';
 import { isNetWorthSelection } from '../../services/BalanceHistorySource';
-import { balanceLineColors } from '../../styles/chartPalette';
+import { balanceLineColors, primarySeriesColor } from '../../styles/chartPalette';
 import { forecastMonthEndBalance } from '../../utils/spendingPrediction';
 import BalanceHistoryCalendarView from './BalanceHistoryCalendarView';
 import {
@@ -799,6 +799,8 @@ const BalanceChart = ({
   }).current;
   const { state: pressState, isActive } = useChartPressState(pressInit);
   const { state: transformState } = useChartTransformState();
+  // The balance line's own colour, not the accent: see primarySeriesColor.
+  const seriesColor = primarySeriesColor(colors);
 
   // Read the press flag inside the reaction rather than the x value alone. The
   // press state starts at x = 0 and the reaction fires once on mount, so an
@@ -889,7 +891,7 @@ const BalanceChart = ({
             <DeviationBand
               actualPoints={points.actual}
               normPoints={points.plainAvg}
-              color={colors.primary}
+              color={seriesColor}
             />
           )}
           {/* Gradient fill under the actual balance, fading to transparent at the axis. */}
@@ -903,7 +905,7 @@ const BalanceChart = ({
             <LinearGradient
               start={vec(0, chartBounds.top)}
               end={vec(0, chartBounds.bottom)}
-              colors={[toRgba(colors.primary, 0.35), toRgba(colors.primary, 0)]}
+              colors={[toRgba(seriesColor, 0.35), toRgba(seriesColor, 0)]}
             />
           </Area>
           {chartSeries.map((s) => (
@@ -927,7 +929,7 @@ const BalanceChart = ({
             <ChartCursor
               x={pressState.x.position}
               y={pressState.y.actual.position}
-              color={colors.primary}
+              color={seriesColor}
               top={chartBounds.top}
               bottom={chartBounds.bottom}
             />
@@ -1045,6 +1047,10 @@ const BalanceHistoryCard = ({
   // Comparison-line steps for the current mode — the legend dots below read from
   // the same object, so a swatch can never drift from the line it stands for.
   const chartLineColors = useMemo(() => balanceLineColors(colors), [colors]);
+  // The actual-balance line and its legend dot. Fixed per mode rather than
+  // `colors.primary`, so the line keeps the colour the comparison lines above
+  // were validated against whichever accent the user has picked.
+  const seriesColor = primarySeriesColor(colors);
 
   // No month selected = the whole-year view. Derived rather than passed so the
   // card cannot disagree with the data the hook loaded for the same period.
@@ -1083,7 +1089,7 @@ const BalanceHistoryCard = ({
       ? computeYearBalanceChart({
         balanceHistoryData,
         selectedYear,
-        primaryColor: colors.primary,
+        primaryColor: seriesColor,
         lineColors: chartLineColors,
         baselineColor: colors.border,
         thirdLine: effectiveThirdLine,
@@ -1094,13 +1100,13 @@ const BalanceHistoryCard = ({
         isCurrentMonth,
         selectedYear,
         selectedMonth,
-        primaryColor: colors.primary,
+        primaryColor: seriesColor,
         lineColors: chartLineColors,
         baselineColor: colors.border,
         thirdLine: effectiveThirdLine,
         showPlainAvg,
       })),
-    [isYearView, balanceHistoryData, spendingPrediction, isCurrentMonth, selectedYear, selectedMonth, colors.primary, colors.border, chartLineColors, effectiveThirdLine, showPlainAvg],
+    [isYearView, balanceHistoryData, spendingPrediction, isCurrentMonth, selectedYear, selectedMonth, seriesColor, colors.border, chartLineColors, effectiveThirdLine, showPlainAvg],
   );
 
   // yKeys drive Victory's shared y-domain (the always-present "zero" key keeps the
@@ -1367,7 +1373,7 @@ const BalanceHistoryCard = ({
                   {/* Actual + Forecast row (combined line) */}
                   <View style={styles.legendTableRow}>
                     <View style={styles.legendTableLabelCell}>
-                      <View style={[styles.legendDot, { backgroundColor: colors.primary }]} />
+                      <View style={[styles.legendDot, { backgroundColor: seriesColor }]} />
                       <Text style={[styles.legendTableLabel, { color: colors.text }]}>{t('actual') || 'Actual'}</Text>
                     </View>
                     <Text style={[styles.legendTableValue, { color: colors.text }]}>{formatCompact(chartComputed.maxBalance, currency, language)}</Text>

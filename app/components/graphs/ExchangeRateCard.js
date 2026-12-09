@@ -27,6 +27,7 @@ import { googleRateSearchUrl, rateChartTitle } from '../../services/ExchangeRate
 import { useTabFocused } from '../../contexts/TabFocusContext';
 import useOnForeground from '../../hooks/useOnForeground';
 import { withAlpha } from '../../utils/colorUtils';
+import { primarySeriesColor } from '../../styles/chartPalette';
 import { BUTTON_COMPACT, BUTTON_TEXT, CARD_SURFACE, SECTION_LABEL } from '../../styles/componentStyles';
 import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, HEIGHTS, ICON_SIZE, SPACING } from '../../styles/designTokens';
 
@@ -69,6 +70,8 @@ ScrubDot.propTypes = {
  */
 const RateChart = ({ data, axisLabels, colors, axisFont, language, yDecimals, onScrub }) => {
   const { state: pressState, isActive } = useChartPressState({ x: 0, y: { value: 0 } });
+  // The rate line is data, not chrome: it keeps its colour whatever accent is picked.
+  const lineColor = primarySeriesColor(colors);
 
   // Gated on the shared isActive, as on the balance card: the press state
   // starts at x = 0 and the reaction fires on mount, so an ungated one would
@@ -121,18 +124,18 @@ const RateChart = ({ data, axisLabels, colors, axisFont, language, yDecimals, on
             <LinearGradient
               start={vec(0, chartBounds.top)}
               end={vec(0, chartBounds.bottom)}
-              colors={[withAlpha(colors.primary, 0.3), withAlpha(colors.primary, 0)]}
+              colors={[withAlpha(lineColor, 0.3), withAlpha(lineColor, 0)]}
             />
           </Area>
           <Line
             points={points.value}
-            color={colors.primary}
+            color={lineColor}
             strokeWidth={2}
             curveType="monotoneX"
             animate={CHART_ANIMATION}
           />
           {isActive && (
-            <ScrubDot x={pressState.x.position} y={pressState.y.value.position} color={colors.primary} />
+            <ScrubDot x={pressState.x.position} y={pressState.y.value.position} color={lineColor} />
           )}
         </>
       )}

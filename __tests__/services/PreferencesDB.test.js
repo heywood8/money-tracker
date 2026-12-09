@@ -47,6 +47,10 @@ describe('PreferencesDB', () => {
       expect(PREF_KEYS.THEME).toBe('theme_preference');
     });
 
+    it('exports ACCENT key', async () => {
+      expect(PREF_KEYS.ACCENT).toBe('accent_preference');
+    });
+
     it('exports LANGUAGE key', async () => {
       expect(PREF_KEYS.LANGUAGE).toBe('app_language');
     });
@@ -62,6 +66,7 @@ describe('PreferencesDB', () => {
     it('has all expected keys', async () => {
       expect(Object.keys(PREF_KEYS)).toEqual([
         'THEME',
+        'ACCENT',
         'LANGUAGE',
         'LAST_ACCOUNT',
         'OPERATIONS_FILTERS',
