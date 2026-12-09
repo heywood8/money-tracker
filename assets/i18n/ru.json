@@ -836,5 +836,8 @@
   "widget_forecast_load_failed": "Не удалось загрузить счета",
   "widget_forecast_add_to_home": "Добавить виджет прогноза остатка",
   "widget_forecast_add_hint": "Остаток на каждом счёте к концу месяца при текущих тратах",
-  "nav_report_sent": "Отчёт о навигации отправлен"
+  "nav_report_sent": "Отчёт о навигации отправлен",
+  "operations_empty_title": "Здесь пока пусто",
+  "operations_empty_message": "Добавь первую трату, остальное я посчитаю сама",
+  "operations_empty_action": "Добавить операцию"
 }

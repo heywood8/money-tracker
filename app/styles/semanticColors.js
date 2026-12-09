@@ -45,4 +45,11 @@ export const BRAND = {
   // wave, and those two have to match the PNG she is drawn over exactly.
   ink: '#512e15',
   limb: '#f39746',
+  // The face-only mark (PennyFace), drawn without the disc behind it: a vertical
+  // coin gradient, the outline brown, and the one warm accent shared by the
+  // ponytail, the inner ring and the blush.
+  faceCoinTop: '#ffc47a',
+  faceCoinBottom: '#f2994f',
+  faceInk: '#5a3a1e',
+  faceAccent: '#e8884a',
 };

@@ -1,11 +1,13 @@
 import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import { Pressable, View, StyleSheet } from 'react-native';
 import { Text } from 'react-native-paper';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import PropTypes from 'prop-types';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
-import { FONT_SIZE, SPACING } from '../styles/designTokens';
+import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, SPACING } from '../styles/designTokens';
+import { BUTTON, BUTTON_TEXT } from '../styles/componentStyles';
+import PennyFace from './PennyFace';
 
 const ICON_SETS = {
   material: Icon,
@@ -30,12 +32,25 @@ const ICON_SETS = {
  *  - `fill` — an empty state that owns a whole list viewport centres itself in
  *    it (`flexGrow: 1`); one that sits inline in a scrolling panel, with other
  *    content above and below it, must take only the height it needs.
+ *
+ * Three more are for the one place where "nothing here" is the user's first
+ * minute with a screen rather than a dead end, and all three are off by default
+ * so every other host renders exactly as before:
+ *
+ *  - `mascot` — Penny's face in place of the icon.
+ *  - `title` — a line above the message, in the text colour (the message is the
+ *    muted one).
+ *  - `action` — `{ label, onPress, testID }`, a filled pill under the message.
  */
 const EmptyState = ({
   icon,
   iconSet = 'material',
   iconSize = 48,
+  mascot = false,
+  mascotSize = 120,
+  title,
   message,
+  action,
   fill = true,
   style,
   testID,
@@ -43,12 +58,35 @@ const EmptyState = ({
   const { colors } = useThemeColors();
   const IconComponent = ICON_SETS[iconSet];
 
+  let figure = null;
+  if (mascot) {
+    figure = <PennyFace size={mascotSize} testID={testID ? `${testID}-mascot` : 'empty-state-mascot'} />;
+  } else if (icon) {
+    figure = <IconComponent name={icon} size={iconSize} color={colors.mutedText} />;
+  }
+
   return (
     <View testID={testID} style={[styles.container, fill && styles.fill, style]}>
-      {icon ? (
-        <IconComponent name={icon} size={iconSize} color={colors.mutedText} />
+      {figure}
+      {title ? (
+        <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
       ) : null}
       <Text style={[styles.message, { color: colors.mutedText }]}>{message}</Text>
+      {action ? (
+        <Pressable
+          testID={action.testID}
+          onPress={action.onPress}
+          accessibilityRole="button"
+          accessibilityLabel={action.label}
+          style={({ pressed }) => [
+            styles.action,
+            { backgroundColor: colors.primaryFill },
+            pressed && styles.actionPressed,
+          ]}
+        >
+          <Text style={[styles.actionText, { color: colors.onPrimaryFill }]}>{action.label}</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 };
@@ -57,13 +95,33 @@ EmptyState.propTypes = {
   icon: PropTypes.string,
   iconSet: PropTypes.oneOf(['material', 'ionicons']),
   iconSize: PropTypes.number,
+  mascot: PropTypes.bool,
+  mascotSize: PropTypes.number,
+  title: PropTypes.node,
   message: PropTypes.node.isRequired,
+  action: PropTypes.shape({
+    label: PropTypes.string.isRequired,
+    onPress: PropTypes.func.isRequired,
+    testID: PropTypes.string,
+  }),
   fill: PropTypes.bool,
   style: PropTypes.oneOfType([PropTypes.object, PropTypes.array]),
   testID: PropTypes.string,
 };
 
 const styles = StyleSheet.create({
+  action: {
+    ...BUTTON,
+    borderRadius: BORDER_RADIUS.pill,
+    marginTop: SPACING.sm,
+    paddingHorizontal: SPACING.xxl,
+  },
+  actionPressed: {
+    opacity: 0.85,
+  },
+  actionText: {
+    ...BUTTON_TEXT,
+  },
   container: {
     alignItems: 'center',
     gap: SPACING.md,
@@ -76,6 +134,11 @@ const styles = StyleSheet.create({
   message: {
     fontSize: FONT_SIZE.md,
     lineHeight: 20,
+    textAlign: 'center',
+  },
+  title: {
+    fontSize: FONT_SIZE.xl,
+    fontWeight: FONT_WEIGHT.bold,
     textAlign: 'center',
   },
 });

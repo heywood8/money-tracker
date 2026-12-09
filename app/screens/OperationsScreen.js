@@ -1925,6 +1925,45 @@ const OperationsScreen = () => {
     setQuickAddExpanded(true);
   }, [quickAddExpanded, scrollToTop, clearQuickAddDate]);
 
+  // The user has no operations at all — not "none match this search". Everything
+  // that decides between the first-run welcome and the plain empty message reads
+  // this one value, so the welcome and the + button can never both be missing.
+  //
+  // `hasMoreOperations` is part of it on purpose. The unfiltered list opens on
+  // the current week, so an empty first page only means "nothing this week" until
+  // the list has paged back and found the ledger's start; a returning user whose
+  // last entry is a fortnight old would otherwise be welcomed as a newcomer for
+  // the length of one query. It reads the rows the list shows (visibleOperations),
+  // so the last row of a delete still inside its undo window already counts as
+  // gone, and Undo takes the welcome away again.
+  //
+  // The rows must also be the ones loaded for the filters now in force
+  // (`resultsFilters`). Clearing a search that found nothing flips
+  // `hasActiveSearch` at once, while the rows and `hasMoreOperations` are still
+  // the empty, fully-loaded answer to the old search until the reload lands; read
+  // alone, that moment would welcome a user with years of history as a newcomer.
+  const ledgerEmpty = !hasActiveSearch
+    && !listLoading
+    && !hasMoreOperations
+    && resultsFilters === activeFilters
+    && visibleOperations.length === 0;
+
+  // The + button exists only with the panel setting off, and not while search or
+  // a review deck owns the panel. Where it exists, the welcome's own button takes
+  // its place: two buttons for the same form, one tap apart, are one too many.
+  // Once the form is open the welcome's button has nothing left to open, and the
+  // + button comes back as the way to close it.
+  const fabAvailable = !showQuickAddPanel && !isSearchOpen && !hasSuggestions;
+  const welcomeButtonVisible = fabAvailable && ledgerEmpty && !quickAddExpanded;
+  const fabVisible = fabAvailable && !welcomeButtonVisible;
+
+  // Opens the same form the + button does, but never closes it: a button that
+  // says "Add operation" must not do the opposite on the second tap.
+  const handleAddFirstOperation = useCallback(() => {
+    scrollToTop();
+    setQuickAddExpanded(true);
+  }, [scrollToTop]);
+
   // A tapped "transactions to review" notification lands here (SimpleTabs switches
   // to this tab on the same event): put the suggestion deck in front of the user
   // instead of sending them to settings. Search is closed first — the quick-add
@@ -2155,6 +2194,8 @@ const OperationsScreen = () => {
         pendingSuggestions={pendingSuggestions}
         onApplySuggestion={handleApplySuggestion}
         onDismissSuggestion={handleDismissSuggestion}
+        firstRun={ledgerEmpty}
+        onAddFirstOperation={welcomeButtonVisible ? handleAddFirstOperation : undefined}
       />
 
       {/* Floating undo snackbar — pinned above the tab bar, OUTSIDE the list, so
@@ -2270,9 +2311,10 @@ const OperationsScreen = () => {
           is off — with the panel pinned there is nothing for it to do — and it
           steps aside while search or a suggestion deck owns the panel (the deck
           covers the form even when the panel is pinned open, so there is nothing
-          to summon underneath it). The icon states what the next tap does rather
-          than what the button is. */}
-      {!showQuickAddPanel && !isSearchOpen && !hasSuggestions && (
+          to summon underneath it), and for the first-run welcome's own button
+          (see fabVisible). The icon states what the next tap does rather than
+          what the button is. */}
+      {fabVisible && (
         // The wrapper is what lifts: translating a full-bleed, touch-transparent
         // layer moves the button inside it without disturbing anything else.
         <Animated.View style={[StyleSheet.absoluteFill, animatedFabStyle]} pointerEvents="box-none">

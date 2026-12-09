@@ -111,7 +111,8 @@ describe('OperationsContext', () => {
 
       expect(result.current.operations).toEqual([]);
       expect(result.current.loadingMore).toBe(false);
-      expect(result.current.hasMoreOperations).toBe(true);
+      // Nothing this week and (per the default mock) nothing older: known empty.
+      expect(result.current.hasMoreOperations).toBe(false);
       expect(result.current.addOperation).toBeDefined();
       expect(result.current.updateOperation).toBeDefined();
       expect(result.current.deleteOperation).toBeDefined();
@@ -162,6 +163,51 @@ describe('OperationsContext', () => {
       });
 
       expect(result.current.operations).toEqual([]);
+      expect(result.current.hasMoreOperations).toBe(false);
+    });
+
+    it('keeps paging when this week is empty but older operations exist', async () => {
+      OperationsDB.getOperationsByWeekOffset.mockResolvedValue([]);
+      OperationsDB.getNextOldestOperation.mockResolvedValue({ id: 9, date: '2025-11-01' });
+
+      const { result } = await renderHook(() => useOperations(), { wrapper });
+
+      await waitFor(() => {
+        expect(result.current.loading).toBe(false);
+      });
+
+      expect(OperationsDB.getNextOldestOperation).toHaveBeenCalledTimes(1);
+      expect(result.current.operations).toEqual([]);
+      expect(result.current.hasMoreOperations).toBe(true);
+    });
+
+    it('keeps paging when the probe for older operations fails', async () => {
+      OperationsDB.getOperationsByWeekOffset.mockResolvedValue([]);
+      OperationsDB.getNextOldestOperation.mockRejectedValue(new Error('probe failed'));
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+      const { result } = await renderHook(() => useOperations(), { wrapper });
+
+      await waitFor(() => {
+        expect(result.current.loading).toBe(false);
+      });
+
+      expect(result.current.hasMoreOperations).toBe(true);
+      warn.mockRestore();
+    });
+
+    it('does not probe when the first week has rows', async () => {
+      OperationsDB.getOperationsByWeekOffset.mockResolvedValue([
+        { id: 1, type: 'expense', amount: '100', date: '2025-12-05', accountId: 'acc1' },
+      ]);
+
+      const { result } = await renderHook(() => useOperations(), { wrapper });
+
+      await waitFor(() => {
+        expect(result.current.loading).toBe(false);
+      });
+
+      expect(OperationsDB.getNextOldestOperation).not.toHaveBeenCalled();
       expect(result.current.hasMoreOperations).toBe(true);
     });
 

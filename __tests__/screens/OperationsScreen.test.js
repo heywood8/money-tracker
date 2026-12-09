@@ -162,6 +162,8 @@ jest.mock('../../app/components/operations/OperationsList', () => {
       onApplySuggestion: props.onApplySuggestion,
       onDismissSuggestion: props.onDismissSuggestion,
       groupedOperations: props.groupedOperations,
+      firstRun: props.firstRun,
+      onAddFirstOperation: props.onAddFirstOperation,
     }, props.headerComponent);
   });
 });
@@ -374,6 +376,18 @@ jest.mock('../../app/components/operations/OperationActionMenu', () => {
     return React.createElement('OperationActionMenu', { testID: 'operation-action-menu', ...props });
   };
 });
+
+// One entry already in the ledger, for tests about everything except a ledger
+// that has none.
+const EXISTING_OPERATION = {
+  id: 'op-existing',
+  type: 'expense',
+  amount: '10',
+  accountId: 'acc-1',
+  categoryId: 'cat-1',
+  date: '2026-09-01',
+  description: null,
+};
 
 describe('OperationsScreen', () => {
   beforeEach(() => {
@@ -1550,8 +1564,11 @@ describe('OperationsScreen', () => {
         visibleAccounts: [{ id: 'acc-1', currency: 'USD' }],
         loading: false,
       });
+      // A ledger with one entry: with none at all the screen shows the first-run
+      // welcome, whose button replaces the + button these tests drive (that
+      // swap has its own describe below).
       useOperationsData.mockReturnValue({
-        operations: [], loading: false, loadingMore: false, hasMoreOperations: false,
+        operations: [EXISTING_OPERATION], loading: false, loadingMore: false, hasMoreOperations: false,
       });
       useOperationsActions.mockReturnValue({
         deleteOperation: jest.fn(),
@@ -4222,6 +4239,7 @@ describe('OperationsScreen', () => {
     const { useLocalization } = require('../../app/contexts/LocalizationContext');
 
     const { useSearch } = require('../../app/contexts/SearchContext');
+    const { useOperationsData } = require('../../app/contexts/OperationsDataContext');
     const searchClosed = () => ({
       searchMode: 'collapsed',
       filtersExpanded: false,
@@ -4234,6 +4252,11 @@ describe('OperationsScreen', () => {
 
     const setPanelSetting = (showQuickAddPanel) => {
       useDisplaySettings.mockReturnValue({ showQuickAddPanel });
+      // One entry in the ledger: an empty one swaps the + button for the
+      // first-run welcome's own (covered in 'First-run welcome' below).
+      useOperationsData.mockReturnValue({
+        operations: [EXISTING_OPERATION], loading: false, loadingMore: false, hasMoreOperations: false,
+      });
       // An earlier test in this file may have left search open, which collapses
       // the panel and hides the button regardless of the setting, or left a
       // prefixing `t` behind, which would show up in the button's label.
@@ -4246,6 +4269,9 @@ describe('OperationsScreen', () => {
       useDisplaySettings.mockReturnValue({});
       useSearch.mockReturnValue({ registerSearchHandler: jest.fn(), openSearch: jest.fn() });
       useLocalization.mockReturnValue({ t: (key) => key, language: 'en' });
+      useOperationsData.mockReturnValue({
+        operations: [], loading: false, loadingMore: false, hasMoreOperations: false,
+      });
       require('../../app/hooks/usePendingOperationSuggestions').default.mockReturnValue({
         suggestions: [],
         committingIds: {},
@@ -4519,6 +4545,227 @@ describe('OperationsScreen', () => {
       const { queryByTestId } = await render(<OperationsScreen />);
 
       expect(queryByTestId('quick-add-fab')).toBeNull();
+    });
+  });
+
+  // A user with no operations at all is welcomed by Penny with a button that
+  // opens the same form the + button does, and the + button steps aside for it.
+  // A search that merely finds nothing keeps the plain message and the + button.
+  describe('First-run welcome', () => {
+    const { useDisplaySettings } = require('../../app/contexts/DisplaySettingsContext');
+    const { useOperationsData } = require('../../app/contexts/OperationsDataContext');
+    const { useAccountsData } = require('../../app/contexts/AccountsDataContext');
+    const { useSearch } = require('../../app/contexts/SearchContext');
+    const usePendingOperationSuggestions = require('../../app/hooks/usePendingOperationSuggestions').default;
+
+    const searchClosed = () => ({
+      searchMode: 'collapsed',
+      filtersExpanded: false,
+      openSearch: jest.fn(),
+      closeSearch: jest.fn(),
+      reopenSearch: jest.fn(),
+      toggleFilters: jest.fn(),
+      registerSearchHandler: jest.fn(),
+    });
+
+    const ledger = (overrides = {}) => ({
+      operations: [],
+      loading: false,
+      loadingMore: false,
+      hasMoreOperations: false,
+      hasActiveSearch: false,
+      ...overrides,
+    });
+
+    // The + button exists only with the panel setting off, so that is the
+    // default here; the pinned case says so explicitly.
+    const mount = async ({ panel = false, data = {}, search = searchClosed() } = {}) => {
+      const OperationsScreen = require('../../app/screens/OperationsScreen').default;
+      useDisplaySettings.mockReturnValue({ showQuickAddPanel: panel });
+      useOperationsData.mockReturnValue(ledger(data));
+      useSearch.mockReturnValue(search);
+      return render(<OperationsScreen />);
+    };
+
+    const listProps = (utils) => utils.getByTestId('operations-list').props;
+
+    afterEach(() => {
+      useDisplaySettings.mockReturnValue({});
+      useSearch.mockReturnValue({ registerSearchHandler: jest.fn(), openSearch: jest.fn() });
+      useOperationsData.mockReturnValue(ledger());
+      useAccountsData.mockReturnValue({ accounts: [], visibleAccounts: [], loading: false });
+      usePendingOperationSuggestions.mockReturnValue({
+        suggestions: [],
+        committingIds: {},
+        saveErrors: {},
+        choices: {},
+        setChoice: jest.fn(),
+        reload: jest.fn(),
+        refresh: jest.fn(),
+        accept: jest.fn(),
+        dismiss: jest.fn(),
+      });
+    });
+
+    it('welcomes a user with no operations at all, with a button, and hides the + button', async () => {
+      const utils = await mount();
+
+      expect(listProps(utils).firstRun).toBe(true);
+      expect(typeof listProps(utils).onAddFirstOperation).toBe('function');
+      expect(utils.queryByTestId('quick-add-fab')).toBeNull();
+    });
+
+    it('the button opens the form the + button opens, and the + button comes back to close it', async () => {
+      const utils = await mount();
+      mockScrollToOffset.mockClear();
+
+      await act(async () => { listProps(utils).onAddFirstOperation(); });
+
+      // The list is brought to the top, where the form is.
+      expect(mockScrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
+      // The form is open, so the welcome has no button left to offer and the
+      // + button is the way to close it.
+      expect(listProps(utils).onAddFirstOperation).toBeUndefined();
+      expect(utils.getByTestId('quick-add-fab').props.accessibilityLabel).toBe('close');
+      // Still the welcome: nothing has been added yet.
+      expect(listProps(utils).firstRun).toBe(true);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('quick-add-fab')); });
+
+      expect(typeof listProps(utils).onAddFirstOperation).toBe('function');
+      expect(utils.queryByTestId('quick-add-fab')).toBeNull();
+    });
+
+    it('the first operation ends the welcome and brings the + button back', async () => {
+      const utils = await mount();
+      expect(listProps(utils).firstRun).toBe(true);
+
+      const OperationsScreen = require('../../app/screens/OperationsScreen').default;
+      useOperationsData.mockReturnValue(ledger({ operations: [EXISTING_OPERATION] }));
+      await utils.rerender(<OperationsScreen />);
+
+      expect(listProps(utils).firstRun).toBe(false);
+      expect(listProps(utils).onAddFirstOperation).toBeUndefined();
+      expect(utils.getByTestId('quick-add-fab')).toBeTruthy();
+    });
+
+    it('with the panel pinned open the welcome has no button: the form is already above it', async () => {
+      const utils = await mount({ panel: true });
+
+      expect(listProps(utils).firstRun).toBe(true);
+      expect(listProps(utils).onAddFirstOperation).toBeUndefined();
+      expect(utils.queryByTestId('quick-add-fab')).toBeNull();
+    });
+
+    it('keeps the plain message and the + button when a search finds nothing', async () => {
+      const utils = await mount({ data: { hasActiveSearch: true } });
+
+      expect(listProps(utils).firstRun).toBe(false);
+      expect(listProps(utils).onAddFirstOperation).toBeUndefined();
+      expect(utils.getByTestId('quick-add-fab')).toBeTruthy();
+    });
+
+    it('does not welcome anyone while the operations are still loading', async () => {
+      const utils = await mount({ data: { loading: true, hasMoreOperations: true } });
+
+      expect(listProps(utils).firstRun).toBe(false);
+      expect(listProps(utils).onAddFirstOperation).toBeUndefined();
+      expect(utils.getByTestId('quick-add-fab')).toBeTruthy();
+    });
+
+    it('does not welcome a user whose search was just cleared, before the full list has reloaded', async () => {
+      // The search is gone (hasActiveSearch false) but the rows are still the
+      // empty answer to it: they were loaded for other filters than the ones now
+      // in force.
+      const utils = await mount({
+        data: { activeFilters: { searchText: '' }, resultsFilters: { searchText: 'zzz' } },
+      });
+
+      expect(listProps(utils).firstRun).toBe(false);
+      expect(listProps(utils).onAddFirstOperation).toBeUndefined();
+      expect(utils.getByTestId('quick-add-fab')).toBeTruthy();
+    });
+
+    it('does not welcome anyone while the accounts are still loading', async () => {
+      useAccountsData.mockReturnValue({ accounts: [], visibleAccounts: [], loading: true });
+      const utils = await mount();
+
+      expect(listProps(utils).firstRun).toBe(false);
+      expect(utils.getByTestId('quick-add-fab')).toBeTruthy();
+    });
+
+    it('does not welcome a returning user whose recent weeks are empty but whose history is not', async () => {
+      // The unfiltered list opens on the current week; hasMoreOperations stays
+      // true until it has paged back to the start of the ledger.
+      const utils = await mount({ data: { hasMoreOperations: true } });
+
+      expect(listProps(utils).firstRun).toBe(false);
+      expect(utils.getByTestId('quick-add-fab')).toBeTruthy();
+    });
+
+    it('offers no button while a review deck is up: the deck is what is waiting for an answer', async () => {
+      usePendingOperationSuggestions.mockReturnValue({
+        suggestions: [{ id: 's-1', amount: '10', currency: 'USD', type: 'expense', merchant: 'Shop' }],
+        committingIds: {},
+        saveErrors: {},
+        choices: {},
+        setChoice: jest.fn(),
+        reload: jest.fn(),
+        refresh: jest.fn(),
+        accept: jest.fn(),
+        dismiss: jest.fn(),
+      });
+      const utils = await mount();
+
+      expect(listProps(utils).onAddFirstOperation).toBeUndefined();
+      expect(utils.queryByTestId('quick-add-fab')).toBeNull();
+    });
+
+    it('offers no button while search is open: search owns the top of the screen', async () => {
+      const utils = await mount({ search: { ...searchClosed(), searchMode: 'open' } });
+
+      expect(listProps(utils).onAddFirstOperation).toBeUndefined();
+      expect(utils.queryByTestId('quick-add-fab')).toBeNull();
+    });
+
+    describe('after deleting the last operation', () => {
+      const ONLY = { id: 'op-only', type: 'expense', amount: '10.00', accountId: 'acc-1', date: '2024-01-15' };
+
+      beforeEach(() => {
+        jest.useFakeTimers();
+        // Resolve the bar's animations synchronously, as the delete tests do.
+        jest.spyOn(Animated, 'timing').mockImplementation(() => ({
+          start: (cb) => { if (cb) cb({ finished: true }); },
+        }));
+      });
+
+      afterEach(() => {
+        Animated.timing.mockRestore();
+        jest.useRealTimers();
+      });
+
+      it('shows the welcome and its button beside the undo bar, and Undo takes it away', async () => {
+        const accounts = [{ id: 'acc-1', name: 'Cash', balance: '1000.00', currency: 'USD' }];
+        useAccountsData.mockReturnValue({ accounts, visibleAccounts: accounts, loading: false });
+        const utils = await mount({ data: { operations: [ONLY] } });
+        expect(listProps(utils).firstRun).toBe(false);
+        expect(utils.getByTestId('quick-add-fab')).toBeTruthy();
+
+        await act(async () => { utils.getByTestId('operation-modal').props.onDelete(ONLY); });
+
+        // The ledger reads as empty the moment the row is hidden, with the undo
+        // bar up and a button to add one — the + button is not needed twice.
+        expect(utils.getByTestId('undo-snackbar')).toBeTruthy();
+        expect(listProps(utils).firstRun).toBe(true);
+        expect(typeof listProps(utils).onAddFirstOperation).toBe('function');
+        expect(utils.queryByTestId('quick-add-fab')).toBeNull();
+
+        await act(async () => { fireEvent.press(utils.getByLabelText('undo')); });
+
+        expect(listProps(utils).firstRun).toBe(false);
+        expect(listProps(utils).onAddFirstOperation).toBeUndefined();
+        expect(utils.getByTestId('quick-add-fab')).toBeTruthy();
+      });
     });
   });
 

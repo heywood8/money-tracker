@@ -836,5 +836,8 @@
   "widget_forecast_load_failed": "Impossibile caricare i conti",
   "widget_forecast_add_to_home": "Aggiungi widget previsione saldo",
   "widget_forecast_add_hint": "Il saldo di ogni conto a fine mese al ritmo di spesa attuale",
-  "nav_report_sent": "Report di navigazione inviato"
+  "nav_report_sent": "Report di navigazione inviato",
+  "operations_empty_title": "Qui non c'è ancora niente",
+  "operations_empty_message": "Aggiungi la tua prima spesa, ai conti penso io.",
+  "operations_empty_action": "Aggiungi operazione"
 }

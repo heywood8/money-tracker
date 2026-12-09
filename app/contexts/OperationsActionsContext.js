@@ -158,6 +158,21 @@ export const OperationsActionsProvider = ({ children }) => {
         allDatesLoaded = true;
       } else {
         operationsData = await OperationsDB.getOperationsByWeekOffset(0);
+        // An empty current week says nothing about the ledger: it may start a
+        // fortnight back. Ask once whether anything older exists, so a ledger
+        // that is empty is KNOWN to be (hasMoreOperations false) from the first
+        // load, rather than once the list has happened to fire onEndReached
+        // again — which it does not do on every reload of an empty list. The
+        // first-run welcome on the Operations screen reads exactly that.
+        if (operationsData.length === 0) {
+          try {
+            const older = await OperationsDB.getNextOldestOperation(formatLocalDate(new Date()));
+            allDatesLoaded = !older;
+          } catch (probeError) {
+            // Not knowing is safe: the list pages back on its own as before.
+            console.warn('Failed to probe for older operations:', probeError);
+          }
+        }
       }
 
       // Check if this request is still the latest (ignore stale results)

@@ -836,5 +836,8 @@
   "widget_forecast_load_failed": "Could not load your accounts",
   "widget_forecast_add_to_home": "Add balance forecast widget",
   "widget_forecast_add_hint": "Each account’s balance at month end at its current spending rate",
-  "nav_report_sent": "Navigation report sent"
+  "nav_report_sent": "Navigation report sent",
+  "operations_empty_title": "Nothing here yet",
+  "operations_empty_message": "Add your first expense and I'll do the math.",
+  "operations_empty_action": "Add operation"
 }

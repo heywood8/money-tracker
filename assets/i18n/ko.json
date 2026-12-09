@@ -836,5 +836,8 @@
   "widget_forecast_load_failed": "계정을 불러오지 못했습니다",
   "widget_forecast_add_to_home": "잔액 예측 위젯 추가",
   "widget_forecast_add_hint": "현재 지출 속도 기준 각 계정의 월말 잔액",
-  "nav_report_sent": "탐색 보고서를 보냈습니다"
+  "nav_report_sent": "탐색 보고서를 보냈습니다",
+  "operations_empty_title": "아직 아무것도 없어요",
+  "operations_empty_message": "첫 지출을 추가해 보세요. 계산은 제가 할게요.",
+  "operations_empty_action": "거래 추가"
 }
