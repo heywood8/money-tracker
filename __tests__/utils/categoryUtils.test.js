@@ -1,6 +1,43 @@
-import { getCategoryColorSlot, getCategoryDisplayName, getCategoryNames } from '../../app/utils/categoryUtils';
+import { expandCategoryIds, getCategoryColorSlot, getCategoryDisplayName, getCategoryNames } from '../../app/utils/categoryUtils';
 
 describe('categoryUtils', () => {
+  describe('expandCategoryIds', () => {
+    const tree = [
+      { id: 'food', parentId: null },
+      { id: 'groceries', parentId: 'food' },
+      { id: 'cafe', parentId: 'food' },
+      { id: 'organic', parentId: 'groceries' },
+      { id: 'transport', parentId: null },
+    ];
+
+    it('adds children and grandchildren after the picked id', () => {
+      expect(expandCategoryIds(['food'], tree)).toEqual(['food', 'groceries', 'cafe', 'organic']);
+    });
+
+    it('keeps a leaf as it is', () => {
+      expect(expandCategoryIds(['cafe'], tree)).toEqual(['cafe']);
+    });
+
+    it('lists an id once when a picked folder already holds another pick', () => {
+      expect(expandCategoryIds(['groceries', 'food'], tree))
+        .toEqual(['groceries', 'food', 'organic', 'cafe']);
+    });
+
+    it('keeps an id that is not in the tree', () => {
+      expect(expandCategoryIds(['deleted'], tree)).toEqual(['deleted']);
+    });
+
+    it('returns an empty list for no ids', () => {
+      expect(expandCategoryIds([], tree)).toEqual([]);
+      expect(expandCategoryIds(undefined, tree)).toEqual([]);
+    });
+
+    it('survives a parent cycle', () => {
+      const cyclic = [{ id: 'a', parentId: 'b' }, { id: 'b', parentId: 'a' }];
+      expect(expandCategoryIds(['a'], cyclic)).toEqual(['a', 'b']);
+    });
+  });
+
   describe('getCategoryDisplayName', () => {
     const mockT = (key) => key; // Simple mock translation function
 

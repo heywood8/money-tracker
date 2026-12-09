@@ -68,6 +68,42 @@ export const getCategoryNames = (categoryId, categories, t) => {
 };
 
 /**
+ * The given category ids plus every descendant of each, at any depth.
+ *
+ * A folder holds no operations of its own in the search's sense: filtering by
+ * "Food" has to match what is filed under Groceries and Cafe too. The ids the
+ * caller passed keep their order and come first; descendants follow, each id
+ * once. An id that is not in the tree is kept as it is (the category may have
+ * been deleted since the filter was set), and a parent cycle cannot loop.
+ *
+ * @param {Array<string>} categoryIds - ids the user picked
+ * @param {Array} categories - Array of all categories
+ * @returns {Array<string>}
+ */
+export const expandCategoryIds = (categoryIds, categories) => {
+  if (!categoryIds || categoryIds.length === 0) return [];
+  const childrenByParent = new Map();
+  for (const category of categories || []) {
+    if (category.parentId == null) continue;
+    const siblings = childrenByParent.get(category.parentId);
+    if (siblings) siblings.push(category.id);
+    else childrenByParent.set(category.parentId, [category.id]);
+  }
+
+  const seen = new Set(categoryIds);
+  const result = [...seen];
+  for (let i = 0; i < result.length; i++) {
+    for (const childId of childrenByParent.get(result[i]) || []) {
+      if (!seen.has(childId)) {
+        seen.add(childId);
+        result.push(childId);
+      }
+    }
+  }
+  return result;
+};
+
+/**
  * Stable colour slot for a category.
  *
  * A chart never mixes levels — it shows one set of siblings at a time (the root

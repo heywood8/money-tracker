@@ -68,6 +68,8 @@ export const OperationsActionsProvider = ({ children }) => {
     hasNewerOperations,
     searchTypes,
     searchCategoryIds,
+    expandedCategoryIds,
+    expandCategoryFilterIds,
   } = useOperationsData();
 
   // Request ID counter to handle race conditions in loadInitialOperations
@@ -89,23 +91,36 @@ export const OperationsActionsProvider = ({ children }) => {
   // `activeFilters` itself because that object is persisted verbatim.
   const searchTypesRef = useRef(searchTypes);
   const searchCategoryIdsRef = useRef(searchCategoryIds);
+  const expandCategoryFilterIdsRef = useRef(expandCategoryFilterIds);
   useEffect(() => {
     searchTypesRef.current = searchTypes;
     searchCategoryIdsRef.current = searchCategoryIds;
-  }, [searchTypes, searchCategoryIds]);
+    expandCategoryFilterIdsRef.current = expandCategoryFilterIds;
+  }, [searchTypes, searchCategoryIds, expandCategoryFilterIds]);
 
   // Add those matches to a filter object on its way to the database. SQL cannot
   // fold a translated type label, and it reaches only one level up the category
   // tree; the in-memory pass in OperationsDataContext can narrow the rows SQL
   // returned but never add to them, so without this a search for "transfer" /
   // "перевод", or for a grandparent folder's name, would come back empty.
+  //
+  // The category FILTER gets the same treatment: a picked folder is sent as the
+  // folder plus all its descendants. Only the copy handed to SQL is expanded;
+  // the user's own `categoryIds` stay as picked.
   const withLocalMatches = useCallback((filters) => {
     const types = searchTypesRef.current;
     const categoryIds = searchCategoryIdsRef.current;
-    if ((!types || types.length === 0) && (!categoryIds || categoryIds.length === 0)) {
-      return filters;
-    }
-    return { ...filters, searchTypes: types, searchCategoryIds: categoryIds };
+    const hasTypes = types && types.length > 0;
+    const hasCategories = categoryIds && categoryIds.length > 0;
+    const expanded = filters.categoryIds && filters.categoryIds.length > 0
+      ? expandCategoryFilterIdsRef.current(filters.categoryIds)
+      : null;
+    if (!hasTypes && !hasCategories && !expanded) return filters;
+    return {
+      ...filters,
+      ...(expanded ? { categoryIds: expanded } : {}),
+      ...(hasTypes || hasCategories ? { searchTypes: types, searchCategoryIds: categoryIds } : {}),
+    };
   }, []);
 
   // Refs mirroring the churning data/pagination state. Reading these inside the
@@ -372,7 +387,10 @@ export const OperationsActionsProvider = ({ children }) => {
   // language and the category tree, and a provider that hands down a fresh `t`
   // or `categories` on each render would otherwise make them new arrays every
   // render — and this effect reloads, which re-renders, which reloads.
-  const localMatchesKey = `${searchTypes.join('|')}\u0000${searchCategoryIds.join('|')}`;
+  // The expanded category filter belongs here too: a category added to a picked
+  // folder, or the tree finishing its load, changes what the filter reaches
+  // without touching `activeFilters`.
+  const localMatchesKey = `${searchTypes.join('|')}\u0000${searchCategoryIds.join('|')}\u0000${expandedCategoryIds.join('|')}`;
   const prevLocalMatchesKeyRef = useRef(localMatchesKey);
   useEffect(() => {
     if (isFirstSearchEffectRef.current) {
