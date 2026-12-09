@@ -323,13 +323,23 @@ export const OperationsDataProvider = ({ children }) => {
     [accountCurrenciesKey],
   );
 
-  // What the matching operations add up to. While a search is active the loaded
-  // list is the whole match set (every filtered load fetches all matching rows),
-  // so summing `filteredOperations` is exact; null when nothing is searched.
-  const searchSummary = useMemo(
-    () => (hasActiveSearch ? summarizeOperations(filteredOperations, currencyByAccountId) : null),
-    [hasActiveSearch, filteredOperations, currencyByAccountId],
-  );
+  // What the matching operations add up to; null when nothing is searched, and
+  // null whenever the loaded rows are not the whole, current answer:
+  //  - the rows must be the ones loaded FOR these filters: changing a filter
+  //    first narrows the old rows in memory, and a total over those would be the
+  //    old search's answer under the new search's name (`resultsFilters` is the
+  //    set the rows were loaded for, compared by reference);
+  //  - and all of them: a filtered load fetches every match at once
+  //    (`hasMoreOperations` false), whereas whitespace-only text counts as a
+  //    search here but loads only the current week.
+  // Consumers that want to keep showing the last whole answer while a new one
+  // loads (the search card does) hold on to the previous non-null value.
+  const searchSummary = useMemo(() => {
+    if (!hasActiveSearch || loading || hasMoreOperations || resultsFilters !== activeFilters) {
+      return null;
+    }
+    return summarizeOperations(filteredOperations, currencyByAccountId);
+  }, [hasActiveSearch, loading, hasMoreOperations, resultsFilters, activeFilters, filteredOperations, currencyByAccountId]);
 
   // Count active filter groups (excluding text search)
   const getSearchFilterCount = useCallback(() => {

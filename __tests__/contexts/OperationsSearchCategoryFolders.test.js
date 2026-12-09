@@ -196,6 +196,44 @@ describe('searchSummary', () => {
     });
   });
 
+  it('is null while the rows on screen belong to the previous filters', async () => {
+    const { result } = await setup();
+
+    await act(async () => { result.current.actions.updateSearchFilters({ categoryIds: ['cat-cafe'] }); });
+    await waitFor(() => expect(result.current.data.searchSummary).not.toBeNull());
+
+    // The next load stays pending: the old rows are narrowed in memory through
+    // the new filter, and a total over them would be the old answer.
+    let finishLoad;
+    OperationsDB.getFilteredOperationsAllDates.mockReturnValueOnce(
+      new Promise((resolve) => { finishLoad = resolve; }),
+    );
+    await act(async () => { result.current.actions.updateSearchFilters({ types: ['expense'] }); });
+
+    await waitFor(() => expect(OperationsDB.getFilteredOperationsAllDates).toHaveBeenCalledTimes(2));
+    expect(result.current.data.searchSummary).toBeNull();
+
+    await act(async () => { finishLoad([op('a', 'cat-cafe', { amount: '7' })]); });
+
+    await waitFor(() => {
+      expect(result.current.data.searchSummary.count).toBe(1);
+      expect(result.current.data.searchSummary.byCurrency.RUB.expense).toBe('7.00');
+    });
+  });
+
+  it('is null for whitespace-only text, which loads only the current week', async () => {
+    // A ledger with history: the current week is empty but older rows exist, so
+    // the unfiltered load keeps paging (hasMoreOperations stays true).
+    OperationsDB.getNextOldestOperation.mockResolvedValue(op('older', 'cat-cafe', { date: '2020-01-01' }));
+    const { result } = await setup();
+
+    await act(async () => { result.current.actions.setSearchText(' '); });
+
+    await waitFor(() => expect(OperationsDB.getOperationsByWeekOffset.mock.calls.length).toBeGreaterThan(0));
+    expect(result.current.data.hasActiveSearch).toBe(true);
+    expect(result.current.data.searchSummary).toBeNull();
+  });
+
   it('goes back to null when the search is cleared', async () => {
     const { result } = await setup();
 
