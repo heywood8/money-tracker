@@ -35,14 +35,14 @@ import PickerModal from '../components/operations/PickerModal';
 import UndoSnackbar, { UNDO_DURATION_MS } from '../components/operations/UndoSnackbar';
 import StatusSnackbar from '../components/operations/StatusSnackbar';
 import { SUGGESTION_TIMEOUT_MS } from '../components/operations/DescriptionSuggestionRow';
-import SearchOverlay from '../components/search/SearchOverlay';
 import SearchBar, { PILL_CONTENT } from '../components/search/SearchBar';
-import FilterChipStrip from '../components/search/FilterChipStrip';
+import FacetStrip from '../components/search/FacetStrip';
+import FacetSheet from '../components/search/FacetSheet';
 import SearchInsightCard from '../components/operations/SearchInsightCard';
 import { buildSearchInsight } from '../utils/searchInsight';
 import { buildAppliedFilterLabel } from '../utils/appliedFilters';
+import { FACET_CLEARS } from '../utils/searchFacets';
 import { getCategoryNames } from '../utils/categoryUtils';
-import { displayLabel } from '../utils/labelUtils';
 import * as Currency from '../services/currency';
 import { hasOperation, evaluateExpression } from '../utils/calculatorUtils';
 import useMultiCurrencyTransfer from '../hooks/useMultiCurrencyTransfer';
@@ -128,7 +128,6 @@ const OperationsScreen = () => {
     hasMoreOperations,
     searchState,
     hasActiveSearch,
-    getSearchFilterCount,
     activeFilters,
     resultsFilters,
   } = useOperationsData();
@@ -217,7 +216,10 @@ const OperationsScreen = () => {
   const pendingDeleteRef = useRef(null);
   // Long-press quick-action menu on a row: null | { operation, layout, row }
   const [actionMenu, setActionMenu] = useState(null);
-  const [filterPanelHeight, setFilterPanelHeight] = useState(0);
+  // Which facet's sheet is open: null | 'period' | 'category' | 'type' | 'account' | 'amount'
+  const [activeFacet, setActiveFacet] = useState(null);
+  // The search field, for flushing its debounced text before search is left.
+  const searchBarRef = useRef(null);
   // Seeded with an estimate of the collapsed search-pill area so the list's top
   // inset is roughly right on first paint; the real value arrives via onLayout.
   const [searchBarAreaHeight, setSearchBarAreaHeight] = useState(48);
@@ -233,7 +235,7 @@ const OperationsScreen = () => {
   const quickAddInFlightRef = useRef(null);
   const [quickAddSaving, setQuickAddSaving] = useState(false);
 
-  const { searchMode, filtersExpanded, openSearch, closeSearch, reopenSearch, toggleFilters, setSearchMode } = useSearch();
+  const { searchMode, openSearch, closeSearch, reopenSearch, setSearchMode } = useSearch();
   const isSearchOpen = searchMode === 'open';
 
   // The Drive backup reports itself through the resting search pill rather than a
@@ -270,7 +272,6 @@ const OperationsScreen = () => {
     if (isSearchOpen) setQuickAddExpanded(false);
   }, [isSearchOpen]);
   const scrollOffsetRef = useRef(0);
-  const prevFiltersExpandedRef = useRef(false);
   const prevSearchModeRef = useRef(searchMode);
   const quickAddMaxHeight = useSharedValue(QUICK_ADD_UNCLIPPED);
   const quickAddTranslateY = useSharedValue(0);
@@ -807,31 +808,23 @@ const OperationsScreen = () => {
     return groups;
   }, [visibleOperations, accounts]);
 
-  // What the search is about, when it is about one thing: one label or one
-  // category, which is what the long-press menu's "Find by" chips set. Other
-  // filters may sit beside it; the card's figures cover whatever the list shows.
-  // A category's chart draws its own side (expense or income); a label can be on
-  // either, so its chart draws whichever the results hold more of.
-  const searchSubject = useMemo(() => {
+  // Which side the card's month bars draw, when the search is about one thing:
+  // one label or one category, which is what the long-press menu's "Find by"
+  // chips set (the facet chip then names it; the card no longer does). Null means
+  // no bars. Other filters may sit beside it; the card's figures cover whatever
+  // the list shows. A category's chart draws its own side (expense or income); a
+  // label can be on either, so its chart draws whichever the results hold more of.
+  const searchChartType = useMemo(() => {
     const labels = searchState?.labels ?? [];
     const categoryIds = searchState?.categoryIds ?? [];
-    if (labels.length === 1 && categoryIds.length === 0) {
-      return { name: displayLabel(labels[0]), icon: 'tag-outline', chartType: 'auto' };
-    }
+    if (labels.length === 1 && categoryIds.length === 0) return 'auto';
     if (categoryIds.length === 1 && labels.length === 0) {
       const category = categories.find(cat => cat.id === categoryIds[0]);
       if (!category) return null;
-      // With its folder, as the row's subtitle names it: two folders can each
-      // hold an "Other", and the card is the only place saying which is shown.
-      const { categoryName, parentName } = getCategoryNames(category.id, categories, t);
-      return {
-        name: parentName ? `${parentName} › ${categoryName}` : categoryName,
-        icon: category.icon || 'shape-outline',
-        chartType: category.categoryType === 'income' ? 'income' : 'expense',
-      };
+      return category.categoryType === 'income' ? 'income' : 'expense';
     }
     return null;
-  }, [searchState?.labels, searchState?.categoryIds, categories, t]);
+  }, [searchState?.labels, searchState?.categoryIds, categories]);
 
   const currencyByAccountId = useMemo(
     () => new Map(accounts.map(account => [account.id, account.currency || 'USD'])),
@@ -854,17 +847,14 @@ const OperationsScreen = () => {
     if (!hasActiveSearch || operationsLoading || hasMoreOperations) return null;
     if (resultsFilters !== activeFilters) return null;
     const [year, month] = currentMonthKey.split('-').map(Number);
-    return {
-      subject: searchSubject,
-      insight: buildSearchInsight(visibleOperations, currencyByAccountId, {
-        chartType: searchSubject ? searchSubject.chartType : null,
-        now: new Date(year, month - 1, 1),
-      }),
-    };
-  }, [hasActiveSearch, operationsLoading, hasMoreOperations, resultsFilters, activeFilters, currentMonthKey, visibleOperations, currencyByAccountId, searchSubject]);
+    return buildSearchInsight(visibleOperations, currencyByAccountId, {
+      chartType: searchChartType,
+      now: new Date(year, month - 1, 1),
+    });
+  }, [hasActiveSearch, operationsLoading, hasMoreOperations, resultsFilters, activeFilters, currentMonthKey, visibleOperations, currencyByAccountId, searchChartType]);
 
-  // While a new answer loads, the card keeps showing the last whole one, title
-  // and all, rather than vanishing: a card that left and came back on every
+  // While a new answer loads, the card keeps showing the last whole one rather
+  // than vanishing: a card that left and came back on every
   // filter change would bounce the list under the user's thumb. It goes the
   // moment the search ends.
   //
@@ -1669,57 +1659,72 @@ const OperationsScreen = () => {
   }, []);
 
   // Search handlers
-  const handleCloseSearch = useCallback(() => {
-    closeSearch(hasActiveSearch);
-  }, [closeSearch, hasActiveSearch]);
+  // Whether any facet (anything but the text) is applied.
+  const hasFacetFilters =
+    (searchState?.types?.length > 0) ||
+    (searchState?.accountIds?.length > 0) ||
+    (searchState?.categoryIds?.length > 0) ||
+    (searchState?.labels?.length > 0) ||
+    !!searchState?.dateRange?.startDate ||
+    !!searchState?.dateRange?.endDate ||
+    (searchState?.amountRange?.min !== null && searchState?.amountRange?.min !== undefined) ||
+    (searchState?.amountRange?.max !== null && searchState?.amountRange?.max !== undefined);
 
-  const handleToggleFilters = useCallback(() => {
-    toggleFilters();
-  }, [toggleFilters]);
+  // Leaves search; the filters stay and the resting pill lists them. The field
+  // sends its text to the state 300 ms after the last keystroke, so leaving inside
+  // that window would decide "is anything applied" over a state that has not seen
+  // the text yet, and the pill would show plain, then jump to applied once the
+  // text lands. The field's text is flushed first and counted here. The arrow
+  // passes the text it flushed; system back has no field in hand, so it flushes
+  // through the ref.
+  const handleCloseSearch = useCallback((pendingText) => {
+    const text = typeof pendingText === 'string'
+      ? pendingText
+      : (searchBarRef.current?.flush() ?? searchState?.text ?? '');
+    closeSearch(text !== '' || hasFacetFilters);
+  }, [closeSearch, hasFacetFilters, searchState?.text]);
 
-  const handleClearFilterGroup = useCallback((groupKey) => {
-    const clearValues = {
-      text: { text: '' },
-      types: { types: [] },
-      dateRange: { dateRange: { startDate: null, endDate: null } },
-      amountRange: { amountRange: { min: null, max: null } },
-      accountIds: { accountIds: [] },
-      categoryIds: { categoryIds: [] },
-      labels: { labels: [] },
-    };
-    updateSearchFilters(clearValues[groupKey]);
+  const handleOpenFacet = useCallback((facet) => {
+    Keyboard.dismiss();
+    setActiveFacet(facet);
+  }, []);
+
+  const handleCloseFacet = useCallback(() => setActiveFacet(null), []);
+
+  // The X on a chip erases that facet and nothing else.
+  const handleClearFacet = useCallback((facet) => {
+    updateSearchFilters(FACET_CLEARS[facet]);
   }, [updateSearchFilters]);
+
+  // A facet sheet belongs to the open search: it does not outlive it.
+  useEffect(() => {
+    if (!isSearchOpen) setActiveFacet(null);
+  }, [isSearchOpen]);
 
   const handleCollapsedPress = useCallback(() => {
     if (searchMode === 'collapsed') {
-      const hasOtherFilters =
-        (searchState?.types?.length > 0) ||
-        (searchState?.accountIds?.length > 0) ||
-        (searchState?.categoryIds?.length > 0) ||
-        (searchState?.labels?.length > 0) ||
-        !!searchState?.dateRange?.startDate ||
-        !!searchState?.dateRange?.endDate ||
-        (searchState?.amountRange?.min !== null && searchState?.amountRange?.min !== undefined) ||
-        (searchState?.amountRange?.max !== null && searchState?.amountRange?.max !== undefined);
-      reopenSearch(searchState?.text !== '', hasOtherFilters, (shouldExpand) => {
-        if (shouldExpand !== filtersExpanded) toggleFilters();
-      });
+      reopenSearch(searchState?.text !== '', hasFacetFilters);
     } else {
       openSearch();
     }
-  }, [searchMode, searchState, reopenSearch, filtersExpanded, toggleFilters, openSearch]);
+  }, [searchMode, searchState?.text, hasFacetFilters, reopenSearch, openSearch]);
 
-  // System back leaves search, the same as the arrow in the field: the filters
-  // are kept and the collapsed pill lists them. (Closing also folds the filter
-  // panel, so there is no separate "fold it first" step.)
+  // System back with a facet sheet up closes that sheet and nothing else (the
+  // sheet's own modal normally answers first; this covers the gap while it is
+  // mounting). With no sheet it leaves search, the same as the arrow in the
+  // field: the filters are kept and the collapsed pill lists them.
   useEffect(() => {
     if (!isSearchOpen) return;
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (activeFacet) {
+        setActiveFacet(null);
+        return true;
+      }
       handleCloseSearch();
       return true;
     });
     return () => sub.remove();
-  }, [isSearchOpen, handleCloseSearch]);
+  }, [isSearchOpen, activeFacet, handleCloseSearch]);
 
   const quickAddFormComponent = useMemo(() => (
     <>
@@ -1812,9 +1817,8 @@ const OperationsScreen = () => {
           </View>
         </Animated.View>
       </Animated.View>
-      {filtersExpanded && filterPanelHeight > 0 && <View style={{ height: filterPanelHeight }} />}
     </>
-  ), [animatedQuickAddClipStyle, animatedQuickAddSlideStyle, handleQuickAddClipLayout, quickAddCollapsed, quickAddCollapseSettled, deckUp, colors, t, quickAddValuesStore, setQuickAddValues, isMultiCurrencyTransfer, sourceAccount, destinationAccount, lastEditedField, setLastEditedField, setRateSource, visibleAccounts, filteredCategories, topCategoriesForType, getCategoryInfo, getAccountName, getAccountBalance, getCategoryName, openPicker, handleQuickAdd, handleAmountChange, handleExchangeRateChange, handleDestinationAmountChange, handleAutoAddWithCategory, topTransferAccountsForForm, handleAutoAddWithAccount, TYPES, rateSource, handleOperationCurrencyChange, foreignRateSource, foreignExchangeRate, filterPanelHeight, filtersExpanded, quickAddFlash, quickAddSaving, operationSuggestions, hasSuggestions, quickAddHeight, handleQuickAddLayout, handleDeckHostLayout, accounts, categories, suggestionSaveErrors, suggestionChoices, setSuggestionChoice, acceptSuggestion, dismissSuggestion]);
+  ), [animatedQuickAddClipStyle, animatedQuickAddSlideStyle, handleQuickAddClipLayout, quickAddCollapsed, quickAddCollapseSettled, deckUp, colors, t, quickAddValuesStore, setQuickAddValues, isMultiCurrencyTransfer, sourceAccount, destinationAccount, lastEditedField, setLastEditedField, setRateSource, visibleAccounts, filteredCategories, topCategoriesForType, getCategoryInfo, getAccountName, getAccountBalance, getCategoryName, openPicker, handleQuickAdd, handleAmountChange, handleExchangeRateChange, handleDestinationAmountChange, handleAutoAddWithCategory, topTransferAccountsForForm, handleAutoAddWithAccount, TYPES, rateSource, handleOperationCurrencyChange, foreignRateSource, foreignExchangeRate, quickAddFlash, quickAddSaving, operationSuggestions, hasSuggestions, quickAddHeight, handleQuickAddLayout, handleDeckHostLayout, accounts, categories, suggestionSaveErrors, suggestionChoices, setSuggestionChoice, acceptSuggestion, dismissSuggestion]);
 
   // The card's Reset ends the search outright, the way the menu chip started it:
   // every filter goes and a bar that was not open returns to rest. An open bar
@@ -1863,8 +1867,7 @@ const OperationsScreen = () => {
   const searchInsightCard = useMemo(() => (
     searchInsight ? (
       <SearchInsightCard
-        subject={searchInsight.subject}
-        insight={searchInsight.insight}
+        insight={searchInsight}
         colors={colors}
         t={t}
         language={language}
@@ -1873,8 +1876,8 @@ const OperationsScreen = () => {
     ) : null
   ), [searchInsight, colors, t, language, handleResetSearch]);
 
-  // The card sits under the quick-add block (and the filter panel's spacer), so
-  // it lands directly above the first result. One shape whether or not the card
+  // The card sits under the quick-add block, so it lands directly above the first
+  // result. One shape whether or not the card
   // is up (it is simply null when not): wrapping the quick-add block only while
   // the card shows would make React see a different tree each time it came or
   // went, and remount the form, its clip and its measured heights with it.
@@ -1887,7 +1890,11 @@ const OperationsScreen = () => {
 
   const getFilterCategoryName = useCallback((categoryId) => {
     if (!categories.some(category => category.id === categoryId)) return null;
-    return getCategoryNames(categoryId, categories, t).categoryName;
+    // With its folder, as the row's subtitle names it: two folders can each hold
+    // an "Other", and the chip and the pill are the only places saying which one
+    // the search is about (the result card no longer carries a title).
+    const { categoryName, parentName } = getCategoryNames(categoryId, categories, t);
+    return parentName ? `${parentName} › ${categoryName}` : categoryName;
   }, [categories, t]);
 
   const getFilterAccountName = useCallback((accountId) => {
@@ -1895,13 +1902,16 @@ const OperationsScreen = () => {
     return account ? account.name : null;
   }, [accounts]);
 
-  // What the collapsed pill lists: the applied text and facet values, joined.
+  // What the collapsed pill lists: the applied text and facet values, joined. The
+  // period reads against today, so the day is a dependency: past midnight a
+  // "This month" that has become last month is worded as the range it is.
+  const todayKey = toDateString(new Date());
   const appliedFilterLabel = useMemo(() => buildAppliedFilterLabel(searchState, {
     t,
     language,
     getCategoryName: getFilterCategoryName,
     getAccountName: getFilterAccountName,
-  }), [searchState, t, language, getFilterCategoryName, getFilterAccountName]);
+  }), [searchState, t, language, getFilterCategoryName, getFilterAccountName, todayKey]);
 
   // One router for the pill and the snackbar slot. The Drive status takes the
   // resting pill only while that pill is plain: search closed and nothing applied.
@@ -1920,22 +1930,6 @@ const OperationsScreen = () => {
   }
   const showStatusSnackbar = Boolean(driveBackupLabel) && !pillIsPlain && !undoInfo;
   const bottomBarShown = Boolean(undoInfo) || showStatusSnackbar;
-
-  // Auto-scroll to top when filter panel closes, but only if the user is still
-  // near the top (hasn't scrolled into past dates). The threshold is filterPanelHeight:
-  // if the offset is within the spacer region the user was viewing recent entries.
-  useEffect(() => {
-    const wasExpanded = prevFiltersExpandedRef.current;
-    prevFiltersExpandedRef.current = filtersExpanded;
-
-    if (wasExpanded && !filtersExpanded) {
-      if (scrollOffsetRef.current <= filterPanelHeight) {
-        requestIdleCallback(() => {
-          flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
-        }, { timeout: 500 });
-      }
-    }
-  }, [filtersExpanded, filterPanelHeight]);
 
   // Auto-scroll to top when search closes (open → closed/collapsed).
   // The user is returning to the normal view and should land on the QuickAdd form.
@@ -2323,11 +2317,10 @@ const OperationsScreen = () => {
         pointerEvents="box-none"
       >
         <SearchBar
+          ref={searchBarRef}
           searchText={searchState?.text || ''}
           onSearchTextChange={setSearchText}
-          onToggleFilters={handleToggleFilters}
           onClose={handleCloseSearch}
-          filterCount={getSearchFilterCount ? getSearchFilterCount() : 0}
           colors={colors}
           t={t}
           collapsed={!isSearchOpen}
@@ -2338,14 +2331,16 @@ const OperationsScreen = () => {
           statusLabel={driveBackupLabel}
           onCancelStatus={cancelDriveBackup}
         />
-        {isSearchOpen && hasActiveSearch && (
-          <FilterChipStrip
-            searchState={searchState}
-            onClearGroup={handleClearFilterGroup}
+        {isSearchOpen && (
+          <FacetStrip
+            searchState={searchState || BLANK_SEARCH}
+            onOpenFacet={handleOpenFacet}
+            onClearFacet={handleClearFacet}
             colors={colors}
             t={t}
             language={language}
             getCategoryName={getFilterCategoryName}
+            getAccountName={getFilterAccountName}
           />
         )}
       </View>
@@ -2450,11 +2445,19 @@ const OperationsScreen = () => {
         />
       )}
 
-      {/* Search Overlay - renders filters when search is open */}
-      <SearchOverlay
-        visible={searchMode === 'open'}
-        onHeightChange={setFilterPanelHeight}
-        topOffset={searchBarAreaHeight}
+      {/* One sheet for whichever facet chip is open; its changes apply to the
+          list as they are made. */}
+      <FacetSheet
+        facet={isSearchOpen ? activeFacet : null}
+        onClose={handleCloseFacet}
+        searchState={searchState || BLANK_SEARCH}
+        onChange={updateSearchFilters}
+        resultCount={visibleOperations.length}
+        // A count only over the whole, current answer (the card's rule): while the
+        // reload for a change is in flight the rows are the old ones narrowed in
+        // memory, and the button would announce a number that is about to change.
+        hasActiveSearch={hasActiveSearch && !operationsLoading && !hasMoreOperations && resultsFilters === activeFilters}
+        accounts={visibleAccounts}
         colors={colors}
         t={t}
         language={language}

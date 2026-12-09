@@ -1,12 +1,11 @@
 import React, { memo, useMemo } from 'react';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
-import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
 import { getMonthAbbreviations } from '../graphs/monthLabels';
 import { AMOUNT_TEXT, BUTTON_TEXT, CARD_SURFACE } from '../../styles/componentStyles';
 import { primarySeriesColor } from '../../styles/chartPalette';
-import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HORIZONTAL_PADDING, BORDER_RADIUS } from '../../styles/designTokens';
+import { SPACING, FONT_SIZE, FONT_WEIGHT, HORIZONTAL_PADDING, BORDER_RADIUS } from '../../styles/designTokens';
 
 // Tallest bar. Small on purpose: this is a glance above a list, not a chart to
 // read values off, and every dp it takes pushes the first result down.
@@ -37,16 +36,17 @@ const formatTotal = (type, amount, currency, language) => (
 );
 
 /**
- * The card above a search's results: what the search is (for a search by one
- * label or one category — the long-press menu's "Find by" chips), how many
- * operations it found and what they add up to, and for a label or category the
- * last months as bars, the current month in the accent. A muted "Reset" button
- * at the end of the count row is the card's only clear control.
+ * The card above a search's results: how many operations it found and what they
+ * add up to, and, when the search is by one label or one category, the last
+ * months as bars, the current month in the accent. A muted "Reset" button at the
+ * end of the count row is the card's only clear control. The card does not name
+ * the search: the facet chip (or the pill listing the applied filters) does.
  *
  * Figures come from `insight` (utils/searchInsight), which sums the result rows
- * themselves; this component only lays them out.
+ * themselves and decides whether there is a chart; this component only lays them
+ * out.
  */
-const SearchInsightCard = ({ subject = null, insight, colors, t, language, onReset }) => {
+const SearchInsightCard = ({ insight, colors, t, language, onReset }) => {
   const { count, totals, chart } = insight;
 
   const totalParts = useMemo(() => ['expense', 'income'].flatMap((type) => (
@@ -86,19 +86,6 @@ const SearchInsightCard = ({ subject = null, insight, colors, t, language, onRes
       testID="search-insight"
       style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}
     >
-      {subject && (
-        <View style={styles.header}>
-          <Icon name={subject.icon} size={ICON_SIZE.sm} color={colors.primary} />
-          <Text
-            testID="search-insight-title"
-            style={[styles.title, { color: colors.text }]}
-            numberOfLines={1}
-          >
-            {subject.name}
-          </Text>
-        </View>
-      )}
-
       <View style={styles.countRow}>
         {/* Polite live region: a changed count is announced once. While a reload
             holds the last answer the text does not change, so nothing is read out
@@ -184,12 +171,6 @@ const monthShape = PropTypes.shape({
 });
 
 SearchInsightCard.propTypes = {
-  // What the search is about, when it is about one thing; null for any other
-  // search, which gets the count and totals without a title.
-  subject: PropTypes.shape({
-    name: PropTypes.string.isRequired,
-    icon: PropTypes.string.isRequired,
-  }),
   insight: PropTypes.shape({
     count: PropTypes.number.isRequired,
     totals: PropTypes.shape({
@@ -247,11 +228,6 @@ const styles = StyleSheet.create({
     gap: SPACING.md,
     justifyContent: 'space-between',
   },
-  header: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: SPACING.sm,
-  },
   month: {
     fontSize: FONT_SIZE.xs,
   },
@@ -269,11 +245,6 @@ const styles = StyleSheet.create({
   resetText: {
     ...BUTTON_TEXT,
     fontSize: FONT_SIZE.sm,
-  },
-  title: {
-    flex: 1,
-    fontSize: FONT_SIZE.md,
-    fontWeight: FONT_WEIGHT.semibold,
   },
   totals: {
     ...AMOUNT_TEXT,

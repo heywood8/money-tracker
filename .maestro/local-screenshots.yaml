@@ -132,10 +132,14 @@ appId: com.heywood8.monkeep.dev
 - waitForAnimationToEnd:
     timeout: 250
 - tapOn:
-    id: "filters-toggle-button"
+    id: "facet-chip-period-open"
 - waitForAnimationToEnd:
     timeout: 250
 - takeScreenshot: local/screenshots/09_filter_modal_light
+# System back closes only the facet sheet; the arrow then leaves search.
+- back
+- waitForAnimationToEnd:
+    timeout: 250
 - tapOn:
     id: "exit-search-button"
 - waitForAnimationToEnd:
@@ -419,10 +423,13 @@ appId: com.heywood8.monkeep.dev
 - waitForAnimationToEnd:
     timeout: 250
 - tapOn:
-    id: "filters-toggle-button"
+    id: "facet-chip-period-open"
 - waitForAnimationToEnd:
     timeout: 250
 - takeScreenshot: local/screenshots/09_filter_modal_dark
+- back
+- waitForAnimationToEnd:
+    timeout: 250
 - tapOn:
     id: "exit-search-button"
 - waitForAnimationToEnd:

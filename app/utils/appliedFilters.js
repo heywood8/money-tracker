@@ -1,14 +1,24 @@
 import { displayLabel } from './labelUtils';
+import { matchPeriodPreset } from './periodPresets';
 
 /**
  * What a search says about itself in words: the typed text and the value of every
  * facet that holds one. The collapsed search pill lists these joined by " · ", and
- * the filter chips (and later the facet strip) show them one by one, so the
- * wording is decided here once.
+ * the facet strip shows them one by one, so the wording is decided here once.
  */
 
-export const formatDateLabel = (dateRange, language) => {
+const yearOf = (dateString) => (dateString ? Number(dateString.split('-')[0]) : null);
+
+/**
+ * A date range in the app's language. The year is left out while the whole range
+ * sits in the current year ("Nov 1 – Nov 30") and shown as soon as any end falls
+ * outside it ("Nov 1, 2025 – Nov 30, 2025"): without it the same label would
+ * name a different period next January.
+ */
+export const formatDateLabel = (dateRange, language, today = new Date()) => {
   const { startDate, endDate } = dateRange;
+  const currentYear = today.getFullYear();
+  const showYear = [startDate, endDate].some((d) => d && yearOf(d) !== currentYear);
   // Parse "YYYY-MM-DD" as local time so the displayed day doesn't shift in
   // timezones west of UTC (where new Date("YYYY-MM-DD") yields the previous day).
   const fmt = (d) => {
@@ -16,12 +26,26 @@ export const formatDateLabel = (dateRange, language) => {
     const [y, m, day] = d.split('-').map(Number);
     if (!y || !m || !day) return '';
     // The APP's language, not the device's — see OperationsList.formatDate.
-    return new Date(y, m - 1, day).toLocaleDateString(language || undefined, { month: 'short', day: 'numeric' });
+    return new Date(y, m - 1, day).toLocaleDateString(
+      language || undefined,
+      showYear ? { year: 'numeric', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric' },
+    );
   };
   if (startDate && endDate) return `${fmt(startDate)} – ${fmt(endDate)}`;
   if (startDate) return `${fmt(startDate)} –`;
   if (endDate) return `– ${fmt(endDate)}`;
   return null;
+};
+
+/**
+ * The period facet's value: the preset's name when the range is exactly that
+ * preset for `today`, otherwise the formatted range. Only dates are stored, so a
+ * "This month" applied in November reads as a November range in December.
+ */
+export const formatPeriodLabel = (dateRange, { t, language, today = new Date() }) => {
+  const preset = matchPeriodPreset(dateRange, today);
+  if (preset) return t(`period_${preset}`);
+  return formatDateLabel(dateRange, language, today);
 };
 
 export const formatAmountLabel = (amountRange) => {
@@ -44,12 +68,14 @@ export const formatAmountLabel = (amountRange) => {
  *   category; without it a category filter reads as a count.
  * @param {(id: string) => ?string} [options.getAccountName] - Names a single
  *   account; without it an account filter reads as a count.
+ * @param {Date} [options.today] - The day the period is read against; defaults to
+ *   now. A range equal to a preset for that day reads as the preset's name.
  * @returns {Array<{key: string, label: string}>} `key` is the searchState field
  *   the part comes from (`text`, `dateRange`, `categoryIds`, `types`,
  *   `accountIds`, `amountRange`, `labels`). The text part is the trimmed text,
  *   unquoted and untruncated.
  */
-export const getAppliedFilterParts = (searchState, { t, language, getCategoryName, getAccountName }) => {
+export const getAppliedFilterParts = (searchState, { t, language, getCategoryName, getAccountName, today }) => {
   const parts = [];
   if (!searchState) return parts;
 
@@ -60,7 +86,7 @@ export const getAppliedFilterParts = (searchState, { t, language, getCategoryNam
 
   const dateRange = searchState.dateRange;
   if (dateRange && (dateRange.startDate || dateRange.endDate)) {
-    parts.push({ key: 'dateRange', label: formatDateLabel(dateRange, language) });
+    parts.push({ key: 'dateRange', label: formatPeriodLabel(dateRange, { t, language, today }) });
   }
 
   const categoryIds = searchState.categoryIds;

@@ -1,11 +1,10 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useImperativeHandle, forwardRef } from 'react';
 import { View, TextInput, TouchableOpacity, StyleSheet, Text, Keyboard, Platform, ActivityIndicator, useWindowDimensions } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing } from 'react-native-reanimated';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
 import { withAlpha, selectionTint } from '../../utils/colorUtils';
-import FilterBadge from './FilterBadge';
 
 
 // Both states share one pill of this height so the resting bar matches the
@@ -26,14 +25,15 @@ export const PILL_CONTENT = {
   status: 'status',
 };
 
-const SearchBar = ({
+const SearchBar = forwardRef(({
   searchText,
   onSearchTextChange,
-  onToggleFilters,
   // Leaves search. Never touches the filters: the way out and the way to erase
-  // are different controls (the X below only erases).
+  // are different controls (the X below only erases). Called with the text the
+  // field holds at that moment, already sent through `onSearchTextChange`, so the
+  // host can tell whether the search it is leaving holds text its own state has
+  // not caught up with yet (the 300 ms debounce below).
   onClose,
-  filterCount = 0,
   colors,
   t,
   collapsed = false,
@@ -45,7 +45,7 @@ const SearchBar = ({
   onReset = undefined,
   statusLabel = null,
   onCancelStatus = undefined,
-}) => {
+}, ref) => {
   const [localText, setLocalText] = useState(searchText);
   // Track the last value we sent to the parent so we can distinguish
   // "the parent just received our debounced update" (no-op) from
@@ -65,6 +65,8 @@ const SearchBar = ({
       return undefined;
     }
     const timer = setTimeout(() => {
+      // Already sent (a flush on exit, or the clear button, beat the timer).
+      if (lastSentRef.current === localText) return;
       lastSentRef.current = localText;
       onSearchTextChange(localText);
     }, 300);
@@ -152,10 +154,27 @@ const SearchBar = ({
     onSearchTextChange('');
   }, [onSearchTextChange]);
 
+  // Sends whatever the field holds to the parent now instead of after the
+  // debounce, and returns it. Leaving search inside the 300 ms window would
+  // otherwise close it over a state that does not have the last keystrokes yet,
+  // and the resting pill would show "plain" and then jump to "applied".
+  const flush = useCallback(() => {
+    const text = localTextRef.current;
+    if (lastSentRef.current !== text) {
+      lastSentRef.current = text;
+      onChangeRef.current(text);
+    }
+    return text;
+  }, []);
+
+  // The system back button leaves search from the screen, which cannot see the
+  // field's text; it flushes through this handle first.
+  useImperativeHandle(ref, () => ({ flush }), [flush]);
+
   const handleExit = useCallback(() => {
     Keyboard.dismiss();
-    onClose();
-  }, [onClose]);
+    onClose(flush());
+  }, [onClose, flush]);
 
   return (
     <View
@@ -288,36 +307,20 @@ const SearchBar = ({
                   </TouchableOpacity>
                 )}
               </View>
-              <View style={styles.buttonContainer}>
-                <TouchableOpacity
-                  testID="filters-toggle-button"
-                  onPress={() => { Keyboard.dismiss(); onToggleFilters(); }}
-                  style={[styles.iconButton, filterCount > 0 && { backgroundColor: `${colors.primary}15` }]}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                  activeOpacity={0.7}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('filter_operations')}
-                >
-                  <View style={styles.filterButtonContent}>
-                    <Icon name="filter-variant" size={22} color={filterCount > 0 ? colors.primary : colors.text} />
-                    <FilterBadge count={filterCount} colors={colors} testID="filter-count-badge" />
-                  </View>
-                </TouchableOpacity>
-              </View>
             </View>
           )}
         </View>
       </Animated.View>
     </View>
   );
-};
+});
+
+SearchBar.displayName = 'SearchBar';
 
 SearchBar.propTypes = {
   searchText: PropTypes.string.isRequired,
   onSearchTextChange: PropTypes.func.isRequired,
-  onToggleFilters: PropTypes.func.isRequired,
   onClose: PropTypes.func.isRequired,
-  filterCount: PropTypes.number,
   colors: PropTypes.shape({
     surface: PropTypes.string.isRequired,
     border: PropTypes.string.isRequired,
@@ -356,11 +359,6 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
     height: '100%',
   },
-  buttonContainer: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    width: 44,
-  },
   clearTextButton: {
     alignItems: 'center',
     height: 36,
@@ -388,9 +386,6 @@ const styles = StyleSheet.create({
   contentHolder: {
     flexDirection: 'row',
     height: '100%',
-  },
-  filterButtonContent: {
-    position: 'relative',
   },
   iconButton: {
     alignItems: 'center',

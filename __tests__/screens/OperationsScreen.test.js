@@ -5482,21 +5482,22 @@ describe('OperationsScreen - find by label or category', () => {
         searchState: { ...BLANK, labels: ['coffee'] },
         operations: [coffee('a', '4.20'), coffee('b', '2.80')],
       });
-      const { getByTestId } = await render(<OperationsScreen />);
+      const { getByTestId, queryByTestId } = await render(<OperationsScreen />);
 
-      expect(getByTestId('search-insight-title')).toHaveTextContent('coffee');
+      // The Label chip names the search now; the card keeps only the figures.
+      expect(queryByTestId('search-insight-title')).toBeNull();
       expect(getByTestId('search-insight-totals')).toHaveTextContent('-$7.00');
       expect(getByTestId('search-insight-chart')).toBeTruthy();
     });
 
-    it('names a category search after the category', async () => {
+    it('draws the month bars for a category search without naming it', async () => {
       setUp({
         searchState: { ...BLANK, categoryIds: ['cat-cafe'] },
         operations: [coffee('a', '4.20')],
       });
-      const { getByTestId } = await render(<OperationsScreen />);
+      const { getByTestId, queryByTestId } = await render(<OperationsScreen />);
 
-      expect(getByTestId('search-insight-title')).toHaveTextContent('Cafe');
+      expect(queryByTestId('search-insight-title')).toBeNull();
       expect(getByTestId('search-insight-chart')).toBeTruthy();
     });
 
@@ -5525,15 +5526,6 @@ describe('OperationsScreen - find by label or category', () => {
       expect(queryByTestId('search-insight')).toBeNull();
     });
 
-    it('names a category inside a folder with its folder', async () => {
-      setUp({
-        searchState: { ...BLANK, categoryIds: ['cat-other'] },
-        operations: [{ ...coffee('a', '1.00'), categoryId: 'cat-other' }],
-      });
-      const { getByTestId } = await render(<OperationsScreen />);
-      expect(getByTestId('search-insight-title')).toHaveTextContent('Food › Other');
-    });
-
     it('shows no figures over rows loaded for another search', async () => {
       setUp({
         searchState: { ...BLANK, labels: ['coffee'] },
@@ -5547,13 +5539,12 @@ describe('OperationsScreen - find by label or category', () => {
     it('keeps the last whole answer up while the next one loads, then shows the new one', async () => {
       setUp({ searchState: { ...BLANK, labels: ['coffee'] }, operations: [coffee('a', '4.20')] });
       const screen = await render(<OperationsScreen />);
-      expect(screen.getByTestId('search-insight-title')).toHaveTextContent('coffee');
+      expect(screen.getByTestId('search-insight-totals')).toHaveTextContent('-$4.20');
 
       // The chip for another label was tapped: the old rows are narrowed in
       // memory while the new search loads.
       setUp({ searchState: { ...BLANK, labels: ['starbucks'] }, operations: [], resultsCurrent: false });
       await screen.rerender(<OperationsScreen />);
-      expect(screen.getByTestId('search-insight-title')).toHaveTextContent('coffee');
       expect(screen.getByTestId('search-insight-totals')).toHaveTextContent('-$4.20');
 
       setUp({
@@ -5561,8 +5552,7 @@ describe('OperationsScreen - find by label or category', () => {
         operations: [{ ...coffee('b', '6.00'), description: 'starbucks' }],
       });
       await screen.rerender(<OperationsScreen />);
-      await waitFor(() => expect(screen.getByTestId('search-insight-title')).toHaveTextContent('starbucks'));
-      expect(screen.getByTestId('search-insight-totals')).toHaveTextContent('-$6.00');
+      await waitFor(() => expect(screen.getByTestId('search-insight-totals')).toHaveTextContent('-$6.00'));
     });
 
     it('goes the moment the search ends', async () => {
@@ -5583,11 +5573,11 @@ describe('OperationsScreen - find by label or category', () => {
       expect(getByTestId('search-insight-reset')).toBeTruthy();
     });
 
-    it('has no ✕ in its title row', async () => {
+    it('has no ✕ and no title row: Reset is its only clear control', async () => {
       setUp({ searchState: { ...BLANK, labels: ['coffee'] }, operations: [coffee('a', '4.20')] });
-      const { getByTestId, queryByTestId } = await render(<OperationsScreen />);
+      const { queryByTestId } = await render(<OperationsScreen />);
 
-      expect(getByTestId('search-insight-title')).toBeTruthy();
+      expect(queryByTestId('search-insight-title')).toBeNull();
       expect(queryByTestId('search-insight-clear')).toBeNull();
     });
   });
@@ -5796,18 +5786,44 @@ describe('OperationsScreen - find by label or category', () => {
       expect(actions.updateSearchFilters).not.toHaveBeenCalled();
     });
 
-    it('exits search on system back even with the filter panel unfolded', async () => {
+    // The field sends its text to the search state 300 ms after the last
+    // keystroke. Leaving inside that window used to close search over a state
+    // without the text: the pill came up plain, then jumped to applied.
+    it('flushes text typed inside the debounce before the arrow exits, and counts it as applied', async () => {
+      const { search, actions } = setUp({ mode: 'open' });
+      const utils = await render(<OperationsScreen />);
+
+      await fireEvent.changeText(utils.getByPlaceholderText('search_operations_placeholder'), 'taxi');
+      expect(actions.setSearchText).not.toHaveBeenCalled();
+      await act(async () => { fireEvent.press(utils.getByTestId('exit-search-button')); });
+
+      expect(actions.setSearchText).toHaveBeenCalledWith('taxi');
+      expect(search.closeSearch).toHaveBeenCalledWith(true);
+      expect(actions.setSearchText.mock.invocationCallOrder[0])
+        .toBeLessThan(search.closeSearch.mock.invocationCallOrder[0]);
+    });
+
+    it('flushes the pending text on system back too', async () => {
       const currentHandler = captureBackHandler();
-      const mocks = setUp({
-        mode: 'open', searchState: TAXI_IN_CAFE, operations: [coffee('a', '4.20')],
-      });
-      mocks.search.filtersExpanded = true;
+      const { search, actions } = setUp({ mode: 'open' });
+      const utils = await render(<OperationsScreen />);
+
+      await fireEvent.changeText(utils.getByPlaceholderText('search_operations_placeholder'), 'taxi');
+      await act(async () => { currentHandler()(); });
+
+      expect(actions.setSearchText).toHaveBeenCalledWith('taxi');
+      expect(search.closeSearch).toHaveBeenCalledWith(true);
+    });
+
+    it('closes to the plain pill when the field is left empty and nothing was typed', async () => {
+      const currentHandler = captureBackHandler();
+      const { search, actions } = setUp({ mode: 'open' });
       await render(<OperationsScreen />);
 
       await act(async () => { currentHandler()(); });
 
-      expect(mocks.search.closeSearch).toHaveBeenCalledWith(true);
-      expect(mocks.search.toggleFilters).not.toHaveBeenCalled();
+      expect(actions.setSearchText).not.toHaveBeenCalled();
+      expect(search.closeSearch).toHaveBeenCalledWith(false);
     });
 
     it('clears only the text with the X in the field', async () => {
@@ -5880,6 +5896,191 @@ describe('OperationsScreen - find by label or category', () => {
 
       expect(mocks.actions.updateSearchFilters).toHaveBeenCalledWith(TAXI_IN_CAFE);
       expect(mocks.search.setSearchMode).toHaveBeenCalledWith('collapsed');
+    });
+  });
+
+  describe('Facet strip and sheets', () => {
+    const { BackHandler } = require('react-native');
+    const { resolvePeriodPreset } = require('../../app/utils/periodPresets');
+    let backSpy = null;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.spyOn(Animated, 'timing').mockImplementation(() => ({
+        start: (cb) => { if (cb) cb({ finished: true }); },
+      }));
+    });
+
+    afterEach(() => {
+      Animated.timing.mockRestore();
+      jest.useRealTimers();
+      if (backSpy) backSpy.mockRestore();
+      backSpy = null;
+    });
+
+    const captureBackHandler = () => {
+      const handlers = [];
+      backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((name, handler) => {
+        if (name === 'hardwareBackPress') handlers.push(handler);
+        return { remove: jest.fn() };
+      });
+      return () => handlers[handlers.length - 1];
+    };
+
+    const CHIP_ORDER = ['period', 'category', 'type', 'account', 'amount'];
+
+    it('shows the five facet chips in order under the open field, none selected', async () => {
+      setUp({ mode: 'open' });
+      const utils = await render(<OperationsScreen />);
+
+      const chips = utils.getAllByTestId(/^facet-chip-[a-z]+$/);
+      expect(chips.map(chip => chip.props.testID)).toEqual(CHIP_ORDER.map(key => `facet-chip-${key}`));
+      CHIP_ORDER.forEach((key) => {
+        expect(utils.getByTestId(`facet-chip-${key}-open`).props.accessibilityState.selected).toBe(false);
+        expect(utils.queryByTestId(`facet-chip-${key}-clear`)).toBeNull();
+      });
+      expect(utils.queryByTestId('facet-chip-label')).toBeNull();
+    });
+
+    it('is not shown while search is closed or collapsed', async () => {
+      setUp({ mode: 'collapsed', searchState: { ...BLANK, text: 'taxi' }, operations: [coffee('a', '4.20')] });
+      const utils = await render(<OperationsScreen />);
+
+      expect(utils.queryByTestId('facet-strip')).toBeNull();
+    });
+
+    it('replaces the filter button and the filter panel', async () => {
+      setUp({ mode: 'open' });
+      const utils = await render(<OperationsScreen />);
+
+      expect(utils.queryByTestId('filters-toggle-button')).toBeNull();
+      expect(utils.queryByTestId('expandable-filters')).toBeNull();
+      expect(utils.queryByTestId('filter-count-badge')).toBeNull();
+    });
+
+    it('shows a value in the selected style: a single category by name, a preset by name', async () => {
+      setUp({
+        mode: 'open',
+        searchState: { ...BLANK, categoryIds: ['cat-cafe'], dateRange: resolvePeriodPreset('last_month') },
+        operations: [coffee('a', '4.20')],
+      });
+      const utils = await render(<OperationsScreen />);
+
+      expect(utils.getByTestId('facet-chip-category-open')).toHaveTextContent('Cafe');
+      expect(utils.getByTestId('facet-chip-category-open').props.accessibilityState.selected).toBe(true);
+      expect(utils.getByTestId('facet-chip-period-open')).toHaveTextContent('period_last_month');
+    });
+
+    it('names a category inside a folder with its folder, on the chip and on the pill', async () => {
+      setUp({
+        mode: 'open',
+        searchState: { ...BLANK, categoryIds: ['cat-other'] },
+        operations: [{ ...coffee('a', '1.00'), categoryId: 'cat-other' }],
+      });
+      const utils = await render(<OperationsScreen />);
+      expect(utils.getByTestId('facet-chip-category-open')).toHaveTextContent('Food › Other');
+
+      setUp({
+        mode: 'collapsed',
+        searchState: { ...BLANK, categoryIds: ['cat-other'] },
+        operations: [{ ...coffee('a', '1.00'), categoryId: 'cat-other' }],
+        keep: null,
+      });
+      const pill = await render(<OperationsScreen />);
+      expect(pill.getByTestId('search-applied-label')).toHaveTextContent('Food › Other');
+    });
+
+    it('does not announce a count while the results for the change are still loading', async () => {
+      setUp({
+        mode: 'open',
+        searchState: { ...BLANK, text: 'cof' },
+        operations: [coffee('a', '4.20')],
+        resultsCurrent: false,
+      });
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('facet-chip-type-open')); });
+
+      expect(utils.getByTestId('facet-show')).toHaveTextContent(/^facet_show$/);
+    });
+
+    it('clears only the facet whose X was tapped', async () => {
+      const { actions } = setUp({
+        mode: 'open',
+        searchState: { ...BLANK, text: 'taxi', categoryIds: ['cat-cafe'], dateRange: resolvePeriodPreset('last_month') },
+        operations: [coffee('a', '4.20')],
+      });
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('facet-chip-period-clear')); });
+
+      expect(actions.updateSearchFilters).toHaveBeenCalledTimes(1);
+      expect(actions.updateSearchFilters).toHaveBeenCalledWith({ dateRange: { startDate: null, endDate: null } });
+      expect(actions.clearAllSearch).not.toHaveBeenCalled();
+      expect(actions.setSearchText).not.toHaveBeenCalled();
+    });
+
+    it('shows a Label chip from "Find by" and its X clears the label', async () => {
+      const { actions } = setUp({
+        mode: 'open', searchState: { ...BLANK, labels: ['coffee'] }, operations: [coffee('a', '4.20')],
+      });
+      const utils = await render(<OperationsScreen />);
+
+      expect(utils.getByTestId('facet-chip-label-open')).toHaveTextContent('coffee');
+      await act(async () => { fireEvent.press(utils.getByTestId('facet-chip-label-clear')); });
+
+      expect(actions.updateSearchFilters).toHaveBeenCalledWith({ labels: [] });
+    });
+
+    it('opens that facet\'s sheet on a tap, and applies a change to the search at once', async () => {
+      const { actions } = setUp({ mode: 'open' });
+      const utils = await render(<OperationsScreen />);
+      expect(utils.queryByTestId('facet-show')).toBeNull();
+
+      await act(async () => { fireEvent.press(utils.getByTestId('facet-chip-type-open')); });
+      expect(utils.getByTestId('facet-show')).toBeTruthy();
+      await act(async () => { fireEvent.press(utils.getByTestId('type-option-expense')); });
+
+      expect(actions.updateSearchFilters).toHaveBeenCalledWith({ types: ['expense'] });
+    });
+
+    it('says how many operations match on the primary button once a search is active', async () => {
+      setUp({
+        mode: 'open',
+        searchState: { ...BLANK, text: 'cof' },
+        operations: [coffee('a', '4.20'), coffee('b', '2.80')],
+      });
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('facet-chip-type-open')); });
+
+      // `t` is the identity here, so the {count} placeholder is not filled in; the
+      // label being the count variant is what is asserted (the sheet's own tests
+      // check the number).
+      expect(utils.getByTestId('facet-show')).toHaveTextContent('facet_show_count');
+    });
+
+    it('closes only the sheet on system back: filters stay and search stays open', async () => {
+      const currentHandler = captureBackHandler();
+      const { search, actions } = setUp({
+        mode: 'open', searchState: { ...BLANK, text: 'taxi' }, operations: [coffee('a', '4.20')],
+      });
+      const utils = await render(<OperationsScreen />);
+      await act(async () => { fireEvent.press(utils.getByTestId('facet-chip-type-open')); });
+      expect(utils.getByTestId('facet-show')).toBeTruthy();
+
+      let handled;
+      await act(async () => { handled = currentHandler()(); });
+
+      expect(handled).toBe(true);
+      expect(utils.queryByTestId('facet-show')).toBeNull();
+      expect(search.closeSearch).not.toHaveBeenCalled();
+      expect(actions.clearAllSearch).not.toHaveBeenCalled();
+      expect(actions.updateSearchFilters).not.toHaveBeenCalled();
+
+      // With the sheet gone the next back leaves search, as before.
+      await act(async () => { currentHandler()(); });
+      expect(search.closeSearch).toHaveBeenCalledWith(true);
     });
   });
 

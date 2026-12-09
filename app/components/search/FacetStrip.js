@@ -1,0 +1,210 @@
+import React, { useMemo } from 'react';
+import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import PropTypes from 'prop-types';
+import { HEIGHTS, HORIZONTAL_PADDING, ICON_SIZE, SPACING } from '../../styles/designTokens';
+import { formatLocalDate } from '../../utils/dateUtils';
+import { CHIP, CHIP_TEXT } from '../../styles/componentStyles';
+import { selectionTint } from '../../utils/colorUtils';
+import { getAppliedFilterParts } from '../../utils/appliedFilters';
+import { FACETS, LABEL_FACET } from '../../utils/searchFacets';
+import * as haptics from '../../services/haptics';
+
+// A chip is drawn 36 dp tall, but what takes the touch is a 44 dp tall box around
+// it: hitSlop cannot be relied on for this, since a child's slop does not reach
+// past its parent's bounds. The drawn pill sits behind the touchable parts.
+const CHIP_HEIGHT = 36;
+const TARGET = HEIGHTS.buttonCompact;
+
+/**
+ * The facet chips under the open search field. Pure: it renders the chips from
+ * the search state and reports taps, it never writes the state itself.
+ *
+ * An empty facet reads as its name. A facet holding a value reads as that value
+ * in the selected style with an X at its end, and that X only ever erases the one
+ * facet.
+ */
+const FacetStrip = ({
+  searchState,
+  onOpenFacet,
+  onClearFacet,
+  colors,
+  t,
+  language,
+  getCategoryName = null,
+  getAccountName = null,
+}) => {
+  // The period reads against today, so the day is a dependency: past midnight a
+  // "This month" that has become last month is worded as the range it is.
+  const todayKey = formatLocalDate(new Date());
+  const valueByField = useMemo(() => {
+    const parts = getAppliedFilterParts(searchState, { t, language, getCategoryName, getAccountName });
+    return Object.fromEntries(parts.map(part => [part.key, part.label]));
+  }, [searchState, t, language, getCategoryName, getAccountName, todayKey]);
+
+  const facets = valueByField.labels ? [...FACETS, LABEL_FACET] : FACETS;
+  const selectedBackground = selectionTint(colors.primary, colors.surface);
+
+  return (
+    <ScrollView
+      testID="facet-strip"
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      style={[styles.container, { backgroundColor: colors.background, borderBottomColor: colors.border }]}
+      contentContainerStyle={styles.content}
+    >
+      {facets.map(({ key, field, nameKey }) => {
+        const value = valueByField[field] || null;
+        const active = value !== null;
+        const name = t(nameKey);
+        const textColor = active ? colors.primaryStrong || colors.primary : colors.text;
+        const chipStyle = {
+          backgroundColor: active ? selectedBackground : colors.surface,
+          borderColor: active ? colors.primary : colors.border,
+        };
+        // The label chip has no sheet to open (a label cannot be picked here), so
+        // its body is plain text and only the X acts.
+        const opensSheet = key !== 'label';
+        const body = (
+          <Text style={[styles.chipText, { color: textColor }]} numberOfLines={1}>
+            {active ? value : name}
+          </Text>
+        );
+
+        return (
+          <View key={key} testID={`facet-chip-${key}`} style={styles.chip}>
+            <View testID={`facet-chip-${key}-pill`} pointerEvents="none" style={[styles.pill, chipStyle]} />
+            {opensSheet ? (
+              <Pressable
+                testID={`facet-chip-${key}-open`}
+                onPress={() => {
+                  haptics.selection();
+                  onOpenFacet(key);
+                }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={active ? `${name}: ${value}` : name}
+                accessibilityHint={t('facet_open_hint').replace('{facet}', name)}
+                style={styles.chipBody}
+              >
+                {body}
+                {!active && <Icon name="chevron-down" size={ICON_SIZE.xs} color={colors.mutedText} />}
+              </Pressable>
+            ) : (
+              <View
+                testID={`facet-chip-${key}-open`}
+                accessible
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`${name}: ${value}`}
+                style={styles.chipBody}
+              >
+                {body}
+              </View>
+            )}
+            {active && (
+              <Pressable
+                testID={`facet-chip-${key}-clear`}
+                onPress={() => {
+                  // Dropping a facet is the other half of choosing it.
+                  haptics.selection();
+                  onClearFacet(key);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={t('clear_facet').replace('{facet}', name)}
+                style={styles.clear}
+              >
+                <Icon name="close" size={ICON_SIZE.xs} color={textColor} />
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
+    </ScrollView>
+  );
+};
+
+FacetStrip.propTypes = {
+  searchState: PropTypes.shape({
+    text: PropTypes.string,
+    types: PropTypes.array,
+    accountIds: PropTypes.array,
+    categoryIds: PropTypes.array,
+    labels: PropTypes.array,
+    dateRange: PropTypes.shape({
+      startDate: PropTypes.string,
+      endDate: PropTypes.string,
+    }),
+    amountRange: PropTypes.shape({
+      min: PropTypes.number,
+      max: PropTypes.number,
+    }),
+  }).isRequired,
+  // Called with the facet key (`period | category | type | account | amount`).
+  onOpenFacet: PropTypes.func.isRequired,
+  // Called with the facet key, including `label`.
+  onClearFacet: PropTypes.func.isRequired,
+  colors: PropTypes.shape({
+    background: PropTypes.string.isRequired,
+    surface: PropTypes.string.isRequired,
+    border: PropTypes.string.isRequired,
+    text: PropTypes.string.isRequired,
+    mutedText: PropTypes.string.isRequired,
+    primary: PropTypes.string.isRequired,
+    primaryStrong: PropTypes.string,
+  }).isRequired,
+  t: PropTypes.func.isRequired,
+  language: PropTypes.string,
+  getCategoryName: PropTypes.func,
+  getAccountName: PropTypes.func,
+};
+
+const styles = StyleSheet.create({
+  // The touch box: 44 dp tall, as wide as its parts. The pill is drawn inside it.
+  chip: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    height: TARGET,
+  },
+  chipBody: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: SPACING.xs,
+    height: TARGET,
+    paddingHorizontal: SPACING.md,
+  },
+  chipText: {
+    ...CHIP_TEXT,
+    flexShrink: 1,
+    maxWidth: 180,
+  },
+  clear: {
+    alignItems: 'center',
+    height: TARGET,
+    justifyContent: 'center',
+    // Pulls the X close to the value; the width is what makes the 44 dp target.
+    marginLeft: -SPACING.md,
+    width: TARGET,
+  },
+  container: {
+    borderBottomWidth: 1,
+    flexGrow: 0,
+  },
+  content: {
+    alignItems: 'center',
+    gap: SPACING.sm,
+    paddingHorizontal: HORIZONTAL_PADDING,
+    paddingVertical: SPACING.xs,
+  },
+  // The drawn chip, centred in the touch box.
+  pill: {
+    ...CHIP,
+    height: CHIP_HEIGHT,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: (TARGET - CHIP_HEIGHT) / 2,
+  },
+});
+
+export default FacetStrip;

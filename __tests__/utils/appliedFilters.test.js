@@ -107,6 +107,48 @@ describe('appliedFilters', () => {
     });
   });
 
+  describe('period label', () => {
+    const TODAY = new Date(2026, 11, 9); // 2026-12-09
+    const period = (startDate, endDate, language = 'en') => getAppliedFilterParts(
+      { ...BLANK, dateRange: { startDate, endDate } },
+      { t, language, today: TODAY },
+    )[0].label;
+
+    it('reads as the preset name when the range is exactly that preset for today', () => {
+      expect(period('2026-11-01', '2026-11-30')).toBe('period_last_month');
+      expect(period('2026-12-01', '2026-12-31')).toBe('period_this_month');
+      expect(period('2026-11-10', '2026-12-09')).toBe('period_last_30_days');
+      expect(period('2026-01-01', '2026-12-31')).toBe('period_this_year');
+    });
+
+    it('reads as the formatted range for a preset gone stale', () => {
+      // "This month" applied in October, read in December.
+      expect(period('2026-10-01', '2026-10-31')).toBe('Oct 1 – Oct 31');
+    });
+
+    it('leaves the year out while the whole range is in the current year', () => {
+      expect(period('2026-10-05', '2026-10-20')).toBe('Oct 5 – Oct 20');
+      expect(period('2026-10-05', null)).toBe('Oct 5 –');
+    });
+
+    it('shows the year as soon as an end is not in the current year', () => {
+      expect(period('2025-11-01', '2025-11-30')).toBe('Nov 1, 2025 – Nov 30, 2025');
+      expect(period('2025-12-20', '2026-01-10')).toBe('Dec 20, 2025 – Jan 10, 2026');
+      expect(period(null, '2025-03-01')).toBe('– Mar 1, 2025');
+    });
+
+    it('uses the same wording for the pill label', () => {
+      const state = { ...BLANK, text: 'taxi', dateRange: { startDate: '2025-11-01', endDate: '2025-11-30' } };
+      expect(buildAppliedFilterLabel(state, { t, language: 'en', today: TODAY }))
+        .toBe('taxi · Nov 1, 2025 – Nov 30, 2025');
+    });
+
+    it('reads a preset in another year as the range, not the preset', () => {
+      // 2025-01-01..2025-12-31 is "this year" only in 2025.
+      expect(period('2025-01-01', '2025-12-31')).toBe('Jan 1, 2025 – Dec 31, 2025');
+    });
+  });
+
   describe('formatters', () => {
     it('formats a closed date range, and half-open ones', () => {
       const closed = formatDateLabel({ startDate: '2026-11-01', endDate: '2026-11-30' }, 'en');
