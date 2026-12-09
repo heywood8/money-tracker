@@ -1,10 +1,12 @@
 import React, { useState, useCallback, useEffect, useRef, useImperativeHandle, forwardRef } from 'react';
 import { View, TextInput, TouchableOpacity, StyleSheet, Text, Keyboard, Platform, ActivityIndicator, useWindowDimensions } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming, Easing } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, interpolateColor } from 'react-native-reanimated';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
 import { withAlpha, selectionTint } from '../../utils/colorUtils';
+import { TIMING_ENTER, TIMING_EXIT, DURATION_ENTER, DURATION_EXIT } from '../../utils/motion';
+import { isReduceMotionEnabled } from '../../utils/reducedMotion';
 
 
 // Both states share one pill of this height so the resting bar matches the
@@ -13,7 +15,27 @@ const SEARCH_PILL_HEIGHT = 38;
 // Resting pill spans ~70% of the available width; it grows to the full width
 // when opened. The width is tweened (both ways) so one morphs into the other.
 const COLLAPSED_WIDTH_RATIO = 0.7;
-const MORPH_DURATION = 260;
+// How far the content travels while it crossfades: the magnifier gives way to the
+// back arrow with a short slide, not a flight across the pill.
+const CONTENT_SLIDE = 12;
+
+// The curve and length of a change of state. Arriving at the open field is the
+// part the user watches, so it decelerates over 260 ms; leaving it is a decision
+// already made, so it accelerates away over 200 ms (see CLAUDE.md, subpanel
+// pattern). `reduceMotion: 'system'` rides along in the shared timing configs.
+const ENTER_TIMING = { ...TIMING_ENTER, duration: DURATION_ENTER };
+const EXIT_TIMING = { ...TIMING_EXIT, duration: DURATION_EXIT };
+// A ghost outlives its fade by a little, so it is never cut off on a late frame.
+const GHOST_LINGER = DURATION_ENTER + 40;
+
+// The four things the pill can say. `open` is the field itself; the other three
+// are the resting pill's `pillContent` (see PILL_CONTENT).
+const MODE = {
+  open: 'open',
+  status: 'status',
+  applied: 'applied',
+  plain: 'plain',
+};
 
 // What the resting (collapsed) pill says. One value, chosen by the host:
 //   plain   - the "Search" affordance;
@@ -23,6 +45,109 @@ export const PILL_CONTENT = {
   plain: 'plain',
   applied: 'applied',
   status: 'status',
+};
+
+// One layer of the crossfade inside the pill. A layer that arrives (`out` false)
+// fades in from nothing and slides in from `dir`; a ghost (`out`) is the picture
+// of the state that just left, fading out and sliding the other way. Each layer
+// owns its progress, which is read once at mount: a new state is a new layer, so
+// a change of state while another is mid-flight never re-targets a running value.
+// The timing runs on the UI thread.
+const FadeLayer = ({ out = false, animate = false, dir = 0, timing = ENTER_TIMING, style = undefined, children }) => {
+  const progress = useSharedValue(out || !animate ? 1 : 0);
+  useEffect(() => {
+    if (animate) progress.value = withTiming(out ? 0 : 1, timing);
+  }, [animate, out, timing, progress]);
+  const layerStyle = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateX: (out ? -dir : dir) * CONTENT_SLIDE * (1 - progress.value) }],
+  }), [out, dir]);
+  return (
+    <Animated.View
+      style={[style, layerStyle]}
+      pointerEvents={out ? 'none' : undefined}
+      importantForAccessibility={out ? 'no-hide-descendants' : undefined}
+      accessibilityElementsHidden={out || undefined}
+    >
+      {children}
+    </Animated.View>
+  );
+};
+
+FadeLayer.propTypes = {
+  out: PropTypes.bool,
+  animate: PropTypes.bool,
+  dir: PropTypes.number,
+  timing: PropTypes.shape({ duration: PropTypes.number }),
+  style: PropTypes.oneOfType([PropTypes.object, PropTypes.array]),
+  children: PropTypes.node,
+};
+
+// What a leaving state looked like, redrawn as a picture: no testIDs, no touch
+// targets and hidden from TalkBack, so the controls that are really there stay
+// the only ones (tests, Maestro and screen readers all find exactly one of each).
+const GhostContent = ({ desc, colors, t }) => {
+  if (desc.mode === MODE.status) {
+    return (
+      <View style={styles.statusRow}>
+        <ActivityIndicator size="small" color={colors.primary} />
+        <Text style={[styles.statusLabel, { color: colors.text }]} numberOfLines={1}>{desc.statusLabel}</Text>
+        {desc.cancellable && <View style={styles.iconButton}><Icon name="close" size={22} color={colors.text} /></View>}
+      </View>
+    );
+  }
+  if (desc.mode === MODE.applied) {
+    return (
+      <View style={styles.appliedRow}>
+        <View style={styles.appliedTouchable}>
+          <Icon name="magnify" size={18} color={colors.primaryStrong || colors.primary} />
+          <Text
+            style={[styles.appliedLabel, { color: colors.primaryStrong || colors.primary }]}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            {desc.appliedLabel}
+          </Text>
+        </View>
+        <View style={styles.iconButton}>
+          <Icon name="close" size={20} color={colors.primaryStrong || colors.primary} />
+        </View>
+      </View>
+    );
+  }
+  if (desc.mode === MODE.open) {
+    return (
+      <View style={styles.openRow}>
+        <View style={styles.iconButton}><Icon name="arrow-left" size={22} color={colors.text} /></View>
+        <View style={styles.searchInputContainer}>
+          <Text
+            style={[styles.searchInput, styles.ghostInputText, { color: desc.text ? colors.text : colors.mutedText }]}
+            numberOfLines={1}
+          >
+            {desc.text || t('search_operations_placeholder')}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={styles.collapsedTouchable}>
+      <Icon name="magnify" size={18} color={colors.text} />
+      <Text style={[styles.collapsedLabel, { color: colors.mutedText }]} numberOfLines={1}>{t('search')}</Text>
+    </View>
+  );
+};
+
+GhostContent.propTypes = {
+  desc: PropTypes.shape({
+    mode: PropTypes.string.isRequired,
+    appliedLabel: PropTypes.string,
+    statusLabel: PropTypes.string,
+    cancellable: PropTypes.bool,
+    text: PropTypes.string,
+  }).isRequired,
+  colors: PropTypes.object.isRequired,
+  t: PropTypes.func.isRequired,
 };
 
 const SearchBar = forwardRef(({
@@ -119,21 +244,67 @@ const SearchBar = forwardRef(({
   const expanded = !collapsed || showStatus || showApplied;
   // 0 = collapsed (~70%), 1 = open (100%). Driven by withTiming on the UI thread.
   const morph = useSharedValue(expanded ? 1 : 0);
+  // 0 = plain surface, 1 = the accent-tinted applied pill. The tint is tweened
+  // with the content, so applied -> open does not swap colour on the first frame.
+  const tint = useSharedValue(showApplied ? 1 : 0);
 
   // Only animate on actual open/close transitions, not on first mount — the bar
-  // should appear in its current state without animating in.
+  // should appear in its current state without animating in. Opening the pill
+  // decelerates, closing it accelerates away (see ENTER_TIMING / EXIT_TIMING); the
+  // OS "remove animations" setting skips the tween and lands on the end state.
   const morphMountedRef = useRef(false);
   useEffect(() => {
     if (!morphMountedRef.current) {
       morphMountedRef.current = true;
       morph.value = expanded ? 1 : 0;
+      tint.value = showApplied ? 1 : 0;
       return;
     }
-    morph.value = withTiming(expanded ? 1 : 0, {
-      duration: MORPH_DURATION,
-      easing: Easing.out(Easing.cubic),
+    if (isReduceMotionEnabled()) {
+      morph.value = expanded ? 1 : 0;
+      tint.value = showApplied ? 1 : 0;
+      return;
+    }
+    const timing = expanded ? ENTER_TIMING : EXIT_TIMING;
+    morph.value = withTiming(expanded ? 1 : 0, timing);
+    tint.value = withTiming(showApplied ? 1 : 0, timing);
+  }, [expanded, showApplied, morph, tint]);
+
+  // ---- crossfade between what the pill says ----
+  // The pill's content changes with its state (the field, the status line, the
+  // applied list, the Search affordance). The new content is mounted at once, at
+  // zero opacity, and fades in; a picture of the old one (`ghost`) fades out on
+  // top and is dropped when it is gone. Detected while rendering, so the first
+  // frame of the new state already carries both and nothing flashes in full.
+  const mode = !collapsed ? MODE.open : showStatus ? MODE.status : showApplied ? MODE.applied : MODE.plain;
+  const [prevMode, setPrevMode] = useState(mode);
+  const [motion, setMotion] = useState({ animate: false, dir: 0, timing: ENTER_TIMING });
+  const [ghost, setGhost] = useState(null);
+  // The last state that was on screen, for the ghost to draw. Written in an effect
+  // so it is only ever a committed render.
+  const shownRef = useRef({ mode });
+  const hasCancel = !!onCancelStatus;
+  useEffect(() => {
+    shownRef.current = { mode, appliedLabel, statusLabel, text: localText, cancellable: hasCancel };
+  });
+  if (mode !== prevMode) {
+    setPrevMode(mode);
+    const animate = !isReduceMotionEnabled();
+    setMotion({
+      animate,
+      // Into the field the content arrives from the left, where the back arrow
+      // lives; out of it, from the right. Between the resting states it only fades.
+      dir: mode === MODE.open ? -1 : prevMode === MODE.open ? 1 : 0,
+      timing: prevMode === MODE.open ? EXIT_TIMING : ENTER_TIMING,
     });
-  }, [expanded, morph]);
+    setGhost(animate ? { ...shownRef.current, id: (ghost?.id || 0) + 1 } : null);
+  }
+  const ghostId = ghost?.id;
+  useEffect(() => {
+    if (ghostId === undefined) return undefined;
+    const timer = setTimeout(() => setGhost(null), GHOST_LINGER);
+    return () => clearTimeout(timer);
+  }, [ghostId]);
 
   const handleContainerLayout = useCallback((e) => {
     setAvailable(Math.max(0, e.nativeEvent.layout.width - 2 * HORIZONTAL_PADDING));
@@ -147,6 +318,16 @@ const SearchBar = forwardRef(({
       width: collapsedWidth + (available - collapsedWidth) * morph.value,
     };
   }, [available]);
+
+  // The colours the pill settles on are in the static style below; this carries
+  // them across while the tint tweens.
+  const plainBackground = withAlpha(colors.surface, 0.87);
+  const plainBorder = withAlpha(colors.border, 0.5);
+  const appliedBackground = selectionTint(colors.primary, colors.surface);
+  const tintAnimatedStyle = useAnimatedStyle(() => ({
+    backgroundColor: interpolateColor(tint.value, [0, 1], [plainBackground, appliedBackground]),
+    borderColor: interpolateColor(tint.value, [0, 1], [plainBorder, colors.primary]),
+  }), [plainBackground, plainBorder, appliedBackground, colors.primary]);
 
   const handleClear = useCallback(() => {
     setLocalText('');
@@ -187,18 +368,26 @@ const SearchBar = forwardRef(({
         testID="search-pill"
         style={[
           styles.pill,
-          pillAnimatedStyle,
+          // The colours the pill ends on. They are what a test or a reduced-motion
+          // frame sees; while the tint tweens the animated style below carries it.
           showApplied
-            ? { backgroundColor: selectionTint(colors.primary, colors.surface), borderColor: colors.primary }
-            : {
-              backgroundColor: withAlpha(colors.surface, 0.87),
-              borderColor: withAlpha(colors.border, 0.5),
-            },
+            ? { backgroundColor: appliedBackground, borderColor: colors.primary }
+            : { backgroundColor: plainBackground, borderColor: plainBorder },
+          pillAnimatedStyle,
+          tintAnimatedStyle,
         ]}
       >
         {/* Fixed-width content holder — laid out once at the full width and
-            clipped by the (animating) pill, so only the pill's width changes. */}
-        <View style={[styles.contentHolder, { width: available }]}>
+            clipped by the (animating) pill, so only the pill's width changes.
+            It is also the layer that fades in when the state changes; keyed on
+            the mode so each state is a fresh layer with its own fade. */}
+        <FadeLayer
+          key={mode}
+          animate={motion.animate}
+          dir={motion.dir}
+          timing={motion.timing}
+          style={[styles.contentHolder, { width: available }]}
+        >
           {showStatus ? (
             <View style={styles.statusRow} testID="search-bar-status">
               <ActivityIndicator size="small" color={colors.primary} />
@@ -309,7 +498,20 @@ const SearchBar = forwardRef(({
               </View>
             </View>
           )}
-        </View>
+        </FadeLayer>
+        {/* The state that just left, fading out over the new one. */}
+        {ghost && (
+          <FadeLayer
+            key={`ghost-${ghost.id}`}
+            out
+            animate
+            dir={motion.dir}
+            timing={motion.timing}
+            style={[styles.ghostLayer, { width: available }]}
+          >
+            <GhostContent desc={ghost} colors={colors} t={t} />
+          </FadeLayer>
+        )}
       </Animated.View>
     </View>
   );
@@ -386,6 +588,19 @@ const styles = StyleSheet.create({
   contentHolder: {
     flexDirection: 'row',
     height: '100%',
+  },
+  ghostInputText: {
+    textAlignVertical: 'center',
+  },
+  // The ghost sits over the live content, same width, same row. No `left`: with
+  // no inset on the main axis the pill's justifyContent places it, exactly as it
+  // places the live holder, so the two stay aligned while the pill is narrower
+  // than the content.
+  ghostLayer: {
+    flexDirection: 'row',
+    height: '100%',
+    position: 'absolute',
+    top: 0,
   },
   iconButton: {
     alignItems: 'center',

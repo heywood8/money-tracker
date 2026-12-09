@@ -1034,6 +1034,7 @@ jest.mock('react-native-reanimated', () => {
       IDENTITY: 'identity',
     },
     interpolate: jest.fn((value, input, output) => output[0]),
+    interpolateColor: jest.fn((value, input, output) => output[0]),
     Keyframe: class Keyframe {
       duration(ms) { return this; }
       delay(ms) { return this; }

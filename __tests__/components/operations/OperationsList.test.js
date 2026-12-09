@@ -143,6 +143,31 @@ describe('OperationsList', () => {
     jest.clearAllMocks();
   });
 
+  // ── topInset: the gap under the floating search area ──────────────────────
+
+  describe('topInset spacer', () => {
+    const spacerHeight = async (extraProps) => {
+      const { sp } = await getSectionListProps(extraProps);
+      const { toJSON } = await render(sp.ListHeaderComponent);
+      return JSON.stringify(toJSON());
+    };
+
+    it('is as tall as topInset', async () => {
+      expect(await spacerHeight({ topInset: 48 })).toContain('"height":48');
+    });
+
+    it('starts from topInset when a shared extra height rides on it', async () => {
+      // The extra is added on the UI thread (the facet strip growing under the
+      // field); what a first frame and a test see is the resting inset.
+      expect(await spacerHeight({ topInset: 48, topInsetExtra: { value: 51 } })).toContain('"height":48');
+    });
+
+    it('has no spacer while there is no inset', async () => {
+      const { sp } = await getSectionListProps({ topInset: 0 });
+      expect(sp.ListHeaderComponent).toBeNull();
+    });
+  });
+
   // ── initialLoading: ListEmptyComponent branch ─────────────────────────────
 
   describe('initialLoading prop', () => {

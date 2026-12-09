@@ -1,5 +1,6 @@
 import React, { memo, useMemo, useCallback, forwardRef, useRef, useImperativeHandle } from 'react';
 import { View, Text, StyleSheet, SectionList, ActivityIndicator } from 'react-native';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import DateSeparator from './DateSeparator';
@@ -47,6 +48,20 @@ const NO_SECTIONS = [];
 // language-neutral and reads as "not available", which is what it means.
 const UNRESOLVED_PLACEHOLDER = '—';
 
+// The gap under the floating search area. `extra`, when given, is a shared value
+// added to `height` on the UI thread (the facet strip growing under the field), so
+// the list slides with it. The static height is the end state a test or a first
+// frame sees.
+const TopInsetSpacer = ({ height, extra = null }) => {
+  const animatedStyle = useAnimatedStyle(() => ({ height: height + (extra ? extra.value : 0) }), [height, extra]);
+  return <Animated.View style={extra ? [{ height }, animatedStyle] : { height }} />;
+};
+
+TopInsetSpacer.propTypes = {
+  height: PropTypes.number.isRequired,
+  extra: PropTypes.shape({ value: PropTypes.number }),
+};
+
 /**
  * OperationsList Component
  *
@@ -77,6 +92,7 @@ const OperationsList = forwardRef(({
   onRefresh = null,
   headerComponent = null,
   topInset = 0,
+  topInsetExtra = null,
   pendingSuggestionId = null,
   pendingSuggestions = NO_SUGGESTIONS,
   onApplySuggestion = NOOP,
@@ -422,7 +438,7 @@ const OperationsList = forwardRef(({
               {/* Spacer so the first content sits below the floating search bar
                   and scrolls up behind it. Measured as part of the header, so
                   getItemLayout offsets stay correct. */}
-              {topInset > 0 ? <View style={{ height: topInset }} /> : null}
+              {topInset > 0 ? <TopInsetSpacer height={topInset} extra={topInsetExtra} /> : null}
               {headerComponent}
             </View>
           )
@@ -515,6 +531,10 @@ OperationsList.propTypes = {
   onRefresh: PropTypes.func,
   headerComponent: PropTypes.element,
   topInset: PropTypes.number,
+  // A Reanimated shared value added to `topInset` on the UI thread, for a part of
+  // the floating search area that grows and shrinks (the facet strip). The list
+  // then follows it frame by frame without a state update in each one.
+  topInsetExtra: PropTypes.shape({ value: PropTypes.number }),
   pendingSuggestionId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
   pendingSuggestions: PropTypes.arrayOf(PropTypes.string),
   onApplySuggestion: PropTypes.func,
