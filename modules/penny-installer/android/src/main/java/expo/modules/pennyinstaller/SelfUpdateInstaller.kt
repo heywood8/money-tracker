@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import java.io.File
 
 internal const val UPDATE_WITHOUT_USER_ACTION_PERMISSION =
@@ -94,6 +95,8 @@ internal class SelfUpdateInstaller(private val context: Context) {
     val installer = packageManager.packageInstaller
     for (info in installer.mySessions) {
       val id = info.sessionId
+      // Logged so a field report can tell a replaced session from one whose status was lost.
+      Log.i("PennyInstaller", "abandoning open session $id (active=${info.isActive}, progress=${info.progress})")
       try {
         installer.abandonSession(id)
       } catch (error: Exception) {

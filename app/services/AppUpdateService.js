@@ -74,6 +74,12 @@ export const apkAbiOf = (name) => {
   return null;
 };
 
+// Whether an APK of this name can run here: it names no ABI, or one the device has.
+const isApkForDevice = (fileName) => {
+  const abi = apkAbiOf(fileName);
+  return !abi || (getSupportedAbis() || DEFAULT_ABIS).includes(abi);
+};
+
 // Picks the release APK this device can run: its own ABIs in order of preference (Build.SUPPORTED_ABIS,
 // arm64-v8a before armeabi-v7a), then an APK naming no ABI. Null when the release has none of
 // those, which callers treat as "no APK for this device".
@@ -589,7 +595,9 @@ export const cleanupOldApks = async (cacheDir = FileSystem.cacheDirectory, keep 
 export const listDownloadedApks = async (cacheDir = FileSystem.cacheDirectory) => {
   try {
     const files = await FileSystem.readDirectoryAsync(cacheDir);
-    const apkFiles = files.filter((f) => f.toLowerCase().endsWith('.apk'));
+    // A build for another CPU (left in the cache by an older version of the updater) cannot be
+    // installed, so it is not offered.
+    const apkFiles = files.filter((f) => f.toLowerCase().endsWith('.apk') && isApkForDevice(f));
 
     const withInfo = await Promise.all(
       apkFiles.map(async (name) => {
@@ -888,15 +896,11 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 // listing never offers one (see extractApkAsset), but one can still be in the cache from before,
 // or arrive through a stale link; Android would reject it as INSTALL_FAILED_NO_MATCHING_ABIS.
 const assertApkMatchesDevice = (fileName) => {
-  const abi = apkAbiOf(fileName);
-  if (!abi) return;
-  const deviceAbis = getSupportedAbis() || DEFAULT_ABIS;
-  if (!deviceAbis.includes(abi)) {
-    throw updateError(
-      UPDATE_ERROR.INCOMPATIBLE_APK,
-      `${fileName} is built for ${abi}; this device runs ${deviceAbis.join(', ')}`,
-    );
-  }
+  if (isApkForDevice(fileName)) return;
+  throw updateError(
+    UPDATE_ERROR.INCOMPATIBLE_APK,
+    `${fileName} is built for ${apkAbiOf(fileName)}; this device runs ${(getSupportedAbis() || DEFAULT_ABIS).join(', ')}`,
+  );
 };
 
 // What can be known about an install without starting it: that the APK is a build for this

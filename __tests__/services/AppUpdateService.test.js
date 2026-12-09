@@ -4,6 +4,7 @@ import {
   extractApkAsset,
   apkAbiOf,
   preflightInstall,
+  listDownloadedApks,
   extractChecksumAsset,
   checkForAppUpdate,
   cleanupOldApks,
@@ -312,6 +313,19 @@ describe('AppUpdateService', () => {
       await expect(launchApkInstaller('file:///cache/penny-v1.2.3_x86_64.apk', { silent: true }))
         .rejects.toMatchObject({ code: UPDATE_ERROR.INCOMPATIBLE_APK });
       expect(mockInstallSilently).not.toHaveBeenCalled();
+    });
+
+    it('is left out of the downloaded builds the panel offers', async () => {
+      FileSystem.readDirectoryAsync.mockResolvedValue([
+        'penny-v1.2.3_x86_64.apk',
+        'penny-v1.2.2_arm64.apk',
+        'penny-v1.2.1.apk',
+      ]);
+      FileSystem.getInfoAsync.mockResolvedValue({ exists: true, size: 1000, modificationTime: 1 });
+
+      const list = await listDownloadedApks('file:///cache/');
+
+      expect(list.map((entry) => entry.filename).sort()).toEqual(['penny-v1.2.1.apk', 'penny-v1.2.2_arm64.apk']);
     });
 
     it('is accepted on a device that runs it', async () => {
