@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.320.2](https://github.com/heywood8/money-tracker/compare/penny-v0.320.1...penny-v0.320.2) (2026-12-09)
+
+
+### Styles
+
+* **amounts:** use tabular numerals for money amounts ([#1932](https://github.com/heywood8/money-tracker/issues/1932)) ([6d49da2](https://github.com/heywood8/money-tracker/commit/6d49da2646d3460dcb9e560861685ec49697ac08))
+
 ## [0.320.1](https://github.com/heywood8/money-tracker/compare/penny-v0.320.0...penny-v0.320.1) (2026-12-09)
 
 
