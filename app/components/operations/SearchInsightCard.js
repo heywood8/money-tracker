@@ -4,7 +4,7 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
 import { getMonthAbbreviations } from '../graphs/monthLabels';
-import { CARD_SURFACE } from '../../styles/componentStyles';
+import { AMOUNT_TEXT, CARD_SURFACE } from '../../styles/componentStyles';
 import { primarySeriesColor } from '../../styles/chartPalette';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HORIZONTAL_PADDING, BORDER_RADIUS } from '../../styles/designTokens';
 
@@ -244,6 +244,7 @@ const styles = StyleSheet.create({
     fontWeight: FONT_WEIGHT.semibold,
   },
   totals: {
+    ...AMOUNT_TEXT,
     flexShrink: 1,
     fontSize: FONT_SIZE.sm,
     fontWeight: FONT_WEIGHT.semibold,

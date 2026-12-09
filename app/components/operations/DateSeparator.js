@@ -3,6 +3,7 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
 import { SPACING, FONT_SIZE, FONT_WEIGHT } from '../../styles/designTokens';
+import { AMOUNT_TEXT } from '../../styles/componentStyles';
 
 const DateSeparator = ({ date, spendingSums, formatDate, colors, language, t = (key) => key, onPress }) => {
   const hasSpending = spendingSums && Object.keys(spendingSums).length > 0;
@@ -65,6 +66,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   totalText: {
+    ...AMOUNT_TEXT,
     fontSize: FONT_SIZE.sm,
     fontWeight: FONT_WEIGHT.medium,
   },

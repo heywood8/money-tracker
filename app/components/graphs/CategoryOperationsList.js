@@ -8,7 +8,7 @@ import { parseLabels, visibleListLabels, displayLabel, isHiddenLabel } from '../
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { add as addAmounts } from '../../services/currency';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HEIGHTS } from '../../styles/designTokens';
-import { CHIP, CHIP_TEXT } from '../../styles/componentStyles';
+import { AMOUNT_TEXT, CHIP, CHIP_TEXT } from '../../styles/componentStyles';
 
 // Chips beside the title, matching OperationListItem's cap on the same row.
 const MAX_VISIBLE_LABELS = 3;
@@ -402,6 +402,7 @@ CategoryOperationsList.propTypes = {
 
 const styles = StyleSheet.create({
   amount: {
+    ...AMOUNT_TEXT,
     fontSize: FONT_SIZE.base,
     fontWeight: FONT_WEIGHT.semibold,
     includeFontPadding: false,
@@ -447,6 +448,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
   },
   dayTotal: {
+    ...AMOUNT_TEXT,
     fontSize: FONT_SIZE.sm,
     fontWeight: FONT_WEIGHT.medium,
   },
@@ -456,6 +458,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   foreignAmount: {
+    ...AMOUNT_TEXT,
     fontSize: FONT_SIZE.sm,
     fontWeight: FONT_WEIGHT.regular,
     marginTop: 2,
@@ -474,6 +477,7 @@ const styles = StyleSheet.create({
     marginRight: SPACING.sm,
   },
   headerTotal: {
+    ...AMOUNT_TEXT,
     fontSize: FONT_SIZE.base,
     fontWeight: FONT_WEIGHT.semibold,
     includeFontPadding: false,

@@ -8,6 +8,7 @@ import { parseLabels, visibleListLabels, displayLabel } from '../../utils/labelU
 import DescriptionSuggestionRow from './DescriptionSuggestionRow';
 import useAnchoredLongPress from '../../hooks/useAnchoredLongPress';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HEIGHTS } from '../../styles/designTokens';
+import { AMOUNT_TEXT } from '../../styles/componentStyles';
 import currencies from '../../../assets/currencies.json';
 
 const getForeignSymbol = (currencyCode) => {
@@ -276,6 +277,7 @@ OperationListItem.propTypes = {
 
 const styles = StyleSheet.create({
   amount: {
+    ...AMOUNT_TEXT,
     fontSize: FONT_SIZE.base,
     fontWeight: FONT_WEIGHT.semibold,
     includeFontPadding: false,
@@ -286,6 +288,7 @@ const styles = StyleSheet.create({
     marginLeft: SPACING.md,
   },
   foreignAmount: {
+    ...AMOUNT_TEXT,
     fontSize: FONT_SIZE.sm,
     fontWeight: FONT_WEIGHT.regular,
     marginTop: 2,
@@ -322,6 +325,7 @@ const styles = StyleSheet.create({
     marginLeft: SPACING.lg + 32 + SPACING.md,
   },
   sourceAmount: {
+    ...AMOUNT_TEXT,
     fontSize: FONT_SIZE.sm,
     fontWeight: FONT_WEIGHT.regular,
   },

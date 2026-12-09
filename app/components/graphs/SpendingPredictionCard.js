@@ -4,6 +4,7 @@ import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import * as Currency from '../../services/currency';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
+import { AMOUNT_TEXT } from '../../styles/componentStyles';
 
 const SpendingPredictionCard = ({ colors, t, language, spendingPrediction, selectedCurrency, selectedAccount, accounts }) => {
   if (!spendingPrediction) {
@@ -136,6 +137,7 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   predictionStatValue: {
+    ...AMOUNT_TEXT,
     fontSize: FONT_SIZE.lg,
     fontWeight: 'bold',
   },

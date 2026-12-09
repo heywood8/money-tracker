@@ -58,6 +58,16 @@ export const CHIP_TEXT = {
 };
 
 /**
+ * Money amount that sits in a list or column, or changes while it is on screen.
+ * Tabular numerals give every digit the same advance width, so amounts line up
+ * and a live figure does not jitter as its digits change. Spread it into the
+ * amount's own style; it carries no size, weight or colour.
+ */
+export const AMOUNT_TEXT = {
+  fontVariant: ['tabular-nums'],
+};
+
+/**
  * Eyebrow / overline label — the small uppercase text that names a group of
  * fields or a section of a panel.
  */

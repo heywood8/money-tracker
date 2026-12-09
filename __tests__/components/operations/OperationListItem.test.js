@@ -630,4 +630,51 @@ describe('OperationListItem', () => {
       expect(getByLabelText(/hidden_from_charts/)).toBeTruthy();
     });
   });
+
+  describe('Tabular numerals', () => {
+    const tabular = ['tabular-nums'];
+
+    it('uses tabular numerals for the row amount', async () => {
+      const { getByText } = await render(<OperationListItem {...baseProps} />);
+      expect(StyleSheet.flatten(getByText('$12.00').props.style).fontVariant).toEqual(tabular);
+    });
+
+    it('uses tabular numerals for the foreign amount line', async () => {
+      const { getByText } = await render(
+        <OperationListItem
+          {...baseProps}
+          operation={{
+            ...baseOperation,
+            amount: '54.00',
+            sourceCurrency: 'EUR',
+            destinationCurrency: 'USD',
+            exchangeRate: '1.08',
+            destinationAmount: '50.00',
+          }}
+        />,
+      );
+      expect(StyleSheet.flatten(getByText(/€50\.00/).props.style).fontVariant).toEqual(tabular);
+    });
+
+    it('uses tabular numerals for both figures of a multi-currency transfer', async () => {
+      const { getByTestId } = await render(
+        <OperationListItem
+          {...baseProps}
+          operation={{
+            ...baseOperation,
+            type: 'transfer',
+            toAccountId: 'acc2',
+            exchangeRate: 1.1,
+            destinationAmount: '13.20',
+          }}
+          formatCurrency={(id, amount) => (id === 'acc1' ? `$${amount}` : `€${amount}`)}
+        />,
+      );
+      const source = getByTestId('op-transfer-source-amount');
+      const destination = getByTestId('op-transfer-destination-amount');
+      expect(StyleSheet.flatten(source.props.style).fontVariant).toEqual(tabular);
+      // The destination figure inherits the variant from the enclosing amount Text.
+      expect(StyleSheet.flatten(destination.parent.props.style).fontVariant).toEqual(tabular);
+    });
+  });
 });
