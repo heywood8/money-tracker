@@ -56,8 +56,8 @@ The app follows a feature-based organization under the `app/` directory:
   - Root: `LoadingView.js`, `ModalBlurOverlay.js`, `ModalHeader.js`
   - **components/operations/**: `OperationsList.js`, `OperationListItem.js`, `OperationFormFields.js`
     - `QuickAddForm.js`, `SplitOperationModal.js`, `PickerModal.js`, `DateSeparator.js`, `DescriptionSuggestionRow.js`
-    - `OperationActionMenu.js` (long-press menu; its "Find by" chips search by the operation's category or one of its labels), `SearchInsightCard.js` (the card over a search's results: count, totals, 6-month bars for a label or category search, figures from `utils/searchInsight.js`)
-  - **components/search/**: `SearchBar.js`, `SearchOverlay.js`, `ExpandableFilters.js`, `FilterBadge.js`, `FilterChipStrip.js`
+    - `OperationActionMenu.js` (long-press menu; its "Find by" chips search by the operation's category or one of its labels), `SearchInsightCard.js` (the card over a search's results: count, totals, 6-month bars when exactly one category (or, with no category, exactly one label) is selected and no Period filter is set, other facets may sit alongside, see `getSearchChartType`; figures from `utils/searchInsight.js`)
+  - **components/search/**: `SearchBar.js`, `FacetStrip.js`, `FacetStripReveal.js`, `FacetSheet.js`
   - **components/graphs/**: `ExpenseSummaryCard.js`, `IncomeSummaryCard.js`, `ExpensePieChart.js`, `IncomePieChart.js`
     - `TrendsCard.js`, `SpendingPredictionCard.js`, `BalanceHistoryCard.js`, `BalanceHistoryModal.js`
     - `ChartModal.js`, `CustomLegend.js`

@@ -1700,11 +1700,11 @@ const OperationsScreen = () => {
 
   const handleCollapsedPress = useCallback(() => {
     if (searchMode === 'collapsed') {
-      reopenSearch(searchState?.text !== '', hasFacetFilters);
+      reopenSearch();
     } else {
       openSearch();
     }
-  }, [searchMode, searchState?.text, hasFacetFilters, reopenSearch, openSearch]);
+  }, [searchMode, reopenSearch, openSearch]);
 
   // System back with a facet sheet up closes that sheet and nothing else (the
   // sheet's own modal normally answers first; this covers the gap while it is

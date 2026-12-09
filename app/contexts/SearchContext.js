@@ -5,7 +5,6 @@ const SearchContext = createContext(null);
 
 export const SearchProvider = ({ children }) => {
   const [internalSearchMode, setInternalSearchMode] = useState('closed');
-  const [filtersExpanded, setFiltersExpanded] = useState(false);
 
   const setSearchMode = useCallback((mode) => {
     const validModes = ['closed', 'open', 'collapsed'];
@@ -23,21 +22,10 @@ export const SearchProvider = ({ children }) => {
   const closeSearch = useCallback((hasActiveFilters) => {
     const newMode = hasActiveFilters ? 'collapsed' : 'closed';
     setInternalSearchMode(newMode);
-    setFiltersExpanded(false);
   }, []);
 
-  const reopenSearch = useCallback((hasTextFilter, hasOtherFilters, onShouldExpandFilters) => {
+  const reopenSearch = useCallback(() => {
     setInternalSearchMode('open');
-
-    // Auto-expand filters if other filters (non-text) are present
-    const shouldExpand = hasOtherFilters;
-    if (onShouldExpandFilters) {
-      onShouldExpandFilters(shouldExpand);
-    }
-  }, []);
-
-  const toggleFilters = useCallback(() => {
-    setFiltersExpanded(prev => !prev);
   }, []);
 
   const value = useMemo(
@@ -47,10 +35,8 @@ export const SearchProvider = ({ children }) => {
       reopenSearch,
       searchMode: internalSearchMode,
       setSearchMode,
-      filtersExpanded,
-      toggleFilters,
     }),
-    [openSearch, closeSearch, reopenSearch, internalSearchMode, setSearchMode, filtersExpanded, toggleFilters],
+    [openSearch, closeSearch, reopenSearch, internalSearchMode, setSearchMode],
   );
 
   return (

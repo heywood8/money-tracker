@@ -21,8 +21,9 @@ describe('SearchContext', () => {
       expect(result.current.openSearch).toBeInstanceOf(Function);
       expect(result.current.setSearchMode).toBeInstanceOf(Function);
       expect(result.current.searchMode).toBe('closed');
-      expect(result.current.filtersExpanded).toBe(false);
-      expect(result.current.toggleFilters).toBeInstanceOf(Function);
+      expect(result.current.reopenSearch).toBeInstanceOf(Function);
+      expect(result.current).not.toHaveProperty('filtersExpanded');
+      expect(result.current).not.toHaveProperty('toggleFilters');
     });
 
     it('initializes with searchMode as closed', async () => {
@@ -139,7 +140,7 @@ describe('SearchContext', () => {
       expect(result.current.searchMode).toBe('collapsed');
     });
 
-    it('reopens search from collapsed without auto-expanding filters when only text filter', async () => {
+    it('reopens search from collapsed', async () => {
       const { result } = await renderHook(() => useSearch(), {
         wrapper: SearchProvider,
       });
@@ -148,115 +149,11 @@ describe('SearchContext', () => {
         result.current.setSearchMode('collapsed');
       });
 
-      const mockCallback = jest.fn();
-
       await act(async () => {
-        result.current.reopenSearch(true, false, mockCallback); // hasText=true, hasOtherFilters=false
+        result.current.reopenSearch();
       });
-
-      expect(result.current.searchMode).toBe('open');
-      expect(mockCallback).toHaveBeenCalledWith(false); // should NOT auto-expand filters
-    });
-
-    it('reopens search from collapsed and auto-expands filters when other filters present', async () => {
-      const { result } = await renderHook(() => useSearch(), {
-        wrapper: SearchProvider,
-      });
-
-      await act(async () => {
-        result.current.setSearchMode('collapsed');
-      });
-
-      const mockCallback = jest.fn();
-
-      await act(async () => {
-        result.current.reopenSearch(false, true, mockCallback); // hasText=false, hasOtherFilters=true
-      });
-
-      expect(result.current.searchMode).toBe('open');
-      expect(mockCallback).toHaveBeenCalledWith(true); // should auto-expand filters
-    });
-
-    it('reopens search and auto-expands when both text and other filters', async () => {
-      const { result } = await renderHook(() => useSearch(), {
-        wrapper: SearchProvider,
-      });
-
-      await act(async () => {
-        result.current.setSearchMode('collapsed');
-      });
-
-      const mockCallback = jest.fn();
-
-      await act(async () => {
-        result.current.reopenSearch(true, true, mockCallback); // both present
-      });
-
-      expect(result.current.searchMode).toBe('open');
-      expect(mockCallback).toHaveBeenCalledWith(true); // should auto-expand filters
-    });
-
-    it('reopens search without onShouldExpandFilters callback (no-op branch)', async () => {
-      const { result } = await renderHook(() => useSearch(), {
-        wrapper: SearchProvider,
-      });
-
-      await act(async () => {
-        result.current.setSearchMode('collapsed');
-      });
-
-      // Call without third argument — onShouldExpandFilters is undefined, branch is skipped
-      await act(async () => {
-        result.current.reopenSearch(false, true);
-      });;
 
       expect(result.current.searchMode).toBe('open');
     });
   });
-
-  describe('Filters Expansion State', () => {
-    it('initializes filtersExpanded to false', async () => {
-      const { result } = await renderHook(() => useSearch(), {
-        wrapper: SearchProvider,
-      });
-
-      expect(result.current.filtersExpanded).toBe(false);
-    });
-
-    it('toggles filtersExpanded when toggleFilters is called', async () => {
-      const { result } = await renderHook(() => useSearch(), {
-        wrapper: SearchProvider,
-      });
-
-      expect(result.current.filtersExpanded).toBe(false);
-
-      await act(async () => {
-        result.current.toggleFilters();
-      });
-
-      expect(result.current.filtersExpanded).toBe(true);
-
-      await act(async () => {
-        result.current.toggleFilters();
-      });
-
-      expect(result.current.filtersExpanded).toBe(false);
-    });
-
-    it('toggles filtersExpanded multiple times', async () => {
-      const { result } = await renderHook(() => useSearch(), {
-        wrapper: SearchProvider,
-      });
-
-      for (let i = 0; i < 5; i++) {
-        await act(async () => {
-          result.current.toggleFilters();
-        });
-
-        const expectedState = (i + 1) % 2 === 1;
-        expect(result.current.filtersExpanded).toBe(expectedState);
-      }
-    });
-  });
-
 });

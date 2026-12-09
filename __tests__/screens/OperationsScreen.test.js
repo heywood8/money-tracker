@@ -1698,12 +1698,9 @@ describe('OperationsScreen', () => {
       const { useSearch } = require('../../app/contexts/SearchContext');
       useSearch.mockReturnValue({
         searchMode: 'open',
-        filtersExpanded: false,
         openSearch: jest.fn(),
         closeSearch: jest.fn(),
         reopenSearch: jest.fn(),
-        toggleFilters: jest.fn(),
-        registerSearchHandler: jest.fn(),
       });
 
       try {
@@ -3741,12 +3738,9 @@ describe('OperationsScreen', () => {
       const closeSearch = jest.fn();
       useSearch.mockReturnValue({
         searchMode: 'open',
-        filtersExpanded: false,
         openSearch: jest.fn(),
         closeSearch,
         reopenSearch: jest.fn(),
-        toggleFilters: jest.fn(),
-        registerSearchHandler: jest.fn(),
       });
       mockSuggestionsHook();
 
@@ -3820,12 +3814,9 @@ describe('OperationsScreen', () => {
       const { useSearch } = require('../../app/contexts/SearchContext');
       useSearch.mockReturnValue({
         searchMode: 'collapsed',
-        filtersExpanded: false,
         openSearch: jest.fn(),
         closeSearch: jest.fn(),
         reopenSearch: jest.fn(),
-        toggleFilters: jest.fn(),
-        registerSearchHandler: jest.fn(),
       });
       return () => useSearch.mockReturnValue({
         registerSearchHandler: jest.fn(),
@@ -4022,12 +4013,9 @@ describe('OperationsScreen', () => {
       const { useSearch } = require('../../app/contexts/SearchContext');
       useSearch.mockReturnValue({
         searchMode: 'open',
-        filtersExpanded: false,
         openSearch: jest.fn(),
         closeSearch: jest.fn(),
         reopenSearch: jest.fn(),
-        toggleFilters: jest.fn(),
-        registerSearchHandler: jest.fn(),
       });
       mockSuggestionsHook({ suggestions: [{ id: 'p1', type: 'expense', amount: '10' }] });
 
@@ -4182,12 +4170,9 @@ describe('OperationsScreen', () => {
       const { useSearch } = require('../../app/contexts/SearchContext');
       useSearch.mockReturnValue({
         searchMode: 'open',
-        filtersExpanded: false,
         openSearch: jest.fn(),
         closeSearch: jest.fn(),
         reopenSearch: jest.fn(),
-        toggleFilters: jest.fn(),
-        registerSearchHandler: jest.fn(),
       });
       mockSuggestionsHook({ suggestions: [{ id: 'p1', type: 'expense', amount: '10' }] });
       const handlers = [];
@@ -4250,12 +4235,9 @@ describe('OperationsScreen', () => {
         logs.mockClear();
         useSearch.mockReturnValue({
           searchMode: 'open',
-          filtersExpanded: false,
           openSearch: jest.fn(),
           closeSearch: jest.fn(),
           reopenSearch: jest.fn(),
-          toggleFilters: jest.fn(),
-          registerSearchHandler: jest.fn(),
         });
         await act(async () => { rerender(<OperationsScreen />); });
 
@@ -4285,12 +4267,9 @@ describe('OperationsScreen', () => {
     const { useOperationsData } = require('../../app/contexts/OperationsDataContext');
     const searchClosed = () => ({
       searchMode: 'collapsed',
-      filtersExpanded: false,
       openSearch: jest.fn(),
       closeSearch: jest.fn(),
       reopenSearch: jest.fn(),
-      toggleFilters: jest.fn(),
-      registerSearchHandler: jest.fn(),
     });
 
     const setPanelSetting = (showQuickAddPanel) => {
@@ -4577,12 +4556,9 @@ describe('OperationsScreen', () => {
       setPanelSetting(false);
       useSearch.mockReturnValue({
         searchMode: 'open',
-        filtersExpanded: false,
         openSearch: jest.fn(),
         closeSearch: jest.fn(),
         reopenSearch: jest.fn(),
-        toggleFilters: jest.fn(),
-        registerSearchHandler: jest.fn(),
       });
 
       const { queryByTestId } = await render(<OperationsScreen />);
@@ -4603,12 +4579,9 @@ describe('OperationsScreen', () => {
 
     const searchClosed = () => ({
       searchMode: 'collapsed',
-      filtersExpanded: false,
       openSearch: jest.fn(),
       closeSearch: jest.fn(),
       reopenSearch: jest.fn(),
-      toggleFilters: jest.fn(),
-      registerSearchHandler: jest.fn(),
     });
 
     const ledger = (overrides = {}) => ({
@@ -5368,11 +5341,9 @@ describe('OperationsScreen - find by label or category', () => {
   } = {}) => {
     const search = keep?.search ?? {
       searchMode: mode,
-      filtersExpanded: false,
       openSearch: jest.fn(),
       closeSearch: jest.fn(),
       reopenSearch: jest.fn(),
-      toggleFilters: jest.fn(),
       setSearchMode: jest.fn(),
       registerSearchHandler: jest.fn(),
     };
