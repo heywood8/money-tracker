@@ -2,7 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { UPDATE_ERROR, createUpdateError as updateError } from '../utils/updateErrors';
 import { settleWithin } from '../utils/settleWithin';
-import { canInstallSilently, installSilently } from './silentInstaller';
+import { canInstallSilently, getSupportedAbis, installSilently, isInstallBusy } from './silentInstaller';
 
 const APP_VERSION = require('../../package.json').version;
 
@@ -60,7 +60,30 @@ export const compareVersions = (left, right) => {
   return 0;
 };
 
-export const extractApkAsset = (assets = []) => {
+// What a device is assumed to run when this build of Penny cannot say (see getSupportedAbis).
+const DEFAULT_ABIS = ['arm64-v8a', 'armeabi-v7a'];
+
+// The ABI a release APK's name stands for, or null for one that names none. Matches the
+// "_arm64" / "_x86_64" suffixes the release workflow writes, and the usual spellings of the rest.
+export const apkAbiOf = (name) => {
+  if (typeof name !== 'string') return null;
+  if (/x86[_-]?64/i.test(name)) return 'x86_64';
+  if (/x86/i.test(name)) return 'x86';
+  if (/arm64|aarch64/i.test(name)) return 'arm64-v8a';
+  if (/armeabi|armv7|arm32/i.test(name)) return 'armeabi-v7a';
+  return null;
+};
+
+// Whether an APK of this name can run here: it names no ABI, or one the device has.
+const isApkForDevice = (fileName) => {
+  const abi = apkAbiOf(fileName);
+  return !abi || (getSupportedAbis() || DEFAULT_ABIS).includes(abi);
+};
+
+// Picks the release APK this device can run: its own ABIs in order of preference (Build.SUPPORTED_ABIS,
+// arm64-v8a before armeabi-v7a), then an APK naming no ABI. Null when the release has none of
+// those, which callers treat as "no APK for this device".
+export const extractApkAsset = (assets = [], { abis = getSupportedAbis() } = {}) => {
   if (!Array.isArray(assets)) {
     return null;
   }
@@ -72,23 +95,19 @@ export const extractApkAsset = (assets = []) => {
     return asset.name.toLowerCase().endsWith('.apk') && !!asset.browser_download_url;
   });
 
-  // A release may carry more than one ABI (e.g. an arm64 build plus a parallel
-  // "*_x86_64.apk"). Real devices are arm64, so resolve in priority order; asset
-  // order in the GitHub API is not guaranteed, so we must not just take the first
-  // .apk. This already anticipates the planned "<tag>_arm64.apk" rename: it is
-  // preferred now, with the current unsuffixed arm64 APK as the fallback, so the
-  // rename ships without a matching app-side change.
-  const isX86 = (name) => /x86/i.test(name);
-  const isArm64 = (name) => /arm64/i.test(name);
-  return (
-    // 1. Explicit arm64 asset (future "<tag>_arm64.apk").
-    apkAssets.find((asset) => isArm64(asset.name)) ||
-    // 2. Current unsuffixed arm64 APK — any non-x86 .apk.
-    apkAssets.find((asset) => !isX86(asset.name)) ||
-    // 3. Last resort: an x86_64-only release.
-    apkAssets[0] ||
-    null
-  );
+  // A release carries one APK per ABI ("<tag>_arm64.apk" and "<tag>_x86_64.apk"; older releases
+  // have an unsuffixed arm64 one). The two are built in parallel and attached as each finishes, so
+  // for a while a release may hold only the x86_64 one. Handing that to an ARM phone is what
+  // produced INSTALL_FAILED_NO_MATCHING_ABIS in the field, so an APK for another CPU is never a
+  // fallback: with no match the release counts as having no APK yet, which is also the truth.
+  // Asset order in the GitHub API is not guaranteed either, so the first .apk is not taken.
+  const deviceAbis = abis && abis.length > 0 ? abis : DEFAULT_ABIS;
+  for (const abi of deviceAbis) {
+    const match = apkAssets.find((asset) => apkAbiOf(asset.name) === abi);
+    if (match) return match;
+  }
+  // An APK that names no ABI is the older arm64 build or a multi-ABI one.
+  return apkAssets.find((asset) => apkAbiOf(asset.name) === null) || null;
 };
 
 // Finds the checksum asset matching the APK filename.
@@ -576,7 +595,9 @@ export const cleanupOldApks = async (cacheDir = FileSystem.cacheDirectory, keep 
 export const listDownloadedApks = async (cacheDir = FileSystem.cacheDirectory) => {
   try {
     const files = await FileSystem.readDirectoryAsync(cacheDir);
-    const apkFiles = files.filter((f) => f.toLowerCase().endsWith('.apk'));
+    // A build for another CPU (left in the cache by an older version of the updater) cannot be
+    // installed, so it is not offered.
+    const apkFiles = files.filter((f) => f.toLowerCase().endsWith('.apk') && isApkForDevice(f));
 
     const withInfo = await Promise.all(
       apkFiles.map(async (name) => {
@@ -871,6 +892,40 @@ const INSTALLER_RETRY_DELAY_MS = 500;
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// Refuses a file whose name says it is built for a CPU this device does not have. The release
+// listing never offers one (see extractApkAsset), but one can still be in the cache from before,
+// or arrive through a stale link; Android would reject it as INSTALL_FAILED_NO_MATCHING_ABIS.
+const assertApkMatchesDevice = (fileName) => {
+  if (isApkForDevice(fileName)) return;
+  throw updateError(
+    UPDATE_ERROR.INCOMPATIBLE_APK,
+    `${fileName} is built for ${apkAbiOf(fileName)}; this device runs ${(getSupportedAbis() || DEFAULT_ABIS).join(', ')}`,
+  );
+};
+
+// What can be known about an install without starting it: that the APK is a build for this
+// device and still on disk. A build listed in the panel can be gone by the time it is tapped —
+// the cache is the OS's to reclaim, and our own cleanup prunes it. That needs its own verdict:
+// telling the user to "install it again from the downloaded builds" when there is nothing left to
+// install sends them round a loop that cannot end.
+const assertInstallable = async (localUri) => {
+  assertApkMatchesDevice(String(localUri).split('/').pop());
+  const info = await FileSystem.getInfoAsync(localUri).catch(() => null);
+  if (info && (!info.exists || info.size === 0)) {
+    throw updateError(UPDATE_ERROR.FILE_MISSING, `APK is no longer on disk: ${localUri}`);
+  }
+};
+
+// Everything that would refuse an install before it starts, asked before the pre-update backup
+// so a tap that is going to be refused does not write a copy of the database first. Throws the
+// same errors launchApkInstaller would.
+export const preflightInstall = async (localUri, { silent = canInstallSilently() } = {}) => {
+  await assertInstallable(localUri);
+  if (silent && isInstallBusy()) {
+    throw updateError(UPDATE_ERROR.UPDATE_IN_PROGRESS, 'An install is still being handed to Android');
+  }
+};
+
 // Hands the APK to Android's package installer.
 //
 // Two things about that handoff went wrong in the field (report of 2026-09-12, where every update
@@ -892,14 +947,7 @@ export const launchApkInstaller = async (localUri, {
   timeoutMs = INSTALLER_RESULT_TIMEOUT_MS,
   silent = canInstallSilently(),
 } = {}) => {
-  // A build listed in the panel can be gone by the time it is tapped — the cache is the OS's to
-  // reclaim, and our own cleanup prunes it. That needs its own verdict: telling the user to
-  // "install it again from the downloaded builds" when there is nothing left to install sends
-  // them round a loop that cannot end.
-  const info = await FileSystem.getInfoAsync(localUri).catch(() => null);
-  if (info && (!info.exists || info.size === 0)) {
-    throw updateError(UPDATE_ERROR.FILE_MISSING, `APK is no longer on disk: ${localUri}`);
-  }
+  await assertInstallable(localUri);
 
   // Where Android lets Penny update itself without its confirmation screen, do that. Everything
   // below is the system installer, which stays the route on Android 11 and older, on a build
@@ -1002,6 +1050,8 @@ export const downloadAndInstallApk = async (downloadUrl, onProgress, {
 } = {}) => {
   const raw = (downloadUrl.split('/').pop().split('?')[0]) || null;
   const filename = sanitizeFilename(raw);
+  // Before any bytes move: an APK for another CPU is not worth 50MB of mobile data.
+  assertApkMatchesDevice(filename);
   const localUri = `${FileSystem.cacheDirectory}${filename}`;
 
   // The transfer reports the size it is working towards on every progress tick. Remembering the

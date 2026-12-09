@@ -17,6 +17,9 @@ export const UPDATE_ERROR = {
   INSTALL_ERROR: 'install_error',
   // A second download or install while one is still running.
   UPDATE_IN_PROGRESS: 'update_in_progress',
+  // An APK built for another CPU (an x86_64 emulator build on an ARM phone). Caught before
+  // it is downloaded or handed to Android.
+  INCOMPATIBLE_APK: 'incompatible_apk',
 };
 
 // An Error carrying one of the codes above, which is what describeUpdateError reads.
@@ -77,7 +80,11 @@ const UPDATE_ERROR_MESSAGES = {
   ],
   [UPDATE_ERROR.UPDATE_IN_PROGRESS]: [
     'update_in_progress',
-    'An update is already being downloaded or installed. Wait for it to finish, then try again.',
+    'The previous update has not finished yet. Try again in a minute.',
+  ],
+  [UPDATE_ERROR.INCOMPATIBLE_APK]: [
+    'update_apk_incompatible',
+    'This build is made for a different processor than this device has. Pick another build or wait for the matching one.',
   ],
 };
 

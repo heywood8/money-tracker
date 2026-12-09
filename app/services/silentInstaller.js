@@ -15,7 +15,9 @@ import { settleWithin } from '../utils/settleWithin';
 
 // A silent update ends with Android killing this process, so the promise for it never settles.
 // Something else may: a status that never arrives (the result activity was not allowed to start
-// because Penny went to the background) must not leave "Installing…" on screen for good.
+// because Penny went to the background) must not leave "Installing…" on screen for good. After
+// this the user can tap Install again: the native side replaces the session that never reported
+// instead of refusing, so nothing waits on this number but the "Installing…" label.
 export const SILENT_INSTALL_TIMEOUT_MS = 120000;
 
 // The native module's event for a status nobody was waiting on (see onLateInstallFailure).
@@ -34,10 +36,38 @@ export const canInstallSilently = () => {
   }
 };
 
+// The CPU ABIs this device runs, preferred first (Build.SUPPORTED_ABIS), or null when this build
+// of Penny cannot say: an OTA bundle on a build that predates the native module, or one that
+// predates the field. Callers then assume an ARM phone, which every real device is.
+export const getSupportedAbis = () => {
+  if (!PennyInstaller?.getCapabilities) return null;
+  try {
+    const abis = PennyInstaller.getCapabilities()?.supportedAbis;
+    return Array.isArray(abis) && abis.length > 0 ? abis : null;
+  } catch (e) {
+    console.warn('[AppUpdate] could not read the supported ABIs:', e?.message);
+    return null;
+  }
+};
+
+// Whether the native side is staging an install right now, in which case a tap would be refused.
+// Asked before the pre-update backup so a refused tap does not cost one. False when it cannot be
+// asked: the install itself then answers.
+export const isInstallBusy = () => {
+  if (!PennyInstaller?.isInstallBusy) return false;
+  try {
+    return PennyInstaller.isInstallBusy() === true;
+  } catch (e) {
+    console.warn('[AppUpdate] could not ask whether an install is running:', e?.message);
+    return false;
+  }
+};
+
 // Session statuses that end the attempt without anything to tell the user. "pending_user_action"
 // is Android showing its own confirmation after all (an older target API, a vendor build), which
-// is the screen the old route always showed. "aborted" is that screen being dismissed.
-const QUIET_STATUSES = new Set(['success', 'pending_user_action', 'aborted']);
+// is the screen the old route always showed. "aborted" is that screen being dismissed, and
+// "superseded" a session the user's next tap on Install replaced before Android answered.
+const QUIET_STATUSES = new Set(['success', 'pending_user_action', 'aborted', 'superseded']);
 
 // What a refusal means for the user, by the status name the native side reports.
 const FAILURE_CODES = {

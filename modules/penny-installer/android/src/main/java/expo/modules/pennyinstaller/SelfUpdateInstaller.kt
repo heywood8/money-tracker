@@ -10,12 +10,15 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import java.io.File
 
 internal const val UPDATE_WITHOUT_USER_ACTION_PERMISSION =
   "android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"
 
 internal class InstallValidationException(val code: String, message: String) : Exception(message)
+
+internal class OpenSessionException(message: String) : Exception(message)
 
 @Volatile private var declaresPermissionCache: Boolean? = null
 
@@ -80,6 +83,30 @@ internal class SelfUpdateInstaller(private val context: Context) {
       )
     }
     return apk
+  }
+
+  // Abandons every session Penny owns, calling [onAbandoned] for each. Sessions are only ever
+  // Penny's own self-update, so nothing else can be hit. A session that is still listed here
+  // never reported (or is waiting on a confirmation screen nobody can see any more); keeping
+  // it would only make the next one conflict with it, and refusing the user's tap for it would
+  // last until Android drops it on its own. Throws [OpenSessionException] when Android will not
+  // let go of one: that session really is busy, and a second one would race it.
+  fun abandonOpenSessions(onAbandoned: (Int) -> Unit) {
+    val installer = packageManager.packageInstaller
+    for (info in installer.mySessions) {
+      val id = info.sessionId
+      // Logged so a field report can tell a replaced session from one whose status was lost.
+      Log.i("PennyInstaller", "abandoning open session $id (active=${info.isActive}, progress=${info.progress})")
+      try {
+        installer.abandonSession(id)
+      } catch (error: Exception) {
+        // Already gone (the status was on its way) is fine; still listed is not.
+        if (installer.getSessionInfo(id) != null) {
+          throw OpenSessionException("Android would not abandon session $id: ${error.message}")
+        }
+      }
+      onAbandoned(id)
+    }
   }
 
   // Creates the session, hands its id to [onSessionCreated] before anything can report on it,

@@ -9,6 +9,7 @@ jest.mock('../../app/services/AppUpdateService', () => ({
   downloadAndInstallApk: jest.fn(),
   installApk: jest.fn(() => Promise.resolve()),
   backupBeforeUpdate: jest.fn(() => Promise.resolve()),
+  preflightInstall: jest.fn(() => Promise.resolve()),
 }));
 
 const mockShowDialog = jest.fn();
@@ -48,6 +49,7 @@ describe('UpdateDownloadContext', () => {
     const services = require('../../app/services/AppUpdateService');
     services.installApk.mockImplementation(() => Promise.resolve());
     services.backupBeforeUpdate.mockImplementation(() => Promise.resolve());
+    services.preflightInstall.mockImplementation(() => Promise.resolve());
     capturedOnPhaseChange = null;
     capturedOnProgress = null;
     const { downloadAndInstallApk } = require('../../app/services/AppUpdateService');
@@ -282,7 +284,40 @@ describe('UpdateDownloadContext', () => {
       expect(result.current.isUpdateReady).toBe(true);
     });
 
-    it.each(['incomplete_download', 'file_missing'])(
+    // Field log of 2026-12-09: every refused tap wrote a full copy of the database first, five
+    // of them in a row, for an install that was never going to start.
+    it('takes no backup and starts nothing when the install would be refused', async () => {
+      const { installApk, backupBeforeUpdate, preflightInstall } = require('../../app/services/AppUpdateService');
+      preflightInstall.mockRejectedValue(Object.assign(new Error('busy'), { code: 'update_in_progress' }));
+      const onStarted = jest.fn();
+      const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
+
+      await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
+      await act(async () => { await result.current.installDownloaded(APK, { onStarted }); });
+
+      expect(preflightInstall).toHaveBeenCalledWith(APK, { silent: true });
+      expect(backupBeforeUpdate).not.toHaveBeenCalled();
+      expect(installApk).not.toHaveBeenCalled();
+      expect(onStarted).not.toHaveBeenCalled();
+      expect(mockShowDialog).toHaveBeenLastCalledWith('error', 'update_in_progress', expect.any(Array));
+      // Nothing is left running, so the next tap is judged afresh.
+      expect(result.current.isDownloading).toBe(false);
+      expect(result.current.isUpdateReady).toBe(true);
+    });
+
+    it('asks before it backs up, and backs up only when the answer is yes', async () => {
+      const { backupBeforeUpdate, preflightInstall } = require('../../app/services/AppUpdateService');
+      const order = [];
+      preflightInstall.mockImplementation(async () => { order.push('preflight'); });
+      backupBeforeUpdate.mockImplementation(async () => { order.push('backup'); });
+      const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
+
+      await act(async () => { await result.current.installDownloaded(APK); });
+
+      expect(order).toEqual(['preflight', 'backup']);
+    });
+
+    it.each(['incomplete_download', 'file_missing', 'incompatible_apk'])(
       'drops the button when the install leaves no APK to retry with (%s)',
       async (code) => {
         const { installApk } = require('../../app/services/AppUpdateService');

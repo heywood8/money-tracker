@@ -36,6 +36,7 @@ describe('describeUpdateError', () => {
     [UPDATE_ERROR.INSUFFICIENT_STORAGE, 'update_install_storage'],
     [UPDATE_ERROR.INSTALL_ERROR, 'update_install_error'],
     [UPDATE_ERROR.UPDATE_IN_PROGRESS, 'update_in_progress'],
+    [UPDATE_ERROR.INCOMPATIBLE_APK, 'update_apk_incompatible'],
   ])('says why a silent install of %s failed', (code, key) => {
     expect(describeUpdateError({ code }, t, 'update_download_failed', 'fallback')).toBe(key);
   });

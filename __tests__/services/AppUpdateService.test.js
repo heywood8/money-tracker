@@ -2,6 +2,9 @@ import {
   parseVersionFromRelease,
   compareVersions,
   extractApkAsset,
+  apkAbiOf,
+  preflightInstall,
+  listDownloadedApks,
   extractChecksumAsset,
   checkForAppUpdate,
   cleanupOldApks,
@@ -43,9 +46,14 @@ jest.mock('expo-intent-launcher', () => ({
 // without the native module, a user who has not yet allowed Penny to install apps.
 const mockCanInstallSilently = jest.fn(() => false);
 const mockInstallSilently = jest.fn();
+// null is "this build cannot say", which assumes an ARM phone; a test sets a list to be an x86 one.
+const mockGetSupportedAbis = jest.fn(() => null);
+const mockIsInstallBusy = jest.fn(() => false);
 jest.mock('../../app/services/silentInstaller', () => ({
   canInstallSilently: (...args) => mockCanInstallSilently(...args),
   installSilently: (...args) => mockInstallSilently(...args),
+  getSupportedAbis: (...args) => mockGetSupportedAbis(...args),
+  isInstallBusy: (...args) => mockIsInstallBusy(...args),
 }));
 
 const FileSystem = require('expo-file-system/legacy');
@@ -54,6 +62,8 @@ describe('AppUpdateService', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockCanInstallSilently.mockReturnValue(false);
+    mockGetSupportedAbis.mockReturnValue(null);
+    mockIsInstallBusy.mockReturnValue(false);
     // The ETag cache lives at module scope; clear it so one test's cached listing
     // cannot answer another test's request with a 304.
     resetEtagCache();
@@ -204,12 +214,158 @@ describe('AppUpdateService', () => {
       expect(asset.browser_download_url).toBe('https://example.com/penny-arm64.apk');
     });
 
-    it('falls back to an x86_64 apk when it is the only option', async () => {
+    // The field report: the x86_64 build is attached first and the arm64 one minutes later, and an
+    // ARM phone that checked in between was handed the x86_64 APK (NO_MATCHING_ABIS).
+    it('never falls back to an x86_64 apk on an ARM device, even when it is the only one', async () => {
+      expect(extractApkAsset([
+        { name: 'penny-v1.0.0_x86_64.apk', browser_download_url: 'https://example.com/penny-x86_64.apk' },
+      ])).toBeNull();
+    });
+
+    it('ignores an x86 apk listed first and takes the arm64 one', async () => {
       const asset = extractApkAsset([
         { name: 'penny-v1.0.0_x86_64.apk', browser_download_url: 'https://example.com/penny-x86_64.apk' },
+        { name: 'penny-v1.0.0_x86_64.apk.md5', browser_download_url: 'https://example.com/penny-x86_64.apk.md5' },
+        { name: 'penny-v1.0.0_arm64.apk', browser_download_url: 'https://example.com/penny-arm64.apk' },
       ]);
 
-      expect(asset.browser_download_url).toBe('https://example.com/penny-x86_64.apk');
+      expect(asset.browser_download_url).toBe('https://example.com/penny-arm64.apk');
+    });
+
+    it('prefers arm64-v8a, then armeabi-v7a, then an apk that names no ABI', async () => {
+      const assets = [
+        { name: 'penny-v1.0.0.apk', browser_download_url: 'https://example.com/universal.apk' },
+        { name: 'penny-v1.0.0_armeabi-v7a.apk', browser_download_url: 'https://example.com/v7a.apk' },
+        { name: 'penny-v1.0.0_arm64.apk', browser_download_url: 'https://example.com/arm64.apk' },
+      ];
+      const abis = ['arm64-v8a', 'armeabi-v7a', 'armeabi'];
+
+      expect(extractApkAsset(assets, { abis }).browser_download_url).toBe('https://example.com/arm64.apk');
+      expect(extractApkAsset(assets.filter((a) => !/arm64/.test(a.name)), { abis }).browser_download_url)
+        .toBe('https://example.com/v7a.apk');
+      expect(extractApkAsset(assets.filter((a) => /penny-v1.0.0.apk/.test(a.name)), { abis }).browser_download_url)
+        .toBe('https://example.com/universal.apk');
+    });
+
+    it('takes the unsuffixed apk over nothing, but an ABI match over it', async () => {
+      const asset = extractApkAsset([
+        { name: 'penny-v1.0.0_x86_64.apk', browser_download_url: 'https://example.com/x86.apk' },
+        { name: 'penny-v1.0.0.apk', browser_download_url: 'https://example.com/universal.apk' },
+      ]);
+
+      expect(asset.browser_download_url).toBe('https://example.com/universal.apk');
+    });
+
+    it('reads the device ABIs from the installer when none are passed', async () => {
+      mockGetSupportedAbis.mockReturnValue(['x86_64', 'x86']);
+      const asset = extractApkAsset([
+        { name: 'penny-v1.0.0_arm64.apk', browser_download_url: 'https://example.com/arm64.apk' },
+        { name: 'penny-v1.0.0_x86_64.apk', browser_download_url: 'https://example.com/x86.apk' },
+      ]);
+
+      expect(asset.browser_download_url).toBe('https://example.com/x86.apk');
+    });
+
+    it('treats a release with only the x86_64 apk as not ready on an ARM device', async () => {
+      const fetchImpl = jest.fn(async () => ({
+        ok: true,
+        status: 200,
+        headers: { get: () => null },
+        json: async () => [{
+          tag_name: 'penny-v9.9.9',
+          name: 'v9.9.9',
+          body: 'notes',
+          assets: [{ name: 'penny-v9.9.9_x86_64.apk', browser_download_url: 'https://example.com/penny-x86_64.apk' }],
+        }],
+      }));
+
+      const result = await checkForAppUpdate({ currentVersion: '1.0.0', fetchImpl });
+
+      expect(result.isUpdateAvailable).toBe(false);
+      expect(result.errorCode).toBe('releases_without_apks');
+    });
+  });
+
+  describe('apkAbiOf', () => {
+    it('names the ABI a release apk is built for, and null when it names none', () => {
+      expect(apkAbiOf('penny-v1.0.0_x86_64.apk')).toBe('x86_64');
+      expect(apkAbiOf('penny-v1.0.0_x86.apk')).toBe('x86');
+      expect(apkAbiOf('penny-v1.0.0_arm64.apk')).toBe('arm64-v8a');
+      expect(apkAbiOf('penny-v1.0.0_armeabi-v7a.apk')).toBe('armeabi-v7a');
+      expect(apkAbiOf('penny-v1.0.0.apk')).toBeNull();
+      expect(apkAbiOf(undefined)).toBeNull();
+    });
+  });
+
+  describe('an apk built for another CPU', () => {
+    const X86_URL = 'https://github.com/heywood8/money-tracker/releases/download/v1.2.3/penny-v1.2.3_x86_64.apk';
+
+    it('is refused before it is downloaded', async () => {
+      await expect(downloadAndInstallApk(X86_URL, jest.fn())).rejects.toMatchObject({
+        code: UPDATE_ERROR.INCOMPATIBLE_APK,
+      });
+      expect(FileSystem.createDownloadResumable).not.toHaveBeenCalled();
+    });
+
+    it('is refused before it is installed, when an earlier download left it in the cache', async () => {
+      FileSystem.getInfoAsync.mockResolvedValue({ exists: true, size: 1000 });
+
+      await expect(launchApkInstaller('file:///cache/penny-v1.2.3_x86_64.apk', { silent: true }))
+        .rejects.toMatchObject({ code: UPDATE_ERROR.INCOMPATIBLE_APK });
+      expect(mockInstallSilently).not.toHaveBeenCalled();
+    });
+
+    it('is left out of the downloaded builds the panel offers', async () => {
+      FileSystem.readDirectoryAsync.mockResolvedValue([
+        'penny-v1.2.3_x86_64.apk',
+        'penny-v1.2.2_arm64.apk',
+        'penny-v1.2.1.apk',
+      ]);
+      FileSystem.getInfoAsync.mockResolvedValue({ exists: true, size: 1000, modificationTime: 1 });
+
+      const list = await listDownloadedApks('file:///cache/');
+
+      expect(list.map((entry) => entry.filename).sort()).toEqual(['penny-v1.2.1.apk', 'penny-v1.2.2_arm64.apk']);
+    });
+
+    it('is accepted on a device that runs it', async () => {
+      mockGetSupportedAbis.mockReturnValue(['x86_64']);
+      FileSystem.getInfoAsync.mockResolvedValue({ exists: true, size: 1000 });
+
+      await expect(preflightInstall('file:///cache/penny-v1.2.3_x86_64.apk')).resolves.toBeUndefined();
+    });
+  });
+
+  describe('preflightInstall', () => {
+    const APK = 'file:///cache/penny-v1.2.3_arm64.apk';
+
+    it('passes when the apk is on disk and nothing is being staged', async () => {
+      FileSystem.getInfoAsync.mockResolvedValue({ exists: true, size: 1000 });
+
+      await expect(preflightInstall(APK, { silent: true })).resolves.toBeUndefined();
+    });
+
+    it('says an install is in progress while the native side is staging one', async () => {
+      FileSystem.getInfoAsync.mockResolvedValue({ exists: true, size: 1000 });
+      mockIsInstallBusy.mockReturnValue(true);
+
+      await expect(preflightInstall(APK, { silent: true }))
+        .rejects.toMatchObject({ code: UPDATE_ERROR.UPDATE_IN_PROGRESS });
+    });
+
+    it('does not ask the session installer on the system-installer route', async () => {
+      FileSystem.getInfoAsync.mockResolvedValue({ exists: true, size: 1000 });
+      mockIsInstallBusy.mockReturnValue(true);
+
+      await expect(preflightInstall(APK, { silent: false })).resolves.toBeUndefined();
+      expect(mockIsInstallBusy).not.toHaveBeenCalled();
+    });
+
+    it('reports a missing apk as such', async () => {
+      FileSystem.getInfoAsync.mockResolvedValue({ exists: false, size: 0 });
+
+      await expect(preflightInstall(APK, { silent: true }))
+        .rejects.toMatchObject({ code: UPDATE_ERROR.FILE_MISSING });
     });
   });
 

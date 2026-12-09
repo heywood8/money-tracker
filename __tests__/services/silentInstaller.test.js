@@ -12,6 +12,7 @@ let mockStatusListener = null;
 const mockRemove = jest.fn(() => { mockStatusListener = null; });
 const mockNative = {
   getCapabilities: jest.fn(),
+  isInstallBusy: jest.fn(),
   install: jest.fn(),
   addListener: jest.fn((event, listener) => {
     mockStatusListener = listener;
@@ -35,6 +36,8 @@ const FileSystem = require('expo-file-system/legacy');
 const { UPDATE_ERROR } = require('../../app/utils/updateErrors');
 const {
   canInstallSilently,
+  getSupportedAbis,
+  isInstallBusy,
   installSilently,
   onLateInstallFailure,
   SILENT_INSTALL_TIMEOUT_MS,
@@ -50,6 +53,7 @@ describe('silentInstaller', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockNative.getCapabilities.mockReturnValue({ silentUpdate: true });
+    mockNative.isInstallBusy.mockReset();
     jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -94,6 +98,42 @@ describe('silentInstaller', () => {
     });
   });
 
+  describe('getSupportedAbis', () => {
+    it('is the list the native side reports, preferred first', () => {
+      mockNative.getCapabilities.mockReturnValue({ supportedAbis: ['arm64-v8a', 'armeabi-v7a'] });
+      expect(getSupportedAbis()).toEqual(['arm64-v8a', 'armeabi-v7a']);
+    });
+
+    it('is null when this build cannot say, so callers assume an ARM phone', () => {
+      mockNative.getCapabilities.mockReturnValue({ silentUpdate: true });
+      expect(getSupportedAbis()).toBeNull();
+      mockNative.getCapabilities.mockReturnValue({ supportedAbis: [] });
+      expect(getSupportedAbis()).toBeNull();
+      mockNative.getCapabilities.mockImplementation(() => { throw new Error('context lost'); });
+      expect(getSupportedAbis()).toBeNull();
+      mockNativeModule = null;
+      expect(getSupportedAbis()).toBeNull();
+    });
+  });
+
+  describe('isInstallBusy', () => {
+    it('is what the native side says', () => {
+      mockNative.isInstallBusy.mockReturnValue(true);
+      expect(isInstallBusy()).toBe(true);
+      mockNative.isInstallBusy.mockReturnValue(false);
+      expect(isInstallBusy()).toBe(false);
+    });
+
+    it('is false, leaving the answer to the install itself, when it cannot be asked', () => {
+      mockNative.isInstallBusy.mockImplementation(() => { throw new Error('context lost'); });
+      expect(isInstallBusy()).toBe(false);
+      mockNativeModule = {};
+      expect(isInstallBusy()).toBe(false);
+      mockNativeModule = null;
+      expect(isInstallBusy()).toBe(false);
+    });
+  });
+
   describe('installSilently', () => {
     it('hands the cached APK to the native installer', async () => {
       mockNative.install.mockResolvedValue({ sessionId: 5, status: 'pending_user_action' });
@@ -103,9 +143,10 @@ describe('silentInstaller', () => {
       expect(mockNative.install).toHaveBeenCalledWith(APK);
     });
 
-    it.each(['pending_user_action', 'aborted', 'success'])('settles quietly on "%s"', async (status) => {
+    it.each(['pending_user_action', 'aborted', 'success', 'superseded'])('settles quietly on "%s"', async (status) => {
       // pending_user_action: Android showed its own confirmation after all, the screen the old
-      // route always showed. aborted: that screen was dismissed. Neither is an error to report.
+      // route always showed. aborted: that screen was dismissed. superseded: the user's next tap
+      // replaced this session before Android answered. None is an error to report.
       mockNative.install.mockResolvedValue({ sessionId: 5, status });
 
       await expect(installSilently(APK)).resolves.toEqual({ status, sessionId: 5 });
