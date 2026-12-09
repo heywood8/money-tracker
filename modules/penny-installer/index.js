@@ -7,7 +7,7 @@ import { requireOptionalNativeModule } from 'expo';
 //
 //   getCapabilities() -> { sdkInt, canRequestPackageInstalls, declaresSilentUpdatePermission,
 //                          silentUpdate, supportedAbis }
-//   isInstallBusy()   -> boolean (an install is being staged; `install` would be refused)
+//   isInstallBusy()   -> boolean (an install is being staged, or a session was committed seconds ago; `install` would be refused)
 //   install(fileUri)  -> Promise<{ sessionId, status, message }>
 //
 // See app/services/silentInstaller.js for how the statuses are read.

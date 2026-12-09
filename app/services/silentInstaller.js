@@ -17,7 +17,8 @@ import { settleWithin } from '../utils/settleWithin';
 // Something else may: a status that never arrives (the result activity was not allowed to start
 // because Penny went to the background) must not leave "Installing…" on screen for good. After
 // this the user can tap Install again: the native side replaces the session that never reported
-// instead of refusing, so nothing waits on this number but the "Installing…" label.
+// instead of refusing (once it is a few seconds old), so nothing waits on this number but the
+// "Installing…" label.
 export const SILENT_INSTALL_TIMEOUT_MS = 120000;
 
 // The native module's event for a status nobody was waiting on (see onLateInstallFailure).
