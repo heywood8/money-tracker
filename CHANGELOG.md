@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.326.0](https://github.com/heywood8/money-tracker/compare/penny-v0.325.0...penny-v0.326.0) (2026-12-09)
+
+
+### Features
+
+* **search:** animate opening and leaving search ([#1950](https://github.com/heywood8/money-tracker/issues/1950)) ([7a24055](https://github.com/heywood8/money-tracker/commit/7a24055b67177c64fc8b0f1ea6cc0587560a5efe))
+
 ## [0.325.0](https://github.com/heywood8/money-tracker/compare/penny-v0.324.0...penny-v0.325.0) (2026-12-09)
 
 
