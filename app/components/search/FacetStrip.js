@@ -174,7 +174,6 @@ FacetStrip.propTypes = {
   // Called with the facet key, including `label`.
   onClearFacet: PropTypes.func.isRequired,
   colors: PropTypes.shape({
-    background: PropTypes.string.isRequired,
     surface: PropTypes.string.isRequired,
     border: PropTypes.string.isRequired,
     text: PropTypes.string.isRequired,
