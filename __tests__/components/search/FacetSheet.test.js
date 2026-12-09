@@ -113,6 +113,26 @@ describe('FacetSheet', () => {
     });
   });
 
+  describe('haptics', () => {
+    const haptics = require('../../../app/services/haptics');
+
+    it('ticks when a type option is toggled', async () => {
+      const { getByTestId } = await renderSheet('type');
+      await fireEvent.press(getByTestId('type-option-expense'));
+      expect(haptics.selection).toHaveBeenCalledTimes(1);
+    });
+
+    it('ticks when a period preset is picked, not when a custom date button is opened', async () => {
+      const { getByTestId } = await renderSheet('period');
+      await fireEvent.press(getByTestId('period-preset-this_month'));
+      expect(haptics.selection).toHaveBeenCalledTimes(1);
+
+      haptics.selection.mockClear();
+      await fireEvent.press(getByTestId('period-custom-start'));
+      expect(haptics.selection).not.toHaveBeenCalled();
+    });
+  });
+
   describe('footer', () => {
     it('says how many operations match on the primary button', async () => {
       const { getByTestId } = await renderSheet('type', { resultCount: 14 });
