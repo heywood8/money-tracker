@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.328.4](https://github.com/heywood8/money-tracker/compare/penny-v0.328.3...penny-v0.328.4) (2026-12-09)
+
+
+### Bug Fixes
+
+* **update:** stop refusing installs after a lost session status ([#1961](https://github.com/heywood8/money-tracker/issues/1961)) ([dc6cbfb](https://github.com/heywood8/money-tracker/commit/dc6cbfbf168750304cfd70d10e341550883630c9))
+
 ## [0.328.3](https://github.com/heywood8/money-tracker/compare/penny-v0.328.2...penny-v0.328.3) (2026-12-09)
 
 
