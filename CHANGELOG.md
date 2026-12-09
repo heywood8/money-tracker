@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.328.3](https://github.com/heywood8/money-tracker/compare/penny-v0.328.2...penny-v0.328.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **search:** drop the unused background color prop from the facet strip ([#1960](https://github.com/heywood8/money-tracker/issues/1960)) ([4ca13fb](https://github.com/heywood8/money-tracker/commit/4ca13fbb39a3db18c57f3e463afb47a1bdeada5d))
+
 ## [0.328.2](https://github.com/heywood8/money-tracker/compare/penny-v0.328.1...penny-v0.328.2) (2026-12-09)
 
 
