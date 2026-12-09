@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.323.0](https://github.com/heywood8/money-tracker/compare/penny-v0.322.0...penny-v0.323.0) (2026-12-09)
+
+
+### Features
+
+* **search:** reset with undo from the search result card ([#1943](https://github.com/heywood8/money-tracker/issues/1943)) ([dd449a2](https://github.com/heywood8/money-tracker/commit/dd449a2c01ef2e75cf862bdc9185b18877bb4eaf))
+
 ## [0.322.0](https://github.com/heywood8/money-tracker/compare/penny-v0.321.0...penny-v0.322.0) (2026-12-09)
 
 
