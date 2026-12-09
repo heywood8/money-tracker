@@ -235,9 +235,8 @@ describe('ExpandableFilters', () => {
   });
 
   describe('Clear All', () => {
-    it('resets all filters', async () => {
-      const onFilterChange = jest.fn();
-      const { getByTestId } = await render(
+    it('has no clear-all control: resetting lives in the result card', async () => {
+      const { queryByTestId } = await render(
         <ExpandableFilters
           {...defaultProps}
           filters={{
@@ -248,19 +247,9 @@ describe('ExpandableFilters', () => {
             dateRange: { startDate: '2024-01-01', endDate: '2024-12-31' },
             amountRange: { min: 10, max: 200 },
           }}
-          onFilterChange={onFilterChange}
         />,
       );
-      await fireEvent.press(getByTestId('clear-all-button'));
-      expect(onFilterChange).toHaveBeenCalledWith({
-        text: '',
-        types: [],
-        accountIds: [],
-        categoryIds: [],
-        labels: [],
-        dateRange: { startDate: null, endDate: null },
-        amountRange: { min: null, max: null },
-      });
+      expect(queryByTestId('clear-all-button')).toBeNull();
     });
   });
 });

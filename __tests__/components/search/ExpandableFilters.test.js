@@ -160,23 +160,9 @@ describe('ExpandableFilters', () => {
     });
   });
 
-  it('renders clear all button', async () => {
-    const { getByTestId } = await render(<ExpandableFilters {...defaultProps} />);
-    expect(getByTestId('clear-all-button')).toBeTruthy();
-  });
-
-  it('calls onFilterChange with all groups reset when clear all is pressed', async () => {
-    const { getByTestId } = await render(<ExpandableFilters {...defaultProps} />);
-    await fireEvent.press(getByTestId('clear-all-button'));
-    expect(defaultProps.onFilterChange).toHaveBeenCalledWith({
-      text: '',
-      types: [],
-      accountIds: [],
-      categoryIds: [],
-      labels: [],
-      dateRange: { startDate: null, endDate: null },
-      amountRange: { min: null, max: null },
-    });
+  it('renders no clear all button: resetting lives in the result card', async () => {
+    const { queryByTestId } = await render(<ExpandableFilters {...defaultProps} />);
+    expect(queryByTestId('clear-all-button')).toBeNull();
   });
 
   describe('Close button', () => {

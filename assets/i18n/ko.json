@@ -578,6 +578,8 @@
   "drag_to_reorder": "드래그하여 순서 변경",
   "error_loading_accounts": "계정을 불러오지 못했습니다",
   "undo": "실행 취소",
+  "search_reset": "검색이 초기화되었습니다",
+  "reset_all_filters": "모든 필터 초기화",
   "operation_added": "거래가 추가되었습니다",
   "operation_deleted": "거래가 삭제되었습니다",
   "loading_accounts": "계정 불러오는 중...",

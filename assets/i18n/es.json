@@ -578,6 +578,8 @@
   "drag_to_reorder": "Arrastra para reordenar",
   "error_loading_accounts": "Error al cargar las cuentas",
   "undo": "Deshacer",
+  "search_reset": "Búsqueda restablecida",
+  "reset_all_filters": "Restablecer todos los filtros",
   "operation_added": "Operación añadida",
   "operation_deleted": "Operación eliminada",
   "loading_accounts": "Cargando cuentas...",

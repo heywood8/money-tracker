@@ -578,6 +578,8 @@
   "drag_to_reorder": "Zum Neuordnen ziehen",
   "error_loading_accounts": "Konten konnten nicht geladen werden",
   "undo": "Rückgängig",
+  "search_reset": "Suche zurückgesetzt",
+  "reset_all_filters": "Alle Filter zurücksetzen",
   "operation_added": "Vorgang hinzugefügt",
   "operation_deleted": "Vorgang gelöscht",
   "loading_accounts": "Konten werden geladen...",

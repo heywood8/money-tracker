@@ -1,6 +1,6 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { render, fireEvent } from '@testing-library/react-native';
+import { render, fireEvent, within } from '@testing-library/react-native';
 import SearchInsightCard from '../../../app/components/operations/SearchInsightCard';
 
 const colors = {
@@ -15,7 +15,6 @@ const colors = {
 
 const t = (key) => ({
   operations_count: 'Transactions: {count}',
-  clear_filters: 'Clear Filters',
   month_short_june: 'Jun',
   month_short_july: 'Jul',
   month_short_august: 'Aug',
@@ -45,7 +44,7 @@ const renderCard = (props = {}) => render(
     colors={colors}
     t={t}
     language="en"
-    onClear={jest.fn()}
+    onReset={jest.fn()}
     {...props}
   />,
 );
@@ -107,17 +106,53 @@ describe('SearchInsightCard', () => {
     expect(queryByTestId('search-insight-chart')).toBeNull();
   });
 
-  it('clears the search from the ✕', async () => {
-    const onClear = jest.fn();
-    const { getByTestId } = await renderCard({ onClear });
-    fireEvent.press(getByTestId('search-insight-clear'));
-    expect(onClear).toHaveBeenCalledTimes(1);
+  it('resets the search from the Reset button in the count row', async () => {
+    const onReset = jest.fn();
+    const { getByTestId } = await renderCard({ onReset });
+    await fireEvent.press(getByTestId('search-insight-reset'));
+    expect(onReset).toHaveBeenCalledTimes(1);
   });
 
-  it('has no title and no ✕ for a search about more than one thing', async () => {
+  it('labels Reset for a screen reader as resetting every filter, and reads it as a button', async () => {
+    const { getByTestId } = await renderCard();
+    const reset = getByTestId('search-insight-reset');
+    expect(reset.props.accessibilityRole).toBe('button');
+    expect(reset.props.accessibilityLabel).toBe('reset_all_filters');
+    expect(within(reset).getByText('reset')).toBeTruthy();
+  });
+
+  it('widens the Reset touch target to 44 dp', async () => {
+    const { getByTestId } = await renderCard();
+    const { hitSlop } = getByTestId('search-insight-reset').props;
+    // About 24 dp of text and padding plus the slop on both sides.
+    expect(24 + hitSlop.top + hitSlop.bottom).toBeGreaterThanOrEqual(44);
+  });
+
+  it('shows Reset muted, not in the accent', async () => {
+    const { getByText } = await renderCard();
+    expect(StyleSheet.flatten(getByText('reset').props.style).color).toBe(colors.mutedText);
+  });
+
+  it('has no ✕ in the title row: Reset is the only clear control', async () => {
+    const { getByTestId, queryByTestId } = await renderCard();
+    expect(getByTestId('search-insight-title')).toBeTruthy();
+    expect(queryByTestId('search-insight-clear')).toBeNull();
+  });
+
+  it('shows no Reset without a handler', async () => {
+    const { queryByTestId } = await renderCard({ onReset: undefined });
+    expect(queryByTestId('search-insight-reset')).toBeNull();
+  });
+
+  it('announces the count politely when it changes', async () => {
+    const { getByTestId } = await renderCard();
+    expect(getByTestId('search-insight-count').props.accessibilityLiveRegion).toBe('polite');
+  });
+
+  it('has no title for a search about more than one thing, but still counts and resets', async () => {
     const { queryByTestId, getByTestId } = await renderCard({ subject: null, insight: insight({ chart: null }) });
     expect(queryByTestId('search-insight-title')).toBeNull();
-    expect(queryByTestId('search-insight-clear')).toBeNull();
     expect(getByTestId('search-insight-count')).toBeTruthy();
+    expect(getByTestId('search-insight-reset')).toBeTruthy();
   });
 });

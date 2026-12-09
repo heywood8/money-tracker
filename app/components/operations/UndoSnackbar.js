@@ -216,7 +216,9 @@ const styles = StyleSheet.create({
 });
 
 UndoSnackbar.propTypes = {
-  operationId: PropTypes.string.isRequired,
+  // What is being offered back. Absent for an action that is not about one
+  // operation (a search reset).
+  operationId: PropTypes.string,
   message: PropTypes.string.isRequired,
   actionLabel: PropTypes.string.isRequired,
   icon: PropTypes.string,

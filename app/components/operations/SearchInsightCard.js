@@ -4,7 +4,7 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
 import { getMonthAbbreviations } from '../graphs/monthLabels';
-import { AMOUNT_TEXT, CARD_SURFACE } from '../../styles/componentStyles';
+import { AMOUNT_TEXT, BUTTON_TEXT, CARD_SURFACE } from '../../styles/componentStyles';
 import { primarySeriesColor } from '../../styles/chartPalette';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HORIZONTAL_PADDING, BORDER_RADIUS } from '../../styles/designTokens';
 
@@ -18,6 +18,10 @@ const BAR_MIN_HEIGHT = 3;
 // as six months even when most of them are empty.
 const BAR_EMPTY_HEIGHT = 2;
 
+// The Reset text is small and sits in a tight row; the slop brings its touch
+// target to the 44 dp minimum (about 24 dp of text and padding, 10 dp on each side).
+const RESET_HIT_SLOP = { top: 10, bottom: 10, left: SPACING.sm, right: SPACING.sm };
+
 // Expenses print with a leading minus, income with a plus, as the day headers
 // and the rows do — the sign is what tells the two apart without colour.
 const formatTotal = (type, amount, currency, language) => (
@@ -30,12 +34,13 @@ const formatTotal = (type, amount, currency, language) => (
  * The card above a search's results: what the search is (for a search by one
  * label or one category — the long-press menu's "Find by" chips), how many
  * operations it found and what they add up to, and for a label or category the
- * last months as bars, the current month in the accent.
+ * last months as bars, the current month in the accent. A muted "Reset" button
+ * at the end of the count row is the card's only clear control.
  *
  * Figures come from `insight` (utils/searchInsight), which sums the result rows
  * themselves; this component only lays them out.
  */
-const SearchInsightCard = ({ subject = null, insight, colors, t, language, onClear }) => {
+const SearchInsightCard = ({ subject = null, insight, colors, t, language, onReset }) => {
   const { count, totals, chart } = insight;
 
   const totalParts = useMemo(() => ['expense', 'income'].flatMap((type) => (
@@ -85,34 +90,43 @@ const SearchInsightCard = ({ subject = null, insight, colors, t, language, onCle
           >
             {subject.name}
           </Text>
-          <Pressable
-            testID="search-insight-clear"
-            onPress={onClear}
-            hitSlop={SPACING.md}
-            accessibilityRole="button"
-            accessibilityLabel={t('clear_filters')}
-            style={({ pressed }) => pressed && styles.pressed}
-          >
-            <Icon name="close" size={ICON_SIZE.sm} color={colors.mutedText} />
-          </Pressable>
         </View>
       )}
 
-      <View style={styles.summary}>
-        <Text testID="search-insight-count" style={[styles.count, { color: colors.mutedText }]}>
+      <View style={styles.countRow}>
+        {/* Polite live region: a changed count is announced once. While a reload
+            holds the last answer the text does not change, so nothing is read out
+            again. */}
+        <Text
+          testID="search-insight-count"
+          accessibilityLiveRegion="polite"
+          style={[styles.count, { color: colors.mutedText }]}
+        >
           {t('operations_count').replace('{count}', String(count))}
         </Text>
-        {totalParts.length > 0 && (
-          <Text testID="search-insight-totals" style={styles.totals}>
-            {totalParts.map((part, index) => (
-              <Text key={part.key} style={{ color: amountColor(part.type) }}>
-                {index > 0 ? '  ' : ''}
-                {part.text}
-              </Text>
-            ))}
-          </Text>
+        {onReset && (
+          <Pressable
+            testID="search-insight-reset"
+            onPress={onReset}
+            hitSlop={RESET_HIT_SLOP}
+            accessibilityRole="button"
+            accessibilityLabel={t('reset_all_filters')}
+            style={({ pressed }) => [styles.reset, pressed && styles.pressed]}
+          >
+            <Text style={[styles.resetText, { color: colors.mutedText }]}>{t('reset')}</Text>
+          </Pressable>
         )}
       </View>
+      {totalParts.length > 0 && (
+        <Text testID="search-insight-totals" style={styles.totals}>
+          {totalParts.map((part, index) => (
+            <Text key={part.key} style={{ color: amountColor(part.type) }}>
+              {index > 0 ? '  ' : ''}
+              {part.text}
+            </Text>
+          ))}
+        </Text>
+      )}
 
       {bars && (
         <View
@@ -184,7 +198,9 @@ SearchInsightCard.propTypes = {
   colors: PropTypes.object.isRequired,
   t: PropTypes.func.isRequired,
   language: PropTypes.string,
-  onClear: PropTypes.func,
+  // Resets the whole search (with undo, see OperationsScreen). Without it the
+  // card has no way to clear anything.
+  onReset: PropTypes.func,
 };
 
 const styles = StyleSheet.create({
@@ -216,7 +232,14 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
   },
   count: {
+    flexShrink: 1,
     fontSize: FONT_SIZE.sm,
+  },
+  countRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: SPACING.md,
+    justifyContent: 'space-between',
   },
   header: {
     alignItems: 'center',
@@ -232,11 +255,14 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.55,
   },
-  summary: {
-    alignItems: 'baseline',
-    flexDirection: 'row',
-    gap: SPACING.md,
-    justifyContent: 'space-between',
+  reset: {
+    justifyContent: 'center',
+    paddingLeft: SPACING.md,
+    paddingVertical: SPACING.xs,
+  },
+  resetText: {
+    ...BUTTON_TEXT,
+    fontSize: FONT_SIZE.sm,
   },
   title: {
     flex: 1,
@@ -248,7 +274,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     fontSize: FONT_SIZE.sm,
     fontWeight: FONT_WEIGHT.semibold,
-    textAlign: 'right',
   },
   track: {
     height: BAR_MAX_HEIGHT,

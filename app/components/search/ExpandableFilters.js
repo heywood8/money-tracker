@@ -311,9 +311,9 @@ const ExpandableFilters = ({
         </View>
       </ScrollView>
 
-      {/* Sticky footer: active-filter count on the left, clear-all + close on
-          the right so both stay reachable at the bottom without stretching a
-          thumb up to the search pill. */}
+      {/* Sticky footer: active-filter count on the left, close on the right so it
+          stays reachable at the bottom without stretching a thumb up to the
+          search pill. Resetting everything lives in the result card. */}
       <View style={[styles.footer, { borderTopColor: colors.glassBorder }]}>
         <View style={styles.footerCountWrap}>
           {activeCount > 0 && (
@@ -326,28 +326,6 @@ const ExpandableFilters = ({
           )}
         </View>
         <View style={styles.footerActions}>
-          <TouchableOpacity
-            testID="clear-all-button"
-            style={[styles.footerButton, activeCount === 0 && styles.footerButtonDisabled]}
-            onPress={() => {
-              // Nothing to clear means nothing to feel.
-              if (activeCount > 0) haptics.selection();
-              onFilterChange({
-                text: '',
-                types: [],
-                accountIds: [],
-                categoryIds: [],
-                labels: [],
-                dateRange: { startDate: null, endDate: null },
-                amountRange: { min: null, max: null },
-              });
-            }}
-          >
-            <Icon name="filter-remove-outline" size={16} color={colors.primary} />
-            <Text style={[styles.footerButtonText, { color: colors.primary }]}>
-              {t('clear_all')}
-            </Text>
-          </TouchableOpacity>
           {onCloseSearch && (
             <TouchableOpacity
               testID="close-search-footer-button"
@@ -500,9 +478,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 6,
     paddingVertical: 6,
-  },
-  footerButtonDisabled: {
-    opacity: 0.4,
   },
   footerButtonText: {
     fontSize: FONT_SIZE.md,
