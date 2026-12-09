@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.325.0](https://github.com/heywood8/money-tracker/compare/penny-v0.324.0...penny-v0.325.0) (2026-12-09)
+
+
+### Features
+
+* **search:** facet strip with period, type and amount sheets ([#1947](https://github.com/heywood8/money-tracker/issues/1947)) ([060a789](https://github.com/heywood8/money-tracker/commit/060a789d23b62311f3814757d3e76a9ebf9fcce9))
+
 ## [0.324.0](https://github.com/heywood8/money-tracker/compare/penny-v0.323.0...penny-v0.324.0) (2026-12-09)
 
 
