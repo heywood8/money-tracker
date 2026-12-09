@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.328.1](https://github.com/heywood8/money-tracker/compare/penny-v0.328.0...penny-v0.328.1) (2026-12-09)
+
+
+### Code Refactoring
+
+* **search:** follow-ups after the redesign ([#1956](https://github.com/heywood8/money-tracker/issues/1956)) ([8d5c450](https://github.com/heywood8/money-tracker/commit/8d5c45050b1b9c7914c715c798e5a5278756f09d))
+
 ## [0.328.0](https://github.com/heywood8/money-tracker/compare/penny-v0.327.0...penny-v0.328.0) (2026-12-09)
 
 
