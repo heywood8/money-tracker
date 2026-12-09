@@ -4,6 +4,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { SPACING, BORDER_RADIUS, FONT_SIZE } from '../styles/designTokens';
 import { selectionTint } from '../utils/colorUtils';
+import * as haptics from '../services/haptics';
 
 // Legacy (flat all-root) grid width vs. the quick-add-style suggestions grid,
 // which lays chips four-across to match the QuickAdd form.
@@ -171,7 +172,10 @@ export default function CategoryGridSelector({
   // Select a category. In suggestions mode a pick also collapses the browser back
   // to the shortcuts so the next open starts clean; a multi-select grid stays put,
   // since picking several is the whole point.
+  // A multi-select chip is a toggle and ticks like one; a single pick closes or
+  // advances whatever asked for it, which is feedback enough.
   const select = useCallback((id) => {
+    if (multiSelect) haptics.selection();
     onSelect(id);
     if (suggestMode && !multiSelect) {
       setBrowsing(false);

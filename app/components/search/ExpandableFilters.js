@@ -8,6 +8,7 @@ import currencies from '../../../assets/currencies.json';
 import { CHIP, CHIP_TEXT, SECTION_LABEL } from '../../styles/componentStyles';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 import { selectionTint } from '../../utils/colorUtils';
+import * as haptics from '../../services/haptics';
 
 const ExpandableFilters = ({
   filters,
@@ -83,6 +84,7 @@ const ExpandableFilters = ({
   };
 
   const toggleType = (type) => {
+    haptics.selection();
     const newTypes = filters.types.includes(type)
       ? filters.types.filter(t => t !== type)
       : [...filters.types, type];
@@ -90,6 +92,7 @@ const ExpandableFilters = ({
   };
 
   const toggleAccount = (accountId) => {
+    haptics.selection();
     const newAccountIds = filters.accountIds.includes(accountId)
       ? filters.accountIds.filter(id => id !== accountId)
       : [...filters.accountIds, accountId];
@@ -224,7 +227,10 @@ const ExpandableFilters = ({
           {(filters.dateRange.startDate || filters.dateRange.endDate) && (
             <TouchableOpacity
               style={styles.clearDateButton}
-              onPress={() => onFilterChange({ dateRange: { startDate: null, endDate: null } })}
+              onPress={() => {
+                haptics.selection();
+                onFilterChange({ dateRange: { startDate: null, endDate: null } });
+              }}
             >
               <Text style={[styles.clearDateButtonText, { color: colors.primary }]}>
                 {t('clear')}
@@ -323,15 +329,19 @@ const ExpandableFilters = ({
           <TouchableOpacity
             testID="clear-all-button"
             style={[styles.footerButton, activeCount === 0 && styles.footerButtonDisabled]}
-            onPress={() => onFilterChange({
-              text: '',
-              types: [],
-              accountIds: [],
-              categoryIds: [],
-              labels: [],
-              dateRange: { startDate: null, endDate: null },
-              amountRange: { min: null, max: null },
-            })}
+            onPress={() => {
+              // Nothing to clear means nothing to feel.
+              if (activeCount > 0) haptics.selection();
+              onFilterChange({
+                text: '',
+                types: [],
+                accountIds: [],
+                categoryIds: [],
+                labels: [],
+                dateRange: { startDate: null, endDate: null },
+                amountRange: { min: null, max: null },
+              });
+            }}
           >
             <Icon name="filter-remove-outline" size={16} color={colors.primary} />
             <Text style={[styles.footerButtonText, { color: colors.primary }]}>

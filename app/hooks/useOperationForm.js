@@ -6,6 +6,7 @@ import { getCategoryDisplayName } from '../utils/categoryUtils';
 import { isProtectedOperation } from '../utils/labelUtils';
 import { hasOperation, evaluateExpression } from '../utils/calculatorUtils';
 import * as Currency from '../services/currency';
+import * as haptics from '../services/haptics';
 import currencies from '../../assets/currencies.json';
 
 const getCurrencySymbol = (currencyCode) => {
@@ -635,6 +636,7 @@ const useOperationForm = ({
     const valuesToValidate = { ...values, amount: finalAmount, ...overrides };
 
     if (!validateFields(valuesToValidate)) {
+      haptics.error();
       // Show a dialog with the validation error
       const error = validateOperation(valuesToValidate, t);
       if (error) {
@@ -657,6 +659,9 @@ const useOperationForm = ({
       } else {
         await updateOperation(operation.id, operationData);
       }
+
+      // After the write resolved: a failed save throws past this line.
+      haptics.success();
 
       // Save last accessed account
       if (operationData.accountId) {

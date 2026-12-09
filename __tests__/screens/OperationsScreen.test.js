@@ -9,6 +9,16 @@ import { Animated, AppState, StyleSheet } from 'react-native';
 import { render, waitFor, act, fireEvent } from '@testing-library/react-native';
 import { SUGGESTION_TIMEOUT_MS } from '../../app/components/operations/DescriptionSuggestionRow';
 import { UNDO_DURATION_MS } from '../../app/components/operations/UndoSnackbar';
+import * as haptics from '../../app/services/haptics';
+
+jest.mock('../../app/services/haptics', () => ({
+  selection: jest.fn(),
+  tapLight: jest.fn(),
+  success: jest.fn(),
+  warning: jest.fn(),
+  error: jest.fn(),
+  longPress: jest.fn(),
+}));
 
 // Mock all dependencies
 jest.mock('../../app/contexts/ThemeColorsContext', () => ({
@@ -1523,7 +1533,7 @@ describe('OperationsScreen', () => {
   describe('Quick-add date chip (issue #1713)', () => {
     const { act, fireEvent } = require('@testing-library/react-native');
 
-    const mountWithValues = async (values) => {
+    const mountWithValues = async (values, validateOperation = jest.fn(() => null)) => {
       const OperationsScreen = require('../../app/screens/OperationsScreen').default;
       const { useOperationsData } = require('../../app/contexts/OperationsDataContext');
       const { useOperationsActions } = require('../../app/contexts/OperationsActionsContext');
@@ -1556,7 +1566,7 @@ describe('OperationsScreen', () => {
       useOperationsActions.mockReturnValue({
         deleteOperation: jest.fn(),
         addOperation,
-        validateOperation: jest.fn(() => null),
+        validateOperation,
         loadMoreOperations: jest.fn(),
         jumpToDate: jest.fn(),
       });
@@ -1566,6 +1576,38 @@ describe('OperationsScreen', () => {
     };
 
     const BASE_VALUES = { type: 'expense', amount: '100', accountId: 'acc-1', categoryId: 'cat-1' };
+
+    it('buzzes success after the write resolves, and nothing else', async () => {
+      haptics.success.mockClear();
+      haptics.error.mockClear();
+      const { getByTestId, addOperation } = await mountWithValues({ ...BASE_VALUES, date: '2026-09-04' });
+
+      await act(async () => {
+        await getByTestId('quick-add-form').props.handleQuickAdd();
+      });
+
+      expect(addOperation).toHaveBeenCalledTimes(1);
+      expect(haptics.success).toHaveBeenCalledTimes(1);
+      expect(haptics.error).not.toHaveBeenCalled();
+    });
+
+    it('buzzes an error, and saves nothing, when validation refuses the entry', async () => {
+      haptics.success.mockClear();
+      haptics.error.mockClear();
+      const validateOperation = jest.fn(() => 'amount_required');
+      const { getByTestId, addOperation } = await mountWithValues(
+        { ...BASE_VALUES, date: '2026-09-04' },
+        validateOperation,
+      );
+
+      await act(async () => {
+        await getByTestId('quick-add-form').props.handleQuickAdd();
+      });
+
+      expect(addOperation).not.toHaveBeenCalled();
+      expect(haptics.error).toHaveBeenCalledTimes(1);
+      expect(haptics.success).not.toHaveBeenCalled();
+    });
 
     it('books the day the chip parked in the form', async () => {
       const { getByTestId, addOperation } = await mountWithValues({ ...BASE_VALUES, date: '2026-09-04' });
@@ -4729,6 +4771,17 @@ describe('OperationsScreen', () => {
     afterEach(() => {
       Animated.timing.mockRestore();
       jest.useRealTimers();
+    });
+
+    it('warns once, as the undo bar appears', async () => {
+      haptics.warning.mockClear();
+      const utils = await renderScreen();
+      expect(haptics.warning).not.toHaveBeenCalled();
+
+      await deleteOp(utils, OP_A);
+
+      expect(utils.getByTestId('undo-snackbar')).toBeTruthy();
+      expect(haptics.warning).toHaveBeenCalledTimes(1);
     });
 
     it('hides the row and offers Undo without deleting anything yet', async () => {

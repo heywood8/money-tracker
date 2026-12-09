@@ -15,6 +15,7 @@ import { useCategories } from '../contexts/CategoriesContext';
 import { useTabFocused } from '../contexts/TabFocusContext';
 import { setLastAccessedAccount } from '../services/LastAccount';
 import { appEvents, EVENTS } from '../services/eventEmitter';
+import * as haptics from '../services/haptics';
 import { formatDate as toDateString } from '../services/BalanceHistoryDB';
 import { getDistinctLabels, getOperationById } from '../services/OperationsDB';
 import {
@@ -1010,6 +1011,9 @@ const OperationsScreen = () => {
     if (!id) return;
     // Commits any delete still pending (showUndo) before this one takes the bar.
     showUndo('delete', id);
+    // The undo bar has just been raised, which is the moment the user can tell
+    // the row is gone.
+    haptics.warning();
     pendingDeleteRef.current = id;
     setHiddenOperationIds((prev) => {
       if (prev.has(id)) return prev;
@@ -1332,12 +1336,14 @@ const OperationsScreen = () => {
         }
 
         if (!rateToUse) {
+          haptics.error();
           showDialog(t('error'), t('exchange_rate_unavailable'), [{ text: t('ok') }]);
           return;
         }
 
         const homeAmount = Currency.convertAmount(foreignAmount, foreignCurrency, homeCurrency, rateToUse);
         if (!homeAmount) {
+          haptics.error();
           showDialog(t('error'), t('exchange_rate_unavailable'), [{ text: t('ok') }]);
           return;
         }
@@ -1349,6 +1355,7 @@ const OperationsScreen = () => {
         // the account deduction to that.
         const accountToForeignRate = Currency.invertRate(rateToUse);
         if (!accountToForeignRate) {
+          haptics.error();
           showDialog(t('error'), t('exchange_rate_unavailable'), [{ text: t('ok') }]);
           return;
         }
@@ -1375,6 +1382,8 @@ const OperationsScreen = () => {
 
     const error = validateOperation(operationData, t);
     if (error) {
+      // Felt whichever way the refusal is shown (inline flash or dialog).
+      haptics.error();
       // Prefer the lightweight inline flash over a blocking dialog for the common
       // one-field omissions (zero amount / missing account / missing or duplicate
       // target account / missing category). The order mirrors validateOperation so
@@ -1395,6 +1404,9 @@ const OperationsScreen = () => {
       setPendingSuggestions([]);
 
       const createdOperation = await addOperation(operationData);
+
+      // Only once the write has resolved: a failed save throws past this line.
+      haptics.success();
 
       // Offer a brief window to undo the just-created operation.
       if (createdOperation?.id) {

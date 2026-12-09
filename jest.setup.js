@@ -1125,6 +1125,29 @@ jest.mock('expo-background-task', () => ({
   BackgroundTaskResult: { Success: 1, Failed: 2 },
 }));
 
+// Mock expo-haptics. The app only reaches it through app/services/haptics.js,
+// which calls performAndroidHapticsAsync; tests assert on that mock (or mock the
+// wrapper itself). AndroidHaptics mirrors the real enum's string values.
+jest.mock('expo-haptics', () => ({
+  performAndroidHapticsAsync: jest.fn(() => Promise.resolve()),
+  selectionAsync: jest.fn(() => Promise.resolve()),
+  impactAsync: jest.fn(() => Promise.resolve()),
+  notificationAsync: jest.fn(() => Promise.resolve()),
+  AndroidHaptics: {
+    Confirm: 'confirm',
+    Reject: 'reject',
+    Context_Click: 'context-click',
+    Long_Press: 'long-press',
+    Virtual_Key: 'virtual-key',
+    Clock_Tick: 'clock-tick',
+    Segment_Tick: 'segment-tick',
+  },
+  ImpactFeedbackStyle: {
+    Light: 'light', Medium: 'medium', Heavy: 'heavy', Soft: 'soft', Rigid: 'rigid',
+  },
+  NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' },
+}));
+
 // Suppress console.error and console.warn during tests to reduce noise
 // This prevents expected errors from cluttering test output with red text
 const originalConsoleError = console.error;

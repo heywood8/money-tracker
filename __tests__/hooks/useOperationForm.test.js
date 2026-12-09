@@ -4,6 +4,16 @@ import useOperationForm, { isRateStoredForeignToAccount } from '../../app/hooks/
 import * as BalanceHistoryDB from '../../app/services/BalanceHistoryDB';
 import * as LastAccount from '../../app/services/LastAccount';
 import * as Currency from '../../app/services/currency';
+import * as haptics from '../../app/services/haptics';
+
+jest.mock('../../app/services/haptics', () => ({
+  selection: jest.fn(),
+  tapLight: jest.fn(),
+  success: jest.fn(),
+  warning: jest.fn(),
+  error: jest.fn(),
+  longPress: jest.fn(),
+}));
 
 // Mock Keyboard
 jest.mock('react-native', () => {
@@ -718,6 +728,72 @@ describe('useOperationForm', () => {
 
       expect(mockAddOperation).not.toHaveBeenCalled();
       expect(mockShowDialog).toHaveBeenCalled();
+    });
+
+    describe('haptics', () => {
+      const fillValid = async (result) => {
+        await waitFor(() => expect(result.current.values.accountId).toBeTruthy());
+        await act(async () => {
+          result.current.setValues(prev => ({
+            ...prev, type: 'expense', amount: '100', accountId: 'acc-1', categoryId: 'cat-1', date: '2024-01-15',
+          }));
+        });
+      };
+
+      it('buzzes an error, and nothing else, when validation refuses the save', async () => {
+        const { result } = await renderHook(() => useOperationForm(defaultProps));
+        await waitFor(() => expect(result.current.values.accountId).toBeTruthy());
+
+        await act(async () => {
+          await result.current.handleSave();
+        });
+
+        expect(haptics.error).toHaveBeenCalledTimes(1);
+        expect(haptics.success).not.toHaveBeenCalled();
+      });
+
+      it('buzzes success once a new operation has been saved', async () => {
+        const { result } = await renderHook(() => useOperationForm(defaultProps));
+        await fillValid(result);
+
+        await act(async () => {
+          await result.current.handleSave();
+        });
+
+        expect(haptics.success).toHaveBeenCalledTimes(1);
+        expect(haptics.error).not.toHaveBeenCalled();
+      });
+
+      it('buzzes success once an edit has been saved', async () => {
+        const existing = {
+          id: 'op-1', type: 'expense', amount: '100', accountId: 'acc-1', categoryId: 'cat-1', date: '2024-01-15',
+        };
+        const { result } = await renderHook(() => useOperationForm({ ...defaultProps, operation: existing, isNew: false }));
+        await waitFor(() => expect(result.current.values.amount).toBe('100'));
+
+        await act(async () => {
+          result.current.setValues(prev => ({ ...prev, amount: '150' }));
+        });
+        await act(async () => {
+          await result.current.handleSave();
+        });
+
+        expect(mockUpdateOperation).toHaveBeenCalled();
+        expect(haptics.success).toHaveBeenCalledTimes(1);
+      });
+
+      it('stays silent when the write fails', async () => {
+        mockAddOperation.mockRejectedValueOnce(new Error('db down'));
+        const { result } = await renderHook(() => useOperationForm(defaultProps));
+        await fillValid(result);
+
+        await act(async () => {
+          await result.current.handleSave();
+        });
+
+        expect(haptics.success).not.toHaveBeenCalled();
+        expect(haptics.error).not.toHaveBeenCalled();
+      });
     });
   });
 

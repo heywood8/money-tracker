@@ -2,6 +2,16 @@ import React from 'react';
 import { PixelRatio, StyleSheet } from 'react-native';
 import { render, fireEvent, act, within } from '@testing-library/react-native';
 import PeriodHeader from '../../app/components/PeriodHeader';
+import * as haptics from '../../app/services/haptics';
+
+jest.mock('../../app/services/haptics', () => ({
+  selection: jest.fn(),
+  tapLight: jest.fn(),
+  success: jest.fn(),
+  warning: jest.fn(),
+  error: jest.fn(),
+  longPress: jest.fn(),
+}));
 
 // Presses go through act, as they do in the other component suites here: a
 // bare fireEvent lands outside the act scope render() opened, and the
@@ -42,6 +52,7 @@ describe('PeriodHeader', () => {
   // drops the currency's mark. Pin it to the ordinary scale and let the one
   // test that cares about a large one say so.
   beforeEach(() => {
+    jest.clearAllMocks();
     jest.spyOn(PixelRatio, 'getFontScale').mockReturnValue(1);
   });
 
@@ -61,6 +72,19 @@ describe('PeriodHeader', () => {
 
     expect(onPrev).toHaveBeenCalledTimes(1);
     expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it('ticks when a month is stepped, and only then', async () => {
+    const { getByTestId } = await setup({ showJumpToCurrent: true, onJumpToCurrent: jest.fn(), jumpLabel: 'today' });
+
+    await press(getByTestId('scope-prev'));
+    await press(getByTestId('scope-next'));
+    expect(haptics.selection).toHaveBeenCalledTimes(2);
+
+    await press(getByTestId('scope-picker'));
+    await press(getByTestId('scope-jump-current'));
+    await press(getByTestId('scope-currency-chip'));
+    expect(haptics.selection).toHaveBeenCalledTimes(2);
   });
 
   it('opens the host period picker from the title', async () => {

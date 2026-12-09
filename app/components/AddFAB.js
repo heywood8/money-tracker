@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { StyleSheet } from 'react-native';
 import { FAB } from 'react-native-paper';
 import PropTypes from 'prop-types';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
+import * as haptics from '../services/haptics';
 import { BORDER_RADIUS, SPACING } from '../styles/designTokens';
 
 /**
@@ -16,6 +17,13 @@ export const FAB_BOTTOM_OFFSET = 100 + SPACING.lg;
 const AddFAB = ({ onPress, testID, accessibilityLabel, accessibilityHint, icon = 'plus' }) => {
   const { colors } = useThemeColors();
 
+  // Every host's add (or close) press gets the same light tap, so no screen has
+  // to remember to ask for it.
+  const handlePress = useCallback((event) => {
+    haptics.tapLight();
+    onPress(event);
+  }, [onPress]);
+
   return (
     <FAB
       testID={testID}
@@ -28,7 +36,7 @@ const AddFAB = ({ onPress, testID, accessibilityLabel, accessibilityHint, icon =
         },
       ]}
       color={colors.text}
-      onPress={onPress}
+      onPress={handlePress}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
     />
