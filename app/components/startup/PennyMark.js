@@ -1,69 +1,73 @@
 import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import PropTypes from 'prop-types';
-import Animated, { useAnimatedProps, useDerivedValue } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
-import { BRAND } from '../../styles/semanticColors';
-import {
-  ARM_CORE_WIDTH,
-  ARM_INK_WIDTH,
-  ARM_VIEWBOX,
-  armPathD,
-} from './pennyArm';
+import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Svg from 'react-native-svg';
+import { PennyCoin, PennyPonytail } from '../PennyFace';
+import { MARK_VIEWBOX, groundOrigin, squashWidth, tailOrigin } from './pennyPose';
 
-const AnimatedPath = Animated.createAnimatedComponent(Path);
-
-/** The mark with the right arm removed and the navy disc made transparent. */
-const BODY = require('../../../assets/penny-body.png');
+const VIEWBOX = `${MARK_VIEWBOX.x} ${MARK_VIEWBOX.y} ${MARK_VIEWBOX.size} ${MARK_VIEWBOX.size}`;
 
 /**
- * Penny, with an arm that can move.
+ * Penny, drawn through the window the native splash image is rendered through
+ * and in two layers that move on their own: the ponytail, behind, swinging about
+ * its base, and the coin in front. Both sit inside a body layer that hops and
+ * squashes about the coin's lowest point.
  *
- * Draw order is the whole trick: the arm's stroke goes down first and the body
- * on top of it, so the stroke's base stays hidden under the coin however far
- * the arm swings. The disc the body is missing is the `BRAND.surface` its host
- * paints, so the two together are the mark exactly as the native splash drew
- * it.
+ * At rest every transform is the identity, so what is on screen is the same
+ * drawing as `assets/splash-icon.png`: nothing here redraws her, it only moves
+ * layers about.
  *
- * `raise` and `wave` are shared values, not numbers: this runs while the JS
- * thread is blocked on the first database reads, so the path is rebuilt from
- * them on the UI thread and nothing about the motion waits on a render.
+ * The inputs are shared values, not numbers. This runs while the JS thread is
+ * blocked on the first database reads, so the transforms are built from them on
+ * the UI thread and nothing about the motion waits on a render. Two are sums —
+ * the hop and the idle bob, the tail's drag and its sway — so that each can run
+ * its own animation without ever having to know about the other.
+ *
+ *   lift     hop height in dp (negative is up)
+ *   bob      idle bob in dp, added to `lift`
+ *   squash   scaleY of the body; its width follows
+ *   tail     ponytail rotation in degrees
+ *   sway     idle ponytail sway in degrees, added to `tail`
+ *
+ * The layers are sized explicitly rather than stretched with absolute-fill:
+ * under Reanimated 4 / RN 0.85's Yoga a stretch on an animated view can be
+ * dropped (see SettingsScreen).
  */
-const PennyMark = ({ size, raise, wave }) => {
-  const d = useDerivedValue(() => armPathD(raise.value, wave.value));
-  const armProps = useAnimatedProps(() => ({ d: d.value }));
+const PennyMark = ({ size, lift, bob, squash, tail, sway }) => {
+  const bodyStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: lift.value + bob.value },
+      { scaleX: squashWidth(squash.value) },
+      { scaleY: squash.value },
+    ],
+  }));
+  const tailStyle = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${tail.value + sway.value}deg` }],
+  }));
+
+  const box = { height: size, width: size };
 
   return (
-    <View style={[styles.mark, { height: size, width: size }]} pointerEvents="none">
-      <Svg
-        style={StyleSheet.absoluteFill}
-        width={size}
-        height={size}
-        viewBox={`0 0 ${ARM_VIEWBOX} ${ARM_VIEWBOX}`}
+    <View style={box} pointerEvents="none">
+      <Animated.View
+        testID="penny-hop"
+        style={[styles.layer, box, { transformOrigin: groundOrigin(size) }, bodyStyle]}
       >
-        <AnimatedPath
-          animatedProps={armProps}
-          fill="none"
-          stroke={BRAND.ink}
-          strokeWidth={ARM_INK_WIDTH}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-        <AnimatedPath
-          animatedProps={armProps}
-          fill="none"
-          stroke={BRAND.limb}
-          strokeWidth={ARM_CORE_WIDTH}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </Svg>
-      <Image
-        source={BODY}
-        style={[styles.body, { height: size, width: size }]}
-        resizeMode="contain"
-        accessibilityIgnoresInvertColors
-      />
+        <Animated.View
+          testID="penny-tail"
+          style={[styles.layer, box, { transformOrigin: tailOrigin(size) }, tailStyle]}
+        >
+          <Svg width={size} height={size} viewBox={VIEWBOX}>
+            <PennyPonytail />
+          </Svg>
+        </Animated.View>
+        <View style={[styles.layer, box]}>
+          <Svg width={size} height={size} viewBox={VIEWBOX}>
+            <PennyCoin />
+          </Svg>
+        </View>
+      </Animated.View>
     </View>
   );
 };
@@ -72,18 +76,18 @@ const sharedValue = PropTypes.shape({ value: PropTypes.number });
 
 PennyMark.propTypes = {
   size: PropTypes.number.isRequired,
-  raise: sharedValue.isRequired,
-  wave: sharedValue.isRequired,
+  lift: sharedValue.isRequired,
+  bob: sharedValue.isRequired,
+  squash: sharedValue.isRequired,
+  tail: sharedValue.isRequired,
+  sway: sharedValue.isRequired,
 };
 
 const styles = StyleSheet.create({
-  body: {
+  layer: {
     left: 0,
     position: 'absolute',
     top: 0,
-  },
-  mark: {
-    position: 'relative',
   },
 });
 

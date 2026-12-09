@@ -5,30 +5,35 @@
  * The sequence is handed to the UI thread as one set of delayed animations, so
  * there is no JS-side clock to advance and the globally mocked Reanimated
  * (jest.setup.js) collapses every animation to its target value. These tests
- * therefore check two things: what the component *schedules* (the delays and
- * durations that make up the timeline), and `planWindDown`, the pure function
- * that decides what happens when the data lands mid-sequence — which is where
- * the subtle behaviour lives.
+ * therefore check what the component *schedules* (the delays and durations that
+ * make up the timeline) and how it hands back to the app — the pure geometry is
+ * in pennyPose.test.js.
  */
 
 import React from 'react';
+import fs from 'fs';
+import path from 'path';
 import { render, act } from '@testing-library/react-native';
-import { useReducedMotion, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
+import {
+  useReducedMotion,
+  withDelay,
+  withRepeat,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 import ColdStartScreen, {
+  LANDS_AT,
+  LEAVES_GROUND_AT,
+  MARK_SIZE,
+  SETTLED_AT,
   hasColdStartPlayed,
-  planWindDown,
 } from '../../app/components/startup/ColdStartScreen';
+import { HOP_LIFT, IDLE_BOB, TAIL_DRAG, TAIL_SPRING, TAIL_SWAY } from '../../app/components/startup/pennyPose';
 import { useLocalization } from '../../app/contexts/LocalizationContext';
 import { useAccountsData } from '../../app/contexts/AccountsDataContext';
 import { useCategories } from '../../app/contexts/CategoriesContext';
 import { useOperationsData } from '../../app/contexts/OperationsDataContext';
 import { useThemeConfig } from '../../app/contexts/ThemeConfigContext';
-import {
-  ARM_RAISED,
-  ARM_REST,
-  WAVE_BACK,
-  WAVE_OUT,
-} from '../../app/components/startup/pennyArm';
 import { COLD_START } from '../../app/styles/designTokens';
 
 jest.mock('../../app/contexts/LocalizationContext', () => ({ useLocalization: jest.fn() }));
@@ -38,7 +43,6 @@ jest.mock('../../app/contexts/OperationsDataContext', () => ({ useOperationsData
 jest.mock('../../app/contexts/ThemeConfigContext', () => ({ useThemeConfig: jest.fn() }));
 
 const T = COLD_START;
-const COIN_RISE = 52; // mirrors the component's geometry
 
 const setLoading = (loading) => {
   useLocalization.mockReturnValue({ t: (key) => key, isLoading: loading });
@@ -79,47 +83,84 @@ describe('ColdStartScreen', () => {
       await render(<ColdStartScreen onFinish={jest.fn()} />);
       expect(hasColdStartPlayed()).toBe(true);
     });
+
+    it('draws the mark at the size the native splash image is shown at', async () => {
+      // MARK_SIZE is app.config.js's `imageWidth` for expo-splash-screen; the
+      // two being equal is what keeps the hand-off from jumping.
+      const config = fs.readFileSync(path.join(__dirname, '../../app.config.js'), 'utf8');
+
+      expect(config).toMatch(new RegExp(`imageWidth: ${MARK_SIZE},`));
+    });
+  });
+
+  describe('The timeline', () => {
+    it('adds up from the token group', () => {
+      expect(LEAVES_GROUND_AT).toBe(T.hold + T.crouch);
+      expect(LANDS_AT).toBe(T.hold + T.crouch + T.rise + T.fall);
+      expect(SETTLED_AT).toBe(LANDS_AT + T.tailSettle);
+      expect(T.hold).toBeLessThan(LEAVES_GROUND_AT);
+      expect(LEAVES_GROUND_AT).toBeLessThan(LANDS_AT);
+      expect(LANDS_AT).toBeLessThan(SETTLED_AT);
+    });
+
+    it('starts the idle only once she has stood up again', () => {
+      expect(T.tailSettle).toBeGreaterThanOrEqual(T.landSquash + T.landRecover);
+    });
   });
 
   describe('The sequence is handed to the UI thread', () => {
-    it('raises the arm after the hold', async () => {
+    it('crouches after the hold, then hops', async () => {
       await render(<ColdStartScreen onFinish={jest.fn()} />);
 
-      expect(withTiming).toHaveBeenCalledWith(
-        ARM_RAISED,
-        expect.objectContaining({ duration: T.armRaise }),
-      );
+      // The hold: nothing moves until then, so a read that lands inside it
+      // shows no animation at all.
       expect(delaysUsed()).toContain(T.hold);
-    });
-
-    it('waves once the arm is up, and keeps waving for as long as the reads take', async () => {
-      await render(<ColdStartScreen onFinish={jest.fn()} />);
-
-      // The wave starts where the raise finishes, not where it started.
-      expect(delaysUsed()).toContain(T.hold + T.armRaise);
-      [WAVE_OUT, WAVE_BACK].forEach((angle) => {
-        expect(withTiming).toHaveBeenCalledWith(
-          angle,
-          expect.objectContaining({ duration: T.armSwing }),
-        );
-      });
-      // -1: the screen has no idea how long the reads will take, and a wave
-      // that ran out would leave her still in front of a working screen.
-      expect(withRepeat).toHaveBeenCalledWith(expect.anything(), -1, false);
-    });
-
-    it('schedules the three coins staggered, all after the hold', async () => {
-      await render(<ColdStartScreen onFinish={jest.fn()} />);
-
-      const expected = [0, 1, 2].map((i) => T.firstCoin + i * T.coinStagger);
-      expected.forEach((at) => {
-        expect(delaysUsed()).toContain(at);
-        expect(at).toBeGreaterThan(T.hold);
-      });
+      expect(delaysUsed()).toContain(LEAVES_GROUND_AT);
+      expect(withTiming).toHaveBeenCalledWith(
+        HOP_LIFT,
+        expect.objectContaining({ duration: T.rise }),
+      );
       expect(withTiming).toHaveBeenCalledWith(
         0,
-        expect.objectContaining({ duration: T.coinFall }),
+        expect.objectContaining({ duration: T.fall }),
       );
+    });
+
+    it('leaves the ponytail behind on the way up and springs it back on landing', async () => {
+      await render(<ColdStartScreen onFinish={jest.fn()} />);
+
+      expect(withTiming).toHaveBeenCalledWith(
+        TAIL_DRAG,
+        expect.objectContaining({ duration: T.rise + T.fall }),
+      );
+      expect(withSpring).toHaveBeenCalledWith(0, TAIL_SPRING);
+    });
+
+    it('squashes on landing and recovers', async () => {
+      await render(<ColdStartScreen onFinish={jest.fn()} />);
+
+      expect(withTiming).toHaveBeenCalledWith(
+        expect.any(Number),
+        expect.objectContaining({ duration: T.landSquash }),
+      );
+      expect(withTiming).toHaveBeenCalledWith(
+        1,
+        expect.objectContaining({ duration: T.landRecover }),
+      );
+    });
+
+    it('idles once she has landed, and keeps idling for as long as the reads take', async () => {
+      await render(<ColdStartScreen onFinish={jest.fn()} />);
+
+      expect(delaysUsed().filter((delay) => delay === SETTLED_AT)).toHaveLength(2);
+      expect(withTiming).toHaveBeenCalledWith(IDLE_BOB, expect.objectContaining({ duration: T.bobHalf }));
+      [TAIL_SWAY, -TAIL_SWAY].forEach((angle) => {
+        expect(withTiming).toHaveBeenCalledWith(angle, expect.objectContaining({ duration: T.swayHalf }));
+      });
+      // -1 (forever), twice: the screen has no idea how long the reads will
+      // take, and an idle that ran out would leave her still in front of a
+      // working screen.
+      expect(withRepeat.mock.calls.map(([, reps]) => reps)).toEqual([-1, -1]);
     });
 
     it('schedules the slow-path caption rather than showing it straight away', async () => {
@@ -159,21 +200,56 @@ describe('ColdStartScreen', () => {
       expect(onFinish).toHaveBeenCalledTimes(1);
     });
 
-    it('brings the arm down without making the cross-fade wait for it', async () => {
+    it('does not wait for the hop to finish', async () => {
+      const onFinish = jest.fn();
+      const { rerender } = await render(<ColdStartScreen onFinish={onFinish} />);
+
+      // The reads land with Penny still in the air.
+      await advance(LEAVES_GROUND_AT + 10);
+      setLoading(false);
+      await act(async () => { await rerender(<ColdStartScreen onFinish={onFinish} />); });
+      await advance(T.dissolve);
+
+      expect(onFinish).toHaveBeenCalledTimes(1);
+    });
+
+    it('eases her back to rest underneath the cross-fade, from wherever she had got to', async () => {
+      const { rerender } = await render(<ColdStartScreen onFinish={jest.fn()} />);
+      withTiming.mockClear();
+
+      setLoading(false);
+      await act(async () => { await rerender(<ColdStartScreen onFinish={jest.fn()} />); });
+
+      // Rest is lift 0, bob 0, squash 1, tail 0, sway 0 — each sent there over
+      // the length of the fade, replacing whatever it was running.
+      const toRest = withTiming.mock.calls.filter(([, config]) => config.duration === T.dissolve);
+      const targets = toRest.map(([value]) => value).sort();
+
+      // Five pose values and the surface's own fade to nothing.
+      expect(targets).toEqual([0, 0, 0, 0, 0, 1].sort());
+    });
+
+    it('hands back straight away when the reads were already done', async () => {
+      setLoading(false);
+      const onFinish = jest.fn();
+      await render(<ColdStartScreen onFinish={onFinish} />);
+
+      await advance(T.dissolve);
+      expect(onFinish).toHaveBeenCalledTimes(1);
+    });
+
+    it('calls back only once, however the reads settle', async () => {
       const onFinish = jest.fn();
       const { rerender } = await render(<ColdStartScreen onFinish={onFinish} />);
 
       setLoading(false);
       await act(async () => { await rerender(<ColdStartScreen onFinish={onFinish} />); });
+      setLoading(true);
+      await act(async () => { await rerender(<ColdStartScreen onFinish={onFinish} />); });
+      setLoading(false);
+      await act(async () => { await rerender(<ColdStartScreen onFinish={onFinish} />); });
+      await advance(T.dissolveToLight * 2);
 
-      // Both channels are sent home from wherever the wave had got to.
-      expect(withTiming).toHaveBeenCalledWith(
-        ARM_REST,
-        expect.objectContaining({ duration: T.armLower }),
-      );
-      // The lowering rides the fade rather than delaying it: a cold start is
-      // not the place to spend 220 ms finishing a gesture nobody is waiting on.
-      await advance(T.dissolve);
       expect(onFinish).toHaveBeenCalledTimes(1);
     });
 
@@ -236,15 +312,15 @@ describe('ColdStartScreen with reduced motion', () => {
     jest.useRealTimers();
   });
 
-  it('never schedules a wave or a fall', async () => {
+  it('never schedules a hop, a spring or an idle loop', async () => {
     await render(<ColdStartScreen onFinish={jest.fn()} />);
 
     expect(withRepeat).not.toHaveBeenCalled();
-    expect(withTiming).not.toHaveBeenCalledWith(ARM_RAISED, expect.anything());
-    expect(withTiming).not.toHaveBeenCalledWith(
-      0,
-      expect.objectContaining({ duration: T.coinFall }),
-    );
+    expect(withSpring).not.toHaveBeenCalled();
+    expect(withTiming).not.toHaveBeenCalledWith(HOP_LIFT, expect.anything());
+    expect(withTiming).not.toHaveBeenCalledWith(IDLE_BOB, expect.anything());
+    expect(delaysUsed()).not.toContain(LEAVES_GROUND_AT);
+    expect(delaysUsed()).not.toContain(SETTLED_AT);
   });
 
   it('still schedules the slow-path caption — the wait is no shorter', async () => {
@@ -253,52 +329,42 @@ describe('ColdStartScreen with reduced motion', () => {
     expect(delaysUsed()).toContain(T.captionThreshold);
   });
 
-  it('cross-fades into the app once the reads land', async () => {
+  it('cross-fades into the app once the reads land, with nothing to ease back', async () => {
     const onFinish = jest.fn();
     const { rerender } = await render(<ColdStartScreen onFinish={onFinish} />);
+    withTiming.mockClear();
 
     setLoading(false);
     await act(async () => { await rerender(<ColdStartScreen onFinish={onFinish} />); });
 
+    // Only the surface fades: she never moved, so there is no pose to unwind.
+    expect(withTiming).toHaveBeenCalledTimes(1);
+    expect(withTiming).toHaveBeenCalledWith(0, expect.objectContaining({ duration: T.dissolve }));
     expect(onFinish).not.toHaveBeenCalled();
     await advance(T.dissolve);
     expect(onFinish).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('planWindDown', () => {
-  const still = { opacity: 0, y: -COIN_RISE };
-  const landed = { opacity: 1, y: 0 };
-  const falling = (fraction) => ({ opacity: 1, y: -COIN_RISE * fraction });
+describe('the arm is gone', () => {
+  const root = path.join(__dirname, '../..');
+  const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 
-  it('asks for no wait when nothing has moved', () => {
-    const { hidden, tail } = planWindDown([still, still, still]);
-
-    expect(hidden).toEqual([true, true, true]);
-    expect(tail).toBe(0);
+  it('leaves no arm geometry, image or token behind', () => {
+    expect(fs.existsSync(path.join(root, 'app/components/startup/pennyArm.js'))).toBe(false);
+    expect(fs.existsSync(path.join(root, 'assets/penny-body.png'))).toBe(false);
+    expect(Object.keys(T).filter((key) => /^arm/.test(key))).toEqual([]);
   });
 
-  it('hides only the coins that never appeared', () => {
-    const { hidden } = planWindDown([landed, falling(0.5), still]);
+  it.each([
+    'app/components/startup/ColdStartScreen.js',
+    'app/components/startup/PennyMark.js',
+    'app/components/startup/pennyPose.js',
+    'app.config.js',
+  ])('%s imports neither the arm module nor the body image', (file) => {
+    // Imports only: a comment that mentions the old arm is history, not code.
+    const loads = read(file).match(/(?:from|require\()\s*['"][^'"]+['"]/g) || [];
 
-    expect(hidden).toEqual([false, false, true]);
-  });
-
-  it('waits for a coin still in the air, in proportion to how far it has left', () => {
-    const halfway = planWindDown([landed, falling(0.5), still]).tail;
-    const nearlyDown = planWindDown([landed, falling(0.1), still]).tail;
-
-    expect(halfway).toBeCloseTo(T.coinFall * 0.5 + T.coinSquash * 2);
-    expect(nearlyDown).toBeLessThan(halfway);
-  });
-
-  it('waits for whichever coin takes longest', () => {
-    const { tail } = planWindDown([falling(1), falling(0.2), landed]);
-
-    expect(tail).toBe(T.coinFall + T.coinSquash * 2);
-  });
-
-  it('asks for no wait once every coin has landed', () => {
-    expect(planWindDown([landed, landed, landed]).tail).toBe(0);
+    expect(loads.filter((load) => /pennyArm|penny-body/.test(load))).toEqual([]);
   });
 });

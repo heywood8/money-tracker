@@ -39,26 +39,32 @@ the moment it takes over.
 #### Scenario: Splash configuration
 - **WHEN** the native splash is configured
 - **THEN** the icon width is pinned to the size the loading screen draws
-- **AND** the splash background is the brand dark colour, the same value in every theme
+- **AND** the splash background is the brand navy `#00152b`, the same value in every theme
+
+#### Scenario: Android 12 and later icon mask
+- **WHEN** the system masks the splash icon to a circle two thirds of the splash canvas
+- **THEN** the whole mark, ponytail included, lies inside that circle
 
 ### Requirement: Motion sequence
-The loading screen SHALL play a single sequence of at most 560 ms: a hold, one
-rotation of the app mark, three coins falling into a stack, and a dissolve into
-the app.
+The loading screen SHALL play a single sequence in which the mark holds, crouches,
+hops, lands and then idles for as long as the data takes, and SHALL dissolve into
+the app when the data arrives.
 
 #### Scenario: Full sequence on a slow-enough read
-- **GIVEN** the first reads take longer than 560 ms
+- **GIVEN** the first reads take longer than 870 ms
 - **WHEN** the loading screen plays
-- **THEN** the mark holds still for 60 ms, then rotates once over 300 ms
-- **AND** three coins each fall for 150 ms, starting 70 ms apart, landing in a stack
+- **THEN** the mark holds still for 60 ms, then crouches for 70 ms
+- **AND** hops over 240 ms, with her ponytail trailing behind her and then springing back past rest on landing
+- **AND** lands with a 150 ms squash and recovery, ending at 520 ms
+- **AND** begins a slow bob and a gentle ponytail sway at 870 ms, once the ponytail's spring has settled, and repeats them until the data arrives
 
-#### Scenario: Coins never overlap the mark
-- **WHEN** a coin appears and falls
-- **THEN** it appears below the lower edge of the mark and falls into the stack
-- **AND** the mark and the stack do not overlap in any frame of the sequence
+#### Scenario: The mark never leaves the screen or touches the caption
+- **WHEN** the mark hops
+- **THEN** it only moves up from its resting position, away from where the caption appears
+- **AND** it keeps the size and position the splash gave it whenever it is at rest
 
 #### Scenario: Dissolve into the app
-- **WHEN** the sequence ends
+- **WHEN** the data arrives
 - **THEN** the loading screen cross-fades into the app over 120 ms
 - **AND** the cross-fade takes 200 ms when the app is in the light theme, because the surfaces differ more
 - **AND** it takes the longer 200 ms while the stored theme preference has not been read yet, since the device's own scheme is not yet proof of the app's
@@ -71,7 +77,7 @@ cannot stall it.
 - **GIVEN** the first database reads are saturating the JS thread
 - **WHEN** the sequence is playing
 - **THEN** it continues at full frame rate
-- **AND** its timing — the hold, the stagger between coins, the slow-path threshold — holds too, because none of it waits on the JS thread
+- **AND** its timing — the hold, the crouch, the hop, the start of the idle, the slow-path threshold — holds too, because none of it waits on the JS thread
 
 ### Requirement: No animation for fast reads
 The app SHALL NOT start the sequence when the data is ready before it would
@@ -80,33 +86,32 @@ become visible.
 #### Scenario: Reads resolve inside the hold
 - **GIVEN** the loading screen is showing its first, motionless frame
 - **WHEN** all first reads resolve within the 60 ms hold
-- **THEN** no rotation and no coin ever appears
+- **THEN** no crouch, hop or idle motion ever shows
 - **AND** the screen cross-fades straight into the app, with none of the sequence's motion
 
-### Requirement: Graceful truncation
-When the data arrives mid-sequence the app SHALL shorten the sequence rather than
-cut it off.
+### Requirement: Graceful hand-off
+When the data arrives mid-sequence the app SHALL hand off to the app without a
+visible jump or a wait for the sequence to finish.
 
-#### Scenario: Data arrives while coins are falling
+#### Scenario: Data arrives mid-hop
 - **GIVEN** the sequence is playing
 - **WHEN** all first reads resolve
-- **THEN** coins that have not yet appeared never appear
-- **AND** coins already falling land in the stack
-- **AND** the stack is shorter but never a coin frozen in mid-air
+- **THEN** every part of the mark eases back to its resting pose over the length of the cross-fade, replacing whatever it was doing
+- **AND** the screen does not wait for the hop to finish before it starts leaving
 
-#### Scenario: Data arrives mid-rotation
-- **GIVEN** the mark is part-way through its rotation
+#### Scenario: Data arrives during the idle
+- **GIVEN** the mark is bobbing and swaying
 - **WHEN** all first reads resolve
-- **THEN** the mark completes the current half-turn, taking at least 150 ms, before the dissolve starts
+- **THEN** the repeating motion stops and the mark eases to rest underneath the cross-fade
 
 ### Requirement: Slow path
 The app SHALL tell the user something is still happening when the wait is long
 enough to read as a hang.
 
 #### Scenario: Reads still pending after 1600 ms
-- **GIVEN** the sequence has finished and the data has not arrived
+- **GIVEN** the data has not arrived
 - **WHEN** 1600 ms have passed since the loading screen appeared
-- **THEN** a translated caption fades in below the stack over 200 ms
+- **THEN** a translated caption fades in below the mark over 200 ms
 - **AND** no caption is shown before that threshold
 
 #### Scenario: A long wait with animations turned off
@@ -120,5 +125,5 @@ The app SHALL respect the operating system's reduced-motion setting.
 #### Scenario: Reduce motion is enabled
 - **GIVEN** the device has animations turned off in accessibility settings
 - **WHEN** the loading screen is shown
-- **THEN** the mark and the full stack are drawn static, with no rotation and no falling
+- **THEN** the mark is drawn static at rest, with no crouch, hop, bob or sway
 - **AND** only the dissolve into the app is animated

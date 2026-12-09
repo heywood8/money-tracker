@@ -10,6 +10,7 @@ import Animated, {
   withDelay,
   withRepeat,
   withSequence,
+  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useLocalization } from '../../contexts/LocalizationContext';
@@ -17,34 +18,45 @@ import { useAccountsData } from '../../contexts/AccountsDataContext';
 import { useCategories } from '../../contexts/CategoriesContext';
 import { useOperationsData } from '../../contexts/OperationsDataContext';
 import { useThemeConfig } from '../../contexts/ThemeConfigContext';
-import { BORDER_RADIUS, COLD_START, FONT_SIZE, SPACING, Z_INDEX } from '../../styles/designTokens';
+import { COLD_START, FONT_SIZE, SPACING, Z_INDEX } from '../../styles/designTokens';
 import { BRAND } from '../../styles/semanticColors';
 import PennyMark from './PennyMark';
-import { ARM_RAISED, ARM_REST, WAVE_BACK, WAVE_OUT } from './pennyArm';
+import {
+  CROUCH_SCALE,
+  HOP_LIFT,
+  IDLE_BOB,
+  LAND_SCALE,
+  STRETCH_SCALE,
+  TAIL_DRAG,
+  TAIL_SPRING,
+  TAIL_SWAY,
+} from './pennyPose';
 
 const T = COLD_START;
 
-// Geometry, in dp. These are one-off to this screen and only mean anything
-// together, so they live here rather than in the token scale.
-//
 // MARK_SIZE must stay equal to `imageWidth` in the expo-splash-screen plugin
 // config (app.config.js): the whole point of the screen is that the mark does
 // not move or resize when the native splash hands over.
 export const MARK_SIZE = 200;
-const COIN_WIDTH = 120;
-const COIN_HEIGHT = 28;
-const COIN_STEP = 24;   // stacked coins overlap by 4 dp
-const STACK_HEIGHT = COIN_STEP * 2 + COIN_HEIGHT;
-const STACK_GAP = 64;   // between the mark's lower edge and the stack
-const COIN_RISE = 52;   // how far above its resting place a coin starts
 
-// STACK_GAP is larger than COIN_RISE, so a coin's whole fall happens below the
-// mark: the two never overlap in any frame.
+/**
+ * Moments on the timeline, in ms from the start of the sequence. Exported for
+ * the tests; the screen itself only ever hands them to the UI thread.
+ */
+export const LEAVES_GROUND_AT = T.hold + T.crouch;
+export const LANDS_AT = LEAVES_GROUND_AT + T.rise + T.fall;
+// The idle waits for the tail's spring, not just for her to stand up: the sway
+// is summed onto the tail's rotation, so starting it while the spring still
+// rings would make it the ringing plus a sway.
+export const SETTLED_AT = LANDS_AT + T.tailSettle;
 
-// A wave is a rock back and forth, so it wants an easing that is slow at both
-// ends of every swing; the raise is a single gesture and gets a little overshoot.
-const SWING_EASING = Easing.inOut(Easing.sin);
-const RAISE_EASING = Easing.out(Easing.back(1.4));
+// The hop is a throw: quick off the ground, slowing towards the top, and
+// quicker again coming down.
+const RISE_EASING = Easing.out(Easing.quad);
+const FALL_EASING = Easing.in(Easing.quad);
+// The idle motions are rocking, so they want to be slow at both ends of every
+// swing.
+const IDLE_EASING = Easing.inOut(Easing.sin);
 
 /**
  * Whether the cold-start sequence has already run in this launch.
@@ -59,61 +71,17 @@ let played = false;
 export const hasColdStartPlayed = () => played;
 
 /**
- * What to do with the coins when the data lands while they are still falling.
- *
- * Pure, and separated from the component on purpose: it is the subtle part of
- * the screen, and this way it can be checked against real numbers rather than
- * through mocked animations.
- *
- * The arm is not in here. It has no state to resolve — wherever the wave has
- * got to, it is animated back to rest, and that ride happens underneath the
- * cross-fade rather than delaying it. A coin is different: it is mid-fall with
- * nothing beneath it, and cutting to a fade would drop it out of the air.
- *
- * @param {Array<{opacity: number, y: number}>} coins  each coin's live state
- * @returns {{hidden: boolean[], tail: number}}
- *   `hidden[i]` marks a coin that never appeared and so never should, and
- *   `tail` is how long the fall still needs before the cross-fade.
- */
-export const planWindDown = (coins) => {
-  let tail = 0;
-
-  // A coin that has not appeared never appears; one already in the air is left
-  // alone to land, and the screen waits for it.
-  const hidden = coins.map((coin) => {
-    if (coin.opacity === 0) return true;
-    if (coin.y < 0) {
-      const remaining = (Math.min(-coin.y, COIN_RISE) / COIN_RISE) * T.coinFall;
-      tail = Math.max(tail, remaining + T.coinSquash * 2);
-    }
-    return false;
-  });
-
-  return { hidden, tail };
-};
-
-const useCoin = () => {
-  const y = useSharedValue(-COIN_RISE);
-  const opacity = useSharedValue(0);
-  const squash = useSharedValue(1);
-  const style = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateY: y.value }, { scaleY: squash.value }],
-  }));
-  return { y, opacity, squash, style };
-};
-
-/**
  * The screen shown while the first database reads of a launch are in flight.
  *
  * It continues the native splash rather than replacing it — same mark, same
- * size, same position, same background — has Penny raise her arm and wave,
- * drops three coins into a stack beneath her, then cross-fades into the app.
+ * size, same position, same background — then has Penny hop, land with a squash
+ * while her ponytail springs, and idle with a slow bob and a swaying ponytail
+ * for as long as the reads take, before cross-fading into the app.
  *
  * The whole sequence is handed to the UI thread as one set of delayed
  * animations at mount. That is the point of the screen: the JS thread is busy
  * reading the database, so nothing about the motion may depend on it. Only the
- * wind-down runs on JS timers, and by then the reads have finished.
+ * hand-off runs on a JS timer, and by then the reads have finished.
  */
 const ColdStartScreen = ({ onFinish }) => {
   const { t, isLoading: languageLoading } = useLocalization() || {};
@@ -124,18 +92,17 @@ const ColdStartScreen = ({ onFinish }) => {
 
   const ready = !languageLoading && !accountsLoading && !categoriesLoading && !operationsLoading;
 
-  const armRaise = useSharedValue(ARM_REST);
-  const armWave = useSharedValue(ARM_REST);
+  // Rest is the identity for every one of these, which is what makes the first
+  // frame the native splash's.
+  const lift = useSharedValue(0);
+  const bob = useSharedValue(0);
+  const squash = useSharedValue(1);
+  const tail = useSharedValue(0);
+  const sway = useSharedValue(0);
   const overlayOpacity = useSharedValue(1);
   const captionOpacity = useSharedValue(0);
+  const pose = useRef([lift, bob, squash, tail, sway]).current;
 
-  // Bottom coin first: it lands first and is drawn last, so it sits in front.
-  const coinTop = useCoin();
-  const coinMiddle = useCoin();
-  const coinBottom = useCoin();
-  const coins = useRef([coinBottom, coinMiddle, coinTop]).current;
-
-  const finishing = useRef(false);  // the data has landed; we are winding down
   const done = useRef(false);       // the cross-fade has begun
   const dissolveTimer = useRef(null);
   // Once the surface starts fading the app is visible through it, so taps
@@ -163,47 +130,47 @@ const ColdStartScreen = ({ onFinish }) => {
     dissolveTimer.current = setTimeout(() => { onFinishRef.current?.(); }, dissolveMs);
   }, [dissolveMs, overlayOpacity]);
 
-  const settleCoin = useCallback((coin) => {
-    coin.opacity.value = 1;
-    coin.y.value = 0;
-    coin.squash.value = 1;
-  }, []);
-
-  const stopCoin = useCallback((coin) => {
-    cancelAnimation(coin.opacity);
-    cancelAnimation(coin.y);
-    cancelAnimation(coin.squash);
-  }, []);
-
   // Hand the whole sequence to the UI thread. Runs once: it is tied to the
   // launch, not to a render.
   useEffect(() => {
     played = true;
 
-    if (reduced) {
-      // No wave and no fall; Penny and a full stack simply stand there.
-      coins.forEach(settleCoin);
-    } else {
-      armRaise.value = withDelay(
-        T.hold,
-        withTiming(ARM_RAISED, { duration: T.armRaise, easing: RAISE_EASING }),
-      );
-      // The wave repeats for as long as the reads take. Nothing here knows how
-      // long that is, and an animation that ran out would leave her standing
-      // still in front of a screen that is plainly still working.
-      armWave.value = withDelay(T.hold + T.armRaise, withRepeat(withSequence(
-        withTiming(WAVE_OUT, { duration: T.armSwing, easing: SWING_EASING }),
-        withTiming(WAVE_BACK, { duration: T.armSwing, easing: SWING_EASING }),
+    // With reduced motion Penny just stands there: no hop, no loop.
+    if (!reduced) {
+      // The body: press down, spring off the ground, come back down, land.
+      lift.value = withDelay(LEAVES_GROUND_AT, withSequence(
+        withTiming(HOP_LIFT, { duration: T.rise, easing: RISE_EASING }),
+        withTiming(0, { duration: T.fall, easing: FALL_EASING }),
+      ));
+      // The squash is its own timeline, which has to add up to the lift's: the
+      // flight is whatever is left of rise + fall once the stretch is out of it.
+      squash.value = withDelay(T.hold, withSequence(
+        withTiming(CROUCH_SCALE, { duration: T.crouch, easing: IDLE_EASING }),
+        withTiming(STRETCH_SCALE, { duration: T.stretch, easing: RISE_EASING }),
+        withTiming(1, { duration: T.rise + T.fall - T.stretch, easing: IDLE_EASING }),
+        withTiming(LAND_SCALE, { duration: T.landSquash, easing: FALL_EASING }),
+        withTiming(1, { duration: T.landRecover, easing: RISE_EASING }),
+      ));
+      // The ponytail is left behind on the way up and held there until she is
+      // down, then springs back past rest — a spring rather than a timing, so
+      // how far it overshoots and how long it takes to settle are the
+      // spring's to say.
+      tail.value = withDelay(LEAVES_GROUND_AT, withSequence(
+        withTiming(TAIL_DRAG, { duration: T.rise + T.fall, easing: RISE_EASING }),
+        withSpring(0, TAIL_SPRING),
+      ));
+      // Idle repeats for as long as the reads take. Nothing here knows how long
+      // that is, and an animation that ran out would leave her standing still
+      // in front of a screen that is plainly still working. Each starts from
+      // rest, so its first half-swing is the ramp in.
+      bob.value = withDelay(SETTLED_AT, withRepeat(withSequence(
+        withTiming(IDLE_BOB, { duration: T.bobHalf, easing: IDLE_EASING }),
+        withTiming(0, { duration: T.bobHalf, easing: IDLE_EASING }),
       ), -1, false));
-      coins.forEach((coin, index) => {
-        const at = T.firstCoin + index * T.coinStagger;
-        coin.opacity.value = withDelay(at, withTiming(1, { duration: T.coinFadeIn }));
-        coin.y.value = withDelay(at, withTiming(0, { duration: T.coinFall, easing: Easing.in(Easing.quad) }));
-        coin.squash.value = withDelay(at + T.coinFall, withSequence(
-          withTiming(0.8, { duration: T.coinSquash }),
-          withTiming(1, { duration: T.coinSquash }),
-        ));
-      });
+      sway.value = withDelay(SETTLED_AT, withRepeat(withSequence(
+        withTiming(TAIL_SWAY, { duration: T.swayHalf, easing: IDLE_EASING }),
+        withTiming(-TAIL_SWAY, { duration: T.swayHalf, easing: IDLE_EASING }),
+      ), -1, false));
     }
 
     // The slow path needs words on both routes: reduced motion makes the wait
@@ -215,47 +182,36 @@ const ColdStartScreen = ({ onFinish }) => {
 
     return () => {
       if (dissolveTimer.current) clearTimeout(dissolveTimer.current);
-      cancelAnimation(armRaise);
-      cancelAnimation(armWave);
+      pose.forEach(cancelAnimation);
       cancelAnimation(overlayOpacity);
       cancelAnimation(captionOpacity);
-      coins.forEach(stopCoin);
     };
   }, []);
 
   // The data decides when this ends.
   useEffect(() => {
-    if (!ready || finishing.current || done.current) return;
-    finishing.current = true;
+    if (!ready || done.current) return;
 
     // Nothing is worth saying any more.
     if (captionOpacity.value === 0) cancelAnimation(captionOpacity);
 
-    if (reduced) {
-      startDissolve();
-      return;
+    if (!reduced) {
+      // Wherever the hop or the idle had got to, she eases back to rest. The
+      // new animation replaces whatever the value was running — the endless
+      // repeats and a hop still waiting to start included — so there is
+      // nothing to cancel first. It rides the cross-fade rather than delaying
+      // it: a cold start is not the place to spend time finishing a gesture
+      // nobody is waiting on.
+      const easing = Easing.out(Easing.quad);
+      lift.value = withTiming(0, { duration: dissolveMs, easing });
+      bob.value = withTiming(0, { duration: dissolveMs, easing });
+      squash.value = withTiming(1, { duration: dissolveMs, easing });
+      tail.value = withTiming(0, { duration: dissolveMs, easing });
+      sway.value = withTiming(0, { duration: dissolveMs, easing });
     }
 
-    const { hidden, tail } = planWindDown(
-      coins.map((coin) => ({ opacity: coin.opacity.value, y: coin.y.value })),
-    );
-
-    // The arm comes down from wherever the wave had got to. Assigning over a
-    // shared value replaces whatever it was running, the endless repeat
-    // included, so there is nothing to cancel first.
-    armRaise.value = withTiming(ARM_REST, { duration: T.armLower, easing: Easing.out(Easing.quad) });
-    armWave.value = withTiming(ARM_REST, { duration: T.armLower, easing: Easing.out(Easing.quad) });
-
-    hidden.forEach((isHidden, index) => {
-      if (isHidden) stopCoin(coins[index]);
-    });
-
-    if (tail > 0) {
-      dissolveTimer.current = setTimeout(startDissolve, tail);
-    } else {
-      startDissolve();
-    }
-  }, [ready, reduced, armRaise, armWave, captionOpacity, coins, startDissolve, stopCoin]);
+    startDissolve();
+  }, [ready, reduced, dissolveMs, captionOpacity, lift, bob, squash, tail, sway, startDissolve]);
 
   const overlayStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity.value }));
   const captionStyle = useAnimatedStyle(() => ({ opacity: captionOpacity.value }));
@@ -276,16 +232,16 @@ const ColdStartScreen = ({ onFinish }) => {
     >
       <Animated.View style={[styles.overlay, overlayStyle]}>
         {/* Centred by the overlay, and nothing else shares its flow, so the
-            stack below cannot push her off the spot the native splash left
+            caption below cannot push her off the spot the native splash left
             her in. */}
-        <PennyMark size={MARK_SIZE} raise={armRaise} wave={armWave} />
-        <View style={styles.stackAnchor} pointerEvents="none">
-          <View style={styles.stack}>
-            <Animated.View style={[styles.coin, styles.coinTop, coinTop.style]} />
-            <Animated.View style={[styles.coin, styles.coinMiddle, coinMiddle.style]} />
-            <Animated.View style={[styles.coin, styles.coinBottom, coinBottom.style]} />
-          </View>
-        </View>
+        <PennyMark
+          size={MARK_SIZE}
+          lift={lift}
+          bob={bob}
+          squash={squash}
+          tail={tail}
+          sway={sway}
+        />
         <Animated.Text
           testID="cold-start-caption"
           style={[styles.caption, captionStyle]}
@@ -304,26 +260,13 @@ ColdStartScreen.propTypes = {
 
 const styles = StyleSheet.create({
   caption: {
-    color: BRAND.coin,
+    color: BRAND.faceCoinTop,
     fontSize: FONT_SIZE.md,
-    marginTop: MARK_SIZE / 2 + STACK_GAP + STACK_HEIGHT + SPACING.xxl,
+    marginTop: MARK_SIZE / 2 + SPACING.lg,
     position: 'absolute',
     textAlign: 'center',
     top: '50%',
   },
-  coin: {
-    backgroundColor: BRAND.coin,
-    borderBottomColor: BRAND.coinEdge,
-    borderBottomWidth: 2,
-    borderRadius: BORDER_RADIUS.pill,
-    height: COIN_HEIGHT,
-    left: 0,
-    position: 'absolute',
-    width: COIN_WIDTH,
-  },
-  coinBottom: { bottom: 0 },
-  coinMiddle: { bottom: COIN_STEP },
-  coinTop: { bottom: COIN_STEP * 2 },
   host: {
     ...StyleSheet.absoluteFill,
     zIndex: Z_INDEX.overlay,
@@ -333,18 +276,6 @@ const styles = StyleSheet.create({
     backgroundColor: BRAND.surface,
     flex: 1,
     justifyContent: 'center',
-  },
-  stack: {
-    height: STACK_HEIGHT,
-    width: COIN_WIDTH,
-  },
-  stackAnchor: {
-    alignItems: 'center',
-    left: 0,
-    marginTop: MARK_SIZE / 2 + STACK_GAP,
-    position: 'absolute',
-    right: 0,
-    top: '50%',
   },
 });
 

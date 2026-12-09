@@ -106,15 +106,19 @@ module.exports = {
     scheme: 'com.heywood8.monkeep',
     android: {
       adaptiveIcon: {
+        // Penny alone on a transparent canvas, kept inside the centre two thirds
+        // of it so no launcher mask (circle, squircle) cuts into the ponytail.
+        // The navy is the logo's own and the one brand navy: BRAND.surface in
+        // app/styles/semanticColors.js, which the splash below repeats.
         foregroundImage: './assets/adaptive-icon.png',
-        backgroundColor: '#ffffff',
+        backgroundColor: '#00152b',
         // Android 13+ themed icons tint a single-colour layer with the user's
         // wallpaper palette. Without one the launcher falls back to the full
-        // adaptive icon, so Penny's mascot sat unthemed among themed icons.
-        // The layer is the mascot itself, extracted from the foreground artwork
-        // as a silhouette with the face punched out of it (a flat silhouette of
-        // a character drawn on a disc is just a disc); see
-        // scripts/generate-notification-icon.js.
+        // adaptive icon, so Penny sat unthemed among themed icons. The layer is
+        // the same drawing as a white silhouette: the coin solid, with its
+        // ring, eyes and smile cut out of it (a flat silhouette of a coin is
+        // just a disc) and the ponytail set off from the rim by a gap, in the
+        // same centre two thirds.
         monochromeImage: './assets/monochrome-icon.png',
       },
       edgeToEdgeEnabled: true,
@@ -163,16 +167,20 @@ module.exports = {
       // app/components/startup/ColdStartScreen.js, and the background is the
       // brand navy (BRAND.surface) in both themes so the handover has no seam.
       //
-      // This image is also the frame ColdStartScreen opens on: it redraws the
-      // same mark as assets/penny-body.png plus Penny's arm as a stroke (see
-      // app/components/startup/pennyArm.js) so she can wave. Re-export one of
-      // those two and the other has to follow, or the handover gains a seam.
+      // Android 12+ masks the icon to a circle two thirds of the 288 dp canvas
+      // it sits in; the mark stays inside it.
+      //
+      // This image is also the frame ColdStartScreen opens on: Penny rendered
+      // through MARK_VIEWBOX (app/components/startup/pennyPose.js), which
+      // PennyMark draws with PennyFace's own shapes. Change the window or the
+      // drawing and the PNG has to be exported again by hand (there is no render
+      // script; see pennyPose.js), or the handover gains a seam.
       [
         'expo-splash-screen',
         {
           image: './assets/splash-icon.png',
           imageWidth: 200,
-          backgroundColor: '#001329',
+          backgroundColor: '#00152b',
         },
       ],
       'expo-sqlite',
