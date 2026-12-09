@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.320.1](https://github.com/heywood8/money-tracker/compare/penny-v0.320.0...penny-v0.320.1) (2026-12-09)
+
+
+### Miscellaneous Chores
+
+* **deps:** bump actions/setup-java from 6.2.0 to 6.3.0 ([#1911](https://github.com/heywood8/money-tracker/issues/1911)) ([68f762b](https://github.com/heywood8/money-tracker/commit/68f762b5713d6aac7c873b4cf2cff959d6c91de7))
+
 ## [0.320.0](https://github.com/heywood8/money-tracker/compare/penny-v0.319.0...penny-v0.320.0) (2026-12-09)
 
 
