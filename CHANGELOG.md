@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.321.0](https://github.com/heywood8/money-tracker/compare/penny-v0.320.2...penny-v0.321.0) (2026-12-09)
+
+
+### Features
+
+* **brand:** new Penny logo and cold-start animation ([#1938](https://github.com/heywood8/money-tracker/issues/1938)) ([2b97dcd](https://github.com/heywood8/money-tracker/commit/2b97dcdfe820b3a78902d05a7efd0f3f56673c78))
+
 ## [0.320.2](https://github.com/heywood8/money-tracker/compare/penny-v0.320.1...penny-v0.320.2) (2026-12-09)
 
 
