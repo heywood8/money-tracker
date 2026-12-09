@@ -65,18 +65,32 @@ export const isFacetActive = (searchState, key) => {
 export const parseAmountBound = (text) => {
   if (text === '' || text === '-' || text === '.' || text == null) return null;
   const typed = String(text);
-  // A thousands group never follows a leading zero: "0,125" is 0.125, where
-  // normalizeDecimalComma alone would read it as 125.
-  const value = parseFloat(/^0,\d+$/.test(typed) ? typed.replace(',', '.') : normalizeDecimalComma(typed));
+  // A thousands group never follows a leading zero: "0,125" and "0,500" are
+  // 0.125 and 0.5, where normalizeDecimalComma alone would read them as 125 and 500.
+  const value = parseFloat(/^0\d*,\d+$/.test(typed) ? typed.replace(',', '.') : normalizeDecimalComma(typed));
   if (isNaN(value) || value < 0) return null;
   return value;
 };
 
 /**
+ * Puts the smaller amount first. A minimum above the maximum matches nothing, so
+ * once both are given in the wrong order they trade places; an open end is left
+ * alone.
+ *
+ * @param {{ min: ?number, max: ?number }} amountRange
+ * @returns {{ min: ?number, max: ?number }}
+ */
+export const orderAmountRange = (amountRange) => {
+  const { min, max } = amountRange;
+  return min != null && max != null && min > max ? { min: max, max: min } : amountRange;
+};
+
+/**
  * Sets one end of a date range. A From later than To (or a To earlier than From)
  * has no days in it and would match nothing, so the end the user did not touch is
- * pulled onto the picked day: the pick always stands, and the range collapses to
- * that single day instead of silently reordering what the user chose.
+ * cleared: the pick stands, and the range reads "from that day on" (or "until
+ * that day"). Open-ended ranges are supported all the way down (the SQL filter,
+ * the in-memory pass and the chip each take either end alone).
  *
  * @param {{ startDate: ?string, endDate: ?string }} dateRange
  * @param {'start'|'end'} side - the end being set
@@ -87,7 +101,7 @@ export const setDateBound = (dateRange, side, date) => {
   const next = { ...dateRange, [side === 'start' ? 'startDate' : 'endDate']: date };
   if (next.startDate && next.endDate && next.startDate > next.endDate) {
     // YYYY-MM-DD strings order the same as the days they name.
-    return side === 'start' ? { ...next, endDate: date } : { ...next, startDate: date };
+    return side === 'start' ? { ...next, endDate: null } : { ...next, startDate: null };
   }
   return next;
 };

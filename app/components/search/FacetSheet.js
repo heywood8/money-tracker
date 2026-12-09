@@ -14,8 +14,14 @@ import * as haptics from '../../services/haptics';
 import { BUTTON, BUTTON_TEXT, CHIP, CHIP_TEXT, SECTION_LABEL } from '../../styles/componentStyles';
 import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, SPACING } from '../../styles/designTokens';
 import { selectionTint } from '../../utils/colorUtils';
-import { matchPeriodPreset, PERIOD_PRESETS, resolvePeriodPreset } from '../../utils/periodPresets';
-import { FACET_CLEARS, isFacetActive, parseAmountBound, setDateBound } from '../../utils/searchFacets';
+import { matchPeriodPresets, PERIOD_PRESETS, resolvePeriodPreset } from '../../utils/periodPresets';
+import {
+  FACET_CLEARS,
+  isFacetActive,
+  orderAmountRange,
+  parseAmountBound,
+  setDateBound,
+} from '../../utils/searchFacets';
 
 // Quiet time after the last keystroke in an amount field, or the last tap in a
 // category or account grid, before it is applied to the search. The sheets apply as
@@ -61,7 +67,9 @@ const useOptionStyle = (colors) => useCallback((selected) => ({
 const PeriodBody = ({ dateRange, onChange, colors, t, language }) => {
   const [picking, setPicking] = useState(null); // null | 'start' | 'end'
   const optionStyle = useOptionStyle(colors);
-  const selectedPreset = matchPeriodPreset(dateRange);
+  // Every preset the range equals: on some days two coincide, and the one tapped
+  // must stay marked.
+  const selectedPresets = matchPeriodPresets(dateRange);
 
   const formatDay = (dateStr) => {
     const [y, m, d] = dateStr.split('-').map(Number);
@@ -100,7 +108,7 @@ const PeriodBody = ({ dateRange, onChange, colors, t, language }) => {
     <View>
       <View style={styles.optionGrid}>
         {PERIOD_PRESETS.map((preset) => {
-          const selected = selectedPreset === preset;
+          const selected = selectedPresets.includes(preset);
           return (
             <Pressable
               key={preset}
@@ -195,22 +203,28 @@ const AmountBody = ({ amountRange, onChange, accounts, colors, t }) => {
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
 
-  // Applies whatever the fields hold, when it differs from what is applied.
-  const commit = useCallback(() => {
-    const min = parseAmountBound(textRef.current.minText);
-    const max = parseAmountBound(textRef.current.maxText);
+  // Applies whatever the fields hold, when it differs from what is applied. A
+  // minimum above the maximum matches nothing, so once the user has finished (left
+  // the field, pressed done, closed the sheet) the two trade places and the fields
+  // follow. While typing, the pause alone does not swap: "100" typed as a maximum
+  // over a minimum of 50 passes through "1".
+  const commit = useCallback((finished = false) => {
+    const typed = { min: parseAmountBound(textRef.current.minText), max: parseAmountBound(textRef.current.maxText) };
+    const { min, max } = finished ? orderAmountRange(typed) : typed;
     const current = rangeRef.current;
     if ((current.min ?? null) === min && (current.max ?? null) === max) return;
     onChangeRef.current({ amountRange: { min, max } });
   }, []);
+  const commitFinished = useCallback(() => commit(true), [commit]);
+  const commitTyped = useCallback(() => commit(false), [commit]);
 
   useEffect(() => {
-    const timer = setTimeout(commit, AMOUNT_APPLY_DELAY);
+    const timer = setTimeout(commitTyped, AMOUNT_APPLY_DELAY);
     return () => clearTimeout(timer);
-  }, [minText, maxText, commit]);
+  }, [minText, maxText, commitTyped]);
 
   // Closing the sheet inside the delay must not drop the last keystrokes.
-  useEffect(() => commit, [commit]);
+  useEffect(() => commitFinished, [commitFinished]);
 
   // The range changed from outside (the facet's reset, the chip's X): show it.
   useEffect(() => {
@@ -242,8 +256,8 @@ const AmountBody = ({ amountRange, onChange, accounts, colors, t }) => {
         style={[styles.amountInputField, { color: colors.text }]}
         value={value}
         onChangeText={onChangeText}
-        onBlur={commit}
-        onSubmitEditing={commit}
+        onBlur={commitFinished}
+        onSubmitEditing={commitFinished}
         returnKeyType="done"
         placeholder={placeholder}
         placeholderTextColor={colors.mutedText}
@@ -416,7 +430,7 @@ const useDebouncedIds = (committed, apply) => {
     // nothing would also blank the "Show N" count while it ran.
     const picked = idsRef.current;
     const applied = committedRef.current;
-    if (picked.length === applied.length && picked.every((id, index) => id === applied[index])) return;
+    if (picked.length === applied.length && picked.every(id => applied.includes(id))) return;
     applyRef.current(picked);
   }, []);
 

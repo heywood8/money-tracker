@@ -225,6 +225,18 @@ describe('FacetSheet', () => {
       expect(getByTestId('period-preset-this_month').props.accessibilityState.selected).toBe(false);
     });
 
+    it('marks every preset the range equals when two coincide', async () => {
+      // 30 November: "Last 30 days" is the whole of November, which is also "This month".
+      jest.setSystemTime(new Date(2026, 10, 30, 12, 0, 0));
+      const { getByTestId } = await renderSheet('period', {
+        searchState: { ...BLANK, dateRange: { startDate: '2026-11-01', endDate: '2026-11-30' } },
+      });
+
+      expect(getByTestId('period-preset-this_month').props.accessibilityState.selected).toBe(true);
+      expect(getByTestId('period-preset-last_30_days').props.accessibilityState.selected).toBe(true);
+      expect(getByTestId('period-preset-last_month').props.accessibilityState.selected).toBe(false);
+    });
+
     it('marks nothing as selected for a stale preset range', async () => {
       // "This month" applied in November, read in December.
       const { getByTestId } = await renderSheet('period', {
@@ -261,7 +273,7 @@ describe('FacetSheet', () => {
         expect(onChange).toHaveBeenCalledWith({ dateRange: { startDate: null, endDate: '2026-10-20' } });
       });
 
-      it('pulls To onto a From picked after it, so the range is never empty', async () => {
+      it('clears To when a From is picked after it, so the range is never empty', async () => {
         const onChange = jest.fn();
         const { getByTestId } = await renderSheet('period', {
           onChange,
@@ -271,10 +283,10 @@ describe('FacetSheet', () => {
 
         await act(async () => { pickerProps.onChange({ type: 'set' }, new Date(2026, 10, 2)); });
 
-        expect(onChange).toHaveBeenCalledWith({ dateRange: { startDate: '2026-11-02', endDate: '2026-11-02' } });
+        expect(onChange).toHaveBeenCalledWith({ dateRange: { startDate: '2026-11-02', endDate: null } });
       });
 
-      it('pulls From onto a To picked before it', async () => {
+      it('clears From when a To is picked before it', async () => {
         const onChange = jest.fn();
         const { getByTestId } = await renderSheet('period', {
           onChange,
@@ -284,7 +296,7 @@ describe('FacetSheet', () => {
 
         await act(async () => { pickerProps.onChange({ type: 'set' }, new Date(2026, 8, 1)); });
 
-        expect(onChange).toHaveBeenCalledWith({ dateRange: { startDate: '2026-09-01', endDate: '2026-09-01' } });
+        expect(onChange).toHaveBeenCalledWith({ dateRange: { startDate: null, endDate: '2026-09-01' } });
       });
 
       it('leaves the range alone when the picker is cancelled', async () => {
@@ -386,6 +398,79 @@ describe('FacetSheet', () => {
       await act(async () => { jest.advanceTimersByTime(300); });
 
       expect(onChange).toHaveBeenCalledWith({ amountRange: { min: 1000, max: null } });
+    });
+
+    it('reads "0,500" as a half, not five hundred', async () => {
+      const onChange = jest.fn();
+      const { getByTestId } = await renderSheet('amount', { onChange });
+
+      await fireEvent.changeText(getByTestId('amount-min-input'), '0,500');
+      await act(async () => { jest.advanceTimersByTime(300); });
+
+      expect(onChange).toHaveBeenCalledWith({ amountRange: { min: 0.5, max: null } });
+    });
+
+    it('swaps a minimum above the maximum once the field is left, and the fields follow', async () => {
+      const onChange = jest.fn();
+      const { getByTestId, rerender } = await renderSheet('amount', { onChange });
+
+      await fireEvent.changeText(getByTestId('amount-min-input'), '500');
+      await fireEvent.changeText(getByTestId('amount-max-input'), '50');
+      await fireEvent(getByTestId('amount-max-input'), 'blur');
+
+      expect(onChange).toHaveBeenLastCalledWith({ amountRange: { min: 50, max: 500 } });
+
+      await rerender(
+        <FacetSheet
+          facet="amount"
+          onClose={jest.fn()}
+          searchState={{ ...BLANK, amountRange: { min: 50, max: 500 } }}
+          onChange={onChange}
+          resultCount={0}
+          hasActiveSearch
+          accounts={ACCOUNTS}
+          colors={colors}
+          t={t}
+        />,
+      );
+      expect(getByTestId('amount-min-input').props.value).toBe('50');
+      expect(getByTestId('amount-max-input').props.value).toBe('500');
+    });
+
+    it('does not swap while a maximum is still being typed over a larger minimum', async () => {
+      const onChange = jest.fn();
+      const { getByTestId } = await renderSheet('amount', {
+        onChange,
+        searchState: { ...BLANK, amountRange: { min: 50, max: null } },
+      });
+
+      await fireEvent.changeText(getByTestId('amount-max-input'), '1');
+      await act(async () => { jest.advanceTimersByTime(300); });
+
+      expect(onChange).toHaveBeenLastCalledWith({ amountRange: { min: 50, max: 1 } });
+    });
+
+    it('swaps when the sheet closes with the bounds the wrong way round', async () => {
+      const onChange = jest.fn();
+      const { getByTestId, rerender } = await renderSheet('amount', { onChange });
+
+      await fireEvent.changeText(getByTestId('amount-min-input'), '500');
+      await fireEvent.changeText(getByTestId('amount-max-input'), '50');
+      await rerender(
+        <FacetSheet
+          facet={null}
+          onClose={jest.fn()}
+          searchState={BLANK}
+          onChange={onChange}
+          resultCount={0}
+          hasActiveSearch
+          accounts={ACCOUNTS}
+          colors={colors}
+          t={t}
+        />,
+      );
+
+      expect(onChange).toHaveBeenLastCalledWith({ amountRange: { min: 50, max: 500 } });
     });
 
     it('treats a negative or unparsable entry as no bound', async () => {

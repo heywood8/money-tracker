@@ -3,6 +3,7 @@ import {
   FACETS,
   isFacetActive,
   LABEL_FACET,
+  orderAmountRange,
   parseAmountBound,
   setDateBound,
 } from '../../app/utils/searchFacets';
@@ -89,7 +90,15 @@ describe('searchFacets', () => {
 
     it('reads a comma after a leading zero as a decimal point, whatever follows it', () => {
       expect(parseAmountBound('0,125')).toBe(0.125);
+      expect(parseAmountBound('0,500')).toBe(0.5);
       expect(parseAmountBound('0,5')).toBe(0.5);
+      expect(parseAmountBound('012,345')).toBe(12.345);
+    });
+
+    it('still reads other three-digit groups and decimals as before', () => {
+      expect(parseAmountBound('1,000')).toBe(1000);
+      expect(parseAmountBound('12,50')).toBe(12.5);
+      expect(parseAmountBound('10,000')).toBe(10000);
     });
 
     it('takes the later separator as the decimal point when both appear', () => {
@@ -111,6 +120,19 @@ describe('searchFacets', () => {
     });
   });
 
+  describe('orderAmountRange', () => {
+    it('swaps a minimum above the maximum', () => {
+      expect(orderAmountRange({ min: 500, max: 50 })).toEqual({ min: 50, max: 500 });
+    });
+
+    it('leaves an ordered, equal or open range as it is', () => {
+      expect(orderAmountRange({ min: 5, max: 50 })).toEqual({ min: 5, max: 50 });
+      expect(orderAmountRange({ min: 5, max: 5 })).toEqual({ min: 5, max: 5 });
+      expect(orderAmountRange({ min: 500, max: null })).toEqual({ min: 500, max: null });
+      expect(orderAmountRange({ min: null, max: 0 })).toEqual({ min: null, max: 0 });
+    });
+  });
+
   describe('setDateBound', () => {
     const range = (startDate, endDate) => ({ startDate, endDate });
 
@@ -123,14 +145,14 @@ describe('searchFacets', () => {
       expect(setDateBound(range('2026-10-05', null), 'end', '2026-10-05')).toEqual(range('2026-10-05', '2026-10-05'));
     });
 
-    it('pulls To onto a From picked after it', () => {
+    it('clears To when a From is picked after it, leaving "from that day on"', () => {
       expect(setDateBound(range('2026-10-05', '2026-10-20'), 'start', '2026-11-02'))
-        .toEqual(range('2026-11-02', '2026-11-02'));
+        .toEqual(range('2026-11-02', null));
     });
 
-    it('pulls From onto a To picked before it', () => {
+    it('clears From when a To is picked before it, leaving "until that day"', () => {
       expect(setDateBound(range('2026-10-05', '2026-10-20'), 'end', '2026-09-01'))
-        .toEqual(range('2026-09-01', '2026-09-01'));
+        .toEqual(range(null, '2026-09-01'));
     });
 
     it('does not mutate the range it was given', () => {
