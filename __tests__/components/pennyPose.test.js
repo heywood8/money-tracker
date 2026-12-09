@@ -25,10 +25,12 @@ import {
 } from '../../app/components/startup/pennyPose';
 import {
   COIN_CENTER,
+  COIN_RADIUS,
   COIN_REACH,
   PONYTAIL_D,
   PONYTAIL_PIVOT,
 } from '../../app/components/PennyFace';
+import { COLD_START } from '../../app/styles/designTokens';
 
 const MARK_SIZE = 200;
 
@@ -80,7 +82,7 @@ describe('pivots', () => {
     // The pivot is where the tail is tied on: on the coin's own rim, not
     // floating off it, or the tail comes away from the coin when it swings.
     const fromCentre = Math.hypot(PONYTAIL_PIVOT.x - COIN_CENTER.x, PONYTAIL_PIVOT.y - COIN_CENTER.y);
-    expect(Math.abs(fromCentre - 148)).toBeLessThan(5);
+    expect(Math.abs(fromCentre - COIN_RADIUS)).toBeLessThan(5);
   });
 });
 
@@ -125,6 +127,18 @@ describe('poses', () => {
 
     expect(dampingRatio).toBeGreaterThan(0.2);
     expect(dampingRatio).toBeLessThan(1);
+  });
+
+  it('has the tail at rest, to within half a degree, by the time the idle starts', () => {
+    // An under-damped spring released from TAIL_DRAG rings inside the envelope
+    // drag * e^(-zeta * omega * t) / sqrt(1 - zeta^2).
+    const { mass, stiffness, damping } = TAIL_SPRING;
+    const omega = Math.sqrt(stiffness / mass);
+    const zeta = damping / (2 * Math.sqrt(stiffness * mass));
+    const t = COLD_START.tailSettle / 1000;
+    const envelope = (TAIL_DRAG * Math.exp(-zeta * omega * t)) / Math.sqrt(1 - zeta * zeta);
+
+    expect(envelope).toBeLessThan(0.5);
   });
 });
 

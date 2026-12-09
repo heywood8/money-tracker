@@ -16,7 +16,7 @@ const { BRAND } = require('../../app/styles/semanticColors');
 const ASSETS = path.join(__dirname, '../../assets');
 const asset = (name) => path.join(ASSETS, name);
 
-const { COIN_CENTER, COIN_REACH } = require('../../app/components/PennyFace');
+const { COIN_CENTER, COIN_RADIUS, COIN_REACH } = require('../../app/components/PennyFace');
 const { MARK_VIEWBOX } = require('../../app/components/startup/pennyPose');
 
 const config = require('../../app.config').expo;
@@ -176,21 +176,55 @@ describe('brand images', () => {
     // The invariant is that the native splash and PennyMark are one picture, so
     // the coin's outline has to land where PennyMark draws it: a PNG exported a
     // few percent larger or offset would otherwise pass and jump at the hand-off.
+    const toPx = (art, origin) => ((art - origin) * SIZE) / MARK_VIEWBOX.size;
+
     it('draws the coin where PennyMark draws it, to within 2 px', () => {
-      const toPx = (art, origin) => ((art - origin) * SIZE) / MARK_VIEWBOX.size;
-      // The row through the coin's centre: its outline's left and right edges.
+      // The row and the column through the coin's centre: the outline's left,
+      // right, top and bottom edges. (The ponytail is nowhere near either.)
       const row = Math.round(toPx(COIN_CENTER.y, MARK_VIEWBOX.y));
+      const column = Math.round(toPx(COIN_CENTER.x, MARK_VIEWBOX.x));
       let left = -1;
       let right = -1;
-      for (let x = 0; x < SIZE; x += 1) {
-        if (alphaAt(image, x, row) >= 128) {
-          if (left < 0) left = x;
-          right = x;
+      let top = -1;
+      let bottom = -1;
+      for (let i = 0; i < SIZE; i += 1) {
+        if (alphaAt(image, i, row) >= 128) {
+          if (left < 0) left = i;
+          right = i;
+        }
+        if (alphaAt(image, column, i) >= 128) {
+          if (top < 0) top = i;
+          bottom = i;
         }
       }
 
       expect(Math.abs(left - toPx(COIN_CENTER.x - COIN_REACH, MARK_VIEWBOX.x))).toBeLessThan(2);
       expect(Math.abs(right - toPx(COIN_CENTER.x + COIN_REACH, MARK_VIEWBOX.x))).toBeLessThan(2);
+      expect(Math.abs(top - toPx(COIN_CENTER.y - COIN_REACH, MARK_VIEWBOX.y))).toBeLessThan(2);
+      expect(Math.abs(bottom - toPx(COIN_CENTER.y + COIN_REACH, MARK_VIEWBOX.y))).toBeLessThan(2);
+    });
+
+    it('paints the coin in the brand gradient PennyMark paints it in', () => {
+      // The coin's fill runs from faceCoinTop at the top of its circle to
+      // faceCoinBottom at the bottom, so a tint changed in BRAND without
+      // exporting the PNG again shows here. Sampled just inside the outline,
+      // above and below the face.
+      const channels = (colour) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
+      const top = channels(BRAND.faceCoinTop);
+      const bottom = channels(BRAND.faceCoinBottom);
+      const column = Math.round(toPx(COIN_CENTER.x, MARK_VIEWBOX.x));
+
+      [COIN_CENTER.y - (COIN_RADIUS - 10), COIN_CENTER.y + (COIN_RADIUS - 10)].forEach((artY) => {
+        // The gradient spans the circle's own bounding box: stroke excluded.
+        const t = (artY - (COIN_CENTER.y - COIN_RADIUS)) / (2 * COIN_RADIUS);
+        const y = Math.round(toPx(artY, MARK_VIEWBOX.y));
+        const at = (y * SIZE + column) * 4;
+
+        [0, 1, 2].forEach((channel) => {
+          const expected = top[channel] + (bottom[channel] - top[channel]) * t;
+          expect(Math.abs(image.pixels[at + channel] - expected)).toBeLessThanOrEqual(6);
+        });
+      });
     });
   });
 

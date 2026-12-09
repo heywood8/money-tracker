@@ -10,6 +10,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { render } from '@testing-library/react-native';
+import { COIN_RADIUS } from '../../app/components/PennyFace';
 import PennyMark from '../../app/components/startup/PennyMark';
 import {
   MARK_VIEWBOX,
@@ -72,7 +73,7 @@ describe('PennyMark', () => {
     const tailPaths = flatten(tail).filter((node) => node.type === 'Path');
     expect(tailPaths).toHaveLength(1);
     expect(tailPaths[0].props.fill).toBe(BRAND.faceAccent);
-    expect(flatten(coin).some((node) => node.type === 'Circle' && node.props.r === 148)).toBe(true);
+    expect(flatten(coin).some((node) => node.type === 'Circle' && node.props.r === COIN_RADIUS)).toBe(true);
     expect(flatten(tail).some((node) => node.type === 'Circle')).toBe(false);
   });
 

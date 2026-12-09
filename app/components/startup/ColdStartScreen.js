@@ -45,7 +45,10 @@ export const MARK_SIZE = 200;
  */
 export const LEAVES_GROUND_AT = T.hold + T.crouch;
 export const LANDS_AT = LEAVES_GROUND_AT + T.rise + T.fall;
-export const SETTLED_AT = LANDS_AT + T.landSquash + T.landRecover;
+// The idle waits for the tail's spring, not just for her to stand up: the sway
+// is summed onto the tail's rotation, so starting it while the spring still
+// rings would make it the ringing plus a sway.
+export const SETTLED_AT = LANDS_AT + T.tailSettle;
 
 // The hop is a throw: quick off the ground, slowing towards the top, and
 // quicker again coming down.

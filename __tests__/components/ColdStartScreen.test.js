@@ -97,10 +97,14 @@ describe('ColdStartScreen', () => {
     it('adds up from the token group', () => {
       expect(LEAVES_GROUND_AT).toBe(T.hold + T.crouch);
       expect(LANDS_AT).toBe(T.hold + T.crouch + T.rise + T.fall);
-      expect(SETTLED_AT).toBe(LANDS_AT + T.landSquash + T.landRecover);
+      expect(SETTLED_AT).toBe(LANDS_AT + T.tailSettle);
       expect(T.hold).toBeLessThan(LEAVES_GROUND_AT);
       expect(LEAVES_GROUND_AT).toBeLessThan(LANDS_AT);
       expect(LANDS_AT).toBeLessThan(SETTLED_AT);
+    });
+
+    it('starts the idle only once she has stood up again', () => {
+      expect(T.tailSettle).toBeGreaterThanOrEqual(T.landSquash + T.landRecover);
     });
   });
 

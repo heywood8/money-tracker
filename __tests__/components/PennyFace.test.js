@@ -5,7 +5,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { render } from '@testing-library/react-native';
-import PennyFace from '../../app/components/PennyFace';
+import PennyFace, { COIN_RADIUS } from '../../app/components/PennyFace';
 import { BRAND } from '../../app/styles/semanticColors';
 
 // Every node of a rendered tree, depth first.
@@ -53,7 +53,7 @@ describe('PennyFace', () => {
     const stops = nodes.filter((node) => node.type === 'Stop').map((node) => node.props.stopColor);
     expect(stops).toEqual([BRAND.faceCoinTop, BRAND.faceCoinBottom]);
 
-    const coin = nodes.find((node) => node.type === 'Circle' && node.props.r === 148);
+    const coin = nodes.find((node) => node.type === 'Circle' && node.props.r === COIN_RADIUS);
     expect(coin.props.stroke).toBe(BRAND.faceInk);
     expect(coin.props.fill).toMatch(/^url\(#.+\)$/);
   });

@@ -167,12 +167,14 @@ module.exports = {
       // app/components/startup/ColdStartScreen.js, and the background is the
       // brand navy (BRAND.surface) in both themes so the handover has no seam.
       //
+      // Android 12+ masks the icon to a circle two thirds of the 288 dp canvas
+      // it sits in; the mark stays inside it.
+      //
       // This image is also the frame ColdStartScreen opens on: Penny rendered
       // through MARK_VIEWBOX (app/components/startup/pennyPose.js), which
       // PennyMark draws with PennyFace's own shapes. Change the window or the
       // drawing and the PNG has to be exported again by hand (there is no render
-      // script; see pennyPose.js), or the handover gains a seam. Android 12+ masks the icon to a circle two thirds of the 288 dp
-      // canvas it sits in; the mark stays inside it.
+      // script; see pennyPose.js), or the handover gains a seam.
       [
         'expo-splash-screen',
         {

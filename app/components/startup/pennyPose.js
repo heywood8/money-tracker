@@ -91,8 +91,10 @@ export const TAIL_SWAY = 6;
 
 /**
  * The spring the tail settles with on landing: a few degrees of overshoot and
- * at rest within about half a second, so the idle sway starts from a tail that
- * has stopped.
+ * under half a degree of swing left `COLD_START.tailSettle` (500 ms) after
+ * landing, which is when the idle sway starts, so it starts from a tail that has
+ * all but stopped. Change the spring and that token together; pennyPose.test.js
+ * checks the pair.
  */
 export const TAIL_SPRING = { mass: 1, stiffness: 240, damping: 16 };
 

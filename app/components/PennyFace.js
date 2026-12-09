@@ -14,9 +14,15 @@ import { BRAND } from '../styles/semanticColors';
 // layers to swing the tail about its base, while everything else draws them
 // together through `PennyFace` and never sees the split.
 
-/** The coin: centre, and how far its outline reaches from it. */
+/**
+ * The coin: centre, the radius its outline is drawn on and that outline's width,
+ * and from those how far the outline reaches from the centre (half its width
+ * lies outside the radius).
+ */
 export const COIN_CENTER = { x: 256, y: 268 };
-export const COIN_REACH = 153;
+export const COIN_RADIUS = 148;
+export const COIN_STROKE = 10;
+export const COIN_REACH = COIN_RADIUS + COIN_STROKE / 2;
 
 /**
  * Where the ponytail is tied on: the middle of its base, on the coin's rim.
@@ -64,10 +70,10 @@ export const PennyCoin = () => {
       <Circle
         cx={COIN_CENTER.x}
         cy={COIN_CENTER.y}
-        r={148}
+        r={COIN_RADIUS}
         fill={`url(#${gradientId})`}
         stroke={BRAND.faceInk}
-        strokeWidth={10}
+        strokeWidth={COIN_STROKE}
       />
       <Circle
         cx={COIN_CENTER.x}
