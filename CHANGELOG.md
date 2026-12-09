@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.320.0](https://github.com/heywood8/money-tracker/compare/penny-v0.319.0...penny-v0.320.0) (2026-12-09)
+
+
+### Features
+
+* **theme:** let users choose an accent colour ([#1934](https://github.com/heywood8/money-tracker/issues/1934)) ([5518f54](https://github.com/heywood8/money-tracker/commit/5518f5440a0be4597282d0e804c1f9aefbf57dbe))
+
 ## [0.319.0](https://github.com/heywood8/money-tracker/compare/penny-v0.318.0...penny-v0.319.0) (2026-12-09)
 
 
