@@ -230,30 +230,62 @@ describe('getSearchChartType', () => {
     expect(getSearchChartType({ ...BLANK, labels: ['coffee'] }, categories)).toBe('auto');
   });
 
-  it('draws nothing for several categories, several labels, or a label with a category', () => {
+  it('draws nothing for several categories, even with a label beside them', () => {
     expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe', 'salary'] }, categories)).toBeNull();
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe', 'salary'], labels: ['a'] }, categories)).toBeNull();
+  });
+
+  it('draws nothing for several labels with no category', () => {
     expect(getSearchChartType({ ...BLANK, labels: ['a', 'b'] }, categories)).toBeNull();
-    expect(getSearchChartType({ ...BLANK, labels: ['a'], categoryIds: ['cafe'] }, categories)).toBeNull();
+  });
+
+  it('keys the bars on the category when a label is selected beside it', () => {
+    expect(getSearchChartType({ ...BLANK, labels: ['a'], categoryIds: ['cafe'] }, categories)).toBe('expense');
+    expect(getSearchChartType({ ...BLANK, labels: ['a'], categoryIds: ['salary'] }, categories)).toBe('income');
   });
 
   it('draws nothing for a category that is no longer there', () => {
     expect(getSearchChartType({ ...BLANK, categoryIds: ['gone'] }, categories)).toBeNull();
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['gone'], labels: ['a'] }, categories)).toBeNull();
   });
 
   it.each([
     ['text', { text: 'taxi' }],
-    ['a period', { dateRange: { startDate: '2026-11-01', endDate: null } }],
-    ['a type', { types: ['expense'] }],
     ['an account', { accountIds: ['card'] }],
     ['a minimum amount', { amountRange: { min: 5, max: null } }],
     ['a maximum amount of zero', { amountRange: { min: null, max: 0 } }],
-  ])('draws nothing once %s is applied beside the category', (_, other) => {
-    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe'], ...other }, categories)).toBeNull();
-    expect(getSearchChartType({ ...BLANK, labels: ['coffee'], ...other }, categories)).toBeNull();
+    ['text and an account together', { text: 'taxi', accountIds: ['card'] }],
+  ])('keeps the bars when %s is applied beside the category', (_, other) => {
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe'], ...other }, categories)).toBe('expense');
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['salary'], ...other }, categories)).toBe('income');
   });
 
-  it('ignores text that is only spaces', () => {
-    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe'], text: '   ' }, categories)).toBe('expense');
+  it('keeps the bars when a type matching the category\'s side is applied beside it', () => {
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe'], types: ['expense'] }, categories)).toBe('expense');
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['salary'], types: ['income'] }, categories)).toBe('income');
+  });
+
+  it('still names the category\'s side when the Type contradicts it (the results are empty, so no chart is built)', () => {
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe'], types: ['income'] }, categories)).toBe('expense');
+  });
+
+  it.each([
+    ['text', { text: 'taxi' }],
+    ['a type', { types: ['expense'] }],
+    ['an account', { accountIds: ['card'] }],
+    ['an amount', { amountRange: { min: 5, max: 50 } }],
+  ])('keeps the bars when %s is applied beside one label', (_, other) => {
+    expect(getSearchChartType({ ...BLANK, labels: ['coffee'], ...other }, categories)).toBe('auto');
+  });
+
+  it.each([
+    ['a start date', { dateRange: { startDate: '2026-11-01', endDate: null } }],
+    ['an end date', { dateRange: { startDate: null, endDate: '2026-11-30' } }],
+    ['both dates', { dateRange: { startDate: '2026-11-01', endDate: '2026-11-30' } }],
+  ])('draws nothing once a period (%s) is applied', (_, period) => {
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe'], ...period }, categories)).toBeNull();
+    expect(getSearchChartType({ ...BLANK, labels: ['coffee'], ...period }, categories)).toBeNull();
+    expect(getSearchChartType({ ...BLANK, categoryIds: ['cafe'], labels: ['coffee'], text: 'x', ...period }, categories)).toBeNull();
   });
 
   it('draws nothing for no search at all', () => {
