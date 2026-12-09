@@ -26,6 +26,8 @@ import {
   UPDATE_ERROR,
 } from '../../app/services/AppUpdateService';
 
+import { describeUpdateError } from '../../app/utils/updateErrors';
+
 jest.mock('expo-file-system/legacy', () => ({
   cacheDirectory: 'file:///cache/',
   readDirectoryAsync: jest.fn(),
@@ -351,6 +353,15 @@ describe('AppUpdateService', () => {
 
       await expect(preflightInstall(APK, { silent: true }))
         .rejects.toMatchObject({ code: UPDATE_ERROR.UPDATE_IN_PROGRESS });
+    });
+
+    it('refuses with the code whose dialog says the previous install has not finished', async () => {
+      FileSystem.getInfoAsync.mockResolvedValue({ exists: true, size: 1000 });
+      mockIsInstallBusy.mockReturnValue(true);
+
+      const error = await preflightInstall(APK, { silent: true }).catch((e) => e);
+
+      expect(describeUpdateError(error, (key) => key, 'fallback', 'fallback')).toBe('update_in_progress');
     });
 
     it('does not ask the session installer on the system-installer route', async () => {
