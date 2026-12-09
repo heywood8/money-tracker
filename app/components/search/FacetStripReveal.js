@@ -45,7 +45,9 @@ const FacetStripReveal = ({ open, height, children }) => {
   const [prevOpen, setPrevOpen] = useState(open);
   if (open !== prevOpen) {
     setPrevOpen(open);
-    if (!open && !isReduceMotionEnabled()) setLingering(true);
+    // Reopened mid-exit: nothing is leaving any more. Closed: leave unless the OS
+    // asked for no motion, in which case the strip is simply gone.
+    setLingering(!open && !isReduceMotionEnabled());
   }
   useEffect(() => {
     if (open || !lingering) return undefined;
@@ -54,6 +56,8 @@ const FacetStripReveal = ({ open, height, children }) => {
   }, [open, lingering]);
 
   const mountedRef = useRef(false);
+  // True once the strip has been through a tween of its own.
+  const tweenedRef = useRef(false);
   useEffect(() => {
     const target = open ? natural.value : 0;
     // Mounted already open (or closed): sit at the end state without a tween.
@@ -62,6 +66,7 @@ const FacetStripReveal = ({ open, height, children }) => {
       height.value = target;
       return;
     }
+    tweenedRef.current = true;
     height.value = withTiming(target, open ? ENTER_TIMING : EXIT_TIMING);
   }, [open, height, natural]);
 
@@ -73,7 +78,10 @@ const FacetStripReveal = ({ open, height, children }) => {
     if (measured <= 0 || measured === natural.value) return;
     natural.value = measured;
     if (openRef.current) {
-      height.value = isReduceMotionEnabled() ? measured : withTiming(measured, ENTER_TIMING);
+      // A strip that was open from the start (never tweened) takes its measured
+      // height at once; later changes of an open strip ease to it.
+      const settled = !tweenedRef.current || isReduceMotionEnabled();
+      height.value = settled ? measured : withTiming(measured, ENTER_TIMING);
     }
   }, [height, natural]);
 
