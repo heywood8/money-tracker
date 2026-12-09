@@ -589,14 +589,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     height: '100%',
   },
-  // The ghost sits over the live content, same width, same row.
   ghostInputText: {
     textAlignVertical: 'center',
   },
+  // The ghost sits over the live content, same width, same row. No `left`: with
+  // no inset on the main axis the pill's justifyContent places it, exactly as it
+  // places the live holder, so the two stay aligned while the pill is narrower
+  // than the content.
   ghostLayer: {
     flexDirection: 'row',
     height: '100%',
-    left: 0,
     position: 'absolute',
     top: 0,
   },

@@ -2272,7 +2272,9 @@ const OperationsScreen = () => {
         onScrollToIndexFailed={handleScrollToIndexFailed}
         onContentSizeChange={handleContentSizeChange}
         refreshing={pullRefreshing}
-        onRefresh={handlePullRefresh}
+        // Not while search is open: the spinner is offset by the bar alone, so it
+        // would land under the facet strip, and a pull there has nothing to refresh.
+        onRefresh={isSearchOpen ? undefined : handlePullRefresh}
         headerComponent={listHeaderComponent}
         pendingSuggestionId={pendingSuggestionId}
         pendingSuggestions={pendingSuggestions}
