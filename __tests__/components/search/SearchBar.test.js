@@ -20,9 +20,7 @@ describe('SearchBar', () => {
   const defaultProps = {
     searchText: '',
     onSearchTextChange: jest.fn(),
-    onToggleFilters: jest.fn(),
     onClose: jest.fn(),
-    filterCount: 0,
     colors: mockColors,
     t: mockT,
   };
@@ -94,12 +92,12 @@ describe('SearchBar', () => {
     expect(queryByTestId('clear-search-button')).toBeNull();
   });
 
-  it('calls onToggleFilters when filters button pressed', async () => {
-    const { getByTestId } = await render(<SearchBar {...defaultProps} />);
+  it('has no filter toggle: the facet strip under the field replaces the filter panel', async () => {
+    const { queryByTestId, queryByLabelText } = await render(<SearchBar {...defaultProps} />);
 
-    await fireEvent.press(getByTestId('filters-toggle-button'));
-
-    expect(defaultProps.onToggleFilters).toHaveBeenCalled();
+    expect(queryByTestId('filters-toggle-button')).toBeNull();
+    expect(queryByTestId('filter-count-badge')).toBeNull();
+    expect(queryByLabelText('filter_operations')).toBeNull();
   });
 
   describe('Exit and erase are distinct controls', () => {
@@ -109,6 +107,53 @@ describe('SearchBar', () => {
       await fireEvent.press(getByTestId('exit-search-button'));
 
       expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
+      expect(defaultProps.onSearchTextChange).not.toHaveBeenCalled();
+    });
+
+    // Leaving search inside the 300 ms debounce used to close it over a state that
+    // had not seen the last keystrokes, so the resting pill showed "plain" and then
+    // jumped to "applied" when the text landed.
+    it('flushes text typed inside the debounce before it exits, and hands it to onClose', async () => {
+      const calls = [];
+      const onSearchTextChange = jest.fn((text) => calls.push(['text', text]));
+      const onClose = jest.fn((text) => calls.push(['close', text]));
+      const { getByTestId, getByPlaceholderText } = await render(
+        <SearchBar {...defaultProps} onSearchTextChange={onSearchTextChange} onClose={onClose} />,
+      );
+
+      await fireEvent.changeText(getByPlaceholderText('search_operations_placeholder'), 'taxi');
+      // No timers advanced: the debounce is still pending.
+      expect(onSearchTextChange).not.toHaveBeenCalled();
+      await fireEvent.press(getByTestId('exit-search-button'));
+
+      expect(calls).toEqual([['text', 'taxi'], ['close', 'taxi']]);
+      // The pending timer must not send it a second time.
+      await act(async () => { jest.advanceTimersByTime(300); });
+      expect(onSearchTextChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('exposes flush() for system back, which has no field in hand', async () => {
+      const ref = React.createRef();
+      const { getByPlaceholderText } = await render(<SearchBar {...defaultProps} ref={ref} />);
+
+      await fireEvent.changeText(getByPlaceholderText('search_operations_placeholder'), 'taxi');
+      let flushed;
+      await act(async () => { flushed = ref.current.flush(); });
+
+      expect(flushed).toBe('taxi');
+      expect(defaultProps.onSearchTextChange).toHaveBeenCalledWith('taxi');
+      await act(async () => { jest.advanceTimersByTime(300); });
+      expect(defaultProps.onSearchTextChange).toHaveBeenCalledTimes(1);
+    });
+
+    it('flush() with nothing pending sends nothing', async () => {
+      const ref = React.createRef();
+      await render(<SearchBar {...defaultProps} searchText="taxi" ref={ref} />);
+
+      let flushed;
+      await act(async () => { flushed = ref.current.flush(); });
+
+      expect(flushed).toBe('taxi');
       expect(defaultProps.onSearchTextChange).not.toHaveBeenCalled();
     });
 
@@ -126,7 +171,6 @@ describe('SearchBar', () => {
 
       expect(defaultProps.onSearchTextChange).toHaveBeenCalledWith('');
       expect(defaultProps.onClose).not.toHaveBeenCalled();
-      expect(defaultProps.onToggleFilters).not.toHaveBeenCalled();
     });
 
     it('names the controls for TalkBack', async () => {
@@ -135,16 +179,6 @@ describe('SearchBar', () => {
       expect(getByLabelText('exit_search')).toBeTruthy();
       expect(getByLabelText('clear_text')).toBeTruthy();
     });
-  });
-
-  it('shows filter count badge when filterCount > 0', async () => {
-    const { getByText } = await render(<SearchBar {...defaultProps} filterCount={3} />);
-    expect(getByText('3')).toBeTruthy();
-  });
-
-  it('does not show filter count badge when filterCount is 0', async () => {
-    const { queryByTestId } = await render(<SearchBar {...defaultProps} filterCount={0} />);
-    expect(queryByTestId('filter-count-badge')).toBeNull();
   });
 
   it('debounces rapid typing and only calls onSearchTextChange once with final value', async () => {
@@ -175,34 +209,11 @@ describe('SearchBar', () => {
       expect(containerStyle.flex).toBe(1);
     });
 
-    it('button container has explicit width to prevent overlap', async () => {
-      const { container } = await render(<SearchBar {...defaultProps} />);
-      const views = container.queryAll(n => n.type === 'View');
-      const buttonContainer = views.find(v => {
-        const style = StyleSheet.flatten(v.props.style);
-        return style && style.width === 44;
-      });
-
-      expect(buttonContainer).toBeDefined();
-    });
   });
 
   describe('SearchBar button sizing', () => {
     // The buttons sit inside the compact pill (38px tall), so they are 44x36 and
     // rely on hitSlop to keep a >=44px touch target.
-    it('filter button is centered and keeps a generous touch target', async () => {
-      const { getByTestId } = await render(<SearchBar {...defaultProps} />);
-      const button = getByTestId('filters-toggle-button');
-
-      const buttonStyle = StyleSheet.flatten(button.props.style);
-      expect(buttonStyle.width).toBe(44);
-      expect(buttonStyle.height).toBe(36);
-      expect(buttonStyle.alignItems).toBe('center');
-      expect(buttonStyle.justifyContent).toBe('center');
-      // hitSlop extends the effective touch target past the visible button.
-      expect(button.props.hitSlop).toEqual({ top: 10, bottom: 10, left: 10, right: 10 });
-    });
-
     it('back arrow is centered and keeps a generous touch target', async () => {
       const { getByTestId } = await render(<SearchBar {...defaultProps} />);
       const button = getByTestId('exit-search-button');
@@ -248,50 +259,6 @@ describe('SearchBar', () => {
       const containerStyle = StyleSheet.flatten(container.props.style);
       expect(containerStyle.flex).toBe(1);
       expect(containerStyle.gap).toBe(SPACING.xs);
-    });
-  });
-
-  describe('SearchBar filter button active state', () => {
-    it('filter button has transparent background when no filters active', async () => {
-      const { getByTestId } = await render(<SearchBar {...defaultProps} filterCount={0} />);
-      const button = getByTestId('filters-toggle-button');
-
-      const buttonStyle = StyleSheet.flatten(button.props.style);
-      expect(buttonStyle.backgroundColor).toBeUndefined();
-    });
-
-    it('filter button has subtle background tint when filters active', async () => {
-      const mockColors = {
-        ...defaultProps.colors,
-        primary: '#4da3ff',
-      };
-      const { getByTestId } = await render(
-        <SearchBar {...defaultProps} colors={mockColors} filterCount={2} />,
-      );
-      const button = getByTestId('filters-toggle-button');
-
-      const buttonStyle = StyleSheet.flatten(button.props.style);
-      // Should have background with primary color at 15% opacity (hex: 15 in decimal)
-      expect(buttonStyle.backgroundColor).toMatch(/#4da3ff/i);
-    });
-
-    it('filter icon uses primary color when filterCount > 0', async () => {
-      const { container } = await render(
-        <SearchBar {...defaultProps} filterCount={2} colors={{ ...mockColors, primary: '#FF3B30' }} />,
-      );
-      const icons = container.queryAll(n => n.props && n.props.testID && n.props.testID.startsWith('icon-'));
-      // The first icon in the button is the filter-variant icon
-      const filterIcon = icons.find(icon => icon.props.name === 'filter-variant');
-      expect(filterIcon.props.color).toBe('#FF3B30');
-    });
-
-    it('filter icon uses text color when filterCount is 0', async () => {
-      const { container } = await render(
-        <SearchBar {...defaultProps} filterCount={0} colors={{ ...mockColors, text: '#CCCCCC' }} />,
-      );
-      const icons = container.queryAll(n => n.props && n.props.testID && n.props.testID.startsWith('icon-'));
-      const filterIcon = icons.find(icon => icon.props.name === 'filter-variant');
-      expect(filterIcon.props.color).toBe('#CCCCCC');
     });
   });
 

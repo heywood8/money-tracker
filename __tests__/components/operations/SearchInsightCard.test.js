@@ -40,7 +40,6 @@ const insight = (overrides = {}) => ({
 
 const renderCard = (props = {}) => render(
   <SearchInsightCard
-    subject={{ name: 'кофе', icon: 'tag-outline' }}
     insight={insight()}
     colors={colors}
     t={t}
@@ -51,9 +50,9 @@ const renderCard = (props = {}) => render(
 );
 
 describe('SearchInsightCard', () => {
-  it('names what the search is about', async () => {
-    const { getByTestId } = await renderCard();
-    expect(getByTestId('search-insight-title')).toHaveTextContent('кофе');
+  it('does not name the search: the facet chip does, so the card has no title row', async () => {
+    const { queryByTestId } = await renderCard();
+    expect(queryByTestId('search-insight-title')).toBeNull();
   });
 
   it('shows the count through the shared translation', async () => {
@@ -135,9 +134,8 @@ describe('SearchInsightCard', () => {
     expect(StyleSheet.flatten(getByText('reset').props.style).color).toBe(colors.mutedText);
   });
 
-  it('has no ✕ in the title row: Reset is the only clear control', async () => {
-    const { getByTestId, queryByTestId } = await renderCard();
-    expect(getByTestId('search-insight-title')).toBeTruthy();
+  it('has no ✕: Reset is the only clear control', async () => {
+    const { queryByTestId } = await renderCard();
     expect(queryByTestId('search-insight-clear')).toBeNull();
   });
 
@@ -151,9 +149,9 @@ describe('SearchInsightCard', () => {
     expect(getByTestId('search-insight-count').props.accessibilityLiveRegion).toBe('polite');
   });
 
-  it('has no title for a search about more than one thing, but still counts and resets', async () => {
-    const { queryByTestId, getByTestId } = await renderCard({ subject: null, insight: insight({ chart: null }) });
-    expect(queryByTestId('search-insight-title')).toBeNull();
+  it('counts and resets a search about more than one thing, without bars', async () => {
+    const { queryByTestId, getByTestId } = await renderCard({ insight: insight({ chart: null }) });
+    expect(queryByTestId('search-insight-chart')).toBeNull();
     expect(getByTestId('search-insight-count')).toBeTruthy();
     expect(getByTestId('search-insight-reset')).toBeTruthy();
   });

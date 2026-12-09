@@ -94,6 +94,7 @@ export default function ModalShell({
   showBlurOverlay = false,
   overlayPanel = null,
   onBackIntercept = null,
+  footer = null,
   children,
 }) {
   const { colors } = useThemeColors();
@@ -437,45 +438,56 @@ export default function ModalShell({
                   </View>
                 ) : null}
 
-                {/* Cancel / Save (or full-width Cancel when onSave is absent) */}
-                <View style={[styles.actions, { borderTopColor: colors.border, paddingBottom: SPACING.md + insets.bottom }]}>
-                  <TouchableRipple
-                    onPress={() => animateOut(onCancel)}
-                    style={[
-                      styles.btn,
-                      styles.cancelBtn,
-                      { borderColor: colors.border },
-                      !onSave && styles.fullWidthBtn,
-                    ]}
-                    rippleColor="rgba(0,0,0,0.05)"
-                    borderless={false}
-                  >
-                    <Text style={[styles.btnText, { color: colors.text }]}>
-                      {cancelLabel || t('cancel')}
-                    </Text>
-                  </TouchableRipple>
-
-                  {onSave ? (
+                {/* A sheet whose buttons are not cancel/save (the search facet
+                    sheets apply as they are edited, so "Cancel" would be a lie)
+                    supplies its own row; it gets the same rule and inset. A
+                    function footer is handed `dismiss`, which plays the same
+                    slide-out as Cancel before calling `onCancel`. */}
+                {footer ? (
+                  <View style={[styles.actions, { borderTopColor: colors.border, paddingBottom: SPACING.md + insets.bottom }]}>
+                    {typeof footer === 'function' ? footer(() => animateOut(onCancel)) : footer}
+                  </View>
+                ) : (
+                  // Cancel / Save (or full-width Cancel when onSave is absent)
+                  <View style={[styles.actions, { borderTopColor: colors.border, paddingBottom: SPACING.md + insets.bottom }]}>
                     <TouchableRipple
-                      onPress={saveDisabled ? undefined : onSave}
-                      disabled={saveDisabled}
-                      testID={saveTestID}
-                      accessibilityRole="button"
-                      accessibilityState={{ disabled: saveDisabled, busy: saveDisabled }}
+                      onPress={() => animateOut(onCancel)}
                       style={[
                         styles.btn,
-                        { backgroundColor: colors.primary },
-                        saveDisabled && styles.disabled,
+                        styles.cancelBtn,
+                        { borderColor: colors.border },
+                        !onSave && styles.fullWidthBtn,
                       ]}
-                      rippleColor="rgba(255,255,255,0.2)"
+                      rippleColor="rgba(0,0,0,0.05)"
                       borderless={false}
                     >
-                      <Text style={[styles.btnText, styles.saveBtnText]}>
-                        {saveLabel || t('save')}
+                      <Text style={[styles.btnText, { color: colors.text }]}>
+                        {cancelLabel || t('cancel')}
                       </Text>
                     </TouchableRipple>
-                  ) : null}
-                </View>
+
+                    {onSave ? (
+                      <TouchableRipple
+                        onPress={saveDisabled ? undefined : onSave}
+                        disabled={saveDisabled}
+                        testID={saveTestID}
+                        accessibilityRole="button"
+                        accessibilityState={{ disabled: saveDisabled, busy: saveDisabled }}
+                        style={[
+                          styles.btn,
+                          { backgroundColor: colors.primary },
+                          saveDisabled && styles.disabled,
+                        ]}
+                        rippleColor="rgba(255,255,255,0.2)"
+                        borderless={false}
+                      >
+                        <Text style={[styles.btnText, styles.saveBtnText]}>
+                          {saveLabel || t('save')}
+                        </Text>
+                      </TouchableRipple>
+                    ) : null}
+                  </View>
+                )}
               </Pressable>
 
               {/* Subpanel slot — a sibling of the card, so it covers the header
@@ -512,6 +524,7 @@ ModalShell.propTypes = {
   showBlurOverlay: PropTypes.bool,
   overlayPanel: PropTypes.node,
   onBackIntercept: PropTypes.func,
+  footer: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
   children: PropTypes.node.isRequired,
 };
 
