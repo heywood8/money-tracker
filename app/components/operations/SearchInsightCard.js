@@ -37,8 +37,9 @@ const formatTotal = (type, amount, currency, language) => (
 
 /**
  * The card above a search's results: how many operations it found and what they
- * add up to, and, when the search is by one label or one category, the last
- * months as bars, the current month in the accent. A muted "Reset" button at the
+ * add up to, and, when one category (or one label) is selected and no Period is
+ * applied (see getSearchChartType), the last months of the matches as bars, the
+ * current month in the accent. A muted "Reset" button at the
  * end of the count row is the card's only clear control. The card does not name
  * the search: the facet chip (or the pill listing the applied filters) does.
  *

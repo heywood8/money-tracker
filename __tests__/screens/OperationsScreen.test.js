@@ -5514,11 +5514,37 @@ describe('OperationsScreen - find by label or category', () => {
 
     it.each([
       ['text', { text: 'cof' }],
-      ['a period', { dateRange: { startDate: '2026-11-01', endDate: '2026-11-30' } }],
       ['a type', { types: ['expense'] }],
-    ])('draws no month bars once %s sits beside the category', async (_, other) => {
+      ['an account', { accountIds: ['acc-1'] }],
+      ['an amount', { amountRange: { min: 1, max: 10 } }],
+    ])('keeps the month bars once %s sits beside the category', async (_, other) => {
       setUp({
         searchState: { ...BLANK, categoryIds: ['cat-cafe'], ...other },
+        operations: [coffee('a', '4.20'), coffee('b', '2.80')],
+      });
+      const { getByTestId } = await render(<OperationsScreen />);
+
+      expect(getByTestId('search-insight-totals')).toHaveTextContent('-$7.00');
+      expect(getByTestId('search-insight-chart')).toBeTruthy();
+    });
+
+    it('keeps the month bars when a label is selected beside the category', async () => {
+      setUp({
+        searchState: { ...BLANK, categoryIds: ['cat-cafe'], labels: ['coffee'] },
+        operations: [coffee('a', '4.20')],
+      });
+      const { getByTestId } = await render(<OperationsScreen />);
+
+      expect(getByTestId('search-insight-chart')).toBeTruthy();
+    });
+
+    it.each([
+      ['a period', { categoryIds: ['cat-cafe'], dateRange: { startDate: '2026-11-01', endDate: '2026-11-30' } }],
+      ['one label and a period', { labels: ['coffee'], dateRange: { startDate: '2026-11-01', endDate: null } }],
+      ['two categories', { categoryIds: ['cat-cafe', 'cat-food'] }],
+    ])('draws no month bars for %s', async (_, facets) => {
+      setUp({
+        searchState: { ...BLANK, ...facets },
         operations: [coffee('a', '4.20')],
       });
       const { getByTestId, queryByTestId } = await render(<OperationsScreen />);

@@ -1,9 +1,10 @@
 import * as Currency from '../services/currency';
+import { isFacetActive } from './searchFacets';
 
 /**
  * The numbers the operations list shows above a search's results: how many
- * operations matched, what they add up to, and (for a search by one label or
- * one category) the last few months of that spending as a bar chart.
+ * operations matched, what they add up to, and (for a search by one category or
+ * one label, with no Period) the last few months of the matches as a bar chart.
  *
  * Computed from the result rows themselves, never from a separate query: every
  * filtered load fetches all matching operations at once (see
@@ -20,12 +21,17 @@ const MONEY_TYPES = ['expense', 'income'];
 const isAmount = (value) => !isNaN(parseFloat(value));
 
 /**
- * Which side the card's month bars draw, when the search is about one thing: one
- * label or one category and nothing else. However the one thing was chosen (the
- * Category facet's sheet, or "Find by" in an operation's long-press menu) the
- * search state is the same, so this reads the state alone. Text, a period, a type,
- * an account or an amount beside it make the search a mixed one, and the bars (a
- * fixed six months of that one thing) would no longer describe the list.
+ * Which side the card's month bars draw, when the search is about one thing:
+ * exactly one category or, with no category selected, exactly one label. However
+ * it was chosen (the Category facet's sheet, or "Find by" in an operation's
+ * long-press menu) the search state is the same, so this reads the state alone.
+ *
+ * A Period filter rules the bars out: the bars are a fixed last six months, and a
+ * chosen period would contradict them. Text, Type, Account and Amount may sit
+ * beside the one thing; the bars then sum the rows that match all of it (they are
+ * built from the result rows, see buildSearchInsight). Two categories, or two
+ * labels with no category, make no bars. With a category and a label both
+ * selected, the bars are keyed on the category.
  *
  * A category's bars draw its own side (expense or income); a label can sit on
  * either, so its bars draw whichever the results hold more of.
@@ -36,24 +42,17 @@ const isAmount = (value) => !isNaN(parseFloat(value));
  */
 export const getSearchChartType = (searchState, categories) => {
   if (!searchState) return null;
-  const { text, types, accountIds, dateRange, amountRange } = searchState;
   const labels = searchState.labels ?? [];
   const categoryIds = searchState.categoryIds ?? [];
 
-  const otherFacet = (text && text.trim() !== '')
-    || (types?.length ?? 0) > 0
-    || (accountIds?.length ?? 0) > 0
-    || Boolean(dateRange?.startDate || dateRange?.endDate)
-    || amountRange?.min != null
-    || amountRange?.max != null;
-  if (otherFacet) return null;
+  if (isFacetActive(searchState, 'period')) return null;
 
-  if (labels.length === 1 && categoryIds.length === 0) return 'auto';
-  if (categoryIds.length === 1 && labels.length === 0) {
+  if (categoryIds.length === 1) {
     const category = (categories || []).find(cat => cat.id === categoryIds[0]);
     if (!category) return null;
     return category.categoryType === 'income' ? 'income' : 'expense';
   }
+  if (categoryIds.length === 0 && labels.length === 1) return 'auto';
   return null;
 };
 

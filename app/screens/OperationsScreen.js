@@ -815,9 +815,10 @@ const OperationsScreen = () => {
     return groups;
   }, [visibleOperations, accounts]);
 
-  // Which side the card's month bars draw: set when exactly one category or one
-  // label is the whole search, however it was chosen (the Category facet's sheet
-  // or "Find by"). Null means no bars; see getSearchChartType.
+  // Which side the card's month bars draw: set when exactly one category (or,
+  // with none, one label) is selected and no Period is applied, however it was
+  // chosen (the Category facet's sheet or "Find by"). Null means no bars; see
+  // getSearchChartType.
   const searchChartType = useMemo(
     () => getSearchChartType(searchState, categories),
     [searchState, categories],
