@@ -52,6 +52,23 @@ describe('ModalShell footer', () => {
     expect(queryByText('save')).toBeNull();
   });
 
+  it('draws no divider above a custom footer, but keeps it above Cancel / Save', async () => {
+    const { StyleSheet } = require('react-native');
+    const topWidth = (node) => {
+      let el = node;
+      // The row is the nearest ancestor that carries the border rule.
+      while (el && StyleSheet.flatten(el.props.style)?.borderTopWidth === undefined) el = el.parent;
+      return StyleSheet.flatten(el.props.style).borderTopWidth;
+    };
+
+    const custom = await setup({ footer: <Text>custom footer</Text> });
+    expect(topWidth(custom.getByText('custom footer'))).toBe(0);
+    await custom.unmount();
+
+    const standard = await setup({ onSave: jest.fn() });
+    expect(topWidth(standard.getByText('cancel'))).toBe(1);
+  });
+
   it('hands a function footer a dismiss that plays the exit and then calls onCancel', async () => {
     const onCancel = jest.fn();
     const { getByText } = await setup({

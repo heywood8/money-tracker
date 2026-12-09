@@ -2,10 +2,12 @@ import React, { useMemo } from 'react';
 import { View, Text, Pressable, ScrollView, StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
+import { GestureDetector, Gesture } from 'react-native-gesture-handler';
+import { useSwipeNavigationGesture } from '../../contexts/SwipeNavigationContext';
 import { HEIGHTS, HORIZONTAL_PADDING, ICON_SIZE, SPACING } from '../../styles/designTokens';
 import { formatLocalDate } from '../../utils/dateUtils';
 import { CHIP, CHIP_TEXT } from '../../styles/componentStyles';
-import { selectionTint } from '../../utils/colorUtils';
+import { withAlpha, selectionTint } from '../../utils/colorUtils';
 import { getAppliedFilterParts } from '../../utils/appliedFilters';
 import { FACETS, LABEL_FACET } from '../../utils/searchFacets';
 import * as haptics from '../../services/haptics';
@@ -15,6 +17,8 @@ import * as haptics from '../../services/haptics';
 // past its parent's bounds. The drawn pill sits behind the touchable parts.
 const CHIP_HEIGHT = 36;
 const TARGET = HEIGHTS.buttonCompact;
+// Above and below the chips; part of the strip's measured height.
+export const STRIP_PADDING = SPACING.sm;
 
 /**
  * The facet chips under the open search field. Pure: it renders the chips from
@@ -43,92 +47,109 @@ const FacetStrip = ({
   }, [searchState, t, language, getCategoryName, getAccountName, todayKey]);
 
   const facets = partByField.labels ? [...FACETS, LABEL_FACET] : FACETS;
+  // The strip floats over the list like the search pill above it, so an empty
+  // chip is drawn with the pill's own translucent surface and border (SearchBar);
+  // a chip holding a value is opaque enough to read over list text.
+  const plainBackground = withAlpha(colors.surface, 0.87);
+  const plainBorder = withAlpha(colors.border, 0.5);
   const selectedBackground = selectionTint(colors.primary, colors.surface);
 
-  return (
-    <ScrollView
-      testID="facet-strip"
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      style={[styles.container, { backgroundColor: colors.background, borderBottomColor: colors.border }]}
-      contentContainerStyle={styles.content}
-    >
-      {facets.map(({ key, field, nameKey }) => {
-        const part = partByField[field];
-        const value = part ? part.label : null;
-        const active = value !== null;
-        const name = t(nameKey);
-        const textColor = active ? colors.primaryStrong || colors.primary : colors.text;
-        const chipStyle = {
-          backgroundColor: active ? selectedBackground : colors.surface,
-          borderColor: active ? colors.primary : colors.border,
-        };
-        // The label chip has no sheet to open (a label cannot be picked here), so
-        // its body is plain text and only the X acts.
-        const opensSheet = key !== 'label';
-        // "Food +2": when the name is too long for the chip it is the name that is
-        // cut, never the "+2" saying how many more the facet holds.
-        const body = active && part.more ? (
-          <View style={styles.valueRow}>
-            <Text style={[styles.chipText, { color: textColor }]} numberOfLines={1}>{part.name}</Text>
-            <Text style={[styles.chipText, styles.more, { color: textColor }]}>{` +${part.more}`}</Text>
-          </View>
-        ) : (
-          <Text style={[styles.chipText, { color: textColor }]} numberOfLines={1}>
-            {active ? value : name}
-          </Text>
-        );
+  // The screen-swipe Pan wins a sideways drag unless the strip's native scroll
+  // blocks it: with the Native gesture on the ScrollView, a drag that starts
+  // anywhere on the strip (chips, gaps, padding) scrolls it instead of switching
+  // screens. Same pattern as DescriptionSuggestionRow.
+  const swipeGesture = useSwipeNavigationGesture();
+  const scrollGesture = useMemo(() => {
+    const native = Gesture.Native();
+    return swipeGesture ? native.blocksExternalGesture(swipeGesture) : native;
+  }, [swipeGesture]);
 
-        return (
-          <View key={key} testID={`facet-chip-${key}`} style={styles.chip}>
-            <View testID={`facet-chip-${key}-pill`} pointerEvents="none" style={[styles.pill, chipStyle]} />
-            {opensSheet ? (
-              <Pressable
-                testID={`facet-chip-${key}-open`}
-                onPress={() => {
-                  haptics.selection();
-                  onOpenFacet(key);
-                }}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={active ? `${name}: ${value}` : name}
-                accessibilityHint={t('facet_open_hint').replace('{facet}', name)}
-                style={styles.chipBody}
-              >
-                {body}
-                {!active && <Icon name="chevron-down" size={ICON_SIZE.xs} color={colors.mutedText} />}
-              </Pressable>
-            ) : (
-              <View
-                testID={`facet-chip-${key}-open`}
-                accessible
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`${name}: ${value}`}
-                style={styles.chipBody}
-              >
-                {body}
-              </View>
-            )}
-            {active && (
-              <Pressable
-                testID={`facet-chip-${key}-clear`}
-                onPress={() => {
+  return (
+    <GestureDetector gesture={scrollGesture}>
+      <ScrollView
+        testID="facet-strip"
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        style={styles.container}
+        contentContainerStyle={styles.content}
+      >
+        {facets.map(({ key, field, nameKey }) => {
+          const part = partByField[field];
+          const value = part ? part.label : null;
+          const active = value !== null;
+          const name = t(nameKey);
+          const textColor = active ? colors.primaryStrong || colors.primary : colors.text;
+          const chipStyle = {
+            backgroundColor: active ? selectedBackground : plainBackground,
+            borderColor: active ? colors.primary : plainBorder,
+          };
+          // The label chip has no sheet to open (a label cannot be picked here), so
+          // its body is plain text and only the X acts.
+          const opensSheet = key !== 'label';
+          // "Food +2": when the name is too long for the chip it is the name that is
+          // cut, never the "+2" saying how many more the facet holds.
+          const body = active && part.more ? (
+            <View style={styles.valueRow}>
+              <Text style={[styles.chipText, { color: textColor }]} numberOfLines={1}>{part.name}</Text>
+              <Text style={[styles.chipText, styles.more, { color: textColor }]}>{` +${part.more}`}</Text>
+            </View>
+          ) : (
+            <Text style={[styles.chipText, { color: textColor }]} numberOfLines={1}>
+              {active ? value : name}
+            </Text>
+          );
+
+          return (
+            <View key={key} testID={`facet-chip-${key}`} style={styles.chip}>
+              <View testID={`facet-chip-${key}-pill`} pointerEvents="none" style={[styles.pill, chipStyle]} />
+              {opensSheet ? (
+                <Pressable
+                  testID={`facet-chip-${key}-open`}
+                  onPress={() => {
+                    haptics.selection();
+                    onOpenFacet(key);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={active ? `${name}: ${value}` : name}
+                  accessibilityHint={t('facet_open_hint').replace('{facet}', name)}
+                  style={styles.chipBody}
+                >
+                  {body}
+                  {!active && <Icon name="chevron-down" size={ICON_SIZE.xs} color={colors.mutedText} />}
+                </Pressable>
+              ) : (
+                <View
+                  testID={`facet-chip-${key}-open`}
+                  accessible
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={`${name}: ${value}`}
+                  style={styles.chipBody}
+                >
+                  {body}
+                </View>
+              )}
+              {active && (
+                <Pressable
+                  testID={`facet-chip-${key}-clear`}
+                  onPress={() => {
                   // Dropping a facet is the other half of choosing it.
-                  haptics.selection();
-                  onClearFacet(key);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={t('clear_facet').replace('{facet}', name)}
-                style={styles.clear}
-              >
-                <Icon name="close" size={ICON_SIZE.xs} color={textColor} />
-              </Pressable>
-            )}
-          </View>
-        );
-      })}
-    </ScrollView>
+                    haptics.selection();
+                    onClearFacet(key);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('clear_facet').replace('{facet}', name)}
+                  style={styles.clear}
+                >
+                  <Icon name="close" size={ICON_SIZE.xs} color={textColor} />
+                </Pressable>
+              )}
+            </View>
+          );
+        })}
+      </ScrollView>
+    </GestureDetector>
   );
 };
 
@@ -194,15 +215,18 @@ const styles = StyleSheet.create({
     marginLeft: -SPACING.md,
     width: TARGET,
   },
+  // No background and no border: the strip floats over the list, and what shows
+  // around the chips is the list itself (transparent still takes the drag).
   container: {
-    borderBottomWidth: 1,
     flexGrow: 0,
   },
   content: {
     alignItems: 'center',
     gap: SPACING.sm,
     paddingHorizontal: HORIZONTAL_PADDING,
-    paddingVertical: SPACING.xs,
+    // Part of the grab area: the ScrollView owns the drag, so a touch on this
+    // padding scrolls the strip. FacetStripReveal's fallback height follows it.
+    paddingVertical: STRIP_PADDING,
   },
   more: {
     flexShrink: 0,

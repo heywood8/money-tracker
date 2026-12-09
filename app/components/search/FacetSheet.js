@@ -591,7 +591,7 @@ const FacetSheet = ({
       title={visible ? t(TITLE_KEYS[facet]) : ''}
       footer={renderFooter}
     >
-      {body}
+      <View style={styles.body}>{body}</View>
     </ModalShell>
   );
 };
@@ -648,6 +648,11 @@ const styles = StyleSheet.create({
   },
   amountSeparator: {
     fontSize: FONT_SIZE.base,
+  },
+  // The shell's scroll area has no bottom padding of its own, so without this the
+  // last input or button is cut off flush at the bottom edge of the body.
+  body: {
+    paddingBottom: SPACING.md,
   },
   button: {
     ...BUTTON,

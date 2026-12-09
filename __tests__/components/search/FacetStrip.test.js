@@ -1,6 +1,9 @@
 import React from 'react';
 import { render, fireEvent } from '@testing-library/react-native';
+import { Gesture } from 'react-native-gesture-handler';
 import FacetStrip from '../../../app/components/search/FacetStrip';
+import { SwipeNavigationGestureProvider } from '../../../app/contexts/SwipeNavigationContext';
+import { withAlpha } from '../../../app/utils/colorUtils';
 import { resolvePeriodPreset } from '../../../app/utils/periodPresets';
 
 jest.mock('../../../app/services/haptics', () => ({
@@ -107,8 +110,17 @@ describe('FacetStrip', () => {
       const flat = (id) => require('react-native').StyleSheet.flatten(getByTestId(id).props.style);
 
       expect(flat('facet-chip-category-pill').borderColor).toBe(colors.primary);
-      expect(flat('facet-chip-period-pill').borderColor).toBe(colors.border);
-      expect(flat('facet-chip-period-pill').backgroundColor).toBe(colors.surface);
+      // An empty chip wears the search pill's translucent surface and border.
+      expect(flat('facet-chip-period-pill').borderColor).toBe(withAlpha(colors.border, 0.5));
+      expect(flat('facet-chip-period-pill').backgroundColor).toBe(withAlpha(colors.surface, 0.87));
+    });
+
+    it('floats over the list: no background and no border of its own', async () => {
+      const { getByTestId } = await renderStrip();
+      const style = require('react-native').StyleSheet.flatten(getByTestId('facet-strip').props.style);
+
+      expect(style.backgroundColor).toBeUndefined();
+      expect(style.borderBottomWidth).toBeUndefined();
     });
 
     it('summarises several values as the first name and "+N"', async () => {
@@ -247,6 +259,45 @@ describe('FacetStrip', () => {
     it('does not let the drawn pill take touches', async () => {
       const { getByTestId } = await renderStrip();
       expect(getByTestId('facet-chip-period-pill').props.pointerEvents).toBe('none');
+    });
+  });
+
+  describe('Swipe priority', () => {
+    it('gives the strip scroll priority over the screen-swipe gesture', async () => {
+      const swipeGesture = { __id: 'swipe' };
+      Gesture.Native.mockClear();
+
+      await render(
+        <SwipeNavigationGestureProvider value={swipeGesture}>
+          <FacetStrip
+            searchState={BLANK}
+            onOpenFacet={jest.fn()}
+            onClearFacet={jest.fn()}
+            colors={colors}
+            t={t}
+            language="en"
+          />
+        </SwipeNavigationGestureProvider>,
+      );
+
+      // The native scroll must block the screen-swipe Pan, so a sideways drag
+      // anywhere on the strip scrolls it instead of switching screens.
+      expect(Gesture.Native).toHaveBeenCalled();
+      const nativeInstance = Gesture.Native.mock.results[0].value;
+      expect(nativeInstance.blocksExternalGesture).toHaveBeenCalledWith(swipeGesture);
+    });
+
+    it('renders without a swipe gesture provider', async () => {
+      const { getByTestId } = await renderStrip();
+      expect(getByTestId('facet-strip')).toBeTruthy();
+    });
+
+    it('keeps chips tappable inside the gesture-wrapped scroll view', async () => {
+      const onOpenFacet = jest.fn();
+      const { getByTestId } = await renderStrip(BLANK, { onOpenFacet });
+
+      await fireEvent.press(getByTestId('facet-chip-period-open'));
+      expect(onOpenFacet).toHaveBeenCalledWith('period');
     });
   });
 });
