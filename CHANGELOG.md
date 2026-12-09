@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.328.2](https://github.com/heywood8/money-tracker/compare/penny-v0.328.1...penny-v0.328.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **search:** let the facet strip scroll instead of switching tabs ([#1957](https://github.com/heywood8/money-tracker/issues/1957)) ([47c0c7b](https://github.com/heywood8/money-tracker/commit/47c0c7b715cccb8842dbf4698555b3328c501af6))
+
 ## [0.328.1](https://github.com/heywood8/money-tracker/compare/penny-v0.328.0...penny-v0.328.1) (2026-12-09)
 
 
