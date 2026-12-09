@@ -85,15 +85,27 @@ internal class SelfUpdateInstaller(private val context: Context) {
     return apk
   }
 
+  // The ids of the sessions Penny still has open, as PackageInstaller lists them.
+  fun openSessionIds(): List<Int> = packageManager.packageInstaller.mySessions.map { it.sessionId }
+
   // Abandons every session Penny owns, calling [onAbandoned] for each. Sessions are only ever
   // Penny's own self-update, so nothing else can be hit. A session that is still listed here
   // never reported (or is waiting on a confirmation screen nobody can see any more); keeping
   // it would only make the next one conflict with it, and refusing the user's tap for it would
   // last until Android drops it on its own. Throws [OpenSessionException] when Android will not
   // let go of one: that session really is busy, and a second one would race it.
-  fun abandonOpenSessions(onAbandoned: (Int) -> Unit) {
+  //
+  // A session [isRecent] is left alone and refused instead, before anything is abandoned: it was
+  // just committed, so Android may be installing it or showing its confirmation to a user who has
+  // just tapped. Android's SessionInfo has no creation time on the API levels Penny supports
+  // (getCreatedMillis is API 34+), so the caller keeps its own commit times.
+  fun abandonOpenSessions(isRecent: (Int) -> Boolean, onAbandoned: (Int) -> Unit) {
     val installer = packageManager.packageInstaller
-    for (info in installer.mySessions) {
+    val open = installer.mySessions
+    open.firstOrNull { isRecent(it.sessionId) }?.let {
+      throw OpenSessionException("Session ${it.sessionId} was committed moments ago")
+    }
+    for (info in open) {
       val id = info.sessionId
       // Logged so a field report can tell a replaced session from one whose status was lost.
       Log.i("PennyInstaller", "abandoning open session $id (active=${info.isActive}, progress=${info.progress})")

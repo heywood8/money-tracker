@@ -3,6 +3,7 @@ package expo.modules.pennyinstaller
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import expo.modules.kotlin.exception.Exceptions
@@ -26,10 +27,20 @@ class PennyInstallerModule : Module() {
   // remembered session whose status was lost kept refusing every tap for minutes.
   private val staging = AtomicBoolean(false)
 
+  // When this process committed each session (SystemClock.elapsedRealtime). Android's own
+  // SessionInfo has no creation time before API 34, so this is what tells a session committed
+  // moments ago, which a second tap must not abandon, from one that has been silent for long.
+  // A session this process never committed (an earlier run's) is not in here and counts as old.
+  private val committedAt = ConcurrentHashMap<Int, Long>()
+
+  private fun isRecent(sessionId: Int): Boolean =
+    committedAt[sessionId]?.let { SystemClock.elapsedRealtime() - it < RECENT_SESSION_MS } ?: false
+
   // The first status of a session settles its promise. Any later one (how Android's own
   // confirmation ended, a status after the JS side stopped waiting) goes out as an event.
   private val statusListener = InstallStatusListener { sessionId, status, message ->
     val body = statusBody(sessionId, status, message)
+    if (status != "pending_user_action") committedAt.remove(sessionId)
     val waiting = pending.remove(sessionId)
     if (waiting != null) {
       waiting.resolve(body)
@@ -51,6 +62,7 @@ class PennyInstallerModule : Module() {
       InstallStatusBus.unregister(statusListener)
       val abandoned = pending.values.toList()
       pending.clear()
+      committedAt.clear()
       abandoned.forEach {
         it.reject(CodedException("ERR_INSTALLER_GONE", "The app reloaded before the install reported back", null))
       }
@@ -70,10 +82,11 @@ class PennyInstallerModule : Module() {
       )
     }
 
-    // True while an install is being staged, which is what makes `install` refuse. The JS side
-    // asks before it takes a backup, so a refused tap does not cost one.
+    // True when `install` would refuse: an install is being staged, or a session was committed
+    // moments ago and may be installing. The JS side asks before it takes a backup, so a refused
+    // tap does not cost one.
     Function("isInstallBusy") {
-      staging.get()
+      staging.get() || SelfUpdateInstaller(context).openSessionIds().any { isRecent(it) }
     }
 
     // Resolves with { sessionId, status, message } once Android reports on the session:
@@ -95,9 +108,11 @@ class PennyInstallerModule : Module() {
         // A session of ours that is still open at this point never ended: its status was lost
         // (the result activity could not start while Penny was in the background), or it is a
         // confirmation screen nobody sees any more. The user tapping Install again is the answer
-        // to both, so it is replaced instead of refusing the tap.
+        // to both, so it is replaced instead of refusing the tap, unless it was committed only
+        // moments ago (RECENT_SESSION_MS): Android may be installing it right now.
         try {
-          installer.abandonOpenSessions { id ->
+          installer.abandonOpenSessions({ id -> isRecent(id) }) { id ->
+            committedAt.remove(id)
             pending.remove(id)?.resolve(statusBody(id, "superseded", "A newer install replaced this one"))
           }
         } catch (error: OpenSessionException) {
@@ -105,10 +120,12 @@ class PennyInstallerModule : Module() {
         }
         var sessionId: Int? = null
         try {
-          installer.stageAndCommit(apk) { id ->
+          val committed = installer.stageAndCommit(apk) { id ->
             sessionId = id
             pending[id] = promise
           }
+          // Stamped at the commit, not at the creation: copying the APK in is not part of the grace.
+          if (pending.containsKey(committed)) committedAt[committed] = SystemClock.elapsedRealtime()
         } catch (error: Exception) {
           sessionId?.let { pending.remove(it) }
           throw CodedException("ERR_INSTALL_STAGING_FAILED", "Could not hand the APK to Android: ${error.message}", error)
@@ -127,3 +144,5 @@ private fun statusBody(sessionId: Int, status: String, message: String?) = Bundl
 }
 
 private const val STATUS_EVENT = "onInstallStatus"
+// A session younger than this is not abandoned by a second tap; it is refused instead.
+private const val RECENT_SESSION_MS = 5_000L
