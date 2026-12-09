@@ -842,5 +842,8 @@
   "widget_forecast_load_failed": "Impossible de charger vos comptes",
   "widget_forecast_add_to_home": "Ajouter le widget de prévision de solde",
   "widget_forecast_add_hint": "Le solde de chaque compte en fin de mois au rythme de dépenses actuel",
-  "nav_report_sent": "Rapport de navigation envoyé"
+  "nav_report_sent": "Rapport de navigation envoyé",
+  "operations_empty_title": "Rien ici pour l'instant",
+  "operations_empty_message": "Ajoute ta première dépense, je m'occupe des calculs.",
+  "operations_empty_action": "Ajouter une opération"
 }

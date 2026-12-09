@@ -842,5 +842,8 @@
   "widget_forecast_load_failed": "Não foi possível carregar suas contas",
   "widget_forecast_add_to_home": "Adicionar widget de previsão de saldo",
   "widget_forecast_add_hint": "O saldo de cada conta no fim do mês no ritmo de gastos atual",
-  "nav_report_sent": "Relatório de navegação enviado"
+  "nav_report_sent": "Relatório de navegação enviado",
+  "operations_empty_title": "Ainda não há nada aqui",
+  "operations_empty_message": "Adicione a sua primeira despesa e eu faço as contas.",
+  "operations_empty_action": "Adicionar operação"
 }

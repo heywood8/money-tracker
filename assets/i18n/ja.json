@@ -842,5 +842,8 @@
   "widget_forecast_load_failed": "口座を読み込めませんでした",
   "widget_forecast_add_to_home": "残高予測ウィジェットを追加",
   "widget_forecast_add_hint": "今の支出ペースでの各口座の月末残高",
-  "nav_report_sent": "ナビゲーションレポートを送信しました"
+  "nav_report_sent": "ナビゲーションレポートを送信しました",
+  "operations_empty_title": "ここはまだ空っぽです",
+  "operations_empty_message": "最初の支出を追加してね。計算は私に任せて。",
+  "operations_empty_action": "取引を追加"
 }

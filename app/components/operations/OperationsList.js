@@ -81,6 +81,8 @@ const OperationsList = forwardRef(({
   pendingSuggestions = NO_SUGGESTIONS,
   onApplySuggestion = NOOP,
   onDismissSuggestion = NOOP,
+  firstRun = false,
+  onAddFirstOperation = null,
 }, ref) => {
 
   // Format date label for the separator header. Shared with the quick-add date
@@ -142,6 +144,10 @@ const OperationsList = forwardRef(({
   // still running with no rows yet, or the reference data has not arrived (see
   // `sections` below, which withholds the rows for the latter).
   const showPlaceholder = initialLoading || referenceDataLoading;
+
+  // The ledger is empty, not merely this search (see OperationsScreen). Only the
+  // empty branch below ever reads it, so a stray `true` beside real rows is inert.
+  const showFirstRun = firstRun && !showPlaceholder;
 
   // Handle end reached for lazy loading.
   //
@@ -426,6 +432,18 @@ const OperationsList = forwardRef(({
       ListEmptyComponent={
         showPlaceholder ? (
           <OperationsListPlaceholder colors={colors} t={t} />
+        ) : showFirstRun ? (
+          <EmptyState
+            testID="operations-first-run"
+            mascot
+            title={t('operations_empty_title')}
+            message={t('operations_empty_message')}
+            action={onAddFirstOperation ? {
+              label: t('operations_empty_action'),
+              onPress: onAddFirstOperation,
+              testID: 'operations-first-run-add',
+            } : undefined}
+          />
         ) : (
           <EmptyState
             icon="cash-multiple"
@@ -439,7 +457,7 @@ const OperationsList = forwardRef(({
         showPlaceholder
           ? styles.listContent
           : sections.length === 0
-            ? styles.emptyList
+            ? (showFirstRun ? styles.firstRunList : styles.emptyList)
             : styles.listContent
       }
       onScroll={onScroll}
@@ -501,6 +519,11 @@ OperationsList.propTypes = {
   pendingSuggestions: PropTypes.arrayOf(PropTypes.string),
   onApplySuggestion: PropTypes.func,
   onDismissSuggestion: PropTypes.func,
+  // The user has no operations at all (as opposed to none matching a search):
+  // the empty state is Penny's welcome instead of the plain message.
+  firstRun: PropTypes.bool,
+  // Present only while the welcome should offer a button; absent, it is text only.
+  onAddFirstOperation: PropTypes.func,
 };
 
 // Wrapped in memo so a parent re-render with unchanged props skips re-rendering
@@ -536,6 +559,14 @@ const styles = StyleSheet.create({
   },
   emptyList: {
     flex: 1,
+  },
+  // Not `flex: 1` like emptyList: the welcome is taller than the plain message,
+  // and beside the pinned quick-add form it can be taller than what the form
+  // leaves, so the content has to be able to grow past the viewport and scroll.
+  // The bottom padding keeps the button clear of the floating tab bar.
+  firstRunList: {
+    flexGrow: 1,
+    paddingBottom: 180,
   },
   groupContainer: {},
   itemWrapper: {

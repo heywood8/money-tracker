@@ -669,6 +669,9 @@ jest.mock('react-native-svg', () => ({
   Path: 'Path',
   G: 'G',
   Text: 'Text',
+  Defs: 'Defs',
+  LinearGradient: 'LinearGradient',
+  Stop: 'Stop',
 }));
 
 // Mock ViewConfigIgnore to avoid Flow syntax issues

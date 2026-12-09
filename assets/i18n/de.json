@@ -842,5 +842,8 @@
   "widget_forecast_load_failed": "Ihre Konten konnten nicht geladen werden",
   "widget_forecast_add_to_home": "Saldoprognose-Widget hinzufügen",
   "widget_forecast_add_hint": "Der Saldo jedes Kontos am Monatsende bei den aktuellen Ausgaben",
-  "nav_report_sent": "Navigationsbericht gesendet"
+  "nav_report_sent": "Navigationsbericht gesendet",
+  "operations_empty_title": "Hier ist noch nichts",
+  "operations_empty_message": "Trag deine erste Ausgabe ein, das Rechnen übernehme ich.",
+  "operations_empty_action": "Vorgang hinzufügen"
 }

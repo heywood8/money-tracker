@@ -842,5 +842,8 @@
   "widget_forecast_load_failed": "Չհաջողվեց բեռնել հաշիվները",
   "widget_forecast_add_to_home": "Ավելացնել մնացորդի կանխատեսման վիջեթ",
   "widget_forecast_add_hint": "Յուրաքանչյուր հաշվի մնացորդը ամսվա վերջին՝ ներկայիս ծախսերի տեմպով",
-  "nav_report_sent": "Նավիգացիայի հաշվետվությունն ուղարկված է"
+  "nav_report_sent": "Նավիգացիայի հաշվետվությունն ուղարկված է",
+  "operations_empty_title": "Այստեղ դեռ ոչինչ չկա",
+  "operations_empty_message": "Ավելացրու քո առաջին ծախսը, մնացածը ես կհաշվեմ։",
+  "operations_empty_action": "Ավելացնել գործարք"
 }

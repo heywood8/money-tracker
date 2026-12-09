@@ -7,7 +7,7 @@
  */
 
 import React from 'react';
-import { render, act } from '@testing-library/react-native';
+import { render, act, fireEvent } from '@testing-library/react-native';
 import { ActivityIndicator } from 'react-native';
 import OperationsList from '../../../app/components/operations/OperationsList';
 import { HEIGHTS, BORDER_RADIUS, SPACING } from '../../../app/styles/designTokens';
@@ -156,6 +156,63 @@ describe('OperationsList', () => {
       const { sp } = await getSectionListProps({ initialLoading: false });
       const { getByText } = await render(sp.ListEmptyComponent);
       expect(getByText('no_operations')).toBeTruthy();
+    });
+  });
+
+  // ── firstRun: the user has no operations at all ─────────────────────────────
+
+  describe('firstRun prop', () => {
+    it('shows Penny, the title and the message instead of the plain message', async () => {
+      const { sp } = await getSectionListProps({ firstRun: true });
+      const { getByTestId, getByText, queryByText } = await render(sp.ListEmptyComponent);
+
+      expect(getByTestId('operations-first-run-mascot', { includeHiddenElements: true })).toBeTruthy();
+      expect(getByText('operations_empty_title')).toBeTruthy();
+      expect(getByText('operations_empty_message')).toBeTruthy();
+      expect(queryByText('no_operations')).toBeNull();
+    });
+
+    it('offers the add button when the host hands one over, and it calls the host', async () => {
+      const onAddFirstOperation = jest.fn();
+      const { sp } = await getSectionListProps({ firstRun: true, onAddFirstOperation });
+      const { getByTestId, getByText } = await render(sp.ListEmptyComponent);
+
+      expect(getByText('operations_empty_action')).toBeTruthy();
+      fireEvent.press(getByTestId('operations-first-run-add'));
+      expect(onAddFirstOperation).toHaveBeenCalledTimes(1);
+    });
+
+    it('has no button when the host hands none over', async () => {
+      const { sp } = await getSectionListProps({ firstRun: true });
+      const { queryByTestId } = await render(sp.ListEmptyComponent);
+
+      expect(queryByTestId('operations-first-run-add')).toBeNull();
+    });
+
+    it('keeps the plain message, with no mascot and no button, when it is off', async () => {
+      const { sp } = await getSectionListProps({ firstRun: false, onAddFirstOperation: jest.fn() });
+      const { getByText, queryByTestId } = await render(sp.ListEmptyComponent);
+
+      expect(getByText('no_operations')).toBeTruthy();
+      expect(queryByTestId('operations-first-run-mascot', { includeHiddenElements: true })).toBeNull();
+      expect(queryByTestId('operations-first-run-add')).toBeNull();
+    });
+
+    it('shows the skeleton, not the welcome, while loading', async () => {
+      const { sp } = await getSectionListProps({ firstRun: true, initialLoading: true });
+      const { getByTestId, queryByTestId } = await render(sp.ListEmptyComponent);
+
+      expect(getByTestId('operations-list-placeholder')).toBeTruthy();
+      expect(queryByTestId('operations-first-run-mascot', { includeHiddenElements: true })).toBeNull();
+    });
+
+    it('lets the welcome grow past the viewport instead of pinning it to one screen', async () => {
+      const { StyleSheet } = require('react-native');
+      const { sp } = await getSectionListProps({ firstRun: true });
+      const style = StyleSheet.flatten(sp.contentContainerStyle);
+
+      expect(style.flexGrow).toBe(1);
+      expect(style.flex).toBeUndefined();
     });
   });
 
