@@ -305,6 +305,22 @@ describe('UpdateDownloadContext', () => {
       expect(result.current.isUpdateReady).toBe(true);
     });
 
+    it('proceeds on the next tap once the preflight stops refusing', async () => {
+      const { installApk, backupBeforeUpdate, preflightInstall } = require('../../app/services/AppUpdateService');
+      preflightInstall
+        .mockRejectedValueOnce(Object.assign(new Error('busy'), { code: 'update_in_progress' }))
+        .mockResolvedValue(undefined);
+      const { result } = await renderHook(() => useUpdateDownload(), { wrapper });
+
+      await act(async () => { await result.current.startDownload('https://example.com/penny.apk'); });
+      await act(async () => { await result.current.installReadyUpdate(); });
+      expect(backupBeforeUpdate).not.toHaveBeenCalled();
+
+      await act(async () => { await result.current.installReadyUpdate(); });
+      expect(backupBeforeUpdate).toHaveBeenCalledTimes(1);
+      expect(installApk).toHaveBeenCalledWith(APK, { silent: true });
+    });
+
     it('asks before it backs up, and backs up only when the answer is yes', async () => {
       const { backupBeforeUpdate, preflightInstall } = require('../../app/services/AppUpdateService');
       const order = [];
