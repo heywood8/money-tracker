@@ -4,7 +4,9 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import { useSwipeNavigationGesture } from '../../contexts/SwipeNavigationContext';
-import { HEIGHTS, HORIZONTAL_PADDING, ICON_SIZE, SPACING } from '../../styles/designTokens';
+import {
+  FACET_STRIP_PADDING, HEIGHTS, HORIZONTAL_PADDING, ICON_SIZE, PILL_BORDER_ALPHA, PILL_SURFACE_ALPHA, SPACING,
+} from '../../styles/designTokens';
 import { formatLocalDate } from '../../utils/dateUtils';
 import { CHIP, CHIP_TEXT } from '../../styles/componentStyles';
 import { withAlpha, selectionTint } from '../../utils/colorUtils';
@@ -17,8 +19,6 @@ import * as haptics from '../../services/haptics';
 // past its parent's bounds. The drawn pill sits behind the touchable parts.
 const CHIP_HEIGHT = 36;
 const TARGET = HEIGHTS.buttonCompact;
-// Above and below the chips; part of the strip's measured height.
-export const STRIP_PADDING = SPACING.sm;
 
 /**
  * The facet chips under the open search field. Pure: it renders the chips from
@@ -50,8 +50,8 @@ const FacetStrip = ({
   // The strip floats over the list like the search pill above it, so an empty
   // chip is drawn with the pill's own translucent surface and border (SearchBar);
   // a chip holding a value is opaque enough to read over list text.
-  const plainBackground = withAlpha(colors.surface, 0.87);
-  const plainBorder = withAlpha(colors.border, 0.5);
+  const plainBackground = withAlpha(colors.surface, PILL_SURFACE_ALPHA);
+  const plainBorder = withAlpha(colors.border, PILL_BORDER_ALPHA);
   const selectedBackground = selectionTint(colors.primary, colors.surface);
 
   // The screen-swipe Pan wins a sideways drag unless the strip's native scroll
@@ -134,7 +134,7 @@ const FacetStrip = ({
                 <Pressable
                   testID={`facet-chip-${key}-clear`}
                   onPress={() => {
-                  // Dropping a facet is the other half of choosing it.
+                    // Dropping a facet is the other half of choosing it.
                     haptics.selection();
                     onClearFacet(key);
                   }}
@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: HORIZONTAL_PADDING,
     // Part of the grab area: the ScrollView owns the drag, so a touch on this
     // padding scrolls the strip. FacetStripReveal's fallback height follows it.
-    paddingVertical: STRIP_PADDING,
+    paddingVertical: FACET_STRIP_PADDING,
   },
   more: {
     flexShrink: 0,

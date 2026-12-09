@@ -4,6 +4,7 @@ import { Gesture } from 'react-native-gesture-handler';
 import FacetStrip from '../../../app/components/search/FacetStrip';
 import { SwipeNavigationGestureProvider } from '../../../app/contexts/SwipeNavigationContext';
 import { withAlpha } from '../../../app/utils/colorUtils';
+import { PILL_BORDER_ALPHA, PILL_SURFACE_ALPHA } from '../../../app/styles/designTokens';
 import { resolvePeriodPreset } from '../../../app/utils/periodPresets';
 
 jest.mock('../../../app/services/haptics', () => ({
@@ -111,8 +112,8 @@ describe('FacetStrip', () => {
 
       expect(flat('facet-chip-category-pill').borderColor).toBe(colors.primary);
       // An empty chip wears the search pill's translucent surface and border.
-      expect(flat('facet-chip-period-pill').borderColor).toBe(withAlpha(colors.border, 0.5));
-      expect(flat('facet-chip-period-pill').backgroundColor).toBe(withAlpha(colors.surface, 0.87));
+      expect(flat('facet-chip-period-pill').borderColor).toBe(withAlpha(colors.border, PILL_BORDER_ALPHA));
+      expect(flat('facet-chip-period-pill').backgroundColor).toBe(withAlpha(colors.surface, PILL_SURFACE_ALPHA));
     });
 
     it('floats over the list: no background and no border of its own', async () => {

@@ -590,8 +590,9 @@ const FacetSheet = ({
       onCancel={onClose}
       title={visible ? t(TITLE_KEYS[facet]) : ''}
       footer={renderFooter}
+      footerDivider="auto"
     >
-      <View style={styles.body}>{body}</View>
+      <View testID="facet-sheet-body" style={styles.body}>{body}</View>
     </ModalShell>
   );
 };

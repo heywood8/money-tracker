@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { Text, StyleSheet } from 'react-native';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import ModalShell from '../../app/components/ModalShell';
 import { __setReduceMotionForTests } from '../../app/utils/reducedMotion';
@@ -52,21 +52,60 @@ describe('ModalShell footer', () => {
     expect(queryByText('save')).toBeNull();
   });
 
-  it('draws no divider above a custom footer, but keeps it above Cancel / Save', async () => {
-    const { StyleSheet } = require('react-native');
-    const topWidth = (node) => {
-      let el = node;
-      // The row is the nearest ancestor that carries the border rule.
-      while (el && StyleSheet.flatten(el.props.style)?.borderTopWidth === undefined) el = el.parent;
-      return StyleSheet.flatten(el.props.style).borderTopWidth;
+  describe('divider above the footer', () => {
+    const LINE = '#ddd'; // colors.border in the mock above
+    const lineColor = (utils, testID) => {
+      const style = StyleSheet.flatten(utils.getByTestId(testID).props.style);
+      return style.borderTopColor;
+    };
+    // Sizes the scroll area and its content the way the native side reports them.
+    const measure = async (utils, { viewport, content }) => {
+      const scroll = utils.getByTestId('modal-shell-scroll');
+      await fireEvent(scroll, 'layout', { nativeEvent: { layout: { height: viewport } } });
+      await fireEvent(scroll, 'contentSizeChange', 300, content);
     };
 
-    const custom = await setup({ footer: <Text>custom footer</Text> });
-    expect(topWidth(custom.getByText('custom footer'))).toBe(0);
-    await custom.unmount();
+    it('keeps the line above Cancel / Save', async () => {
+      const utils = await setup({ onSave: jest.fn() });
+      expect(lineColor(utils, 'modal-shell-actions')).toBe(LINE);
+    });
 
-    const standard = await setup({ onSave: jest.fn() });
-    expect(topWidth(standard.getByText('cancel'))).toBe(1);
+    it('draws the line above a custom footer by default', async () => {
+      const utils = await setup({ footer: <Text>custom footer</Text> });
+      expect(lineColor(utils, 'modal-shell-footer')).toBe(LINE);
+    });
+
+    it('draws no line when footerDivider is false', async () => {
+      const utils = await setup({ footer: <Text>custom footer</Text>, footerDivider: false });
+      expect(lineColor(utils, 'modal-shell-footer')).toBe('transparent');
+    });
+
+    it('with footerDivider="auto", draws no line while the body fits', async () => {
+      const utils = await setup({ footer: <Text>custom footer</Text>, footerDivider: 'auto' });
+      expect(lineColor(utils, 'modal-shell-footer')).toBe('transparent');
+
+      await measure(utils, { viewport: 300, content: 200 });
+      expect(lineColor(utils, 'modal-shell-footer')).toBe('transparent');
+    });
+
+    it('with footerDivider="auto", draws the line only while the body overflows', async () => {
+      const utils = await setup({ footer: <Text>custom footer</Text>, footerDivider: 'auto' });
+
+      await measure(utils, { viewport: 300, content: 600 });
+      expect(lineColor(utils, 'modal-shell-footer')).toBe(LINE);
+
+      await measure(utils, { viewport: 300, content: 250 });
+      expect(lineColor(utils, 'modal-shell-footer')).toBe('transparent');
+    });
+
+    it('keeps the line the same width either way, so showing it never resizes the body', async () => {
+      const utils = await setup({ footer: <Text>custom footer</Text>, footerDivider: 'auto' });
+      const width = () => StyleSheet.flatten(utils.getByTestId('modal-shell-footer').props.style).borderTopWidth;
+      const before = width();
+
+      await measure(utils, { viewport: 300, content: 600 });
+      expect(width()).toBe(before);
+    });
   });
 
   it('hands a function footer a dismiss that plays the exit and then calls onCancel', async () => {

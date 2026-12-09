@@ -1,5 +1,5 @@
 // app/components/ModalShell.js
-import React, { useRef, useEffect, useCallback } from 'react';
+import React, { useRef, useEffect, useCallback, useState } from 'react';
 import {
   View,
   Modal as RNModal,
@@ -95,11 +95,27 @@ export default function ModalShell({
   overlayPanel = null,
   onBackIntercept = null,
   footer = null,
+  footerDivider = true,
   children,
 }) {
   const { colors } = useThemeColors();
   const { t } = useLocalization();
   const insets = useSafeAreaInsets();
+
+  // Whether the body is taller than the room it has, i.e. it scrolls. Only read by
+  // `footerDivider="auto"`, which draws the line above a custom footer just while
+  // the content runs under it.
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [contentHeight, setContentHeight] = useState(0);
+  const handleScrollLayout = useCallback((event) => {
+    setViewportHeight(event.nativeEvent.layout.height);
+  }, []);
+  const handleContentSizeChange = useCallback((_width, height) => {
+    setContentHeight(height);
+  }, []);
+  const bodyOverflows = viewportHeight > 0 && contentHeight > viewportHeight + 1;
+  const showFooterDivider = footerDivider === 'auto' ? bodyOverflows : Boolean(footerDivider);
+  const footerLineColor = showFooterDivider ? colors.border : 'transparent';
 
   const screenHeight = Dimensions.get('window').height;
   // Start offscreen so the first render is invisible — eliminates open flicker
@@ -401,8 +417,11 @@ export default function ModalShell({
                 {/* Scrollable form content */}
                 <ScrollView
                   ref={scrollRef}
+                  testID="modal-shell-scroll"
                   style={styles.scroll}
                   contentContainerStyle={styles.scrollContent}
+                  onLayout={handleScrollLayout}
+                  onContentSizeChange={handleContentSizeChange}
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}
                 >
@@ -444,12 +463,21 @@ export default function ModalShell({
                     function footer is handed `dismiss`, which plays the same
                     slide-out as Cancel before calling `onCancel`. */}
                 {footer ? (
-                  <View style={[styles.actions, styles.footerActions, { paddingBottom: SPACING.md + insets.bottom }]}>
+                  <View
+                    testID="modal-shell-footer"
+                    style={[
+                      styles.actions,
+                      // The line keeps its 1 dp either way and only changes colour:
+                      // toggling its width would resize the body, and with it the
+                      // overflow that decides whether the line shows.
+                      { borderTopColor: footerLineColor, paddingBottom: SPACING.md + insets.bottom },
+                    ]}
+                  >
                     {typeof footer === 'function' ? footer(() => animateOut(onCancel)) : footer}
                   </View>
                 ) : (
                   // Cancel / Save (or full-width Cancel when onSave is absent)
-                  <View style={[styles.actions, { borderTopColor: colors.border, paddingBottom: SPACING.md + insets.bottom }]}>
+                  <View testID="modal-shell-actions" style={[styles.actions, { borderTopColor: colors.border, paddingBottom: SPACING.md + insets.bottom }]}>
                     <TouchableRipple
                       onPress={() => animateOut(onCancel)}
                       style={[
@@ -525,6 +553,10 @@ ModalShell.propTypes = {
   overlayPanel: PropTypes.node,
   onBackIntercept: PropTypes.func,
   footer: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
+  // The line above a custom `footer`: `true` always (the default, as above
+  // Cancel / Save), `false` never, `'auto'` only while the body overflows and
+  // scrolls under the footer.
+  footerDivider: PropTypes.oneOf([true, false, 'auto']),
   children: PropTypes.node.isRequired,
 };
 
@@ -584,11 +616,6 @@ const styles = StyleSheet.create({
     height: 4,
     marginBottom: SPACING.md,
     width: 44,
-  },
-  // A custom footer carries no divider: the line sat flush against the bottom of
-  // the scrolled body and cut off the border of the last input or button.
-  footerActions: {
-    borderTopWidth: 0,
   },
   fullWidthBtn: {
     flex: 1,
