@@ -580,6 +580,8 @@
   "undo": "Deshacer",
   "search_reset": "Búsqueda restablecida",
   "reset_all_filters": "Restablecer todos los filtros",
+  "exit_search": "Salir de la búsqueda",
+  "clear_text": "Borrar texto",
   "operation_added": "Operación añadida",
   "operation_deleted": "Operación eliminada",
   "loading_accounts": "Cargando cuentas...",

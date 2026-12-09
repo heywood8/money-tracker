@@ -2,7 +2,7 @@ import React from 'react';
 import { StyleSheet } from 'react-native';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import SearchBar from '../../../app/components/search/SearchBar';
-import { BORDER_RADIUS } from '../../../app/styles/designTokens';
+import { BORDER_RADIUS, SPACING } from '../../../app/styles/designTokens';
 
 describe('SearchBar', () => {
   const mockColors = {
@@ -102,12 +102,39 @@ describe('SearchBar', () => {
     expect(defaultProps.onToggleFilters).toHaveBeenCalled();
   });
 
-  it('calls onClose when close button pressed', async () => {
-    const { getByTestId } = await render(<SearchBar {...defaultProps} />);
+  describe('Exit and erase are distinct controls', () => {
+    it('exits through the back arrow and leaves the text alone', async () => {
+      const { getByTestId } = await render(<SearchBar {...defaultProps} searchText="taxi" />);
 
-    await fireEvent.press(getByTestId('close-search-button'));
+      await fireEvent.press(getByTestId('exit-search-button'));
 
-    expect(defaultProps.onClose).toHaveBeenCalled();
+      expect(defaultProps.onClose).toHaveBeenCalledTimes(1);
+      expect(defaultProps.onSearchTextChange).not.toHaveBeenCalled();
+    });
+
+    it('renders no Close control in the open field', async () => {
+      const { queryByTestId, queryByLabelText } = await render(<SearchBar {...defaultProps} />);
+
+      expect(queryByTestId('close-search-button')).toBeNull();
+      expect(queryByLabelText('close')).toBeNull();
+    });
+
+    it('clears only the text with the X in the field, without exiting', async () => {
+      const { getByTestId } = await render(<SearchBar {...defaultProps} searchText="taxi" />);
+
+      await fireEvent.press(getByTestId('clear-search-button'));
+
+      expect(defaultProps.onSearchTextChange).toHaveBeenCalledWith('');
+      expect(defaultProps.onClose).not.toHaveBeenCalled();
+      expect(defaultProps.onToggleFilters).not.toHaveBeenCalled();
+    });
+
+    it('names the controls for TalkBack', async () => {
+      const { getByLabelText } = await render(<SearchBar {...defaultProps} searchText="taxi" />);
+
+      expect(getByLabelText('exit_search')).toBeTruthy();
+      expect(getByLabelText('clear_text')).toBeTruthy();
+    });
   });
 
   it('shows filter count badge when filterCount > 0', async () => {
@@ -153,7 +180,7 @@ describe('SearchBar', () => {
       const views = container.queryAll(n => n.type === 'View');
       const buttonContainer = views.find(v => {
         const style = StyleSheet.flatten(v.props.style);
-        return style && style.width === 96;
+        return style && style.width === 44;
       });
 
       expect(buttonContainer).toBeDefined();
@@ -176,9 +203,9 @@ describe('SearchBar', () => {
       expect(button.props.hitSlop).toEqual({ top: 10, bottom: 10, left: 10, right: 10 });
     });
 
-    it('close button is centered and keeps a generous touch target', async () => {
+    it('back arrow is centered and keeps a generous touch target', async () => {
       const { getByTestId } = await render(<SearchBar {...defaultProps} />);
-      const button = getByTestId('close-search-button');
+      const button = getByTestId('exit-search-button');
 
       const buttonStyle = StyleSheet.flatten(button.props.style);
       expect(buttonStyle.width).toBe(44);
@@ -220,7 +247,7 @@ describe('SearchBar', () => {
 
       const containerStyle = StyleSheet.flatten(container.props.style);
       expect(containerStyle.flex).toBe(1);
-      expect(containerStyle.gap).toBe(12);
+      expect(containerStyle.gap).toBe(SPACING.xs);
     });
   });
 
@@ -284,7 +311,12 @@ describe('SearchBar', () => {
     // The Drive backup used to announce itself in a second pill floating above
     // this one. It now borrows the resting bar instead, which is why the status
     // replaces the search affordance rather than sitting beside it.
-    const statusProps = { ...defaultProps, collapsed: true, statusLabel: 'Uploading to Drive 2/3' };
+    const statusProps = {
+      ...defaultProps,
+      collapsed: true,
+      pillContent: 'status',
+      statusLabel: 'Uploading to Drive 2/3',
+    };
 
     it('shows the status line in place of the resting search affordance', async () => {
       const { getByTestId, getByText, queryByTestId } = await render(<SearchBar {...statusProps} />);
@@ -324,11 +356,102 @@ describe('SearchBar', () => {
       expect(getByTestId('search-bar-status')).toBeTruthy();
 
       await act(async () => {
-        rerender(<SearchBar {...statusProps} statusLabel={null} />);
+        rerender(<SearchBar {...statusProps} statusLabel={null} pillContent="plain" />);
       });
 
       expect(queryByTestId('search-bar-status')).toBeNull();
       expect(getByTestId('search-input-container')).toBeTruthy();
+    });
+
+    it('does not take a pill the host has given to the applied filters', async () => {
+      const { queryByTestId, getByText } = await render(
+        <SearchBar {...statusProps} pillContent="applied" appliedLabel="taxi · Transport" />,
+      );
+
+      expect(queryByTestId('search-bar-status')).toBeNull();
+      expect(getByText('taxi · Transport')).toBeTruthy();
+    });
+  });
+
+  describe('Collapsed pill', () => {
+    const collapsedProps = { ...defaultProps, collapsed: true };
+
+    it('shows the plain Search pill when nothing is applied', async () => {
+      const { getByText, queryByTestId } = await render(<SearchBar {...collapsedProps} />);
+
+      expect(getByText('search')).toBeTruthy();
+      expect(queryByTestId('search-bar-applied')).toBeNull();
+      expect(queryByTestId('reset-search-button')).toBeNull();
+    });
+
+    it('lists the applied filters with an X, tinted with the accent', async () => {
+      const { getByTestId } = await render(
+        <SearchBar {...collapsedProps} pillContent="applied" appliedLabel="taxi · November · Transport" />,
+      );
+
+      const label = getByTestId('search-applied-label');
+      expect(label).toHaveTextContent('taxi · November · Transport');
+      expect(label.props.numberOfLines).toBe(1);
+      expect(label.props.ellipsizeMode).toBe('tail');
+      expect(getByTestId('reset-search-button')).toBeTruthy();
+
+      const pillStyle = StyleSheet.flatten(getByTestId('search-pill').props.style);
+      expect(pillStyle.borderColor).toBe(mockColors.primary);
+      expect(pillStyle.backgroundColor).not.toMatch(/^#FFFFFF/i);
+    });
+
+    it('resets through the X without reopening search', async () => {
+      const onReset = jest.fn();
+      const onCollapsedPress = jest.fn();
+      const { getByTestId } = await render(
+        <SearchBar
+          {...collapsedProps}
+          pillContent="applied"
+          appliedLabel="taxi"
+          onReset={onReset}
+          onCollapsedPress={onCollapsedPress}
+        />,
+      );
+
+      await fireEvent.press(getByTestId('reset-search-button'));
+
+      expect(onReset).toHaveBeenCalledTimes(1);
+      expect(onCollapsedPress).not.toHaveBeenCalled();
+    });
+
+    it('reopens search when the pill is tapped outside the X', async () => {
+      const onReset = jest.fn();
+      const onCollapsedPress = jest.fn();
+      const { getByTestId } = await render(
+        <SearchBar
+          {...collapsedProps}
+          pillContent="applied"
+          appliedLabel="taxi"
+          onReset={onReset}
+          onCollapsedPress={onCollapsedPress}
+        />,
+      );
+
+      await fireEvent.press(getByTestId('search-input-container'));
+
+      expect(onCollapsedPress).toHaveBeenCalledTimes(1);
+      expect(onReset).not.toHaveBeenCalled();
+    });
+
+    it('names the X "Reset all filters" for TalkBack', async () => {
+      const { getByLabelText } = await render(
+        <SearchBar {...collapsedProps} pillContent="applied" appliedLabel="taxi" />,
+      );
+
+      expect(getByLabelText('reset_all_filters')).toBeTruthy();
+    });
+
+    it('is not in the applied style while search is open', async () => {
+      const { queryByTestId } = await render(
+        <SearchBar {...defaultProps} collapsed={false} pillContent="applied" appliedLabel="taxi" />,
+      );
+
+      expect(queryByTestId('search-bar-applied')).toBeNull();
     });
   });
 });

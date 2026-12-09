@@ -583,6 +583,8 @@
   "undo": "Undo",
   "search_reset": "Search reset",
   "reset_all_filters": "Reset all filters",
+  "exit_search": "Exit search",
+  "clear_text": "Clear text",
   "operation_added": "Operation added",
   "operation_deleted": "Operation deleted",
   "loading_accounts": "Loading accounts...",

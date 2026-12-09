@@ -580,6 +580,8 @@
   "undo": "Rückgängig",
   "search_reset": "Suche zurückgesetzt",
   "reset_all_filters": "Alle Filter zurücksetzen",
+  "exit_search": "Suche verlassen",
+  "clear_text": "Text löschen",
   "operation_added": "Vorgang hinzugefügt",
   "operation_deleted": "Vorgang gelöscht",
   "loading_accounts": "Konten werden geladen...",

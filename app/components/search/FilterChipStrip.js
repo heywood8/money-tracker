@@ -4,79 +4,18 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import { HORIZONTAL_PADDING } from '../../styles/designTokens';
 import { CHIP, CHIP_TEXT } from '../../styles/componentStyles';
-import { displayLabel } from '../../utils/labelUtils';
+import { getAppliedFilterParts } from '../../utils/appliedFilters';
 import * as haptics from '../../services/haptics';
 
-const formatDateLabel = (dateRange, language) => {
-  const { startDate, endDate } = dateRange;
-  // Parse "YYYY-MM-DD" as local time so the displayed day doesn't shift in
-  // timezones west of UTC (where new Date("YYYY-MM-DD") yields the previous day).
-  const fmt = (d) => {
-    if (!d) return '';
-    const [y, m, day] = d.split('-').map(Number);
-    if (!y || !m || !day) return '';
-    // The APP's language, not the device's — see OperationsList.formatDate.
-    return new Date(y, m - 1, day).toLocaleDateString(language || undefined, { month: 'short', day: 'numeric' });
-  };
-  if (startDate && endDate) return `${fmt(startDate)} – ${fmt(endDate)}`;
-  if (startDate) return `${fmt(startDate)} –`;
-  if (endDate) return `– ${fmt(endDate)}`;
-  return null;
-};
-
-const formatAmountLabel = (amountRange) => {
-  const { min, max } = amountRange;
-  if (min !== null && max !== null) return `${min} – ${max}`;
-  if (min !== null) return `> ${min}`;
-  if (max !== null) return `< ${max}`;
-  return null;
-};
-
 const FilterChipStrip = ({ searchState, onClearGroup, colors, t, language, getCategoryName = null }) => {
-  const chips = [];
-
-  if (searchState.text && searchState.text.trim().length > 0) {
-    const trimmed = searchState.text.trim();
-    const display = trimmed.length > 24 ? `${trimmed.slice(0, 24)}…` : trimmed;
-    chips.push({ key: 'text', label: `"${display}"` });
-  }
-
-  if (searchState.types.length > 0) {
-    const label =
-      searchState.types.length === 1
-        ? t(searchState.types[0])
-        : `${t('operation_type')}: ${searchState.types.length}`;
-    chips.push({ key: 'types', label });
-  }
-
-  if (searchState.dateRange.startDate || searchState.dateRange.endDate) {
-    chips.push({ key: 'dateRange', label: formatDateLabel(searchState.dateRange, language) });
-  }
-
-  if (searchState.amountRange.min !== null || searchState.amountRange.max !== null) {
-    chips.push({ key: 'amountRange', label: formatAmountLabel(searchState.amountRange) });
-  }
-
-  if (searchState.accountIds.length > 0) {
-    chips.push({ key: 'accountIds', label: `${t('accounts')}: ${searchState.accountIds.length}` });
-  }
-
-  // A single category is named, as a single label is; the name comes from the
-  // host, which holds the category tree (and its translations).
-  if (searchState.categoryIds && searchState.categoryIds.length > 0) {
-    const name = searchState.categoryIds.length === 1 && getCategoryName
-      ? getCategoryName(searchState.categoryIds[0])
-      : null;
-    const label = name || `${t('categories')}: ${searchState.categoryIds.length}`;
-    chips.push({ key: 'categoryIds', label });
-  }
-
-  if (searchState.labels && searchState.labels.length > 0) {
-    const label = searchState.labels.length === 1
-      ? displayLabel(searchState.labels[0])
-      : `${t('labels')}: ${searchState.labels.length}`;
-    chips.push({ key: 'labels', label });
-  }
+  // The wording is shared with the collapsed pill (see appliedFilters). A single
+  // category is named; the name comes from the host, which holds the category
+  // tree (and its translations).
+  const chips = getAppliedFilterParts(searchState, { t, language, getCategoryName }).map((part) => {
+    if (part.key !== 'text') return part;
+    const display = part.label.length > 24 ? `${part.label.slice(0, 24)}…` : part.label;
+    return { key: 'text', label: `"${display}"` };
+  });
 
   if (chips.length === 0) {
     return null;

@@ -580,6 +580,8 @@
   "undo": "실행 취소",
   "search_reset": "검색이 초기화되었습니다",
   "reset_all_filters": "모든 필터 초기화",
+  "exit_search": "검색 종료",
+  "clear_text": "텍스트 지우기",
   "operation_added": "거래가 추가되었습니다",
   "operation_deleted": "거래가 삭제되었습니다",
   "loading_accounts": "계정 불러오는 중...",

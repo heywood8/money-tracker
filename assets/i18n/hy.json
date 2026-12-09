@@ -580,6 +580,8 @@
   "undo": "Հետարկել",
   "search_reset": "Որոնումը վերականգնվեց",
   "reset_all_filters": "Վերականգնել բոլոր զտիչները",
+  "exit_search": "Դուրս գալ որոնումից",
+  "clear_text": "Մաքրել տեքստը",
   "operation_added": "Գործարքն ավելացվեց",
   "operation_deleted": "Գործարքը ջնջվեց",
   "loading_accounts": "Հաշիվների բեռնում...",

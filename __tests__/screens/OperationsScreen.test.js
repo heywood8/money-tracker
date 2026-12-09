@@ -5727,4 +5727,279 @@ describe('OperationsScreen - find by label or category', () => {
       expect(actions.updateSearchFilters).toHaveBeenCalledWith(second);
     });
   });
+
+  describe('Exit vs erase and the collapsed pill', () => {
+    const { BackHandler } = require('react-native');
+    const TAXI_IN_CAFE = { ...BLANK, text: 'taxi', categoryIds: ['cat-cafe'] };
+    let backSpy = null;
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.spyOn(Animated, 'timing').mockImplementation(() => ({
+        start: (cb) => { if (cb) cb({ finished: true }); },
+      }));
+    });
+
+    afterEach(() => {
+      Animated.timing.mockRestore();
+      jest.useRealTimers();
+      if (backSpy) backSpy.mockRestore();
+      backSpy = null;
+    });
+
+    // The handler the screen registers for system back while search is open.
+    const captureBackHandler = () => {
+      const handlers = [];
+      backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((name, handler) => {
+        if (name === 'hardwareBackPress') handlers.push(handler);
+        return { remove: jest.fn() };
+      });
+      return () => handlers[handlers.length - 1];
+    };
+
+    it('exits through the back arrow, keeping every filter', async () => {
+      const { search, actions } = setUp({
+        mode: 'open', searchState: TAXI_IN_CAFE, operations: [coffee('a', '4.20')],
+      });
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('exit-search-button')); });
+
+      expect(search.closeSearch).toHaveBeenCalledWith(true);
+      expect(actions.clearAllSearch).not.toHaveBeenCalled();
+      expect(actions.updateSearchFilters).not.toHaveBeenCalled();
+      expect(actions.setSearchText).not.toHaveBeenCalled();
+    });
+
+    it('exits with nothing applied to the plain resting pill', async () => {
+      const { search } = setUp({ mode: 'open' });
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('exit-search-button')); });
+
+      expect(search.closeSearch).toHaveBeenCalledWith(false);
+    });
+
+    it('exits on system back the same way, keeping every filter', async () => {
+      const currentHandler = captureBackHandler();
+      const { search, actions } = setUp({
+        mode: 'open', searchState: TAXI_IN_CAFE, operations: [coffee('a', '4.20')],
+      });
+      await render(<OperationsScreen />);
+
+      let handled;
+      await act(async () => { handled = currentHandler()(); });
+
+      expect(handled).toBe(true);
+      expect(search.closeSearch).toHaveBeenCalledWith(true);
+      expect(actions.clearAllSearch).not.toHaveBeenCalled();
+      expect(actions.updateSearchFilters).not.toHaveBeenCalled();
+    });
+
+    it('exits search on system back even with the filter panel unfolded', async () => {
+      const currentHandler = captureBackHandler();
+      const mocks = setUp({
+        mode: 'open', searchState: TAXI_IN_CAFE, operations: [coffee('a', '4.20')],
+      });
+      mocks.search.filtersExpanded = true;
+      await render(<OperationsScreen />);
+
+      await act(async () => { currentHandler()(); });
+
+      expect(mocks.search.closeSearch).toHaveBeenCalledWith(true);
+      expect(mocks.search.toggleFilters).not.toHaveBeenCalled();
+    });
+
+    it('clears only the text with the X in the field', async () => {
+      const { search, actions } = setUp({
+        mode: 'open', searchState: TAXI_IN_CAFE, operations: [coffee('a', '4.20')],
+      });
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('clear-search-button')); });
+
+      expect(actions.setSearchText).toHaveBeenCalledWith('');
+      expect(actions.clearAllSearch).not.toHaveBeenCalled();
+      expect(search.closeSearch).not.toHaveBeenCalled();
+    });
+
+    it('lists the applied text and facets on the collapsed pill', async () => {
+      setUp({ mode: 'collapsed', searchState: TAXI_IN_CAFE, operations: [coffee('a', '4.20')] });
+      const utils = await render(<OperationsScreen />);
+
+      expect(utils.getByTestId('search-applied-label')).toHaveTextContent('taxi · Cafe');
+    });
+
+    it('shows the plain Search pill when nothing is applied', async () => {
+      setUp({ mode: 'closed' });
+      const utils = await render(<OperationsScreen />);
+
+      expect(utils.queryByTestId('search-bar-applied')).toBeNull();
+      expect(utils.getByText('search')).toBeTruthy();
+    });
+
+    it('keeps the pill plain when the only text is spaces, rather than an empty accent pill', async () => {
+      setUp({ mode: 'collapsed', searchState: { ...BLANK, text: '   ' } });
+      const utils = await render(<OperationsScreen />);
+
+      expect(utils.queryByTestId('search-bar-applied')).toBeNull();
+      expect(utils.getByText('search')).toBeTruthy();
+    });
+
+    it('reopens search from the pill with the same state', async () => {
+      const { search, actions } = setUp({
+        mode: 'collapsed', searchState: TAXI_IN_CAFE, operations: [coffee('a', '4.20')],
+      });
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('search-input-container')); });
+
+      expect(search.reopenSearch).toHaveBeenCalledTimes(1);
+      expect(actions.clearAllSearch).not.toHaveBeenCalled();
+      expect(actions.updateSearchFilters).not.toHaveBeenCalled();
+    });
+
+    it('resets everything from the pill X and offers Undo', async () => {
+      const mocks = setUp({
+        mode: 'collapsed', searchState: TAXI_IN_CAFE, operations: [coffee('a', '4.20')],
+      });
+      // What the real contexts do: the search is cleared and the bar goes to rest.
+      mocks.actions.clearAllSearch.mockImplementation(() => {
+        mocks.search.searchMode = 'closed';
+        setUp({ searchState: BLANK, keep: mocks });
+      });
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('reset-search-button')); });
+
+      expect(mocks.actions.clearAllSearch).toHaveBeenCalledTimes(1);
+      expect(mocks.search.closeSearch).toHaveBeenCalledWith(false);
+      expect(utils.getByText('search_reset')).toBeTruthy();
+
+      await act(async () => { fireEvent.press(utils.getByLabelText('undo')); });
+
+      expect(mocks.actions.updateSearchFilters).toHaveBeenCalledWith(TAXI_IN_CAFE);
+      expect(mocks.search.setSearchMode).toHaveBeenCalledWith('collapsed');
+    });
+  });
+
+  describe('Drive backup status: pill or snackbar', () => {
+    const { useDriveBackup } = require('../../app/contexts/DriveBackupContext');
+    const TAXI = { ...BLANK, text: 'taxi' };
+
+    const runBackup = (state = {}) => {
+      const cancelBackup = jest.fn();
+      useDriveBackup.mockReturnValue({
+        isRunning: true,
+        progress: { phase: 'uploading', current: 2, total: 3 },
+        cancelling: false,
+        cancelBackup,
+        ...state,
+      });
+      return cancelBackup;
+    };
+    const STATUS = 'drive_backup_status_uploading 2/3';
+
+    beforeEach(() => {
+      jest.useFakeTimers();
+      jest.spyOn(Animated, 'timing').mockImplementation(() => ({
+        start: (cb) => { if (cb) cb({ finished: true }); },
+      }));
+    });
+
+    afterEach(() => {
+      Animated.timing.mockRestore();
+      jest.useRealTimers();
+      useDriveBackup.mockReturnValue({
+        isRunning: false, progress: null, cancelling: false, cancelBackup: jest.fn(),
+      });
+    });
+
+    it('takes the pill when search is closed and nothing is applied', async () => {
+      setUp({ mode: 'closed' });
+      runBackup();
+      const utils = await render(<OperationsScreen />);
+
+      expect(utils.getByTestId('search-bar-status')).toBeTruthy();
+      expect(utils.getByText(STATUS)).toBeTruthy();
+      expect(utils.queryByTestId('status-snackbar')).toBeNull();
+    });
+
+    it('goes to a snackbar while the pill lists applied filters', async () => {
+      setUp({ mode: 'collapsed', searchState: TAXI, operations: [coffee('a', '4.20')] });
+      runBackup();
+      const utils = await render(<OperationsScreen />);
+
+      expect(utils.queryByTestId('search-bar-status')).toBeNull();
+      expect(utils.getByTestId('search-applied-label')).toHaveTextContent('taxi');
+      expect(utils.getByTestId('status-snackbar-message')).toHaveTextContent(STATUS);
+    });
+
+    it('goes to a snackbar while search is open, even with nothing applied', async () => {
+      setUp({ mode: 'open' });
+      runBackup();
+      const utils = await render(<OperationsScreen />);
+
+      expect(utils.queryByTestId('search-bar-status')).toBeNull();
+      expect(utils.getByTestId('status-snackbar-message')).toHaveTextContent(STATUS);
+    });
+
+    it('cancels the backup from the snackbar exactly as from the pill', async () => {
+      setUp({ mode: 'collapsed', searchState: TAXI, operations: [coffee('a', '4.20')] });
+      const cancelBackup = runBackup();
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { fireEvent.press(utils.getByTestId('status-snackbar-cancel')); });
+
+      expect(cancelBackup).toHaveBeenCalledTimes(1);
+    });
+
+    it('is not auto-dismissed while the job has a status', async () => {
+      setUp({ mode: 'open' });
+      runBackup();
+      const utils = await render(<OperationsScreen />);
+
+      await act(async () => { jest.advanceTimersByTime(UNDO_DURATION_MS * 4); });
+
+      expect(utils.getByTestId('status-snackbar')).toBeTruthy();
+    });
+
+    it('goes when the job ends', async () => {
+      setUp({ mode: 'open' });
+      runBackup();
+      const utils = await render(<OperationsScreen />);
+      expect(utils.getByTestId('status-snackbar')).toBeTruthy();
+
+      useDriveBackup.mockReturnValue({
+        isRunning: false, progress: null, cancelling: false, cancelBackup: jest.fn(),
+      });
+      await utils.rerender(<OperationsScreen />);
+
+      await waitFor(() => expect(utils.queryByTestId('status-snackbar')).toBeNull());
+    });
+
+    it('lets an undo snackbar take precedence, then shows the status once it is gone', async () => {
+      const mocks = setUp({
+        mode: 'open', searchState: TAXI, operations: [coffee('a', '4.20')],
+      });
+      mocks.actions.clearAllSearch.mockImplementation(() => {
+        setUp({ searchState: BLANK, keep: mocks });
+      });
+      runBackup();
+      const utils = await render(<OperationsScreen />);
+      expect(utils.getByTestId('status-snackbar')).toBeTruthy();
+
+      // Reset from the card: the search stays open, so the status still has no
+      // pill to go to, and the undo bar claims the slot.
+      await act(async () => { fireEvent.press(utils.getByTestId('search-insight-reset')); });
+
+      expect(utils.getByTestId('undo-snackbar')).toBeTruthy();
+      expect(utils.queryByTestId('status-snackbar')).toBeNull();
+
+      await act(async () => { jest.advanceTimersByTime(UNDO_DURATION_MS + 2000); });
+
+      expect(utils.queryByTestId('undo-snackbar')).toBeNull();
+      expect(utils.getByTestId('status-snackbar')).toBeTruthy();
+    });
+  });
 });

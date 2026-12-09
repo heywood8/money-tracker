@@ -580,6 +580,8 @@
   "undo": "Annuler",
   "search_reset": "Recherche réinitialisée",
   "reset_all_filters": "Réinitialiser tous les filtres",
+  "exit_search": "Quitter la recherche",
+  "clear_text": "Effacer le texte",
   "operation_added": "Opération ajoutée",
   "operation_deleted": "Opération supprimée",
   "loading_accounts": "Chargement des comptes...",

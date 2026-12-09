@@ -18,7 +18,6 @@ const ExpandableFilters = ({
   t,
   language,
   isExpanded = true,
-  onCloseSearch = null,
 }) => {
   const [showStartDatePicker, setShowStartDatePicker] = useState(false);
   const [showEndDatePicker, setShowEndDatePicker] = useState(false);
@@ -311,35 +310,19 @@ const ExpandableFilters = ({
         </View>
       </ScrollView>
 
-      {/* Sticky footer: active-filter count on the left, close on the right so it
-          stays reachable at the bottom without stretching a thumb up to the
-          search pill. Resetting everything lives in the result card. */}
-      <View style={[styles.footer, { borderTopColor: colors.glassBorder }]}>
-        <View style={styles.footerCountWrap}>
-          {activeCount > 0 && (
-            <>
-              <Icon name="filter-variant" size={15} color={colors.mutedText} />
-              <Text style={[styles.footerCount, { color: colors.mutedText }]}>
-                {activeCount}
-              </Text>
-            </>
-          )}
+      {/* Sticky footer: the active-filter count. Leaving search is the arrow in
+          the field and resetting everything is the result card's button, so the
+          panel carries neither. */}
+      {activeCount > 0 && (
+        <View style={[styles.footer, { borderTopColor: colors.glassBorder }]}>
+          <View style={styles.footerCountWrap}>
+            <Icon name="filter-variant" size={15} color={colors.mutedText} />
+            <Text style={[styles.footerCount, { color: colors.mutedText }]}>
+              {activeCount}
+            </Text>
+          </View>
         </View>
-        <View style={styles.footerActions}>
-          {onCloseSearch && (
-            <TouchableOpacity
-              testID="close-search-footer-button"
-              style={styles.footerButton}
-              onPress={onCloseSearch}
-            >
-              <Icon name="close" size={16} color={colors.primary} />
-              <Text style={[styles.footerButtonText, { color: colors.primary }]}>
-                {t('close')}
-              </Text>
-            </TouchableOpacity>
-          )}
-        </View>
-      </View>
+      )}
 
       {/* Date Pickers */}
       {showStartDatePicker && (
@@ -395,7 +378,6 @@ ExpandableFilters.propTypes = {
   t: PropTypes.func.isRequired,
   language: PropTypes.string,
   isExpanded: PropTypes.bool,
-  onCloseSearch: PropTypes.func,
 };
 
 const styles = StyleSheet.create({
@@ -467,21 +449,6 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
     paddingHorizontal: 12,
     paddingTop: 10,
-  },
-  footerActions: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 18,
-  },
-  footerButton: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 6,
-    paddingVertical: 6,
-  },
-  footerButtonText: {
-    fontSize: FONT_SIZE.md,
-    fontWeight: '600',
   },
   footerCount: {
     fontSize: 13,
