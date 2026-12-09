@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.328.6](https://github.com/heywood8/money-tracker/compare/penny-v0.328.5...penny-v0.328.6) (2026-12-09)
+
+
+### Bug Fixes
+
+* **update:** keep commit stamps across reloads and close the stamp race ([#1966](https://github.com/heywood8/money-tracker/issues/1966)) ([d079b35](https://github.com/heywood8/money-tracker/commit/d079b35546f62cb8cc1b4d36ace780bba4d42ca8))
+
 ## [0.328.5](https://github.com/heywood8/money-tracker/compare/penny-v0.328.4...penny-v0.328.5) (2026-12-09)
 
 
