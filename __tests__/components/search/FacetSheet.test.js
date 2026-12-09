@@ -579,17 +579,43 @@ describe('FacetSheet', () => {
 
     it('resets at once, dropping taps that were still waiting', async () => {
       const onChange = jest.fn();
-      const { getByTestId } = await renderSheet('account', { onChange });
+      const { getByTestId } = await renderSheet('account', {
+        onChange,
+        searchState: { ...BLANK, accountIds: ['a1'] },
+      });
 
-      await act(async () => { fireEvent.press(getByTestId('facet-account-option-a1')); });
-      // The reset is available as soon as something is picked, before it is applied.
-      expect(getByTestId('facet-reset').props.accessibilityState.disabled).toBe(false);
+      await act(async () => { fireEvent.press(getByTestId('facet-account-option-a2')); });
       await act(async () => { fireEvent.press(getByTestId('facet-reset')); });
       await settle();
 
       expect(onChange).toHaveBeenCalledTimes(1);
       expect(onChange).toHaveBeenCalledWith({ accountIds: [] });
       expect(getByTestId('facet-account-option-a1').props.accessibilityState.checked).toBe(false);
+      expect(getByTestId('facet-account-option-a2').props.accessibilityState.checked).toBe(false);
+    });
+
+    it('offers reset as soon as something is picked, and tells the search nothing if it holds nothing', async () => {
+      const onChange = jest.fn();
+      const { getByTestId } = await renderSheet('account', { onChange });
+
+      await act(async () => { fireEvent.press(getByTestId('facet-account-option-a1')); });
+      expect(getByTestId('facet-reset').props.accessibilityState.disabled).toBe(false);
+      await act(async () => { fireEvent.press(getByTestId('facet-reset')); });
+      await settle();
+
+      expect(onChange).not.toHaveBeenCalled();
+      expect(getByTestId('facet-account-option-a1').props.accessibilityState.checked).toBe(false);
+    });
+
+    it('does not reload the search for taps that cancel each other out', async () => {
+      const onChange = jest.fn();
+      const { getByTestId } = await renderSheet('account', { onChange });
+
+      await act(async () => { fireEvent.press(getByTestId('facet-account-option-a1')); });
+      await act(async () => { fireEvent.press(getByTestId('facet-account-option-a1')); });
+      await settle();
+
+      expect(onChange).not.toHaveBeenCalled();
     });
 
     it('follows a change made outside the sheet (the chip\'s X)', async () => {
@@ -665,6 +691,30 @@ describe('FacetSheet', () => {
         expect(withTransfer.getByTestId('category-side-income').props.accessibilityState.selected).toBe(true);
       });
 
+      it('opens on the side of the picks when the Type facet does not decide', async () => {
+        const utils = await sheet({ searchState: { ...BLANK, categoryIds: ['salary'] } });
+
+        expect(utils.getByTestId('category-side-income').props.accessibilityState.selected).toBe(true);
+        expect(utils.getByTestId('facet-category-option-salary').props.accessibilityState.checked).toBe(true);
+      });
+
+      it('lets the Type facet decide over the picks', async () => {
+        const utils = await sheet({ searchState: { ...BLANK, types: ['expense'], categoryIds: ['salary'] } });
+        expect(utils.getByTestId('category-side-expense').props.accessibilityState.selected).toBe(true);
+      });
+
+      it('starts the other side at its top level, not inside the folder left behind', async () => {
+        const utils = await sheet();
+
+        await press(utils, 'facet-category-option-food');
+        expect(utils.getByTestId('facet-category-option-breadcrumb')).toBeTruthy();
+        await press(utils, 'category-side-income');
+
+        expect(utils.getByTestId('facet-category-option-salary')).toBeTruthy();
+        expect(utils.queryByTestId('facet-category-option-breadcrumb')).toBeNull();
+        expect(utils.queryByTestId('facet-category-option-back')).toBeNull();
+      });
+
       it('shows the other side on a tap, and a side with picks says how many', async () => {
         const utils = await sheet({ searchState: { ...BLANK, categoryIds: ['salary', 'bonus', 'cafe'] } });
         expect(utils.getByTestId('category-side-expense')).toHaveTextContent('expense · 1');
@@ -704,10 +754,17 @@ describe('FacetSheet', () => {
         await settle();
         expect(onChange).toHaveBeenLastCalledWith({ categoryIds: ['transport'] });
 
+      });
+
+      it('applies the removal of a category that was already applied', async () => {
+        const onChange = jest.fn();
+        const utils = await sheet({ onChange, searchState: { ...BLANK, categoryIds: ['transport'] } });
+
         await press(utils, 'facet-category-option-transport');
         expect(utils.getByTestId('facet-category-option-transport').props.accessibilityState.checked).toBe(false);
         await settle();
-        expect(onChange).toHaveBeenLastCalledWith({ categoryIds: [] });
+
+        expect(onChange).toHaveBeenCalledWith({ categoryIds: [] });
       });
 
       it('picks a folder as a whole from inside it, and keeps its place in the tree', async () => {

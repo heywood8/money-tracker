@@ -64,7 +64,10 @@ export const isFacetActive = (searchState, key) => {
  */
 export const parseAmountBound = (text) => {
   if (text === '' || text === '-' || text === '.' || text == null) return null;
-  const value = parseFloat(normalizeDecimalComma(String(text)));
+  const typed = String(text);
+  // A thousands group never follows a leading zero: "0,125" is 0.125, where
+  // normalizeDecimalComma alone would read it as 125.
+  const value = parseFloat(/^0,\d+$/.test(typed) ? typed.replace(',', '.') : normalizeDecimalComma(typed));
   if (isNaN(value) || value < 0) return null;
   return value;
 };

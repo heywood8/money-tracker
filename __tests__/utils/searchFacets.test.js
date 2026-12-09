@@ -87,6 +87,11 @@ describe('searchFacets', () => {
       expect(parseAmountBound('1,234,567')).toBe(1234567);
     });
 
+    it('reads a comma after a leading zero as a decimal point, whatever follows it', () => {
+      expect(parseAmountBound('0,125')).toBe(0.125);
+      expect(parseAmountBound('0,5')).toBe(0.5);
+    });
+
     it('takes the later separator as the decimal point when both appear', () => {
       expect(parseAmountBound('1,234.56')).toBe(1234.56);
       expect(parseAmountBound('1.234,56')).toBe(1234.56);

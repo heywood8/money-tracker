@@ -273,10 +273,17 @@ AmountBody.propTypes = {
 const SIDES = ['expense', 'income'];
 
 // The side the category switch opens on: the Type facet's side when it holds
-// exactly one of Expense / Income, otherwise Expense.
-const initialCategorySide = (types) => {
+// exactly one of Expense / Income. Otherwise the side of the first pick (a search
+// started from "Find by" on an income category must not open on an empty
+// Expense grid), and Expense when nothing is picked.
+const initialCategorySide = (types, selectedIds, categories) => {
   const sides = types.filter(type => SIDES.includes(type));
-  return sides.length === 1 ? sides[0] : 'expense';
+  if (sides.length === 1) return sides[0];
+  for (const id of selectedIds) {
+    const picked = categories.find(category => category.id === id)?.categoryType;
+    if (SIDES.includes(picked)) return picked;
+  }
+  return 'expense';
 };
 
 // Transfers have no category, so a Type facet holding only Transfer leaves nothing
@@ -284,7 +291,7 @@ const initialCategorySide = (types) => {
 const isTransferOnly = (types) => types.length > 0 && types.every(type => type === 'transfer');
 
 const CategoryBody = ({ categories, selectedIds, onToggle, types, colors, t }) => {
-  const [side, setSide] = useState(() => initialCategorySide(types));
+  const [side, setSide] = useState(() => initialCategorySide(types, selectedIds, categories));
   const [query, setQuery] = useState('');
   const optionStyle = useOptionStyle(colors);
 
@@ -350,7 +357,11 @@ const CategoryBody = ({ categories, selectedIds, onToggle, types, colors, t }) =
       )}
 
       <View style={styles.categoryGrid}>
+        {/* One grid per side: the grid keeps the folder it is standing in, and
+            carrying that folder over to the other side would show only its Back
+            and "whole category" chips. */}
         <CategoryGridSelector
+          key={side}
           categories={categories}
           categoryType={side}
           selectedCategoryIds={selectedIds}
@@ -394,12 +405,19 @@ const useDebouncedIds = (committed, apply) => {
   const timerRef = useRef(null);
   const applyRef = useRef(apply);
   applyRef.current = apply;
+  const committedRef = useRef(committed);
+  committedRef.current = committed;
 
   const flush = useCallback(() => {
     if (timerRef.current === null) return;
     clearTimeout(timerRef.current);
     timerRef.current = null;
-    applyRef.current(idsRef.current);
+    // Taps that cancelled each other out leave the search as it was: a reload for
+    // nothing would also blank the "Show N" count while it ran.
+    const picked = idsRef.current;
+    const applied = committedRef.current;
+    if (picked.length === applied.length && picked.every((id, index) => id === applied[index])) return;
+    applyRef.current(picked);
   }, []);
 
   const toggle = useCallback((id) => {
@@ -476,8 +494,10 @@ const FacetSheet = ({
     haptics.selection();
     if (facet === 'category') resetCategories();
     if (facet === 'account') resetAccounts();
-    onChange(FACET_CLEARS[facet]);
-  }, [facet, onChange, resetCategories, resetAccounts]);
+    // Taps not yet applied are dropped above; the search itself is only told when
+    // it holds something to clear.
+    if (isFacetActive(searchState, facet)) onChange(FACET_CLEARS[facet]);
+  }, [facet, onChange, searchState, resetCategories, resetAccounts]);
 
   let body = <View />;
   if (facet === 'period') {
