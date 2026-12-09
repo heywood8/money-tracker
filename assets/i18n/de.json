@@ -469,6 +469,8 @@
   "actions": "Aktionen",
   "trends": "Trends",
   "graphs_convert_currencies": "Andere Währungen umrechnen",
+  "net_worth_convert_hint_on": "Summe: alle Konten, zum aktuellen Kurs in {currency} umgerechnet",
+  "net_worth_convert_hint_off": "Summe: nur Konten in {currency}, ohne Umrechnung",
   "graphs_currencies_not_converted": "Einige Währungen nicht umgerechnet",
   "yearly_total": "Jahresgesamt",
   "last_12_months_total": "Letzte 12 Monate",

@@ -473,6 +473,8 @@
   "actions": "작업",
   "trends": "추세",
   "graphs_convert_currencies": "다른 통화 환산",
+  "net_worth_convert_hint_on": "합계: 모든 계좌, 현재 환율로 {currency} 환산",
+  "net_worth_convert_hint_off": "합계: {currency} 계좌만, 환산 없음",
   "graphs_currencies_not_converted": "일부 통화는 환산되지 않음",
   "yearly_total": "연간 합계",
   "last_12_months_total": "최근 12개월",

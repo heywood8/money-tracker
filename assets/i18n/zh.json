@@ -469,6 +469,8 @@
   "actions": "操作",
   "trends": "趋势",
   "graphs_convert_currencies": "换算其他货币",
+  "net_worth_convert_hint_on": "总额：所有账户，按当前汇率换算为 {currency}",
+  "net_worth_convert_hint_off": "总额：仅 {currency} 账户，不换算",
   "graphs_currencies_not_converted": "部分货币未换算",
   "yearly_total": "年度总计",
   "last_12_months_total": "过去12个月",

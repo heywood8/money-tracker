@@ -473,6 +473,8 @@
   "actions": "アクション",
   "trends": "トレンド",
   "graphs_convert_currencies": "他の通貨を換算",
+  "net_worth_convert_hint_on": "合計：全口座を現在のレートで {currency} に換算",
+  "net_worth_convert_hint_off": "合計：{currency} の口座のみ、換算なし",
   "graphs_currencies_not_converted": "一部の通貨は換算されていません",
   "yearly_total": "年間合計",
   "last_12_months_total": "過去12ヶ月",
