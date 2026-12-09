@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.328.5](https://github.com/heywood8/money-tracker/compare/penny-v0.328.4...penny-v0.328.5) (2026-12-09)
+
+
+### Bug Fixes
+
+* **update:** do not abandon an install session committed moments ago ([#1964](https://github.com/heywood8/money-tracker/issues/1964)) ([9e199f8](https://github.com/heywood8/money-tracker/commit/9e199f872a6b96a2f8e504bb12d17c5eb0d58873))
+
 ## [0.328.4](https://github.com/heywood8/money-tracker/compare/penny-v0.328.3...penny-v0.328.4) (2026-12-09)
 
 
