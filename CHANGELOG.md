@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.324.0](https://github.com/heywood8/money-tracker/compare/penny-v0.323.0...penny-v0.324.0) (2026-12-09)
+
+
+### Features
+
+* **search:** separate exit from erase and show applied filters on the collapsed pill ([#1945](https://github.com/heywood8/money-tracker/issues/1945)) ([77f1cbb](https://github.com/heywood8/money-tracker/commit/77f1cbb78e7263bb4dabd7627fe82a95ef50c75b))
+
 ## [0.323.0](https://github.com/heywood8/money-tracker/compare/penny-v0.322.0...penny-v0.323.0) (2026-12-09)
 
 
