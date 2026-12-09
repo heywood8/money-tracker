@@ -476,6 +476,8 @@
   "actions": "Действия",
   "trends": "Тренды",
   "graphs_convert_currencies": "Пересчитывать другие валюты",
+  "net_worth_convert_hint_on": "Итог: все счета, пересчитано в {currency} по текущему курсу",
+  "net_worth_convert_hint_off": "Итог: только счета в {currency}, без пересчёта",
   "graphs_currencies_not_converted": "Не пересчитаны валюты",
   "yearly_total": "Итого за год",
   "last_12_months_total": "За последние 12 месяцев",

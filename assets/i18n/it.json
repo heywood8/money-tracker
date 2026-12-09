@@ -473,6 +473,8 @@
   "actions": "Azioni",
   "trends": "Tendenze",
   "graphs_convert_currencies": "Converti altre valute",
+  "net_worth_convert_hint_on": "Totale: tutti i conti, convertiti in {currency} al cambio attuale",
+  "net_worth_convert_hint_off": "Totale: solo i conti in {currency}, senza conversione",
   "graphs_currencies_not_converted": "Alcune valute non convertite",
   "yearly_total": "Totale annuale",
   "last_12_months_total": "Ultimi 12 mesi",

@@ -1,6 +1,9 @@
 import React, { useState, useCallback, useMemo, memo, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, Keyboard, FlatList, TouchableOpacity, Pressable, Animated, Dimensions, ScrollView, Easing } from 'react-native';
+// ToastAndroid is intentional: this is an Android-only app, so the platform-split
+// lint rule doesn't apply here.
+// eslint-disable-next-line react-native/split-platform-components
+import { View, StyleSheet, Keyboard, FlatList, TouchableOpacity, Pressable, Animated, Dimensions, ScrollView, Easing, ToastAndroid } from 'react-native';
 import { makeModalStyles, modalSharedStyles } from '../styles/modalStyles';
 import { Text, TextInput as PaperTextInput, Button, Portal, Modal, TouchableRipple, Switch } from 'react-native-paper';
 import AddFAB from '../components/AddFAB';
@@ -58,6 +61,10 @@ const ROUNDING_MODE_OPTIONS = [
 // Static currency list is a module-level JSON import that never changes, so its
 // Object.entries() can be computed once and shared as a stable FlatList `data`.
 const CURRENCY_ENTRIES = Object.entries(currencies);
+
+// ToastAndroid.LONG shows for ~3.5 s; a second long press inside that window
+// would only queue a duplicate behind the visible one.
+const CONVERT_HINT_WINDOW_MS = 3500;
 
 // Memoized currency picker modal component
 const CurrencyPickerModal = memo(({ visible = false, onClose = () => {}, currencies = DEFAULT_CURRENCIES, colors = {}, t = (k) => k, onSelect = () => {} }) => {
@@ -251,6 +258,28 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
   // summary covers only the display currency's own accounts (the pre-conversion
   // behaviour), which is the one case that needs no rate at all.
   const [convertAll, setConvertAll] = useState(true);
+
+  // The toggle is an icon with no visible label, so a long press says what the
+  // total currently covers (same ToastAndroid pattern as the tab bar's long
+  // press). The text follows the toggle's state and names the currency, and is
+  // kept short: from target SDK 31 a toast is clipped to two lines. The same
+  // text is the accessibilityHint, which is how TalkBack users get it.
+  const convertHint = t(convertAll ? 'net_worth_convert_hint_on' : 'net_worth_convert_hint_off')
+    .replace('{currency}', displayCurrency);
+  // Android queues toasts rather than replacing them, so repeated long presses
+  // would stack several seconds of the same message. One per display window.
+  const lastHintAtRef = useRef(0);
+  const showConvertHint = useCallback(() => {
+    const now = Date.now();
+    if (now - lastHintAtRef.current < CONVERT_HINT_WINDOW_MS) return;
+    lastHintAtRef.current = now;
+    try {
+      ToastAndroid.show(convertHint, ToastAndroid.LONG);
+    } catch {
+      // No toast on this platform: the accessibilityHint still carries the text.
+    }
+  }, [convertHint]);
+
   const summaryAccounts = useMemo(() => (
     convertAll
       ? accounts
@@ -356,10 +385,12 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
             },
           ]}
           onPress={() => setConvertAll(v => !v)}
+          onLongPress={showConvertHint}
           activeOpacity={0.7}
           accessibilityRole="switch"
           accessibilityState={{ checked: convertAll }}
           accessibilityLabel={t('graphs_convert_currencies')}
+          accessibilityHint={convertHint}
         >
           <Icon name="cash-sync" size={16} color={convertAll ? colors.surface : colors.mutedText} />
         </TouchableOpacity>

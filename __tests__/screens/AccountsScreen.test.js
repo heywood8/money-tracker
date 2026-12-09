@@ -298,6 +298,94 @@ describe('AccountsScreen', () => {
           .toEqual(expect.objectContaining({ checked: false }));
       });
     });
+
+    describe('long-press hint', () => {
+      const multiCurrency = [
+        { id: '1', name: 'USD', balance: '100.00', currency: 'USD', order: 0 },
+        { id: '2', name: 'EUR', balance: '100.00', currency: 'EUR', order: 1 },
+      ];
+      let toastSpy;
+      let savedDurations;
+
+      beforeEach(() => {
+        const { ToastAndroid } = require('react-native');
+        toastSpy = jest.spyOn(ToastAndroid, 'show').mockImplementation(() => {});
+        // jest-expo runs as ios, where ToastAndroid's fallback has SHORT and LONG
+        // both 0 — give them distinct values so the duration assertion can fail.
+        savedDurations = { SHORT: ToastAndroid.SHORT, LONG: ToastAndroid.LONG };
+        ToastAndroid.SHORT = 0;
+        ToastAndroid.LONG = 1;
+        const { useAccountsData } = require('../../app/contexts/AccountsDataContext');
+        useAccountsData.mockReturnValue(createAccountsDataMock({
+          accounts: multiCurrency,
+          displayedAccounts: multiCurrency,
+        }));
+      });
+
+      afterEach(() => {
+        toastSpy.mockRestore();
+        const { ToastAndroid } = require('react-native');
+        ToastAndroid.SHORT = savedDurations.SHORT;
+        ToastAndroid.LONG = savedDurations.LONG;
+      });
+
+      it('shows the hint for the current state on long press, as a long toast', async () => {
+        const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+        const { getByLabelText } = await render(<AccountsScreen />);
+
+        await fireEvent(getByLabelText('graphs_convert_currencies'), 'longPress');
+
+        expect(toastSpy).toHaveBeenCalledTimes(1);
+        expect(toastSpy).toHaveBeenCalledWith('net_worth_convert_hint_on', 1);
+        expect(getByLabelText('graphs_convert_currencies').props.accessibilityState)
+          .toEqual(expect.objectContaining({ checked: true }));
+      });
+
+      it('does not queue a second toast while the first is still showing', async () => {
+        const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+        const { getByLabelText } = await render(<AccountsScreen />);
+
+        await fireEvent(getByLabelText('graphs_convert_currencies'), 'longPress');
+        await fireEvent(getByLabelText('graphs_convert_currencies'), 'longPress');
+
+        expect(toastSpy).toHaveBeenCalledTimes(1);
+      });
+
+      it('does not show the hint on a plain tap, and the hint follows the toggle', async () => {
+        const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+        const { getByLabelText } = await render(<AccountsScreen />);
+
+        await fireEvent.press(getByLabelText('graphs_convert_currencies'));
+
+        expect(toastSpy).not.toHaveBeenCalled();
+        await waitFor(() => {
+          expect(getByLabelText('graphs_convert_currencies').props.accessibilityState)
+            .toEqual(expect.objectContaining({ checked: false }));
+        });
+        expect(getByLabelText('graphs_convert_currencies').props.accessibilityHint)
+          .toBe('net_worth_convert_hint_off');
+      });
+
+      it('exposes the same text as accessibilityHint for TalkBack', async () => {
+        const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+        const { getByLabelText } = await render(<AccountsScreen />);
+
+        expect(getByLabelText('graphs_convert_currencies').props.accessibilityHint)
+          .toBe('net_worth_convert_hint_on');
+      });
+
+      it('survives a platform without toasts', async () => {
+        toastSpy.mockImplementation(() => { throw new Error('no toast'); });
+        const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+        const { getByLabelText } = await render(<AccountsScreen />);
+
+        // A throw from the handler would reject this and fail the test.
+        await fireEvent(getByLabelText('graphs_convert_currencies'), 'longPress');
+
+        expect(toastSpy).toHaveBeenCalledTimes(1);
+        expect(getByLabelText('graphs_convert_currencies')).toBeTruthy();
+      });
+    });
   });
 
   // Regression coverage for issue #1346: net worth must be computed in the DB
