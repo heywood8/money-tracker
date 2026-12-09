@@ -37,6 +37,7 @@ import StatusSnackbar from '../components/operations/StatusSnackbar';
 import { SUGGESTION_TIMEOUT_MS } from '../components/operations/DescriptionSuggestionRow';
 import SearchBar, { PILL_CONTENT } from '../components/search/SearchBar';
 import FacetStrip from '../components/search/FacetStrip';
+import FacetStripReveal from '../components/search/FacetStripReveal';
 import FacetSheet from '../components/search/FacetSheet';
 import SearchInsightCard from '../components/operations/SearchInsightCard';
 import { buildSearchInsight } from '../utils/searchInsight';
@@ -223,6 +224,12 @@ const OperationsScreen = () => {
   // Seeded with an estimate of the collapsed search-pill area so the list's top
   // inset is roughly right on first paint; the real value arrives via onLayout.
   const [searchBarAreaHeight, setSearchBarAreaHeight] = useState(48);
+  // How tall the facet strip is right now, 0 while search is closed. FacetStripReveal
+  // tweens it; the list adds it to its top inset and the scroll-to-top button rides
+  // on it, all on the UI thread, so the content slides with the strip instead of
+  // jumping when the strip mounts.
+  const facetStripHeight = useSharedValue(0);
+  const scrollToTopShift = useAnimatedStyle(() => ({ transform: [{ translateY: facetStripHeight.value }] }));
   // Which QuickAdd field failed validation, if any. `token` bumps on every failed
   // attempt so re-omitting the same field re-triggers the red flash.
   const [quickAddFlash, setQuickAddFlash] = useState(null);
@@ -2246,6 +2253,7 @@ const OperationsScreen = () => {
       <OperationsList
         ref={flatListRef}
         topInset={searchBarAreaHeight}
+        topInsetExtra={facetStripHeight}
         groupedOperations={groupedOperations}
         accounts={accounts}
         categories={categories}
@@ -2313,25 +2321,28 @@ const OperationsScreen = () => {
           the list above keeps content from starting underneath the pill. */}
       <View
         style={styles.floatingSearchArea}
-        onLayout={handleSearchBarAreaLayout}
         pointerEvents="box-none"
       >
-        <SearchBar
-          ref={searchBarRef}
-          searchText={searchState?.text || ''}
-          onSearchTextChange={setSearchText}
-          onClose={handleCloseSearch}
-          colors={colors}
-          t={t}
-          collapsed={!isSearchOpen}
-          onCollapsedPress={handleCollapsedPress}
-          pillContent={pillContent}
-          appliedLabel={appliedFilterLabel}
-          onReset={handleResetSearch}
-          statusLabel={driveBackupLabel}
-          onCancelStatus={cancelDriveBackup}
-        />
-        {isSearchOpen && (
+        {/* The bar alone is measured (the strip under it changes height in every
+            frame of its tween and reaches the list through facetStripHeight). */}
+        <View onLayout={handleSearchBarAreaLayout} pointerEvents="box-none">
+          <SearchBar
+            ref={searchBarRef}
+            searchText={searchState?.text || ''}
+            onSearchTextChange={setSearchText}
+            onClose={handleCloseSearch}
+            colors={colors}
+            t={t}
+            collapsed={!isSearchOpen}
+            onCollapsedPress={handleCollapsedPress}
+            pillContent={pillContent}
+            appliedLabel={appliedFilterLabel}
+            onReset={handleResetSearch}
+            statusLabel={driveBackupLabel}
+            onCancelStatus={cancelDriveBackup}
+          />
+        </View>
+        <FacetStripReveal open={isSearchOpen} height={facetStripHeight}>
           <FacetStrip
             searchState={searchState || BLANK_SEARCH}
             onOpenFacet={handleOpenFacet}
@@ -2342,7 +2353,7 @@ const OperationsScreen = () => {
             getCategoryName={getFilterCategoryName}
             getAccountName={getFilterAccountName}
           />
-        )}
+        </FacetStripReveal>
       </View>
 
       {/* Picker Modal for Account/Category selection */}
@@ -2380,7 +2391,9 @@ const OperationsScreen = () => {
 
       {/* Scroll to Top Button - only show when scrolled down */}
       {showScrollToTop && !listLoading && (
-        <TouchableOpacity
+        // The shell takes the shift that keeps the button under the facet strip
+        // while it grows; the touchable inside fills it.
+        <Animated.View
           style={[
             styles.scrollToTopButton,
             {
@@ -2388,14 +2401,19 @@ const OperationsScreen = () => {
               backgroundColor: colors.surface,
               borderColor: colors.border,
             },
+            scrollToTopShift,
           ]}
-          onPress={scrollToTop}
-          accessibilityRole="button"
-          accessibilityLabel={t('scroll_to_top')}
-          accessibilityHint={t('scroll_to_top_hint')}
         >
-          <Icon name="chevron-up" size={24} color={colors.text} />
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.scrollToTopTouchable}
+            onPress={scrollToTop}
+            accessibilityRole="button"
+            accessibilityLabel={t('scroll_to_top')}
+            accessibilityHint={t('scroll_to_top_hint')}
+          >
+            <Icon name="chevron-up" size={24} color={colors.text} />
+          </TouchableOpacity>
+        </Animated.View>
       )}
 
       {/* Summon/dismiss the quick-add form. Only exists while the panel setting
@@ -2504,6 +2522,12 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     width: 40,
     zIndex: Z_INDEX.dropdown,
+  },
+  scrollToTopTouchable: {
+    alignItems: 'center',
+    height: '100%',
+    justifyContent: 'center',
+    width: '100%',
   },
 });
 
