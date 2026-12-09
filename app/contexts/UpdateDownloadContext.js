@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { backupBeforeUpdate, downloadAndInstallApk, installApk } from '../services/AppUpdateService';
+import { backupBeforeUpdate, downloadAndInstallApk, installApk, preflightInstall } from '../services/AppUpdateService';
 import { canInstallSilently, onLateInstallFailure } from '../services/silentInstaller';
 import { supportsInAppUpdates } from '../services/distribution';
 import { UPDATE_ERROR, createUpdateError, describeUpdateError } from '../utils/updateErrors';
@@ -10,7 +10,12 @@ import { useLocalization } from './LocalizationContext';
 const UpdateDownloadContext = createContext(null);
 
 // Failures that leave no APK to retry with.
-const APK_GONE_CODES = new Set([UPDATE_ERROR.INCOMPLETE_DOWNLOAD, UPDATE_ERROR.FILE_MISSING]);
+const APK_GONE_CODES = new Set([
+  UPDATE_ERROR.INCOMPLETE_DOWNLOAD,
+  UPDATE_ERROR.FILE_MISSING,
+  // An APK for another CPU is no more installable on a second tap.
+  UPDATE_ERROR.INCOMPATIBLE_APK,
+]);
 
 export function UpdateDownloadProvider({ children }) {
   const { showDialog } = useDialog();
@@ -69,6 +74,9 @@ export function UpdateDownloadProvider({ children }) {
     isDownloadingRef.current = true;
     const silent = canInstallSilently();
     try {
+      // Everything that would refuse the install is asked before the backup: a refused tap
+      // used to write a full copy of the database each time, five in a row in one field log.
+      await preflightInstall(localUri, { silent });
       onStarted?.({ silent });
       setDownloadPhase('backing_up');
       setDownloadProgress(1);

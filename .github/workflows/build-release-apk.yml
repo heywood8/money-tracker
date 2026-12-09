@@ -25,8 +25,10 @@ jobs:
       contents: write
     # Both ABIs are attached to the GitHub Release, each suffixed by arch
     # ("<tag>_arm64.apk" + "<tag>_x86_64.apk"). extractApkAsset (AppUpdateService.js)
-    # already prefers "_arm64", falling back to any non-x86 .apk, so older installs
-    # keep picking the right asset without an app-side change.
+    # picks the asset by the device's ABIs ("_arm64" on a phone, then an unsuffixed .apk)
+    # and never falls back to an APK for another CPU. The two builds run in parallel and
+    # attach as each finishes, so a release may briefly carry only "_x86_64.apk"; the app
+    # then waits for the arm64 one instead of downloading the wrong build.
     strategy:
       fail-fast: false
       matrix:
