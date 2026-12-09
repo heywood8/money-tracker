@@ -18,8 +18,9 @@
  * None of them is Penny: they are Material banknote glyphs, so they do not
  * change when the mascot does. The themed launcher icon
  * (assets/monochrome-icon.png) used to be extracted from the launcher artwork
- * here; it is now rendered from the logo's vector alongside the other launcher
- * and splash images, and this script no longer touches it.
+ * here; it is now exported by hand from the logo's vector alongside the other
+ * launcher and splash images (there is no render script in the repo), and this
+ * script no longer touches it.
  *
  * The two alerts get *different* icons because they ask for different things —
  * one is a receipt, the other is a task — and the status bar is where that

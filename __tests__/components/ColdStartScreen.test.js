@@ -357,9 +357,10 @@ describe('the arm is gone', () => {
     'app/components/startup/PennyMark.js',
     'app/components/startup/pennyPose.js',
     'app.config.js',
-  ])('%s refers to neither the arm module nor the body image', (file) => {
-    const source = read(file);
+  ])('%s imports neither the arm module nor the body image', (file) => {
+    // Imports only: a comment that mentions the old arm is history, not code.
+    const loads = read(file).match(/(?:from|require\()\s*['"][^'"]+['"]/g) || [];
 
-    expect(source).not.toMatch(/pennyArm|penny-body|armPathD|ARM_RAISED|ARM_REST|WAVE_OUT/);
+    expect(loads.filter((load) => /pennyArm|penny-body/.test(load))).toEqual([]);
   });
 });

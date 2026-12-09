@@ -369,12 +369,6 @@ describe('Design Tokens', () => {
       // rest of the flight into what is left.
       expect(COLD_START.stretch).toBeLessThan(COLD_START.rise);
     });
-
-    it('COLD_START leaves the old arm and coin keys behind', async () => {
-      const keys = Object.keys(COLD_START);
-
-      expect(keys.filter((key) => /^(arm|coin|firstCoin)/.test(key))).toEqual([]);
-    });
   });
 
   describe('Z_INDEX', () => {

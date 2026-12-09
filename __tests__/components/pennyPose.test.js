@@ -48,6 +48,16 @@ describe('toMarkDp', () => {
 });
 
 describe('pivots', () => {
+  // React Native's processTransformOrigin throws (dev) or drops the value
+  // (release, falling back to the centre) unless it has exactly x, y and z.
+  it.each([['ground', groundOrigin], ['tail', tailOrigin]])(
+    'gives the %s origin as exactly three values',
+    (name, origin) => {
+      expect(origin(MARK_SIZE)).toHaveLength(3);
+      expect(origin(MARK_SIZE)[2]).toBe(0);
+    },
+  );
+
   it('squashes about the lowest point of the coin, on its vertical axis', () => {
     const [x, y] = groundOrigin(MARK_SIZE);
 

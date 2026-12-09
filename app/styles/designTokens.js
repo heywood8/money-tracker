@@ -234,7 +234,8 @@ export const Z_INDEX = {
  *   130-370  the hop: a 60 ms stretch off the ground as she leaves, 130 ms up
  *            and 110 ms down in all; her ponytail is left behind, hanging
  *   370-520  she lands — a 50 ms squash and a 100 ms recovery — and the
- *            ponytail springs back past rest and settles
+ *            ponytail springs back past rest (a spring has no fixed length:
+ *            it is at rest about half a second after landing)
  *   520-     idle for as long as the reads take, which the screen has no idea
  *            of: a slow bob and a gentle ponytail sway, each a repeat with a
  *            half-period of its own so the two never lock step

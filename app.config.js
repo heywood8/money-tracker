@@ -170,8 +170,8 @@ module.exports = {
       // This image is also the frame ColdStartScreen opens on: Penny rendered
       // through MARK_VIEWBOX (app/components/startup/pennyPose.js), which
       // PennyMark draws with PennyFace's own shapes. Change the window or the
-      // drawing and the PNG has to be re-rendered with it, or the handover gains
-      // a seam. Android 12+ masks the icon to a circle two thirds of the 288 dp
+      // drawing and the PNG has to be exported again by hand (there is no render
+      // script; see pennyPose.js), or the handover gains a seam. Android 12+ masks the icon to a circle two thirds of the 288 dp
       // canvas it sits in; the mark stays inside it.
       [
         'expo-splash-screen',

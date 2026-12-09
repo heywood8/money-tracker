@@ -16,6 +16,9 @@ const { BRAND } = require('../../app/styles/semanticColors');
 const ASSETS = path.join(__dirname, '../../assets');
 const asset = (name) => path.join(ASSETS, name);
 
+const { COIN_CENTER, COIN_REACH } = require('../../app/components/PennyFace');
+const { MARK_VIEWBOX } = require('../../app/components/startup/pennyPose');
+
 const config = require('../../app.config').expo;
 
 const SIZE = 1024;
@@ -100,9 +103,9 @@ describe('brand images', () => {
       expect(alphaAt(image, CENTRE, CENTRE)).toBe(255);
     });
 
-    it('stays inside the centre 66%, so no launcher mask cuts into the ponytail', () => {
-      // The adaptive safe zone is a circle of 66% of the canvas.
-      expect(reach(image)).toBeLessThanOrEqual(SIZE * 0.33);
+    it('stays inside the 66 dp safe zone, so no launcher mask cuts into the ponytail', () => {
+      // The adaptive canvas is 108 dp and its safe zone a circle 66 dp across.
+      expect(reach(image)).toBeLessThanOrEqual((SIZE * 33) / 108);
     });
 
     it('is not shrunk to a speck inside it', () => {
@@ -123,28 +126,28 @@ describe('brand images', () => {
       expect(coloured).toBe(0);
     });
 
-    it('stays inside the centre 66%', () => {
-      expect(reach(image)).toBeLessThanOrEqual(SIZE * 0.33);
+    it('stays inside the 66 dp safe zone', () => {
+      expect(reach(image)).toBeLessThanOrEqual((SIZE * 33) / 108);
     });
 
     // A flat silhouette of a coin is a disc. What makes it Penny is what is cut
     // out of it, and the coordinates are the logo's own, through the window the
-    // launcher images are drawn in (viewBox -59 -50 630 630).
-    const px = (art, origin) => Math.round(((art - origin) * SIZE) / 630);
+    // launcher images are drawn in (viewBox -84 -75 680 680).
+    const px = (art, origin) => Math.round(((art - origin) * SIZE) / 680);
 
     it('is a solid coin', () => {
-      expect(alphaAt(image, px(256, -59), px(380, -50))).toBe(255);
+      expect(alphaAt(image, px(256, -84), px(380, -75))).toBe(255);
     });
 
     it('has the smile and the inner ring cut out of it', () => {
-      expect(alphaAt(image, px(256, -59), px(313, -50))).toBe(0); // bottom of the smile
-      expect(alphaAt(image, px(256, -59), px(144, -50))).toBe(0); // the ring, at the top
+      expect(alphaAt(image, px(256, -84), px(313, -75))).toBe(0); // bottom of the smile
+      expect(alphaAt(image, px(256, -84), px(144, -75))).toBe(0); // the ring, at the top
     });
 
     it('has its ponytail set off from the rim', () => {
       // Past the coin on the upper right, where the tuft is, and nowhere near
       // the face.
-      expect(alphaAt(image, px(388, -59), px(128, -50))).toBe(255);
+      expect(alphaAt(image, px(388, -84), px(128, -75))).toBe(255);
     });
   });
 
@@ -168,6 +171,26 @@ describe('brand images', () => {
 
       expect(Math.abs((box.minX + box.maxX) / 2 - CENTRE)).toBeLessThan(8);
       expect(Math.abs((box.minY + box.maxY) / 2 - CENTRE)).toBeLessThan(8);
+    });
+
+    // The invariant is that the native splash and PennyMark are one picture, so
+    // the coin's outline has to land where PennyMark draws it: a PNG exported a
+    // few percent larger or offset would otherwise pass and jump at the hand-off.
+    it('draws the coin where PennyMark draws it, to within 2 px', () => {
+      const toPx = (art, origin) => ((art - origin) * SIZE) / MARK_VIEWBOX.size;
+      // The row through the coin's centre: its outline's left and right edges.
+      const row = Math.round(toPx(COIN_CENTER.y, MARK_VIEWBOX.y));
+      let left = -1;
+      let right = -1;
+      for (let x = 0; x < SIZE; x += 1) {
+        if (alphaAt(image, x, row) >= 128) {
+          if (left < 0) left = x;
+          right = x;
+        }
+      }
+
+      expect(Math.abs(left - toPx(COIN_CENTER.x - COIN_REACH, MARK_VIEWBOX.x))).toBeLessThan(2);
+      expect(Math.abs(right - toPx(COIN_CENTER.x + COIN_REACH, MARK_VIEWBOX.x))).toBeLessThan(2);
     });
   });
 

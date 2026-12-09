@@ -16,8 +16,11 @@ import { COIN_CENTER, COIN_REACH, PONYTAIL_PIVOT } from '../PennyFace';
  * the icon sits in, so 192 dp of a 200 dp image).
  *
  * `assets/splash-icon.png` is the artboard rendered through this same window,
- * which is what makes the native splash and `PennyMark` one picture. Change it
- * and the PNG has to be re-rendered with it.
+ * which is what makes the native splash and `PennyMark` one picture. It was
+ * exported by hand (headless Chrome, 1024 px, the shapes of `PennyFace.js` in an
+ * SVG with `viewBox="26 35 460 460"` and no background); there is no render
+ * script in the repo. Change the window and the PNG has to be exported again —
+ * `brandAssets.test.js` checks where the coin lands and fails if they drift.
  */
 export const MARK_VIEWBOX = { x: 26, y: 35, size: 460 };
 
@@ -34,16 +37,23 @@ export const toMarkDp = (point, size) => [
 ];
 
 /**
+ * React Native's `transformOrigin` takes exactly three values — x, y and a z
+ * offset — and a two-value array throws in dev and is silently dropped in
+ * release, which puts the pivot back at the middle of the mark.
+ */
+const withDepth = ([x, y]) => [x, y, 0];
+
+/**
  * Where the hop pivots: the lowest point of the coin. The squash scales about
  * it, so she presses into the ground instead of shrinking towards her middle.
  */
-export const groundOrigin = (size) => toMarkDp(
+export const groundOrigin = (size) => withDepth(toMarkDp(
   { x: COIN_CENTER.x, y: COIN_CENTER.y + COIN_REACH },
   size,
-);
+));
 
 /** Where the ponytail swings from, in the mark's dp. */
-export const tailOrigin = (size) => toMarkDp(PONYTAIL_PIVOT, size);
+export const tailOrigin = (size) => withDepth(toMarkDp(PONYTAIL_PIVOT, size));
 
 /**
  * Squashing a coin is not squashing a sprite: she keeps her volume, so what she
@@ -79,8 +89,12 @@ export const LAND_SCALE = 0.9;
 export const TAIL_DRAG = 22;
 export const TAIL_SWAY = 6;
 
-/** The spring the tail settles with on landing; a little overshoot, no wobble. */
-export const TAIL_SPRING = { mass: 1, stiffness: 240, damping: 11 };
+/**
+ * The spring the tail settles with on landing: a few degrees of overshoot and
+ * at rest within about half a second, so the idle sway starts from a tail that
+ * has stopped.
+ */
+export const TAIL_SPRING = { mass: 1, stiffness: 240, damping: 16 };
 
 /** The idle bob, in dp; she rises this far and returns, over and over. */
 export const IDLE_BOB = -3;
