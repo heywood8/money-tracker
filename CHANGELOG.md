@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.327.0](https://github.com/heywood8/money-tracker/compare/penny-v0.326.0...penny-v0.327.0) (2026-12-09)
+
+
+### Features
+
+* **search:** category and account facet sheets on the shared grids ([#1949](https://github.com/heywood8/money-tracker/issues/1949)) ([018472d](https://github.com/heywood8/money-tracker/commit/018472dc79b62e852e0a417ad562e91a5fccae53))
+
 ## [0.326.0](https://github.com/heywood8/money-tracker/compare/penny-v0.325.0...penny-v0.326.0) (2026-12-09)
 
 
