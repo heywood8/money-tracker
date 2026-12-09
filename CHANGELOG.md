@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.319.0](https://github.com/heywood8/money-tracker/compare/penny-v0.318.0...penny-v0.319.0) (2026-12-09)
+
+
+### Features
+
+* **haptics:** add tactile feedback to key interactions ([#1930](https://github.com/heywood8/money-tracker/issues/1930)) ([62ca800](https://github.com/heywood8/money-tracker/commit/62ca800227f451d1b84f6aea6e47d4f5b7e147f5))
+
 ## [0.318.0](https://github.com/heywood8/money-tracker/compare/penny-v0.317.0...penny-v0.318.0) (2026-12-08)
 
 
