@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.328.7](https://github.com/heywood8/money-tracker/compare/penny-v0.328.6...penny-v0.328.7) (2026-12-10)
+
+
+### Bug Fixes
+
+* **search:** stop facet chips being clipped during strip reveal ([#1968](https://github.com/heywood8/money-tracker/issues/1968)) ([4142d14](https://github.com/heywood8/money-tracker/commit/4142d14d74588d2ff2c4d5e2eeb53eff8809bbba))
+
 ## [0.328.6](https://github.com/heywood8/money-tracker/compare/penny-v0.328.5...penny-v0.328.6) (2026-12-09)
 
 
