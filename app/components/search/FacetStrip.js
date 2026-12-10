@@ -5,7 +5,7 @@ import PropTypes from 'prop-types';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
 import { useSwipeNavigationGesture } from '../../contexts/SwipeNavigationContext';
 import {
-  FACET_STRIP_PADDING, HEIGHTS, HORIZONTAL_PADDING, ICON_SIZE, PILL_BORDER_ALPHA, PILL_SURFACE_ALPHA, SPACING,
+  FACET_STRIP_HEIGHT, FACET_STRIP_PADDING, HEIGHTS, HORIZONTAL_PADDING, ICON_SIZE, PILL_BORDER_ALPHA, PILL_SURFACE_ALPHA, SPACING,
 } from '../../styles/designTokens';
 import { formatLocalDate } from '../../utils/dateUtils';
 import { CHIP, CHIP_TEXT } from '../../styles/componentStyles';
@@ -218,6 +218,8 @@ const styles = StyleSheet.create({
   // around the chips is the list itself (transparent still takes the drag).
   container: {
     flexGrow: 0,
+    flexShrink: 0,
+    height: FACET_STRIP_HEIGHT,
   },
   content: {
     alignItems: 'center',

@@ -2,14 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import PropTypes from 'prop-types';
-import { FACET_STRIP_PADDING, HEIGHTS } from '../../styles/designTokens';
+import { FACET_STRIP_HEIGHT } from '../../styles/designTokens';
 import { TIMING_ENTER, TIMING_EXIT, DURATION_ENTER, DURATION_EXIT } from '../../utils/motion';
 import { isReduceMotionEnabled } from '../../utils/reducedMotion';
 
 // What the strip measures before it has been laid out: a chip's touch box, the
 // strip's vertical padding above and below (see FacetStrip). Only the
 // target of the first opening animation; the real height replaces it on layout.
-const FALLBACK_HEIGHT = HEIGHTS.buttonCompact + 2 * FACET_STRIP_PADDING;
+const FALLBACK_HEIGHT = FACET_STRIP_HEIGHT;
 
 const ENTER_TIMING = { ...TIMING_ENTER, duration: DURATION_ENTER };
 const EXIT_TIMING = { ...TIMING_EXIT, duration: DURATION_EXIT };

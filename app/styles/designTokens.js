@@ -205,6 +205,11 @@ export const PILL_BORDER_ALPHA = 0.5;
 // Vertical padding of the facet strip above and below its chips; the strip's
 // measured height (and FacetStripReveal's fallback for it) includes it.
 export const FACET_STRIP_PADDING = SPACING.sm;
+// The strip's full height: a chip's touch box plus the padding above and below.
+// The strip is given exactly this height rather than left to its content, because
+// FacetStripReveal's tween squeezes a content-sized ScrollView, and the squeezed
+// height was then measured as the strip's natural one.
+export const FACET_STRIP_HEIGHT = HEIGHTS.buttonCompact + 2 * FACET_STRIP_PADDING;
 
 // ============ ANIMATION DURATIONS ============
 /**
