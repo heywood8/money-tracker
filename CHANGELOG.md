@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.329.0](https://github.com/heywood8/money-tracker/compare/penny-v0.328.8...penny-v0.329.0) (2026-12-11)
+
+
+### Features
+
+* **notifications:** suggest alternative categories for multi-category shops ([#1972](https://github.com/heywood8/money-tracker/issues/1972)) ([fee89a0](https://github.com/heywood8/money-tracker/commit/fee89a0a355f9da2bb9a91320a0a7cbcc800863e))
+
 ## [0.328.8](https://github.com/heywood8/money-tracker/compare/penny-v0.328.7...penny-v0.328.8) (2026-12-11)
 
 
