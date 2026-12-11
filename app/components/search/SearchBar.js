@@ -27,6 +27,19 @@ const ENTER_TIMING = { ...TIMING_ENTER, duration: DURATION_ENTER };
 const EXIT_TIMING = { ...TIMING_EXIT, duration: DURATION_EXIT };
 // A ghost outlives its fade by a little, so it is never cut off on a late frame.
 const GHOST_LINGER = DURATION_ENTER + 40;
+// How long after a tween's nominal end the pill hands its resting look back to
+// React. Same slack as the ghost, so a late frame still lands first.
+const SETTLE_SLACK = 40;
+// An arriving layer once its fade is over, as plain React props.
+const SETTLED_LAYER = { opacity: 1, transform: [{ translateX: 0 }] };
+
+// Why the resting pill is drawn from static styles: it must not depend on a
+// UI-thread tween having been applied. The first Drive backup of the day flips
+// the pill to its status line (and back) right at launch, under the cold-start
+// screen, and there the tween's last frame could be lost, leaving the pill blank
+// (content at opacity 0) and at full width until the user opened and left
+// search. So the animated styles carry only the transition; once it is over,
+// the end state comes from static styles that every React commit sets.
 
 // The four things the pill can say. `open` is the field itself; the other three
 // are the resting pill's `pillContent` (see PILL_CONTENT).
@@ -62,9 +75,19 @@ const FadeLayer = ({ out = false, animate = false, dir = 0, timing = ENTER_TIMIN
     opacity: progress.value,
     transform: [{ translateX: (out ? -dir : dir) * CONTENT_SLIDE * (1 - progress.value) }],
   }), [out, dir]);
+  // An arriving layer drops its animated style once the fade is over (or never
+  // takes it, when it does not fade), so its content cannot be left at the
+  // fade's starting opacity. A ghost is removed by its host instead.
+  const [faded, setFaded] = useState(!animate);
+  useEffect(() => {
+    if (!animate || out) return undefined;
+    const timer = setTimeout(() => setFaded(true), (timing.duration ?? DURATION_ENTER) + SETTLE_SLACK);
+    return () => clearTimeout(timer);
+  }, [animate, out, timing]);
+  const settled = !out && faded;
   return (
     <Animated.View
-      style={[style, layerStyle]}
+      style={settled ? [style, SETTLED_LAYER] : [style, layerStyle]}
       pointerEvents={out ? 'none' : undefined}
       importantForAccessibility={out ? 'no-hide-descendants' : undefined}
       accessibilityElementsHidden={out || undefined}
@@ -270,6 +293,23 @@ const SearchBar = forwardRef(({
     tint.value = withTiming(showApplied ? 1 : 0, timing);
   }, [expanded, showApplied, morph, tint]);
 
+  // The pill's width and colours rest on static styles; the animated ones are
+  // attached only while the morph or the tint is under way (see SETTLE_SLACK).
+  // Read while rendering, so the frame that starts a transition already has them.
+  const pillKey = `${expanded}|${showApplied}`;
+  const [restingKey, setRestingKey] = useState(pillKey);
+  const pillSettled = restingKey === pillKey;
+  useEffect(() => {
+    if (pillSettled) return undefined;
+    if (isReduceMotionEnabled()) {
+      setRestingKey(pillKey);
+      return undefined;
+    }
+    const duration = expanded ? DURATION_ENTER : DURATION_EXIT;
+    const timer = setTimeout(() => setRestingKey(pillKey), duration + SETTLE_SLACK);
+    return () => clearTimeout(timer);
+  }, [pillSettled, pillKey, expanded]);
+
   // ---- crossfade between what the pill says ----
   // The pill's content changes with its state (the field, the status line, the
   // applied list, the Search affordance). The new content is mounted at once, at
@@ -373,8 +413,11 @@ const SearchBar = forwardRef(({
           showApplied
             ? { backgroundColor: appliedBackground, borderColor: colors.primary }
             : { backgroundColor: plainBackground, borderColor: plainBorder },
-          pillAnimatedStyle,
-          tintAnimatedStyle,
+          // At rest the width is static too; the animated styles ride along only
+          // while the pill changes (see pillSettled).
+          ...(pillSettled
+            ? [{ width: expanded ? available : available * COLLAPSED_WIDTH_RATIO }]
+            : [pillAnimatedStyle, tintAnimatedStyle]),
         ]}
       >
         {/* Fixed-width content holder — laid out once at the full width and
