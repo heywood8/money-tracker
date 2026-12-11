@@ -499,6 +499,36 @@ describe('SearchBar', () => {
       expect(queryByText('search_operations_placeholder', hidden)).toBeNull();
     });
 
+    // The first Drive backup of the day borrows the pill at launch and gives it
+    // back moments later. Once that is over, the resting pill has to be drawn
+    // from static styles (full opacity, resting width), not from whatever the
+    // UI-thread tween last managed to apply.
+    it('rests on static styles after a status line comes and goes', async () => {
+      const opacityAbove = (node) => {
+        for (let n = node; n; n = n.parent) {
+          const style = StyleSheet.flatten(n.props?.style);
+          if (style && style.opacity !== undefined) return style.opacity;
+        }
+        return undefined;
+      };
+      const pillWidth = (getByTestId) => StyleSheet.flatten(getByTestId('search-pill').props.style).width;
+      const statusProps = { ...defaultProps, collapsed: true, pillContent: 'status', statusLabel: 'Uploading 1/3' };
+
+      const { rerender, getByTestId } = await render(<SearchBar {...defaultProps} collapsed />);
+      const restingWidth = pillWidth(getByTestId);
+      expect(typeof restingWidth).toBe('number');
+
+      await rerender(<SearchBar {...statusProps} />);
+      await settle();
+      expect(opacityAbove(getByTestId('search-bar-status'))).toBe(1);
+      expect(pillWidth(getByTestId)).toBeGreaterThan(restingWidth);
+
+      await rerender(<SearchBar {...defaultProps} collapsed />);
+      await settle();
+      expect(opacityAbove(getByTestId('search-input-container'))).toBe(1);
+      expect(pillWidth(getByTestId)).toBe(restingWidth);
+    });
+
     it('skips the crossfade when the system asks for reduced motion', async () => {
       __setReduceMotionForTests(true);
       const { rerender, queryByText, getByTestId, getByPlaceholderText } = await render(
