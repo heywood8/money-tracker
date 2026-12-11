@@ -489,6 +489,9 @@ const bookExpenseOrQueue = async (descriptor, resolution, date, allowedPackages,
       type: descriptor.type,
       categoryId: resolution.categoryId,
       payees: [label, descriptor.merchant],
+      // The rule this booking used, should the shop's default need to change.
+      merchant: descriptor.merchant,
+      packageName: descriptor.packageName,
     });
     summary.created += 1;
     recordCreated(summary, {

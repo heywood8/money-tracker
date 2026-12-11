@@ -10,7 +10,7 @@ import * as Currency from '../../services/currency';
 import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, SPACING } from '../../styles/designTokens';
 import EmptyState from '../EmptyState';
 import { relativeDayLabel } from '../../utils/dateUtils';
-import { offerableCategoryIds, visibleHintAlternatives } from '../../utils/categoryHintUtils';
+import { offerableCategoryIds, visibleDefaultOffer, visibleHintAlternatives } from '../../utils/categoryHintUtils';
 import { CATEGORY_HINT_ROW_HEIGHT } from './CategoryHintRow';
 
 // ── getItemLayout constants ────────────────────────────────────────────────
@@ -47,6 +47,7 @@ const NO_SUGGESTIONS = [];
 const NO_SECTIONS = [];
 const NO_HINTS = {};
 const NO_HINT_ROWS = new Map();
+const NO_OFFERS = {};
 
 // Shown where a reference cannot be resolved to a name. An em dash is
 // language-neutral and reads as "not available", which is what it means.
@@ -104,6 +105,9 @@ const OperationsList = forwardRef(({
   categoryHints = NO_HINTS,
   onApplyCategoryHint = NOOP,
   onDismissCategoryHint = NOOP,
+  defaultOffers = NO_OFFERS,
+  onAcceptDefaultOffer = NOOP,
+  onDeclineDefaultOffer = NOOP,
   firstRun = false,
   onAddFirstOperation = null,
 }, ref) => {
@@ -257,14 +261,32 @@ const OperationsList = forwardRef(({
     return rows.size > 0 ? rows : NO_HINT_ROWS;
   }, [sections, categoryHints, categories]);
 
+  // The rows offering to make their shop's new usual category its default, by
+  // operation id, with that category. The same strip as a hint (a row never
+  // shows both: a hint wants the booked category, an offer the one moved to),
+  // so the layout below counts either the same way.
+  const offerRows = useMemo(() => {
+    if (!defaultOffers || Object.keys(defaultOffers).length === 0) return NO_HINT_ROWS;
+    const offerable = offerableCategoryIds(categories);
+    const rows = new Map();
+    for (const section of sections) {
+      for (const op of section.data) {
+        const categoryId = visibleDefaultOffer(op, defaultOffers[String(op.id)], offerable);
+        if (categoryId && !hintRows.has(op.id)) rows.set(op.id, categoryId);
+      }
+    }
+    return rows.size > 0 ? rows : NO_HINT_ROWS;
+  }, [sections, defaultOffers, categories, hintRows]);
+
   // Cumulative geometry per section, recomputed only when the sections change.
   // Keeps getItemLayout to an O(log n) binary search instead of an O(items) walk.
   // Stores the parts that don't depend on the measured header heights; those are
   // added at lookup time so a header-height change never invalidates this cache.
   //
-  // A row showing a category-hint strip is that much taller. Hints are few and
-  // short-lived, so a section without one carries no per-row table: only a
-  // section with a strip gets `hintBefore` (strip heights above each row).
+  // A row showing a category-hint (or default-offer) strip is that much taller.
+  // Strips are few and short-lived, so a section without one carries no per-row
+  // table: only a section with a strip gets `hintBefore` (strip heights above
+  // each row).
   const layoutCache = useMemo(() => {
     const flatStarts = new Array(sections.length); // flattened index where each section starts
     const dataBefore = new Array(sections.length); // Σ(rows + footer) of all earlier sections
@@ -282,11 +304,11 @@ const OperationsList = forwardRef(({
       counts[s] = n;
       let hintsH = 0;
       hintBefore[s] = null;
-      if (hintRows.size > 0) {
+      if (hintRows.size > 0 || offerRows.size > 0) {
         const before = new Array(n + 1);
         for (let j = 0; j < n; j++) {
           before[j] = hintsH;
-          if (hintRows.has(rows[j].id)) hintsH += CATEGORY_HINT_ROW_HEIGHT;
+          if (hintRows.has(rows[j].id) || offerRows.has(rows[j].id)) hintsH += CATEGORY_HINT_ROW_HEIGHT;
         }
         before[n] = hintsH;
         if (hintsH > 0) hintBefore[s] = before;
@@ -299,7 +321,7 @@ const OperationsList = forwardRef(({
       data += itemsH + SECTION_FOOTER_HEIGHT;
     }
     return { flatStarts, dataBefore, counts, itemsHeights, hintBefore, totalCount: flat };
-  }, [sections, hintRows]);
+  }, [sections, hintRows, offerRows]);
 
   // Exact offsets for the SectionList's flattened cells. Section header and list
   // header heights come from the measured refs; rows/separators/footers are fixed.
@@ -438,10 +460,13 @@ const OperationsList = forwardRef(({
           categoryHint={hintRows.get(item.id) || null}
           onApplyCategoryHint={onApplyCategoryHint}
           onDismissCategoryHint={onDismissCategoryHint}
+          defaultOffer={offerRows.get(item.id) || null}
+          onAcceptDefaultOffer={onAcceptDefaultOffer}
+          onDeclineDefaultOffer={onDeclineDefaultOffer}
         />
       </View>
     );
-  }, [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, onEditOperation, handleItemLongPress, pendingSuggestionId, pendingSuggestions, onApplySuggestion, onDismissSuggestion, hintRows, onApplyCategoryHint, onDismissCategoryHint]);
+  }, [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, onEditOperation, handleItemLongPress, pendingSuggestionId, pendingSuggestions, onApplySuggestion, onDismissSuggestion, hintRows, onApplyCategoryHint, onDismissCategoryHint, offerRows, onAcceptDefaultOffer, onDeclineDefaultOffer]);
 
   const keyExtractor = useCallback((item) => item.id, []);
 
@@ -449,8 +474,8 @@ const OperationsList = forwardRef(({
   // allocates anew every render, so the list's shallow-compare bailout never
   // holds and rows re-render even when nothing they depend on changed.
   const listExtraData = useMemo(
-    () => [accounts, categories, pendingSuggestionId, hintRows],
-    [accounts, categories, pendingSuggestionId, hintRows],
+    () => [accounts, categories, pendingSuggestionId, hintRows, offerRows],
+    [accounts, categories, pendingSuggestionId, hintRows, offerRows],
   );
 
   const sectionListRef = useRef(null);
@@ -598,6 +623,12 @@ OperationsList.propTypes = {
   })),
   onApplyCategoryHint: PropTypes.func,
   onDismissCategoryHint: PropTypes.func,
+  defaultOffers: PropTypes.objectOf(PropTypes.shape({
+    fromCategoryId: PropTypes.string,
+    toCategoryId: PropTypes.string,
+  })),
+  onAcceptDefaultOffer: PropTypes.func,
+  onDeclineDefaultOffer: PropTypes.func,
   // The user has no operations at all (as opposed to none matching a search):
   // the empty state is Penny's welcome instead of the plain message.
   firstRun: PropTypes.bool,

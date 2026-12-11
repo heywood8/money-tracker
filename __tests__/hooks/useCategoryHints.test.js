@@ -1,17 +1,29 @@
 /**
  * Tests for the operations list's category-hint state: loading, re-reading when
- * hints change, and answering a hint (move or keep).
+ * hints change, answering a hint (move or keep), and answering the
+ * default-category offer a move can lead to.
  */
 
 import { renderHook, waitFor, act } from '@testing-library/react-native';
 import useCategoryHints from '../../app/hooks/useCategoryHints';
 import { appEvents, EVENTS } from '../../app/services/eventEmitter';
-import { clearCategoryHint, loadCategoryHints } from '../../app/services/notifications/categoryHints';
+import {
+  clearCategoryHint, loadCategoryHints, settleMovedHint,
+} from '../../app/services/notifications/categoryHints';
+import {
+  acceptDefaultOffer, declineDefaultOffer, loadDefaultOffers,
+} from '../../app/services/notifications/defaultCategoryOffers';
 import { dismissAddedOperationsAlertFor } from '../../app/services/notifications/localNotifications';
 
 jest.mock('../../app/services/notifications/categoryHints', () => ({
   loadCategoryHints: jest.fn(),
   clearCategoryHint: jest.fn(),
+  settleMovedHint: jest.fn(),
+}));
+jest.mock('../../app/services/notifications/defaultCategoryOffers', () => ({
+  loadDefaultOffers: jest.fn(),
+  acceptDefaultOffer: jest.fn(),
+  declineDefaultOffer: jest.fn(),
 }));
 jest.mock('../../app/services/notifications/localNotifications', () => ({
   dismissAddedOperationsAlertFor: jest.fn(async () => {}),
@@ -19,6 +31,9 @@ jest.mock('../../app/services/notifications/localNotifications', () => ({
 
 const HINTS = {
   41: { categoryId: 'groceries', alternatives: ['restaurants', 'fast-food'], at: 1 },
+};
+const OFFERS = {
+  52: { fromCategoryId: 'groceries', toCategoryId: 'restaurants', at: 1 },
 };
 
 describe('useCategoryHints', () => {
@@ -28,6 +43,10 @@ describe('useCategoryHints', () => {
     jest.clearAllMocks();
     loadCategoryHints.mockResolvedValue(HINTS);
     clearCategoryHint.mockResolvedValue(true);
+    settleMovedHint.mockResolvedValue(false);
+    loadDefaultOffers.mockResolvedValue({});
+    acceptDefaultOffer.mockResolvedValue(true);
+    declineDefaultOffer.mockResolvedValue(true);
     updateOperation = jest.fn(async () => {});
   });
 
@@ -55,10 +74,70 @@ describe('useCategoryHints', () => {
     await act(async () => { await result.current.applyHint('41', 'restaurants'); });
 
     expect(updateOperation).toHaveBeenCalledWith('41', { categoryId: 'restaurants' });
-    expect(clearCategoryHint).toHaveBeenCalledWith('41');
+    // Settling forgets the hint and may offer to make the category the default.
+    expect(settleMovedHint).toHaveBeenCalledWith('41', 'restaurants');
+    expect(clearCategoryHint).not.toHaveBeenCalled();
     // The receipt asked the question just answered here.
     expect(dismissAddedOperationsAlertFor).toHaveBeenCalledWith('41');
     expect(result.current.categoryHints).toEqual({});
+  });
+
+  describe('default-category offers', () => {
+    beforeEach(() => {
+      loadDefaultOffers.mockResolvedValue(OFFERS);
+    });
+
+    it('loads the stored offers with the hints', async () => {
+      const { result } = await renderHook(() => useCategoryHints({ updateOperation }));
+
+      await waitFor(() => expect(result.current.defaultOffers).toEqual(OFFERS));
+      expect(result.current.categoryHints).toEqual(HINTS);
+    });
+
+    it('makes the category the default and takes the strip down', async () => {
+      const { result } = await renderHook(() => useCategoryHints({ updateOperation }));
+      await waitFor(() => expect(result.current.defaultOffers).toEqual(OFFERS));
+      const reads = loadDefaultOffers.mock.calls.length;
+
+      await act(async () => { await result.current.acceptDefaultOffer('52'); });
+
+      expect(acceptDefaultOffer).toHaveBeenCalledWith('52');
+      expect(result.current.defaultOffers).toEqual({});
+      // Nothing to correct: no extra read.
+      expect(loadDefaultOffers).toHaveBeenCalledTimes(reads);
+    });
+
+    it('re-reads when the rule could not be rebound', async () => {
+      acceptDefaultOffer.mockResolvedValue(false);
+      const { result } = await renderHook(() => useCategoryHints({ updateOperation }));
+      await waitFor(() => expect(result.current.defaultOffers).toEqual(OFFERS));
+
+      await act(async () => { await result.current.acceptDefaultOffer('52'); });
+
+      // A failed write kept the offer, so the re-read shows it again.
+      await waitFor(() => expect(result.current.defaultOffers).toEqual(OFFERS));
+    });
+
+    it('keeps the default on decline', async () => {
+      const { result } = await renderHook(() => useCategoryHints({ updateOperation }));
+      await waitFor(() => expect(result.current.defaultOffers).toEqual(OFFERS));
+
+      await act(async () => { await result.current.declineDefaultOffer('52'); });
+
+      expect(declineDefaultOffer).toHaveBeenCalledWith('52');
+      expect(acceptDefaultOffer).not.toHaveBeenCalled();
+      expect(result.current.defaultOffers).toEqual({});
+    });
+
+    it('shows the offer again when the decline could not be saved', async () => {
+      declineDefaultOffer.mockResolvedValue(false);
+      const { result } = await renderHook(() => useCategoryHints({ updateOperation }));
+      await waitFor(() => expect(result.current.defaultOffers).toEqual(OFFERS));
+
+      await act(async () => { await result.current.declineDefaultOffer('52'); });
+
+      await waitFor(() => expect(result.current.defaultOffers).toEqual(OFFERS));
+    });
   });
 
   it('does not let a read started before an answer bring the hint back', async () => {

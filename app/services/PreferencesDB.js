@@ -62,6 +62,10 @@ export const PREF_KEYS = {
   // receipt and under the row) until answered or a few days old. See
   // notifications/categoryHints.js.
   BANK_NOTIFICATIONS_CATEGORY_HINTS: 'bank_notifications_category_hints',
+  // Offers to make a shop's new usual category its default (shown under the row
+  // the user just moved), plus the switches the user declined, for a while. See
+  // notifications/defaultCategoryOffers.js.
+  BANK_NOTIFICATIONS_DEFAULT_OFFERS: 'bank_notifications_default_offers',
   BANK_NOTIFICATIONS_PACKAGES: 'bank_notifications_packages',
   // Opt-in: run the ingestion pipeline periodically in the background and post a
   // system notification when new transactions land in the review queue.

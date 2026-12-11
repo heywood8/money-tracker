@@ -100,6 +100,63 @@ describe('OperationListItem', () => {
     });
   });
 
+  describe('Default-category offer strip', () => {
+    const offerProps = {
+      ...baseProps,
+      operation: { ...baseProps.operation, categoryId: 'cat2' },
+      categories: [
+        { id: 'cat1', name: 'Groceries', icon: 'cart', parentId: null },
+        { id: 'cat2', name: 'Restaurants', icon: 'silverware', parentId: null },
+      ],
+      t: (key) => ({
+        category_default_offer_lead: 'Always book as {name}?',
+        category_default_offer_accept: 'Make default',
+        category_default_offer_apply: "Make {name} this shop's default category",
+      }[key] || key),
+    };
+
+    it('asks whether to make the category the shop\'s default', async () => {
+      const { getByTestId, getByText, getByLabelText, queryByTestId } = await render(
+        <OperationListItem {...offerProps} defaultOffer="cat2" />,
+      );
+
+      expect(getByTestId('category-default-offer-1')).toBeTruthy();
+      expect(getByText('Always book as Restaurants?')).toBeTruthy();
+      expect(getByText('Make default')).toBeTruthy();
+      expect(getByLabelText("Make Restaurants this shop's default category")).toBeTruthy();
+      expect(queryByTestId('category-hint-1')).toBeNull();
+    });
+
+    it('answers the offer from its button and from ✕', async () => {
+      const onAcceptDefaultOffer = jest.fn();
+      const onDeclineDefaultOffer = jest.fn();
+      const { getByTestId, getByLabelText } = await render(
+        <OperationListItem
+          {...offerProps}
+          defaultOffer="cat2"
+          onAcceptDefaultOffer={onAcceptDefaultOffer}
+          onDeclineDefaultOffer={onDeclineDefaultOffer}
+        />,
+      );
+
+      await fireEvent.press(getByTestId('category-default-offer-accept-1'));
+      expect(onAcceptDefaultOffer).toHaveBeenCalledWith('1');
+
+      await fireEvent.press(getByLabelText('category_default_offer_keep'));
+      expect(onDeclineDefaultOffer).toHaveBeenCalledWith('1');
+      expect(onAcceptDefaultOffer).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows a hint rather than an offer when given both', async () => {
+      const { getByTestId, queryByTestId } = await render(
+        <OperationListItem {...offerProps} categoryHint={['cat1']} defaultOffer="cat2" />,
+      );
+
+      expect(getByTestId('category-hint-1')).toBeTruthy();
+      expect(queryByTestId('category-default-offer-1')).toBeNull();
+    });
+  });
+
   describe('Suggestion Row Rendering', () => {
     it('renders without suggestion row when suggestionChips is not provided', async () => {
       const { queryByLabelText } = await render(<OperationListItem {...baseProps} />);
