@@ -56,6 +56,7 @@ The app follows a feature-based organization under the `app/` directory:
   - Root: `LoadingView.js`, `ModalBlurOverlay.js`, `ModalHeader.js`
   - **components/operations/**: `OperationsList.js`, `OperationListItem.js`, `OperationFormFields.js`
     - `QuickAddForm.js`, `SplitOperationModal.js`, `PickerModal.js`, `DateSeparator.js`, `DescriptionSuggestionRow.js`
+    - `CategoryHintRow.js` (the strip under an automatically booked row from a shop that spans several categories: "✕ Or maybe: [Restaurants] [Fast food]"; hints from `services/notifications/categoryHints.js`, state in `hooks/useCategoryHints.js`, see "Shops that span several categories" in docs/NOTIFICATION_PROCESSING.md)
     - `OperationActionMenu.js` (long-press menu; its "Find by" chips search by the operation's category or one of its labels), `SearchInsightCard.js` (the card over a search's results: count, totals, 6-month bars when exactly one category (or, with no category, exactly one label) is selected and no Period filter is set, other facets may sit alongside, see `getSearchChartType`; figures from `utils/searchInsight.js`)
   - **components/search/**: `SearchBar.js`, `FacetStrip.js`, `FacetStripReveal.js`, `FacetSheet.js`
   - **components/graphs/**: `ExpenseSummaryCard.js`, `IncomeSummaryCard.js`, `ExpensePieChart.js`, `IncomePieChart.js`
@@ -449,6 +450,8 @@ Options, each off by default:
 - `testIDPrefix` — keep a host's existing chip testIDs.
 
 The grid renders a plain `View`, so a host that can overflow wraps it in a `ScrollView`. Hosts: `BudgetPlanLineModal`, `SplitOperationModal`, `PickerModal`, `OperationModal`, `NotificationBindingCard`, `NotificationProcessingContentPanel`.
+
+One deliberate exception: `CategoryHintRow` (the strip under an automatically booked row) draws its own one or two chips. It is not a picker: it offers named answers to one question ("or is it one of these?"), never browses the tree, and the full picker is a tap away in the operation's form. Anything that lets the user choose freely among categories still renders the grid.
 
 ### Account Selection
 

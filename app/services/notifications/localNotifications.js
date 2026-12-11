@@ -15,7 +15,10 @@
  *   the app; tapping lands on the operations list where the new rows are. When the
  *   run booked exactly one categorizable operation the receipt also carries
  *   "Change category", which opens that operation's form with the category picker
- *   already up — the one thing an auto-guessed booking usually gets wrong.
+ *   already up — the one thing an auto-guessed booking usually gets wrong. When
+ *   the shop is known to span several categories, the receipt instead offers the
+ *   likeliest other one as a button of its own, beside "Other…" (see the
+ *   suggestion set below and categoryHints.js).
  *
  * They are separate notifications (distinct identifiers) because they ask for
  * different things: one is a task, the other is a receipt.
@@ -113,6 +116,37 @@ export const CHANGE_CATEGORY_ACTION_ID = 'change-category';
  */
 export const OPERATION_ID_KEY = 'operationId';
 
+/**
+ * The receipt's button set for a shop that spans several categories:
+ * "Acknowledged", the shop's likeliest other category by name, and "Other…".
+ *
+ * The booking went to the shop's default category (its merchant rule), and the
+ * shop's history says it is often something else too — a delivery app booked
+ * under groceries that is just as often a restaurant. The middle button moves the
+ * operation there without opening the app (`opensAppToForeground: false`, handled
+ * headless like "Acknowledged"); "Other…" is "Change category" under a shorter
+ * title, since Android gives three buttons one row and a long title is cut off.
+ * It keeps that action's id, so it routes exactly as "Change category" does.
+ *
+ * The middle button's title is a category name, so the set differs per category:
+ * each suggested category registers its own set (SUGGEST_CATEGORY_PREFIX plus a
+ * hash of its id). One shared set re-registered before every post would let two
+ * receipts posted close together trade titles, since Android reads the set when
+ * the notification is built. A posted notification keeps the buttons it was
+ * built with, so re-registering a set later (a language change) leaves it alone.
+ */
+export const SUGGEST_CATEGORY_PREFIX = 'bank-operations-added-suggest';
+export const APPLY_SUGGESTED_CATEGORY_ACTION_ID = 'apply-suggested-category';
+
+/**
+ * Data keys carrying the category the suggestion button moves the operation to,
+ * and the one it was booked under. Only populated alongside OPERATION_ID_KEY on
+ * the suggestion set. The booked one lets a press on a receipt that outlived its
+ * question (the operation was moved in the app since) leave that choice alone.
+ */
+export const SUGGESTED_CATEGORY_ID_KEY = 'suggestedCategoryId';
+export const BOOKED_CATEGORY_ID_KEY = 'bookedCategoryId';
+
 // A fixed identifier so a fresh alert replaces the previous one instead of
 // stacking a new row every background run.
 const PENDING_ALERT_IDENTIFIER = 'penny-pending-operations';
@@ -154,13 +188,26 @@ const addedAlertIdentifier = (operationIds) => {
     .map(String)
     .sort();
   if (ids.length === 0) return `${ADDED_ALERT_PREFIX}-${Date.now()}`;
-  const key = ids.join(',');
-  let hash = 5381;
-  for (let i = 0; i < key.length; i += 1) {
-    hash = ((hash << 5) + hash + key.charCodeAt(i)) | 0;
-  }
-  return `${ADDED_ALERT_PREFIX}-${hash >>> 0}`;
+  return `${ADDED_ALERT_PREFIX}-${hashString(ids.join(','))}`;
 };
+
+/** djb2 over a string, as an unsigned 32-bit number. */
+const hashString = (value) => {
+  let hash = 5381;
+  for (let i = 0; i < value.length; i += 1) {
+    hash = ((hash << 5) + hash + value.charCodeAt(i)) | 0;
+  }
+  return hash >>> 0;
+};
+
+/**
+ * The button set id for a receipt suggesting this category (see
+ * SUGGEST_CATEGORY_PREFIX for why there is one per category).
+ * @param {string|number} categoryId
+ * @returns {string}
+ */
+export const suggestCategoryIdentifier = (categoryId) =>
+  `${SUGGEST_CATEGORY_PREFIX}-${hashString(String(categoryId))}`;
 
 // Foreground presentation: show the alert as a banner + in the tray even while
 // the app is open, but stay quiet (no sound/badge) — it is a low-urgency nudge.
@@ -205,20 +252,24 @@ export const ensureBankAlertsChannelAsync = async (name) => {
  * @param {{ actionLabel?: string, changeCategoryLabel?: string }} [labels]
  * @returns {Promise<void>}
  */
+const acknowledgeActionFor = (labels) => ({
+  identifier: ACKNOWLEDGE_ACTION_ID,
+  buttonTitle: labels.actionLabel || 'Acknowledged',
+  // Never launch the app: acknowledging is done with the notification, not
+  // in the app. Android delivers the press as a broadcast instead.
+  options: { opensAppToForeground: false },
+});
+
+const changeCategoryActionFor = (title) => ({
+  identifier: CHANGE_CATEGORY_ACTION_ID,
+  buttonTitle: title,
+  // Picking a category is done in the app, so this one opens it.
+  options: { opensAppToForeground: true },
+});
+
 export const ensureAddedAlertCategoriesAsync = async (labels = {}) => {
-  const acknowledgeAction = {
-    identifier: ACKNOWLEDGE_ACTION_ID,
-    buttonTitle: labels.actionLabel || 'Acknowledged',
-    // Never launch the app: acknowledging is done with the notification, not
-    // in the app. Android delivers the press as a broadcast instead.
-    options: { opensAppToForeground: false },
-  };
-  const changeCategoryAction = {
-    identifier: CHANGE_CATEGORY_ACTION_ID,
-    buttonTitle: labels.changeCategoryLabel || 'Change category',
-    // Picking a category is done in the app, so this one opens it.
-    options: { opensAppToForeground: true },
-  };
+  const acknowledgeAction = acknowledgeActionFor(labels);
+  const changeCategoryAction = changeCategoryActionFor(labels.changeCategoryLabel || 'Change category');
   try {
     await Promise.all([
       Notifications.setNotificationCategoryAsync(
@@ -232,6 +283,39 @@ export const ensureAddedAlertCategoriesAsync = async (labels = {}) => {
     ]);
   } catch (error) {
     // Non-fatal — the receipt is still worth posting without its buttons.
+  }
+};
+
+/**
+ * Register (or relabel) the receipt's suggestion set for one category:
+ * "Acknowledged", the category's name, and "Other…" (see SUGGEST_CATEGORY_PREFIX).
+ *
+ * @param {string|number} categoryId - the suggested category
+ * @param {{ actionLabel?: string, suggestedCategoryLabel: string,
+ *   otherCategoryLabel?: string }} labels
+ * @returns {Promise<boolean>} whether the set is registered; without it the
+ *   caller posts the plain "Change category" set instead
+ */
+export const ensureSuggestCategoryAsync = async (categoryId, labels = {}) => {
+  if (categoryId == null || !labels.suggestedCategoryLabel) return false;
+  try {
+    await Notifications.setNotificationCategoryAsync(
+      suggestCategoryIdentifier(categoryId),
+      [
+        acknowledgeActionFor(labels),
+        {
+          identifier: APPLY_SUGGESTED_CATEGORY_ACTION_ID,
+          buttonTitle: labels.suggestedCategoryLabel,
+          // Moving the operation needs nothing from the app: Android broadcasts
+          // the press and the handlers update it headless.
+          options: { opensAppToForeground: false },
+        },
+        changeCategoryActionFor(labels.otherCategoryLabel || labels.changeCategoryLabel || 'Other…'),
+      ],
+    );
+    return true;
+  } catch (error) {
+    return false;
   }
 };
 
@@ -403,25 +487,76 @@ export const presentPendingOperationsAlert = async (copy, pendingIds) => {
  * runBackgroundBankCheck), because only it knows whether the booking has a
  * category to change.
  *
+ * With a `suggestion` as well (and its name in the copy), the receipt carries the
+ * suggestion set instead: "Acknowledged", that category, "Other…". Should
+ * registering it fail, the plain "Change category" set stands in.
+ *
  * @param {{ title: string, body: string, channelName?: string, actionLabel?: string,
- *   changeCategoryLabel?: string }} copy
+ *   changeCategoryLabel?: string, suggestedCategoryLabel?: string|null,
+ *   otherCategoryLabel?: string }} copy
  * @param {Array<string|number>} [operationIds] - the operations this receipt
  *   describes; supplying them makes a duplicate report collapse instead of
  *   posting a second identical row.
  * @param {string|number|null} [categoryOperationId] - the single operation whose
  *   category the receipt's button edits, or null for the acknowledge-only set
+ * @param {{ categoryId: string|number, fromCategoryId?: string|number|null }|null}
+ *   [suggestion] - the category to offer by name and the one the operation was
+ *   booked under, or null for none
  * @returns {Promise<void>}
  */
-export const presentAddedOperationsAlert = async (copy, operationIds, categoryOperationId = null) => {
+export const presentAddedOperationsAlert = async (
+  copy,
+  operationIds,
+  categoryOperationId = null,
+  suggestion = null,
+) => {
+  const suggestedCategoryId = suggestion ? suggestion.categoryId : null;
   await ensureAddedAlertCategoriesAsync(copy);
-  const recategorizable = categoryOperationId != null;
+  const identifier = addedAlertIdentifier(operationIds);
+  if (categoryOperationId == null) {
+    return presentBankAlert(identifier, ROUTE_ADDED_OPERATIONS, copy, ADDED_ALERT_CATEGORY_ID, null);
+  }
+  const operationData = { [OPERATION_ID_KEY]: String(categoryOperationId) };
+  const suggests = suggestedCategoryId != null
+    && await ensureSuggestCategoryAsync(suggestedCategoryId, copy);
+  if (suggests) {
+    return presentBankAlert(
+      identifier,
+      ROUTE_ADDED_OPERATIONS,
+      copy,
+      suggestCategoryIdentifier(suggestedCategoryId),
+      {
+        ...operationData,
+        [SUGGESTED_CATEGORY_ID_KEY]: String(suggestedCategoryId),
+        ...(suggestion.fromCategoryId != null
+          ? { [BOOKED_CATEGORY_ID_KEY]: String(suggestion.fromCategoryId) }
+          : null),
+      },
+    );
+  }
   return presentBankAlert(
-    addedAlertIdentifier(operationIds),
+    identifier,
     ROUTE_ADDED_OPERATIONS,
     copy,
-    recategorizable ? ADDED_ALERT_RECATEGORIZE_CATEGORY_ID : ADDED_ALERT_CATEGORY_ID,
-    recategorizable ? { [OPERATION_ID_KEY]: String(categoryOperationId) } : null,
+    ADDED_ALERT_RECATEGORIZE_CATEGORY_ID,
+    operationData,
   );
+};
+
+/**
+ * Clear the receipt about this one operation, if it is still in the tray.
+ *
+ * A receipt about a single booking has a known identifier (see
+ * addedAlertIdentifier), so the app can take it down once the question it asked
+ * was answered in the app instead: a category hint picked or dismissed under the
+ * row. Best-effort, like every dismissal.
+ *
+ * @param {string|number} operationId
+ * @returns {Promise<void>}
+ */
+export const dismissAddedOperationsAlertFor = async (operationId) => {
+  if (operationId == null) return;
+  await dismissNotificationById(addedAlertIdentifier([operationId]));
 };
 
 /**
@@ -512,6 +647,41 @@ export const isSelectPendingResponse = (response) =>
  */
 export const isChangeCategoryResponse = (response) =>
   response?.actionIdentifier === CHANGE_CATEGORY_ACTION_ID;
+
+/**
+ * Whether a response is the receipt's suggested-category button. Checked before
+ * the route matchers like its siblings: the press answers the receipt where it
+ * stands, so it must never also navigate.
+ *
+ * @param {object|null} response - a Notifications.NotificationResponse
+ * @returns {boolean}
+ */
+export const isApplySuggestedCategoryResponse = (response) =>
+  response?.actionIdentifier === APPLY_SUGGESTED_CATEGORY_ACTION_ID;
+
+/**
+ * The category a response's suggestion button moves its operation to, as a
+ * string, or null when the notification carried none.
+ *
+ * @param {object|null} response - a Notifications.NotificationResponse
+ * @returns {string|null}
+ */
+export const responseSuggestedCategoryId = (response) => {
+  const id = response?.notification?.request?.content?.data?.[SUGGESTED_CATEGORY_ID_KEY];
+  return id == null || id === '' ? null : String(id);
+};
+
+/**
+ * The category a response's receipt says its operation was booked under, as a
+ * string, or null when it carried none.
+ *
+ * @param {object|null} response - a Notifications.NotificationResponse
+ * @returns {string|null}
+ */
+export const responseBookedCategoryId = (response) => {
+  const id = response?.notification?.request?.content?.data?.[BOOKED_CATEGORY_ID_KEY];
+  return id == null || id === '' ? null : String(id);
+};
 
 /**
  * The operation id a response's notification names, as a string, or null when it

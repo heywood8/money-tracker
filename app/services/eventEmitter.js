@@ -68,4 +68,8 @@ export const EVENTS = {
   // edited, reordered or removed in Settings → Graphs, so the Graphs tab (which
   // stays mounted) redraws without a restart.
   EXCHANGE_RATE_CHARTS_CHANGED: 'exchangeRates:chartsChanged',
+  // Emitted whenever a category hint is recorded or answered (see
+  // notifications/categoryHints.js), so the operations list shows or drops the
+  // strip of alternatives under a row without waiting for a reload.
+  CATEGORY_HINTS_CHANGED: 'categoryHints:changed',
 };

@@ -34,6 +34,7 @@ import { resolveNotification } from './resolveNotification';
 import { learnAccountBinding } from './accountBindings';
 import { findMatchingOperation, reconcilePendingNotifications, rememberBookedOperation, loadBookedPayees } from './duplicateOperations';
 import { dismissPendingOperationsAlert } from './localNotifications';
+import { noteCategoryHint } from './categoryHints';
 import { startTrace, traceAsync } from '../perfTrace';
 import { localDateOf, todayLocalDate } from '../../utils/dateUtils';
 
@@ -364,7 +365,9 @@ const findExistingOperation = async (descriptor, resolution, date, options) => {
  *
  * @param {{ createdItems?: Array }} summary
  * @param {Object} record - { operationId, type, amount, currency, merchant,
- *   accountId, categoryId, toAccountId, date }
+ *   accountId, categoryId, alternativeCategoryIds, toAccountId, date }.
+ *   `alternativeCategoryIds` is the booking's category hint (see categoryHints),
+ *   empty when the shop has no other habits.
  * @returns {void}
  */
 const recordCreated = (summary, record) => {
@@ -477,6 +480,16 @@ const bookExpenseOrQueue = async (descriptor, resolution, date, allowedPackages,
     // ...and remember whose it is, so a later notification for a different payee
     // (or a queued card for one) is never absorbed by it.
     await rememberBookedOperation(created && created.id, [label, descriptor.merchant]);
+    // A shop that is several things (a delivery app: groceries, restaurants,
+    // fast food) is still booked under its rule's one category; its history's
+    // other categories ride along as a one-tap switch on the receipt and under
+    // the row. Empty for a shop that is always the same thing.
+    const alternativeCategoryIds = await noteCategoryHint({
+      operationId: created && created.id != null ? created.id : null,
+      type: descriptor.type,
+      categoryId: resolution.categoryId,
+      payees: [label, descriptor.merchant],
+    });
     summary.created += 1;
     recordCreated(summary, {
       operationId: created && created.id != null ? created.id : null,
@@ -488,6 +501,7 @@ const bookExpenseOrQueue = async (descriptor, resolution, date, allowedPackages,
       merchant: label || descriptor.merchant || null,
       accountId: resolution.accountId,
       categoryId: resolution.categoryId,
+      alternativeCategoryIds,
       date,
     });
 

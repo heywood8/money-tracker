@@ -10,6 +10,8 @@ import * as Currency from '../../services/currency';
 import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, SPACING } from '../../styles/designTokens';
 import EmptyState from '../EmptyState';
 import { relativeDayLabel } from '../../utils/dateUtils';
+import { offerableCategoryIds, visibleHintAlternatives } from '../../utils/categoryHintUtils';
+import { CATEGORY_HINT_ROW_HEIGHT } from './CategoryHintRow';
 
 // ── getItemLayout constants ────────────────────────────────────────────────
 // The SectionList flattens to [sectionHeader, ...rows, sectionFooter] per
@@ -43,6 +45,8 @@ const SECTION_HEADER_HEIGHT_FALLBACK = SPACING.sm + 17 + SPACING.xs + BORDER_RAD
 const NOOP = () => {};
 const NO_SUGGESTIONS = [];
 const NO_SECTIONS = [];
+const NO_HINTS = {};
+const NO_HINT_ROWS = new Map();
 
 // Shown where a reference cannot be resolved to a name. An em dash is
 // language-neutral and reads as "not available", which is what it means.
@@ -97,6 +101,9 @@ const OperationsList = forwardRef(({
   pendingSuggestions = NO_SUGGESTIONS,
   onApplySuggestion = NOOP,
   onDismissSuggestion = NOOP,
+  categoryHints = NO_HINTS,
+  onApplyCategoryHint = NOOP,
+  onDismissCategoryHint = NOOP,
   firstRun = false,
   onAddFirstOperation = null,
 }, ref) => {
@@ -232,36 +239,72 @@ const OperationsList = forwardRef(({
       }))
   ), [groupedOperations, referenceDataLoading]);
 
+  // The rows showing a category-hint strip, by operation id, with the
+  // alternatives each offers. Computed once per change of the list, the hints or
+  // the categories, so a row's `categoryHint` keeps its identity across renders
+  // (OperationListItem is memoized) and the layout below sees the same rows the
+  // list draws.
+  const hintRows = useMemo(() => {
+    if (!categoryHints || Object.keys(categoryHints).length === 0) return NO_HINT_ROWS;
+    const offerable = offerableCategoryIds(categories);
+    const rows = new Map();
+    for (const section of sections) {
+      for (const op of section.data) {
+        const alternatives = visibleHintAlternatives(op, categoryHints[String(op.id)], offerable);
+        if (alternatives) rows.set(op.id, alternatives);
+      }
+    }
+    return rows.size > 0 ? rows : NO_HINT_ROWS;
+  }, [sections, categoryHints, categories]);
+
   // Cumulative geometry per section, recomputed only when the sections change.
   // Keeps getItemLayout to an O(log n) binary search instead of an O(items) walk.
   // Stores the parts that don't depend on the measured header heights; those are
   // added at lookup time so a header-height change never invalidates this cache.
+  //
+  // A row showing a category-hint strip is that much taller. Hints are few and
+  // short-lived, so a section without one carries no per-row table: only a
+  // section with a strip gets `hintBefore` (strip heights above each row).
   const layoutCache = useMemo(() => {
     const flatStarts = new Array(sections.length); // flattened index where each section starts
     const dataBefore = new Array(sections.length); // Σ(rows + footer) of all earlier sections
     const counts = new Array(sections.length);     // rows in each section
     const itemsHeights = new Array(sections.length); // total row height of each section
+    // null, or for each row j the strip heights above it (entry n: the total)
+    const hintBefore = new Array(sections.length);
     let flat = 0;
     let data = 0;
     for (let s = 0; s < sections.length; s++) {
-      const n = sections[s].data.length;
+      const rows = sections[s].data;
+      const n = rows.length;
       flatStarts[s] = flat;
       dataBefore[s] = data;
       counts[s] = n;
+      let hintsH = 0;
+      hintBefore[s] = null;
+      if (hintRows.size > 0) {
+        const before = new Array(n + 1);
+        for (let j = 0; j < n; j++) {
+          before[j] = hintsH;
+          if (hintRows.has(rows[j].id)) hintsH += CATEGORY_HINT_ROW_HEIGHT;
+        }
+        before[n] = hintsH;
+        if (hintsH > 0) hintBefore[s] = before;
+      }
       const itemsH = n > 0
-        ? n * ITEM_ROW_HEIGHT + (n - 1) * ITEM_SEPARATOR_HEIGHT
+        ? n * ITEM_ROW_HEIGHT + (n - 1) * ITEM_SEPARATOR_HEIGHT + hintsH
         : 0;
       itemsHeights[s] = itemsH;
       flat += n + 2; // section header + rows + section footer
       data += itemsH + SECTION_FOOTER_HEIGHT;
     }
-    return { flatStarts, dataBefore, counts, itemsHeights, totalCount: flat };
-  }, [sections]);
+    return { flatStarts, dataBefore, counts, itemsHeights, hintBefore, totalCount: flat };
+  }, [sections, hintRows]);
 
   // Exact offsets for the SectionList's flattened cells. Section header and list
   // header heights come from the measured refs; rows/separators/footers are fixed.
   const getItemLayout = useCallback((_data, index) => {
-    const { flatStarts, dataBefore, counts, itemsHeights, totalCount } = layoutCache;
+    const { flatStarts, dataBefore, counts, itemsHeights, hintBefore, totalCount } = layoutCache;
     const headerH = sectionHeaderHeightRef.current;
     const listHeaderH = listHeaderHeightRef.current;
 
@@ -288,9 +331,16 @@ const OperationsList = forwardRef(({
     }
     if (local <= n) {
       const j = local - 1; // row index within the section
-      const offset = base + headerH + j * (ITEM_ROW_HEIGHT + ITEM_SEPARATOR_HEIGHT);
+      const before = hintBefore[s];
+      const hintsAbove = before ? before[j] : 0;
+      const ownHint = before ? before[j + 1] - before[j] : 0;
+      const offset = base + headerH + j * (ITEM_ROW_HEIGHT + ITEM_SEPARATOR_HEIGHT) + hintsAbove;
       const isLast = j === n - 1; // last row has no trailing separator
-      return { length: ITEM_ROW_HEIGHT + (isLast ? 0 : ITEM_SEPARATOR_HEIGHT), offset, index };
+      return {
+        length: ITEM_ROW_HEIGHT + ownHint + (isLast ? 0 : ITEM_SEPARATOR_HEIGHT),
+        offset,
+        index,
+      };
     }
     // section footer
     return { length: SECTION_FOOTER_HEIGHT, offset: base + headerH + itemsHeights[s], index };
@@ -385,10 +435,13 @@ const OperationsList = forwardRef(({
           suggestionChips={item.id === pendingSuggestionId ? pendingSuggestions : null}
           onApplySuggestion={onApplySuggestion}
           onDismissSuggestion={onDismissSuggestion}
+          categoryHint={hintRows.get(item.id) || null}
+          onApplyCategoryHint={onApplyCategoryHint}
+          onDismissCategoryHint={onDismissCategoryHint}
         />
       </View>
     );
-  }, [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, onEditOperation, handleItemLongPress, pendingSuggestionId, pendingSuggestions, onApplySuggestion, onDismissSuggestion]);
+  }, [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, onEditOperation, handleItemLongPress, pendingSuggestionId, pendingSuggestions, onApplySuggestion, onDismissSuggestion, hintRows, onApplyCategoryHint, onDismissCategoryHint]);
 
   const keyExtractor = useCallback((item) => item.id, []);
 
@@ -396,8 +449,8 @@ const OperationsList = forwardRef(({
   // allocates anew every render, so the list's shallow-compare bailout never
   // holds and rows re-render even when nothing they depend on changed.
   const listExtraData = useMemo(
-    () => [accounts, categories, pendingSuggestionId],
-    [accounts, categories, pendingSuggestionId],
+    () => [accounts, categories, pendingSuggestionId, hintRows],
+    [accounts, categories, pendingSuggestionId, hintRows],
   );
 
   const sectionListRef = useRef(null);
@@ -539,6 +592,12 @@ OperationsList.propTypes = {
   pendingSuggestions: PropTypes.arrayOf(PropTypes.string),
   onApplySuggestion: PropTypes.func,
   onDismissSuggestion: PropTypes.func,
+  categoryHints: PropTypes.objectOf(PropTypes.shape({
+    categoryId: PropTypes.string,
+    alternatives: PropTypes.arrayOf(PropTypes.string),
+  })),
+  onApplyCategoryHint: PropTypes.func,
+  onDismissCategoryHint: PropTypes.func,
   // The user has no operations at all (as opposed to none matching a search):
   // the empty state is Penny's welcome instead of the plain message.
   firstRun: PropTypes.bool,

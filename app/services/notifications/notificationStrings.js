@@ -312,10 +312,16 @@ const landedIn = (language, detail) => {
  * presentAddedOperationsAlert) — only a receipt about a single categorizable
  * booking can name the operation it would edit.
  *
+ * `suggestedCategoryLabel` is the name of the single booking's likeliest other
+ * category (its category hint), null when it has none; the receipt then offers
+ * it as a button between "Acknowledged" and `otherCategoryLabel` ("Other…"),
+ * the shorter title "Change category" takes when three buttons share the row.
+ *
  * @param {number} count - how many operations this run auto-created
  * @param {Array<Object>} [details] - described items (see collectAddedAlertDetails)
  * @returns {Promise<{ title: string, body: string, channelName: string,
- *   actionLabel: string, changeCategoryLabel: string }>}
+ *   actionLabel: string, changeCategoryLabel: string, otherCategoryLabel: string,
+ *   suggestedCategoryLabel: string|null }>}
  */
 export const getAddedAlertCopy = async (count, details = []) => {
   const language = await resolveLanguage();
@@ -328,6 +334,8 @@ export const getAddedAlertCopy = async (count, details = []) => {
   const actions = {
     actionLabel: translate(language, 'bank_notifications_bg_added_acknowledge'),
     changeCategoryLabel: translate(language, 'bank_notifications_bg_added_change_category'),
+    otherCategoryLabel: translate(language, 'bank_notifications_bg_added_other_category'),
+    suggestedCategoryLabel: null,
   };
   const items = Array.isArray(details) ? details.filter(Boolean) : [];
 
@@ -342,6 +350,12 @@ export const getAddedAlertCopy = async (count, details = []) => {
 
   if (items.length === 1 && safeCount === 1) {
     const detail = items[0];
+    const suggestedName = detail.type === 'transfer'
+      ? null
+      : categoryNameOf(language, {
+        categoryName: detail.suggestedCategoryName,
+        categoryNameKey: detail.suggestedCategoryNameKey,
+      });
     return {
       title: [headlineFor(language, detail), destinationFor(language, detail)]
         .filter(Boolean)
@@ -349,6 +363,7 @@ export const getAddedAlertCopy = async (count, details = []) => {
       body: accountLineFor(language, detail) || '',
       channelName,
       ...actions,
+      suggestedCategoryLabel: suggestedName || null,
     };
   }
 

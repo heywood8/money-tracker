@@ -11,6 +11,7 @@ import { render, act, fireEvent } from '@testing-library/react-native';
 import { ActivityIndicator } from 'react-native';
 import OperationsList from '../../../app/components/operations/OperationsList';
 import { HEIGHTS, BORDER_RADIUS, SPACING } from '../../../app/styles/designTokens';
+import { CATEGORY_HINT_ROW_HEIGHT } from '../../../app/components/operations/CategoryHintRow';
 
 // Intercept SectionList to capture its props for direct callback testing.
 // RNTL v14 no longer exposes composite elements, so we capture props this way.
@@ -318,6 +319,41 @@ describe('OperationsList', () => {
       const { sp } = await getSectionListProps({ groupedOperations: [group] });
       await render(sp.renderSectionHeader({ section }));
       await render(sp.renderItem({ item: section.data[0], index: 0, section }));
+    });
+  });
+
+  describe('renderItem — category hints', () => {
+    const hintedOp = { id: 'op-h', type: 'expense', amount: '10.00', accountId: 'acc-usd', categoryId: 'cat-1' };
+    const rowProps = (element) => element.props.children.props;
+
+    it('hands a hinted row its alternatives and the answer handlers', async () => {
+      const group = makeGroup(TODAY, [hintedOp]);
+      const section = toSection(group);
+      const onApplyCategoryHint = jest.fn();
+      const onDismissCategoryHint = jest.fn();
+      const { sp } = await getSectionListProps({
+        groupedOperations: [group],
+        categoryHints: { 'op-h': { categoryId: 'cat-1', alternatives: ['cat-key', 'cat-gone'] } },
+        onApplyCategoryHint,
+        onDismissCategoryHint,
+      });
+
+      const props = rowProps(sp.renderItem({ item: section.data[0], index: 0, section }));
+      // A category that no longer exists is not offered.
+      expect(props.categoryHint).toEqual(['cat-key']);
+      expect(props.onApplyCategoryHint).toBe(onApplyCategoryHint);
+      expect(props.onDismissCategoryHint).toBe(onDismissCategoryHint);
+      // Same array on the next render, so the memoized row does not re-render.
+      expect(rowProps(sp.renderItem({ item: section.data[0], index: 0, section })).categoryHint)
+        .toBe(props.categoryHint);
+    });
+
+    it('gives a row without a hint none', async () => {
+      const group = makeGroup(TODAY, [hintedOp]);
+      const section = toSection(group);
+      const { sp } = await getSectionListProps({ groupedOperations: [group] });
+
+      expect(rowProps(sp.renderItem({ item: section.data[0], index: 0, section })).categoryHint).toBeNull();
     });
   });
 
@@ -676,6 +712,42 @@ describe('OperationsList', () => {
         expect(frame.length).toBeGreaterThan(0);
         expectedOffset += frame.length;
       }
+    });
+
+    it('makes a row showing a category hint that much taller, and everything after it', async () => {
+      // Section A: 3 rows, the middle one with a strip; section B: 1 row.
+      const groups = [makeGroup(TODAY, makeOps('a', 3)), makeGroup(OLD_DATE, makeOps('b', 1))];
+      const categoryHints = {
+        'a-1': { categoryId: 'cat-1', alternatives: ['cat-key'] },
+      };
+      const { sp } = await getSectionListProps({ groupedOperations: groups, categoryHints });
+      const layout = (i) => sp.getItemLayout(sp.sections, i);
+      const HINT = CATEGORY_HINT_ROW_HEIGHT;
+
+      expect(layout(1)).toEqual({ length: ROW + SEP, offset: HEADER, index: 1 });
+      expect(layout(2)).toEqual({ length: ROW + HINT + SEP, offset: HEADER + ROW + SEP, index: 2 });
+      expect(layout(3)).toEqual({ length: ROW, offset: HEADER + 2 * (ROW + SEP) + HINT, index: 3 });
+      const aItemsHeight = 3 * ROW + 2 * SEP + HINT;
+      expect(layout(4)).toEqual({ length: FOOTER, offset: HEADER + aItemsHeight, index: 4 });
+      expect(layout(5)).toEqual({ length: HEADER, offset: HEADER + aItemsHeight + FOOTER, index: 5 });
+
+      // Still contiguous across the whole list.
+      let expectedOffset = 0;
+      for (let i = 0; i < 8; i++) {
+        const frame = layout(i);
+        expect(frame.offset).toBe(expectedOffset);
+        expectedOffset += frame.length;
+      }
+    });
+
+    it('adds nothing for a hint the row does not show', async () => {
+      // The operation was moved off the booked category: the strip is gone.
+      const groups = [makeGroup(TODAY, makeOps('a', 2))];
+      const categoryHints = { 'a-0': { categoryId: 'cat-other', alternatives: ['cat-key'] } };
+      const { sp } = await getSectionListProps({ groupedOperations: groups, categoryHints });
+
+      expect(sp.getItemLayout(sp.sections, 1)).toEqual({ length: ROW + SEP, offset: HEADER, index: 1 });
+      expect(sp.getItemLayout(sp.sections, 2)).toEqual({ length: ROW, offset: HEADER + ROW + SEP, index: 2 });
     });
 
     it('returns a zero-length frame for out-of-range indices', async () => {

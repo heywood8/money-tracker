@@ -48,6 +48,58 @@ const baseProps = {
 describe('OperationListItem', () => {
   beforeEach(() => jest.clearAllMocks());
 
+  describe('Category hint strip', () => {
+    const hintProps = {
+      ...baseProps,
+      categories: [
+        { id: 'cat1', name: 'Groceries', icon: 'cart', parentId: null },
+        { id: 'cat2', name: 'Restaurants', icon: 'silverware', parentId: null },
+        { id: 'cat3', name: 'Fast food', icon: 'hamburger', parentId: null },
+      ],
+      t: (key) => ({ category_hint_apply: 'Move to {name}' }[key] || key),
+    };
+
+    it('shows no strip without a hint', async () => {
+      const { queryByTestId } = await render(<OperationListItem {...hintProps} />);
+
+      expect(queryByTestId('category-hint-1')).toBeNull();
+    });
+
+    it('offers each alternative by name, after a lead-in', async () => {
+      const { getByTestId, getByText, getByLabelText } = await render(
+        <OperationListItem {...hintProps} categoryHint={['cat2', 'cat3']} />,
+      );
+
+      expect(getByTestId('category-hint-1')).toBeTruthy();
+      expect(getByText('category_hint_lead')).toBeTruthy();
+      expect(getByText('Restaurants')).toBeTruthy();
+      expect(getByText('Fast food')).toBeTruthy();
+      expect(getByLabelText('Move to Restaurants')).toBeTruthy();
+    });
+
+    it('moves the operation to the tapped alternative', async () => {
+      const onApplyCategoryHint = jest.fn();
+      const { getByTestId } = await render(
+        <OperationListItem {...hintProps} categoryHint={['cat2', 'cat3']} onApplyCategoryHint={onApplyCategoryHint} />,
+      );
+
+      await fireEvent.press(getByTestId('category-hint-apply-cat3'));
+
+      expect(onApplyCategoryHint).toHaveBeenCalledWith('1', 'cat3');
+    });
+
+    it('keeps the category on ✕', async () => {
+      const onDismissCategoryHint = jest.fn();
+      const { getByLabelText } = await render(
+        <OperationListItem {...hintProps} categoryHint={['cat2']} onDismissCategoryHint={onDismissCategoryHint} />,
+      );
+
+      await fireEvent.press(getByLabelText('category_hint_keep'));
+
+      expect(onDismissCategoryHint).toHaveBeenCalledWith('1');
+    });
+  });
+
   describe('Suggestion Row Rendering', () => {
     it('renders without suggestion row when suggestionChips is not provided', async () => {
       const { queryByLabelText } = await render(<OperationListItem {...baseProps} />);

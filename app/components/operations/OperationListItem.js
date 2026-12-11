@@ -6,6 +6,7 @@ import PropTypes from 'prop-types';
 import { getCategoryNames } from '../../utils/categoryUtils';
 import { parseLabels, visibleListLabels, displayLabel } from '../../utils/labelUtils';
 import DescriptionSuggestionRow from './DescriptionSuggestionRow';
+import CategoryHintRow from './CategoryHintRow';
 import useAnchoredLongPress from '../../hooks/useAnchoredLongPress';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HEIGHTS } from '../../styles/designTokens';
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
@@ -19,6 +20,8 @@ const getForeignSymbol = (currencyCode) => {
 // Cap the chips shown per row so a heavily-labelled operation can't blow up the
 // row height; any remainder is summarised as a "+N" chip.
 const MAX_VISIBLE_LABELS = 6;
+
+const NOOP = () => {};
 
 const OperationListItem = ({
   operation,
@@ -35,6 +38,9 @@ const OperationListItem = ({
   suggestionChips = null,
   onApplySuggestion = () => {},
   onDismissSuggestion = () => {},
+  categoryHint = null,
+  onApplyCategoryHint = NOOP,
+  onDismissCategoryHint = NOOP,
 }) => {
   // Bind the operation to the edit handler INSIDE the row so the stable `onEdit`
   // prop can flow down unchanged. This keeps OperationListItem's React.memo
@@ -235,6 +241,22 @@ const OperationListItem = ({
         />
       )}
 
+      {/* The other categories an automatically booked purchase may belong to
+          (a shop that spans several). OperationsList decides which rows show
+          one, since it lays the rows out with the strip's height included. */}
+      {categoryHint && categoryHint.length > 0 && (
+        <CategoryHintRow
+          operationId={operation.id}
+          alternatives={categoryHint}
+          categories={categories}
+          getCategoryInfo={getCategoryInfo}
+          colors={colors}
+          t={t}
+          onApply={onApplyCategoryHint}
+          onDismiss={onDismissCategoryHint}
+        />
+      )}
+
       {/* Separator line between items (not after the last one) */}
       {!isLast && (
         <View style={[styles.separator, { backgroundColor: colors.border }]} />
@@ -273,6 +295,9 @@ OperationListItem.propTypes = {
   suggestionChips: PropTypes.arrayOf(PropTypes.string),
   onApplySuggestion: PropTypes.func,
   onDismissSuggestion: PropTypes.func,
+  categoryHint: PropTypes.arrayOf(PropTypes.string),
+  onApplyCategoryHint: PropTypes.func,
+  onDismissCategoryHint: PropTypes.func,
 };
 
 const styles = StyleSheet.create({

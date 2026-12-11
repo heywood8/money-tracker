@@ -241,6 +241,36 @@ describe('notificationStrings.getAddedAlertCopy', () => {
     );
   });
 
+  describe('suggested category', () => {
+    it('labels the receipt\'s suggestion button with the category name', async () => {
+      const copy = await getAddedAlertCopy(1, [detail({ suggestedCategoryName: 'Restaurants' })]);
+
+      expect(copy.suggestedCategoryLabel).toBe('Restaurants');
+      expect(copy.otherCategoryLabel).toBe(enJson.bank_notifications_bg_added_other_category);
+      // The booking's own category still heads the receipt.
+      expect(copy.title).toBe('1299 AMD · Sas · Groceries');
+    });
+
+    it('translates a built-in suggested category', async () => {
+      PreferencesDB.getPreference.mockResolvedValue('ru');
+
+      const copy = await getAddedAlertCopy(1, [detail({ suggestedCategoryNameKey: 'restaurants' })]);
+
+      expect(copy.suggestedCategoryLabel).toBe(ruJson.restaurants);
+      expect(copy.otherCategoryLabel).toBe(ruJson.bank_notifications_bg_added_other_category);
+    });
+
+    it('offers no suggestion without one, for a transfer, or for a batch', async () => {
+      expect((await getAddedAlertCopy(1, [detail()])).suggestedCategoryLabel).toBeNull();
+      expect((await getAddedAlertCopy(1, [
+        detail({ type: 'transfer', targetAccountName: 'Cash', suggestedCategoryName: 'Restaurants' }),
+      ])).suggestedCategoryLabel).toBeNull();
+      expect((await getAddedAlertCopy(2, [
+        detail({ suggestedCategoryName: 'Restaurants' }), detail(),
+      ])).suggestedCategoryLabel).toBeNull();
+    });
+  });
+
   it('fits amount, payee and category into the title of a single operation', async () => {
     const copy = await getAddedAlertCopy(1, [detail()]);
 

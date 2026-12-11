@@ -10,9 +10,17 @@ import * as Notifications from 'expo-notifications';
 import { appEvents, EVENTS } from '../../app/services/eventEmitter';
 import useNotificationResponseRouter from '../../app/hooks/useNotificationResponseRouter';
 import { dismissPendingNotification } from '../../app/services/notifications/processBankNotifications';
+import { handleApplySuggestedCategoryResponse } from '../../app/services/notifications/applySuggestedCategoryAction';
+import { clearCategoryHint } from '../../app/services/notifications/categoryHints';
 
 jest.mock('../../app/services/notifications/processBankNotifications', () => ({
   dismissPendingNotification: jest.fn(async () => {}),
+}));
+jest.mock('../../app/services/notifications/applySuggestedCategoryAction', () => ({
+  handleApplySuggestedCategoryResponse: jest.fn(async () => true),
+}));
+jest.mock('../../app/services/notifications/categoryHints', () => ({
+  clearCategoryHint: jest.fn(async () => true),
 }));
 
 const matchResponse = {
@@ -433,6 +441,88 @@ describe('useNotificationResponseRouter', () => {
       expect(dismissPendingNotification).not.toHaveBeenCalled();
       expect(Notifications.dismissNotificationAsync).not.toHaveBeenCalled();
       expect(emitSpy).not.toHaveBeenCalled();
+      await unmount();
+    });
+  });
+
+  describe('the receipt\'s suggested-category button', () => {
+    const suggestPress = {
+      actionIdentifier: 'apply-suggested-category',
+      notification: {
+        date: 1000,
+        request: {
+          identifier: 'penny-added-operations-7',
+          content: { data: { route: 'addedOperations', operationId: '41', suggestedCategoryId: 'cat-rest' } },
+        },
+      },
+    };
+
+    beforeEach(() => {
+      handleApplySuggestedCategoryResponse.mockReset().mockResolvedValue(true);
+      clearCategoryHint.mockReset().mockResolvedValue(true);
+    });
+
+    it('moves the operation and navigates nowhere', async () => {
+      let listener;
+      Notifications.addNotificationResponseReceivedListener.mockImplementation((cb) => {
+        listener = cb;
+        return { remove: jest.fn() };
+      });
+
+      const { unmount } = await renderHook(() => useNotificationResponseRouter());
+      listener(suggestPress);
+
+      expect(handleApplySuggestedCategoryResponse).toHaveBeenCalledWith(suggestPress);
+      await act(async () => {});
+      // The press answers the receipt; it must not also open a screen.
+      expect(emitSpy).not.toHaveBeenCalledWith(EVENTS.OPEN_ADDED_OPERATIONS);
+      expect(emitSpy).not.toHaveBeenCalledWith(EVENTS.OPEN_OPERATION_CATEGORY, expect.anything());
+      await unmount();
+    });
+
+    it('does not re-run a press replayed at a cold start', async () => {
+      // The headless task already performed it when it happened.
+      Notifications.getLastNotificationResponseAsync.mockResolvedValue(suggestPress);
+
+      const { unmount } = await renderHook(() => useNotificationResponseRouter());
+      await waitFor(() => expect(Notifications.clearLastNotificationResponse).toHaveBeenCalled());
+
+      expect(handleApplySuggestedCategoryResponse).not.toHaveBeenCalled();
+      await unmount();
+    });
+
+    it('is not re-read as a deep link on a return to the foreground', async () => {
+      let foreground;
+      const addListener = jest.spyOn(AppState, 'addEventListener').mockImplementation((event, cb) => {
+        if (event === 'change') foreground = cb;
+        return { remove: jest.fn() };
+      });
+
+      const { unmount } = await renderHook(() => useNotificationResponseRouter());
+      await act(async () => {});
+      Notifications.getLastNotificationResponseAsync.mockResolvedValue(suggestPress);
+      await act(async () => {
+        foreground('background');
+        foreground('active');
+      });
+
+      expect(handleApplySuggestedCategoryResponse).not.toHaveBeenCalled();
+      addListener.mockRestore();
+      await unmount();
+    });
+
+    it('answers the category hint when the receipt is acknowledged', async () => {
+      let listener;
+      Notifications.addNotificationResponseReceivedListener.mockImplementation((cb) => {
+        listener = cb;
+        return { remove: jest.fn() };
+      });
+
+      const { unmount } = await renderHook(() => useNotificationResponseRouter());
+      listener({ ...suggestPress, actionIdentifier: 'acknowledge' });
+
+      await waitFor(() => expect(clearCategoryHint).toHaveBeenCalledWith('41'));
+      expect(handleApplySuggestedCategoryResponse).not.toHaveBeenCalled();
       await unmount();
     });
   });

@@ -31,6 +31,13 @@ jest.mock('../../../app/services/OperationsDB');
 jest.mock('../../../app/services/AccountsDB');
 jest.mock('../../../app/services/NotificationRulesDB');
 jest.mock('../../../app/services/PendingNotificationsDB');
+// The categories a booking's hint may offer (see categoryHints).
+jest.mock('../../../app/services/CategoriesDB', () => ({
+  getAllCategories: jest.fn(async () => [
+    { id: 'cat-food', categoryType: 'expense' },
+    { id: 'cat-rest', categoryType: 'expense' },
+  ]),
+}));
 
 const PREF_KEYS = {
   BANK_NOTIFICATIONS_ENABLED: 'bank_notifications_enabled',
@@ -45,6 +52,7 @@ jest.mock('../../../app/services/PreferencesDB', () => ({
     BANK_NOTIFICATIONS_PACKAGES: 'bank_notifications_packages',
     BANK_NOTIFICATIONS_ATM_ACCOUNT: 'bank_notifications_atm_account',
     BANK_NOTIFICATIONS_ACCOUNT_BINDINGS: 'bank_notifications_account_bindings',
+    BANK_NOTIFICATIONS_CATEGORY_HINTS: 'bank_notifications_category_hints',
   },
   getPreference: jest.fn(),
   setPreference: jest.fn(),
@@ -120,6 +128,8 @@ describe('processBankNotifications', () => {
     NotificationRulesDB.getMerchantRule.mockResolvedValue(null);
     NotificationRulesDB.getLabelForMerchant.mockResolvedValue(null);
     OperationsDB.createOperation.mockResolvedValue({ id: 1 });
+    // No shop history unless a test gives one, so no category hint is recorded.
+    OperationsDB.getCategoryUsageForPayees.mockResolvedValue([]);
     PendingNotificationsDB.addPendingNotification.mockResolvedValue({ id: 'p1' });
     AccountsDB.getAccountById.mockResolvedValue(null);
     AccountsDB.addAccountCardMask.mockResolvedValue();
@@ -203,6 +213,56 @@ describe('processBankNotifications', () => {
           date: '2026-06-28',
         }),
       ]);
+    });
+
+    it('carries the shop\'s other categories when it spans several', async () => {
+      // A delivery app bound to groceries whose history also holds restaurants:
+      // still booked under its rule, with the alternative offered on the side.
+      NotificationAccess.getRecentNotifications.mockResolvedValue([PURCHASE]);
+      AccountsDB.getAccountByCardMask.mockResolvedValue({ id: 7, currency: 'AMD' });
+      NotificationRulesDB.getMerchantRule.mockResolvedValue({ categoryId: 'cat-food', labelOverride: 'Groceries' });
+      PreferencesDB.getJsonPreference.mockImplementation((key) => prefs([], [PKG])(key));
+      OperationsDB.getCategoryUsageForPayees.mockResolvedValue([
+        { categoryId: 'cat-food', count: 20, lastDate: '2026-06-20' },
+        { categoryId: 'cat-rest', count: 4, lastDate: '2026-06-21' },
+      ]);
+
+      const summary = await pipeline.processBankNotifications();
+
+      expect(OperationsDB.createOperation).toHaveBeenCalledWith(
+        expect.objectContaining({ categoryId: 'cat-food' }),
+      );
+      expect(OperationsDB.getCategoryUsageForPayees).toHaveBeenCalledWith(
+        'expense',
+        expect.arrayContaining(['Groceries', 'NAREK MEHRABYAN']),
+        expect.objectContaining({ since: expect.any(String) }),
+      );
+      expect(summary.createdItems).toEqual([
+        expect.objectContaining({ operationId: 1, alternativeCategoryIds: ['cat-rest'] }),
+      ]);
+      expect(PreferencesDB.setJsonPreference).toHaveBeenCalledWith(
+        'bank_notifications_category_hints',
+        [expect.objectContaining({ operationId: '1', categoryId: 'cat-food', alternatives: ['cat-rest'] })],
+      );
+    });
+
+    it('books a shop with no other habits exactly as before', async () => {
+      NotificationAccess.getRecentNotifications.mockResolvedValue([PURCHASE]);
+      AccountsDB.getAccountByCardMask.mockResolvedValue({ id: 7, currency: 'AMD' });
+      NotificationRulesDB.getMerchantRule.mockResolvedValue({ categoryId: 'cat-food', labelOverride: 'Groceries' });
+      PreferencesDB.getJsonPreference.mockImplementation((key) => prefs([], [PKG])(key));
+      OperationsDB.getCategoryUsageForPayees.mockResolvedValue([
+        { categoryId: 'cat-food', count: 20, lastDate: '2026-06-20' },
+      ]);
+
+      const summary = await pipeline.processBankNotifications();
+
+      expect(summary.createdItems).toEqual([
+        expect.objectContaining({ operationId: 1, alternativeCategoryIds: [] }),
+      ]);
+      expect(PreferencesDB.setJsonPreference).not.toHaveBeenCalledWith(
+        'bank_notifications_category_hints', expect.anything(),
+      );
     });
 
     it('stays empty when the notification was queued rather than booked', async () => {

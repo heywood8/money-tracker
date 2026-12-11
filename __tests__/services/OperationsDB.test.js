@@ -1648,6 +1648,33 @@ describe('OperationsDB Service', () => {
         expect(params[1]).toBe('%магнит%');
       });
 
+      it('reports how often and how lately each category was used', async () => {
+        queryAll.mockResolvedValue([
+          { category_id: 'groceries', description: 'Yandex Eda', date: '2026-11-01' },
+          { category_id: 'groceries', description: 'Yandex Eda', date: '2026-11-20' },
+          { category_id: 'restaurants', description: 'Yandex Eda | Gift', date: '2026-12-01' },
+        ]);
+
+        expect(await OperationsDB.getCategoryUsageForPayees('expense', ['Yandex Eda'])).toEqual([
+          { categoryId: 'groceries', count: 2, lastDate: '2026-11-20' },
+          { categoryId: 'restaurants', count: 1, lastDate: '2026-12-01' },
+        ]);
+      });
+
+      it('reads only operations from `since` on, when given', async () => {
+        queryAll.mockResolvedValue([]);
+
+        await OperationsDB.getCategoryUsageForPayees('expense', ['Shop'], { since: '2026-06-14' });
+
+        const [sql, params] = queryAll.mock.calls[0];
+        expect(sql).toContain('date >= ?');
+        expect(params[params.length - 1]).toBe('2026-06-14');
+        // Without it, no date bound at all.
+        queryAll.mockClear();
+        await OperationsDB.getCategoryUsageForPayees('expense', ['Shop']);
+        expect(queryAll.mock.calls[0][0]).not.toContain('date >= ?');
+      });
+
       it('skips the query without a usable payee and degrades to [] on error', async () => {
         expect(await OperationsDB.getCategoryIdsForPayees('expense', ['', null])).toEqual([]);
         expect(queryAll).not.toHaveBeenCalled();

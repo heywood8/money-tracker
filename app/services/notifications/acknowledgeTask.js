@@ -3,7 +3,8 @@
  *
  * expo-notifications registers a single task for notification responses, so this
  * is the headless entry point for all of them: the receipt's "Acknowledged" and
- * the review alert's "Reject" (see rejectPendingAction.js). Both declare
+ * suggested-category button (see applySuggestedCategoryAction.js) and the review
+ * alert's "Reject" (see rejectPendingAction.js). All three declare
  * `opensAppToForeground: false`, which means the press must be handled *without*
  * the app: Android broadcasts the response and runs the task registered here,
  * spinning up a headless JS context when the app is backgrounded or killed.
@@ -28,11 +29,34 @@ import {
   dismissNotificationById,
   isAcknowledgeResponse,
   responseNotificationId,
+  responseOperationId,
 } from './localNotifications';
 import { handleRejectPendingResponse } from './rejectPendingAction';
+import { handleApplySuggestedCategoryResponse } from './applySuggestedCategoryAction';
+import { clearCategoryHint } from './categoryHints';
 
 /** Task identifier for the notification-response handler. */
 export const ACKNOWLEDGE_TASK = 'penny-notification-acknowledge';
+
+/**
+ * Answer the category hint of the operation an acknowledged receipt is about.
+ *
+ * "Acknowledged" on a receipt that named a category says that category is right,
+ * so the alternatives offered under the operation's row have been answered too.
+ * Best-effort: a hint left behind only lapses on its own a little later.
+ *
+ * @param {object|null} payload - a NotificationResponse
+ * @returns {Promise<void>}
+ */
+export const settleAcknowledgedHint = async (payload) => {
+  const operationId = responseOperationId(payload);
+  if (operationId == null) return;
+  try {
+    await clearCategoryHint(operationId);
+  } catch (error) {
+    console.warn('[acknowledgeTask] failed to clear the category hint:', error);
+  }
+};
 
 /**
  * Clear the notification whose "Acknowledged" button was pressed.
@@ -49,6 +73,7 @@ export const handleAcknowledgePayload = async (payload) => {
   const identifier = responseNotificationId(payload);
   if (!identifier) return false;
   await dismissNotificationById(identifier);
+  await settleAcknowledgedHint(payload);
   return true;
 };
 
@@ -61,6 +86,7 @@ TaskManager.defineTask(ACKNOWLEDGE_TASK, async ({ data, error }) => {
     // Each handler ignores a payload that is not its own action, so the order
     // between them carries no meaning — at most one of them acts.
     await handleAcknowledgePayload(data);
+    await handleApplySuggestedCategoryResponse(data);
     await handleRejectPendingResponse(data);
   } catch (taskError) {
     console.warn('[acknowledgeTask] failed to handle response:', taskError);
