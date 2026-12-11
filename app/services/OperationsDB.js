@@ -2461,6 +2461,26 @@ export const getRecentCategoryUsage = async () => {
  * @returns {Promise<string[]>} category ids, best first (empty when no payee matches)
  */
 export const getCategoryIdsForPayees = async (type, payees, limit = 10) => {
+  const usage = await getCategoryUsageForPayees(type, payees);
+  return usage.slice(0, limit).map((entry) => entry.categoryId);
+};
+
+/**
+ * How often, and how lately, past operations of one payee were booked under each
+ * category: most-used first, ties broken by the most recent use.
+ *
+ * The payee match is the one getCategoryIdsForPayees describes (a label on the
+ * operation, case-folded). `since` keeps only operations dated on or after that
+ * day, so a shop's habits from years ago do not outvote this season's.
+ *
+ * Never throws: a failed read is an empty history.
+ *
+ * @param {string} type - 'expense' | 'income'
+ * @param {string[]} payees - names the payee goes by (raw merchant, tidied, learned label)
+ * @param {{ since?: string|null }} [options] - earliest date, 'YYYY-MM-DD'
+ * @returns {Promise<Array<{ categoryId: string, count: number, lastDate: string }>>}
+ */
+export const getCategoryUsageForPayees = async (type, payees, { since = null } = {}) => {
   const wanted = new Set(
     (payees || []).map((p) => normalizeLabel(p).toLowerCase()).filter(Boolean),
   );
@@ -2475,8 +2495,8 @@ export const getCategoryIdsForPayees = async (type, payees, limit = 10) => {
     const params = folded.map((p) => `%${escapeLikePattern(p)}%`);
     const rows = await queryAll(
       `SELECT category_id, description, date FROM operations
-       WHERE type = ? AND category_id IS NOT NULL AND (${likes})`,
-      [type, ...params],
+       WHERE type = ? AND category_id IS NOT NULL AND (${likes})${since ? ' AND date >= ?' : ''}`,
+      since ? [type, ...params, since] : [type, ...params],
     );
     const stats = new Map();
     for (const row of rows || []) {
@@ -2489,8 +2509,7 @@ export const getCategoryIdsForPayees = async (type, payees, limit = 10) => {
     }
     return [...stats.entries()]
       .sort(([, a], [, b]) => b.count - a.count || (a.last < b.last ? 1 : a.last > b.last ? -1 : 0))
-      .slice(0, limit)
-      .map(([categoryId]) => categoryId);
+      .map(([categoryId, stat]) => ({ categoryId, count: stat.count, lastDate: stat.last }));
   } catch (error) {
     console.error('Failed to get categories for payees:', error);
     return [];

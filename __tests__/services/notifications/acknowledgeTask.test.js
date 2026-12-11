@@ -14,9 +14,14 @@ import {
   registerAcknowledgeTaskAsync,
 } from '../../../app/services/notifications/acknowledgeTask';
 import { dismissPendingNotification } from '../../../app/services/notifications/processBankNotifications';
+import { applyHintCategory, clearCategoryHint } from '../../../app/services/notifications/categoryHints';
 
 jest.mock('../../../app/services/notifications/processBankNotifications', () => ({
   dismissPendingNotification: jest.fn(async () => {}),
+}));
+jest.mock('../../../app/services/notifications/categoryHints', () => ({
+  applyHintCategory: jest.fn(async () => true),
+  clearCategoryHint: jest.fn(async () => true),
 }));
 
 // Capture the executor registered at import time, before any mock is cleared.
@@ -76,6 +81,31 @@ describe('acknowledgeTask', () => {
 
       await expect(handleAcknowledgePayload(ackResponse())).resolves.toBe(true);
     });
+
+    it('answers the category hint of the operation the receipt names', async () => {
+      // "Acknowledged" confirms the booked category, so the alternatives under
+      // the operation's row are answered too.
+      const press = ackResponse('abc');
+      press.notification.request.content.data.operationId = '41';
+
+      await handleAcknowledgePayload(press);
+
+      expect(clearCategoryHint).toHaveBeenCalledWith('41');
+    });
+
+    it('touches no hint for a receipt that names no operation', async () => {
+      await handleAcknowledgePayload(ackResponse('abc'));
+
+      expect(clearCategoryHint).not.toHaveBeenCalled();
+    });
+
+    it('still reports the press handled when the hint cannot be cleared', async () => {
+      clearCategoryHint.mockRejectedValueOnce(new Error('db down'));
+      const press = ackResponse('abc');
+      press.notification.request.content.data.operationId = '41';
+
+      await expect(handleAcknowledgePayload(press)).resolves.toBe(true);
+    });
   });
 
   describe('task executor', () => {
@@ -104,6 +134,23 @@ describe('acknowledgeTask', () => {
       expect(Notifications.dismissNotificationAsync).toHaveBeenCalledWith(
         'penny-pending-operations',
       );
+    });
+
+    it('handles the receipt\'s suggested-category press through the same task', async () => {
+      await taskExecutor({
+        data: {
+          actionIdentifier: 'apply-suggested-category',
+          notification: {
+            request: {
+              identifier: 'penny-added-operations-7',
+              content: { data: { route: 'addedOperations', operationId: '41', suggestedCategoryId: 'cat-rest' } },
+            },
+          },
+        },
+      });
+
+      expect(applyHintCategory).toHaveBeenCalledWith('41', 'cat-rest', { fromCategoryId: null });
+      expect(Notifications.dismissNotificationAsync).toHaveBeenCalledWith('penny-added-operations-7');
     });
 
     it('does nothing when the task is invoked with an error', async () => {

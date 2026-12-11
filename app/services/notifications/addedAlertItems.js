@@ -22,6 +22,14 @@ import { getAllAccounts } from '../AccountsDB';
 import { getAllCategories } from '../CategoriesDB';
 import { isHideBalancesEnabled } from '../PreferencesDB';
 
+/**
+ * A category by id, whether the map was keyed by the stored value or by its
+ * string form: hint ids are kept as strings, category ids as the database has them.
+ */
+const findCategory = (categoriesById, id) => categoriesById.get(id)
+  ?? [...categoriesById.values()].find((category) => String(category.id) === String(id))
+  ?? null;
+
 /** How many booked operations the alert body describes before "+N more". */
 export const MAX_ADDED_ALERT_DETAILS = 3;
 
@@ -35,9 +43,13 @@ export const MAX_ADDED_ALERT_DETAILS = 3;
  *   date: string|null, accountName: string|null, accountBalance: string|null,
  *   accountCurrency: string|null, categoryName: string|null,
  *   categoryNameKey: string|null, targetAccountName: string|null,
+ *   suggestedCategoryId: string|null, suggestedCategoryName: string|null,
+ *   suggestedCategoryNameKey: string|null,
  * }>>} described items, or [] when nothing could be described. `accountBalance`
  *   is the account's current balance (after this run's bookings), null when
- *   balances are hidden or the account is unknown.
+ *   balances are hidden or the account is unknown. `suggestedCategory*` names
+ *   the booking's first category hint (see categoryHints), null without one or
+ *   when that category is gone.
  */
 export const collectAddedAlertDetails = async (items, limit = MAX_ADDED_ALERT_DETAILS) => {
   try {
@@ -63,6 +75,13 @@ export const collectAddedAlertDetails = async (items, limit = MAX_ADDED_ALERT_DE
       const category = item.type !== 'transfer' && item.categoryId
         ? categoriesById.get(item.categoryId)
         : null;
+      // The first alternative that still exists: the one the row's strip leads with.
+      const suggested = item.type !== 'transfer' && Array.isArray(item.alternativeCategoryIds)
+        ? item.alternativeCategoryIds
+          .filter((id) => id != null)
+          .map((id) => findCategory(categoriesById, id))
+          .find(Boolean) || null
+        : null;
       return {
         type: item.type,
         amount: item.amount,
@@ -78,6 +97,9 @@ export const collectAddedAlertDetails = async (items, limit = MAX_ADDED_ALERT_DE
         // Built-in categories carry a translation key instead of a literal name.
         categoryNameKey: category ? category.nameKey || null : null,
         targetAccountName: target ? target.name || null : null,
+        suggestedCategoryId: suggested ? String(suggested.id) : null,
+        suggestedCategoryName: suggested ? suggested.name || null : null,
+        suggestedCategoryNameKey: suggested ? suggested.nameKey || null : null,
       };
     });
   } catch (error) {

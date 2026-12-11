@@ -410,6 +410,116 @@ describe('localNotifications', () => {
       expect(request.content.data[localNotifications.OPERATION_ID_KEY]).toBe('op-1');
     });
 
+    describe('suggested category (a shop that spans several categories)', () => {
+      const copy = {
+        title: 'a',
+        body: 'b',
+        actionLabel: 'Прочитано',
+        changeCategoryLabel: 'Изменить категорию',
+        otherCategoryLabel: 'Другая…',
+        suggestedCategoryLabel: 'Рестораны',
+      };
+      const suggestion = { categoryId: 'cat-rest', fromCategoryId: 'cat-groceries' };
+
+      it('offers the category by name between "Acknowledged" and "Other…"', async () => {
+        await localNotifications.presentAddedOperationsAlert(copy, ['op-1'], 'op-1', suggestion);
+
+        const setId = localNotifications.suggestCategoryIdentifier('cat-rest');
+        expect(setId.startsWith(localNotifications.SUGGEST_CATEGORY_PREFIX)).toBe(true);
+        expect(Notifications.setNotificationCategoryAsync).toHaveBeenCalledWith(setId, [
+          expect.objectContaining({ identifier: localNotifications.ACKNOWLEDGE_ACTION_ID }),
+          expect.objectContaining({
+            identifier: localNotifications.APPLY_SUGGESTED_CATEGORY_ACTION_ID,
+            buttonTitle: 'Рестораны',
+            // Moving the operation needs nothing from the app.
+            options: { opensAppToForeground: false },
+          }),
+          expect.objectContaining({
+            // Same action as "Change category", so it routes the same way.
+            identifier: localNotifications.CHANGE_CATEGORY_ACTION_ID,
+            buttonTitle: 'Другая…',
+            options: { opensAppToForeground: true },
+          }),
+        ]);
+        const [request] = Notifications.scheduleNotificationAsync.mock.calls[0];
+        expect(request.content.categoryIdentifier).toBe(setId);
+        expect(request.content.data).toEqual(expect.objectContaining({
+          [localNotifications.OPERATION_ID_KEY]: 'op-1',
+          [localNotifications.SUGGESTED_CATEGORY_ID_KEY]: 'cat-rest',
+          [localNotifications.BOOKED_CATEGORY_ID_KEY]: 'cat-groceries',
+        }));
+      });
+
+      it('takes down the receipt about one operation once answered in the app', async () => {
+        await localNotifications.presentAddedOperationsAlert(copy, [42], '42', suggestion);
+        const [request] = Notifications.scheduleNotificationAsync.mock.calls[0];
+
+        // A numeric id and its string form name the same receipt.
+        await localNotifications.dismissAddedOperationsAlertFor('42');
+
+        expect(Notifications.dismissNotificationAsync).toHaveBeenCalledWith(request.identifier);
+      });
+
+      it('gives each suggested category its own button set', () => {
+        // Android reads the set when it builds the notification, so one shared
+        // set re-registered per post could hand a receipt another's title.
+        expect(localNotifications.suggestCategoryIdentifier('cat-rest'))
+          .not.toBe(localNotifications.suggestCategoryIdentifier('cat-fast'));
+        expect(localNotifications.suggestCategoryIdentifier('cat-rest'))
+          .toBe(localNotifications.suggestCategoryIdentifier('cat-rest'));
+      });
+
+      it('falls back to "Change category" when the set cannot be registered', async () => {
+        Notifications.setNotificationCategoryAsync.mockImplementation(async (id) => {
+          if (id.startsWith(localNotifications.SUGGEST_CATEGORY_PREFIX)) throw new Error('nope');
+          return null;
+        });
+
+        await localNotifications.presentAddedOperationsAlert(copy, ['op-1'], 'op-1', suggestion);
+
+        const [request] = Notifications.scheduleNotificationAsync.mock.calls[0];
+        expect(request.content.categoryIdentifier).toBe(
+          localNotifications.ADDED_ALERT_RECATEGORIZE_CATEGORY_ID,
+        );
+        expect(request.content.data).not.toHaveProperty(localNotifications.SUGGESTED_CATEGORY_ID_KEY);
+      });
+
+      it('offers no suggestion without a name for the button', async () => {
+        await localNotifications.presentAddedOperationsAlert(
+          { ...copy, suggestedCategoryLabel: null }, ['op-1'], 'op-1', suggestion,
+        );
+
+        const [request] = Notifications.scheduleNotificationAsync.mock.calls[0];
+        expect(request.content.categoryIdentifier).toBe(
+          localNotifications.ADDED_ALERT_RECATEGORIZE_CATEGORY_ID,
+        );
+      });
+
+      it('offers no suggestion on a receipt that names no operation', async () => {
+        await localNotifications.presentAddedOperationsAlert(copy, ['op-1', 'op-2'], null, suggestion);
+
+        const [request] = Notifications.scheduleNotificationAsync.mock.calls[0];
+        expect(request.content.categoryIdentifier).toBe(localNotifications.ADDED_ALERT_CATEGORY_ID);
+      });
+
+      it('reads the pressed button and the category it names', () => {
+        const press = {
+          actionIdentifier: localNotifications.APPLY_SUGGESTED_CATEGORY_ACTION_ID,
+          notification: { request: { content: { data: { suggestedCategoryId: 'cat-rest' } } } },
+        };
+
+        expect(localNotifications.isApplySuggestedCategoryResponse(press)).toBe(true);
+        expect(localNotifications.responseSuggestedCategoryId(press)).toBe('cat-rest');
+        expect(localNotifications.responseBookedCategoryId(press)).toBeNull();
+        expect(localNotifications.responseBookedCategoryId({
+          notification: { request: { content: { data: { bookedCategoryId: 'cat-groceries' } } } },
+        })).toBe('cat-groceries');
+        expect(localNotifications.isApplySuggestedCategoryResponse({ actionIdentifier: 'acknowledge' }))
+          .toBe(false);
+        expect(localNotifications.responseSuggestedCategoryId({ notification: null })).toBeNull();
+      });
+    });
+
     it('carries a numeric operation id as a string', async () => {
       // SQLite hands back integer ids; the payload round-trips through the OS,
       // so the matcher reads strings and the id is normalized on the way out.

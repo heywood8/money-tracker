@@ -50,6 +50,7 @@ import useMultiCurrencyTransfer from '../hooks/useMultiCurrencyTransfer';
 import useOperationPicker from '../hooks/useOperationPicker';
 import useQuickAddForm from '../hooks/useQuickAddForm';
 import usePendingOperationSuggestions from '../hooks/usePendingOperationSuggestions';
+import useCategoryHints from '../hooks/useCategoryHints';
 import useOnForeground from '../hooks/useOnForeground';
 import { useSearch } from '../contexts/SearchContext';
 import { useDriveBackup } from '../contexts/DriveBackupContext';
@@ -147,6 +148,9 @@ const OperationsScreen = () => {
     clearAllSearch,
     loadInitialOperations,
   } = useOperationsActions();
+  // Other categories an automatically booked purchase from a shop that spans
+  // several may belong to, offered under its row (see categoryHints.js).
+  const { categoryHints, applyHint, dismissHint } = useCategoryHints({ updateOperation });
   const { accounts, visibleAccounts, loading: accountsLoading } = useAccountsData();
   const { categories, loading: categoriesLoading } = useCategories();
 
@@ -2263,6 +2267,9 @@ const OperationsScreen = () => {
         pendingSuggestions={pendingSuggestions}
         onApplySuggestion={handleApplySuggestion}
         onDismissSuggestion={handleDismissSuggestion}
+        categoryHints={categoryHints}
+        onApplyCategoryHint={applyHint}
+        onDismissCategoryHint={dismissHint}
         firstRun={ledgerEmpty}
         onAddFirstOperation={welcomeButtonVisible ? handleAddFirstOperation : undefined}
       />

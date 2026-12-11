@@ -56,6 +56,12 @@ export const PREF_KEYS = {
   // notification, with the payee each was booked for. Duplicate detection only
   // lets such an operation absorb a notification for the same payee.
   BANK_NOTIFICATIONS_BOOKED_OPS: 'bank_notifications_booked_ops',
+  // JSON [{ operationId, categoryId, alternatives, at }]: operations the pipeline
+  // booked under a merchant's default category while the merchant's history
+  // holds other categories too. Each is offered as a one-tap switch (on the
+  // receipt and under the row) until answered or a few days old. See
+  // notifications/categoryHints.js.
+  BANK_NOTIFICATIONS_CATEGORY_HINTS: 'bank_notifications_category_hints',
   BANK_NOTIFICATIONS_PACKAGES: 'bank_notifications_packages',
   // Opt-in: run the ingestion pipeline periodically in the background and post a
   // system notification when new transactions land in the review queue.

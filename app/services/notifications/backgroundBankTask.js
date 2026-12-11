@@ -108,6 +108,32 @@ export const recategorizableOperationId = (created, createdItems) => {
 };
 
 /**
+ * The category the receipt offers by name, with the one the booking went to, or
+ * null.
+ *
+ * Only a receipt that carries the category buttons at all (see
+ * recategorizableOperationId) can offer one, and only when its single booking
+ * came with a category hint whose category still exists (collectAddedAlertDetails
+ * resolved its name; a button with no title is not offered).
+ *
+ * @param {string|null} categoryOperationId - see recategorizableOperationId
+ * @param {Array<Object>} createdItems - the run's records (the booked category)
+ * @param {Array<Object>} details - collectAddedAlertDetails result
+ * @returns {{ categoryId: string, fromCategoryId: string|null }|null}
+ */
+export const categorySuggestionFor = (categoryOperationId, createdItems, details) => {
+  if (categoryOperationId == null || !Array.isArray(details) || details.length !== 1) return null;
+  const [detail] = details;
+  if (!detail || detail.suggestedCategoryId == null) return null;
+  if (!detail.suggestedCategoryName && !detail.suggestedCategoryNameKey) return null;
+  const booked = Array.isArray(createdItems) ? createdItems[0] : null;
+  return {
+    categoryId: String(detail.suggestedCategoryId),
+    fromCategoryId: booked && booked.categoryId != null ? String(booked.categoryId) : null,
+  };
+};
+
+/**
  * The work performed on each background wakeup (exported for direct testing).
  *
  * Ingests any newly-captured bank notifications and reports the outcome, as long
@@ -170,10 +196,14 @@ export const runBackgroundBankCheck = async () => {
     // Key the receipt on the operations it describes, so a second wakeup handed
     // this same run's summary lands on the notification already in the tray
     // instead of stacking an identical copy beside it.
+    const categoryOperationId = recategorizableOperationId(summary.created, createdItems);
     await presentAddedOperationsAlert(
       addedCopy,
       createdItems.map((item) => item.operationId),
-      recategorizableOperationId(summary.created, createdItems),
+      categoryOperationId,
+      // A shop known to span several categories offers its likeliest other one
+      // as a button of its own (see categoryHints.js).
+      categorySuggestionFor(categoryOperationId, createdItems, addedDetails),
     );
     notifiedAdded = true;
   }

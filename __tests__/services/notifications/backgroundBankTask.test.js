@@ -345,6 +345,34 @@ describe('backgroundBankTask', () => {
     });
   });
 
+  describe('categorySuggestionFor', () => {
+    const detail = { suggestedCategoryId: 'cat-rest', suggestedCategoryName: 'Restaurants' };
+    const items = [{ operationId: 'op-1', categoryId: 'cat-groceries' }];
+    const suggest = backgroundBankTask.categorySuggestionFor;
+
+    it('names the single booking\'s first alternative and where it was booked', () => {
+      expect(suggest('op-1', items, [detail]))
+        .toEqual({ categoryId: 'cat-rest', fromCategoryId: 'cat-groceries' });
+      // A built-in category is named through its translation key.
+      expect(suggest('op-1', items, [{ suggestedCategoryId: 7, suggestedCategoryNameKey: 'restaurants' }]))
+        .toEqual({ categoryId: '7', fromCategoryId: 'cat-groceries' });
+      expect(suggest('op-1', [], [detail])).toEqual({ categoryId: 'cat-rest', fromCategoryId: null });
+    });
+
+    it('offers nothing where the receipt carries no category buttons', () => {
+      expect(suggest(null, items, [detail])).toBeNull();
+    });
+
+    it('offers nothing for a batch, a booking without a hint, or a category with no name', () => {
+      expect(suggest('op-1', items, [detail, detail])).toBeNull();
+      expect(suggest('op-1', items, [{ merchant: 'Sas' }])).toBeNull();
+      // The category is gone, so there is nothing to title the button with.
+      expect(suggest('op-1', items, [{ suggestedCategoryId: 'x' }])).toBeNull();
+      expect(suggest('op-1', items, [])).toBeNull();
+      expect(suggest('op-1', items, null)).toBeNull();
+    });
+  });
+
   describe('runBackgroundBankCheck — auto-added alert', () => {
     const createdItem = {
       operationId: 'op-1',
@@ -380,6 +408,8 @@ describe('backgroundBankTask', () => {
         ['op-1'],
         // One categorizable booking, so the receipt may carry "Change category".
         'op-1',
+        // No category hint on the booking, so no category is offered by name.
+        null,
       );
       expect(result.notifiedAdded).toBe(true);
       // Nothing was queued, so the review alert stays silent.
@@ -529,6 +559,29 @@ describe('backgroundBankTask', () => {
         expect.any(Object),
         ['op-1', 'op-2'],
         null,
+        null,
+      );
+    });
+
+    it('offers the booking\'s likeliest other category by name', async () => {
+      // A shop known to span several categories (see categoryHints): the
+      // receipt carries the alternative as a button of its own.
+      enableBothGates();
+      const hinted = { ...createdItem, alternativeCategoryIds: ['cat-rest', 'cat-fast'] };
+      processMod.processBankNotifications.mockResolvedValue({
+        created: 1, pending: 0, skipped: 0, createdItems: [hinted],
+      });
+      collectAddedAlertDetails.mockResolvedValue([{
+        merchant: 'Sas', suggestedCategoryId: 'cat-rest', suggestedCategoryName: 'Restaurants',
+      }]);
+
+      await backgroundBankTask.runBackgroundBankCheck();
+
+      expect(collectAddedAlertDetails).toHaveBeenCalledWith([hinted]);
+      expect(localNotifications.presentAddedOperationsAlert).toHaveBeenCalledWith(
+        expect.any(Object), ['op-1'], 'op-1',
+        // With the category it was booked under, so a stale press can tell.
+        { categoryId: 'cat-rest', fromCategoryId: 'cat-1' },
       );
     });
 
@@ -546,6 +599,7 @@ describe('backgroundBankTask', () => {
       expect(localNotifications.presentAddedOperationsAlert).toHaveBeenCalledWith(
         expect.any(Object),
         ['op-1'],
+        null,
         null,
       );
     });
@@ -583,6 +637,7 @@ describe('backgroundBankTask', () => {
           expect.any(Object),
           [null],
           // Without an id the button has nothing to open, so it is not offered.
+          null,
           null,
         );
         expect(result.notifiedAdded).toBe(true);

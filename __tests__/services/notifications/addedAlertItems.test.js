@@ -91,6 +91,29 @@ describe('addedAlertItems.collectAddedAlertDetails', () => {
     expect(detail.accountBalance).toBe('48800.00');
   });
 
+  it('names the booking\'s first category hint, for the receipt\'s button', async () => {
+    const [detail] = await collectAddedAlertDetails([
+      created({ alternativeCategoryIds: ['cat-food', 'cat-groceries'] }),
+    ]);
+
+    expect(detail).toMatchObject({
+      suggestedCategoryId: 'cat-food',
+      suggestedCategoryName: null,
+      // A built-in category: the copy layer translates it.
+      suggestedCategoryNameKey: 'category_food',
+    });
+  });
+
+  it('names no hint for a booking without one, or whose category is gone', async () => {
+    const [plain, gone] = await collectAddedAlertDetails([
+      created(),
+      created({ alternativeCategoryIds: ['cat-deleted'] }),
+    ]);
+
+    expect(plain).toMatchObject({ suggestedCategoryId: null, suggestedCategoryName: null });
+    expect(gone).toMatchObject({ suggestedCategoryId: null, suggestedCategoryName: null });
+  });
+
   it('carries a built-in category through as a translation key', async () => {
     const [detail] = await collectAddedAlertDetails([created({ categoryId: 'cat-food' })]);
 

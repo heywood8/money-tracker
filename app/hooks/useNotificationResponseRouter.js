@@ -5,6 +5,7 @@ import {
   dismissNotificationById,
   isAcknowledgeResponse,
   isAddedOperationsResponse,
+  isApplySuggestedCategoryResponse,
   isChangeCategoryResponse,
   isPendingOperationsResponse,
   isRejectPendingResponse,
@@ -13,6 +14,8 @@ import {
   responseOperationId,
 } from '../services/notifications/localNotifications';
 import { handleRejectPendingResponse } from '../services/notifications/rejectPendingAction';
+import { handleApplySuggestedCategoryResponse } from '../services/notifications/applySuggestedCategoryAction';
+import { settleAcknowledgedHint } from '../services/notifications/acknowledgeTask';
 import useOnForeground from './useOnForeground';
 
 /**
@@ -46,7 +49,9 @@ export const responseKey = (response) => [
  * routed.
  */
 const deepLinkKey = (response) => {
-  if (isAcknowledgeResponse(response) || isRejectPendingResponse(response)) return null;
+  if (isAcknowledgeResponse(response)
+    || isRejectPendingResponse(response)
+    || isApplySuggestedCategoryResponse(response)) return null;
   if (!isPendingOperationsResponse(response) && !isAddedOperationsResponse(response)) return null;
   return responseKey(response);
 };
@@ -89,6 +94,8 @@ const clearLastResponse = () => {
  * The alert's two buttons are handled here too: "Select" is the same deep link
  * as a tap on the body (plus the dismissal Android does not do for a button),
  * while "Reject" navigates nowhere — it drops the queued item where it stands.
+ * The receipt's suggested-category button is the same kind of answer: the
+ * operation moves to the category it names, and nothing navigates.
  *
  * Three paths deliver a response:
  *   - Warm: the app is already running when the notification is tapped
@@ -173,6 +180,20 @@ export default function useNotificationResponseRouter({ enabled = true } = {}) {
     if (isAcknowledgeResponse(response)) {
       console.log('[notif-route] acknowledged', { ...describe(response), fromColdStart });
       dismissNotificationById(responseNotificationId(response));
+      // The receipt's category is confirmed, so the row's alternatives go too.
+      // Idempotent, so a cold-start replay is harmless.
+      settleAcknowledgedHint(response).catch(() => {});
+      settle(response);
+      return;
+    }
+    // The suggested-category button answers the receipt where it stands, like
+    // "Reject": the operation moves and nothing navigates. Handled here for the
+    // running app, headless otherwise, and never re-run from a cold-start
+    // replay (the press was performed when it happened). The handler reloads
+    // the lists itself, on either path.
+    if (isApplySuggestedCategoryResponse(response)) {
+      console.log('[notif-route] apply suggested category', { ...describe(response), fromColdStart });
+      if (!fromColdStart) handleApplySuggestedCategoryResponse(response).catch(() => {});
       settle(response);
       return;
     }

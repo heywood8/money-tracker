@@ -614,6 +614,48 @@ frame early would show the previous operation's categories. A receipt that
 somehow carries no id falls back to `OPEN_ADDED_OPERATIONS` (the operations list)
 rather than swallowing the press.
 
+**Shops that span several categories (category hints).** A merchant rule binds
+a shop to one category, which is what lets a purchase book without asking. A
+food-delivery app is groceries one day, a restaurant the next, fast food the day
+after; unbinding it ("Don't bind to category") sends every purchase to review,
+which is the chore the binding exists to avoid. So the rule keeps its default and
+the booking goes ahead, and the shop's *other* habits are offered as a one-tap
+switch (`app/services/notifications/categoryHints.js`):
+
+- **Where the alternatives come from.** Nothing is configured. On each auto-create
+  the pipeline reads the shop's history (`OperationsDB.getCategoryUsageForPayees`,
+  the same label match the review card's source ranking uses) and keeps the
+  categories other than the booked one used at least `HINT_MIN_USES` (2) times in
+  the last `HINT_HISTORY_DAYS` (180), most used first, at most
+  `MAX_HINT_ALTERNATIVES` (2). A shop that is always one thing gets none, and
+  nothing changes for it. Each switch is itself history, so the hints sharpen
+  with use. The merchant rule is never changed: an alternative moves that one
+  operation, not the shop.
+- **On the receipt.** Android shows at most three action buttons, so a receipt
+  for a hinted booking carries "Acknowledged", the top alternative by name
+  ("Restaurants"), and "Other…" (the "Change category" action under a title short
+  enough to share the row). The middle button (`apply-suggested-category`,
+  `opensAppToForeground: false`) moves the operation headless through the same
+  response task as "Acknowledged" and "Reject" (`applySuggestedCategoryAction.js`),
+  then clears the receipt; a failed move leaves it up with "Other…" still there.
+  The button set's title is a category name, so each suggested category registers
+  its own set (`bank-operations-added-suggest-<hash>`): Android reads the set when
+  it builds the notification, and one shared set re-registered per post could
+  hand a receipt another's title.
+- **Under the row.** The operations list shows the alternatives (up to two) in a
+  strip under the operation, "✕ Or maybe: [Restaurants] [Fast food]"
+  (`CategoryHintRow`, state in `useCategoryHints`). A chip moves the operation
+  through the operations context; ✕ keeps it. The strip has a fixed height that
+  `OperationsList`'s `getItemLayout` adds for every row showing one, so date jumps
+  still land exactly.
+- **When a hint ends.** Picking an alternative, "Acknowledged" on the receipt or
+  ✕ under the row answers it; so does moving the operation any other way (a row
+  whose category is no longer the booked one shows no strip). Unanswered, it
+  lapses after `HINT_TTL_MS` (3 days): it is a question about a purchase made
+  moments ago, not a standing task. Hints are kept in one preference
+  (`BANK_NOTIFICATIONS_CATEGORY_HINTS`), bounded and pruned on write, like the
+  booked-operations registry.
+
 Pressing an action button does **not** clear the notification on its own —
 Android's auto-cancel only covers a tap on the body — so the dismissal is ours,
 and it has to work with the app not running. Two paths cover the states:
