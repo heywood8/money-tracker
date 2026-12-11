@@ -41,6 +41,9 @@ const OperationListItem = ({
   categoryHint = null,
   onApplyCategoryHint = NOOP,
   onDismissCategoryHint = NOOP,
+  defaultOffer = null,
+  onAcceptDefaultOffer = NOOP,
+  onDeclineDefaultOffer = NOOP,
 }) => {
   // Bind the operation to the edit handler INSIDE the row so the stable `onEdit`
   // prop can flow down unchanged. This keeps OperationListItem's React.memo
@@ -242,9 +245,11 @@ const OperationListItem = ({
       )}
 
       {/* The other categories an automatically booked purchase may belong to
-          (a shop that spans several). OperationsList decides which rows show
-          one, since it lays the rows out with the strip's height included. */}
-      {categoryHint && categoryHint.length > 0 && (
+          (a shop that spans several), or, once one of them has become the
+          shop's usual category, the offer to make it the default. OperationsList
+          decides which rows show a strip, since it lays the rows out with the
+          strip's height included. */}
+      {categoryHint && categoryHint.length > 0 ? (
         <CategoryHintRow
           operationId={operation.id}
           alternatives={categoryHint}
@@ -255,7 +260,18 @@ const OperationListItem = ({
           onApply={onApplyCategoryHint}
           onDismiss={onDismissCategoryHint}
         />
-      )}
+      ) : defaultOffer ? (
+        <CategoryHintRow
+          operationId={operation.id}
+          defaultCategoryId={defaultOffer}
+          categories={categories}
+          getCategoryInfo={getCategoryInfo}
+          colors={colors}
+          t={t}
+          onMakeDefault={onAcceptDefaultOffer}
+          onDismiss={onDeclineDefaultOffer}
+        />
+      ) : null}
 
       {/* Separator line between items (not after the last one) */}
       {!isLast && (
@@ -298,6 +314,9 @@ OperationListItem.propTypes = {
   categoryHint: PropTypes.arrayOf(PropTypes.string),
   onApplyCategoryHint: PropTypes.func,
   onDismissCategoryHint: PropTypes.func,
+  defaultOffer: PropTypes.string,
+  onAcceptDefaultOffer: PropTypes.func,
+  onDeclineDefaultOffer: PropTypes.func,
 };
 
 const styles = StyleSheet.create({

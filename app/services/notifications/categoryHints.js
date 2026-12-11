@@ -35,15 +35,19 @@
  * losing them loses nothing but the offer. Writes run through one queue so a
  * booking and an answer landing in the same process cannot overwrite each other.
  * The merchant rule itself is never changed here: picking an alternative books
- * that one operation elsewhere, it does not move the shop.
+ * that one operation elsewhere, it does not move the shop. A hint remembers its
+ * shop (merchant, bank app, the names it goes by), so that when the alternative
+ * picked has become the shop's usual category, defaultCategoryOffers.js can ask
+ * whether to make it the default.
  */
 
 import * as OperationsDB from '../OperationsDB';
 import * as CategoriesDB from '../CategoriesDB';
 import * as PreferencesDB from '../PreferencesDB';
 import { appEvents, EVENTS } from '../eventEmitter';
-import { normalizeMerchantLabel } from '../../utils/labelUtils';
 import { formatLocalDate } from '../../utils/dateUtils';
+import { withTidiedPayees } from '../../utils/categoryHintUtils';
+import { noteDefaultOffer } from './defaultCategoryOffers';
 
 /** How many alternatives a hint carries (the receipt shows the first). */
 export const MAX_HINT_ALTERNATIVES = 2;
@@ -156,12 +160,18 @@ export const offerableCategoryIdsFor = async (type) => {
 /**
  * Remember the alternatives offered for one booked operation.
  *
+ * `shop` names whose booking it was: the rule's lookup (merchant, bank app), the
+ * names its history is matched by, and the operation's type. Optional; a hint
+ * without it is still offered, it just never leads to a default-category offer.
+ *
  * @param {string|number} operationId
  * @param {string} categoryId - the category it was booked under
  * @param {string[]} alternatives - see findAlternativeCategoryIds
+ * @param {{ type?: string, merchant?: string|null, packageName?: string|null,
+ *   payees?: Array<string|null|undefined> }|null} [shop]
  * @returns {Promise<void>}
  */
-export const recordCategoryHint = (operationId, categoryId, alternatives) => serialize(async () => {
+export const recordCategoryHint = (operationId, categoryId, alternatives, shop = null) => serialize(async () => {
   if (operationId == null || categoryId == null) return;
   const ids = (Array.isArray(alternatives) ? alternatives : []).filter((id) => id != null).map(String);
   if (ids.length === 0) return;
@@ -173,6 +183,12 @@ export const recordCategoryHint = (operationId, categoryId, alternatives) => ser
       operationId: String(operationId),
       categoryId: String(categoryId),
       alternatives: ids.slice(0, MAX_HINT_ALTERNATIVES),
+      ...(shop && shop.merchant ? {
+        type: shop.type || null,
+        merchant: shop.merchant,
+        packageName: shop.packageName || null,
+        payees: (shop.payees || []).filter(Boolean).map(String),
+      } : {}),
       at: now,
     });
     await PreferencesDB.setJsonPreference(HINTS_KEY(), kept.slice(-HINTS_MAX));
@@ -187,25 +203,25 @@ export const recordCategoryHint = (operationId, categoryId, alternatives) => ser
  * Best-effort: a failure means no hint, never a failed booking.
  *
  * @param {{ operationId: string|number|null, type: string,
- *   categoryId: string|null, payees: Array<string|null|undefined> }} booking
+ *   categoryId: string|null, payees: Array<string|null|undefined>,
+ *   merchant?: string|null, packageName?: string|null }} booking -
+ *   `merchant` and `packageName` are the rule's lookup, kept with the hint
  * @returns {Promise<string[]>} the alternatives recorded (empty for none)
  */
-export const noteCategoryHint = async ({ operationId, type, categoryId, payees }) => {
+export const noteCategoryHint = async ({
+  operationId, type, categoryId, payees, merchant = null, packageName = null,
+}) => {
   if (operationId == null) return [];
   try {
-    const names = [...(payees || [])];
-    // The tidied form is what an operation entered by hand usually carries.
-    for (const name of payees || []) {
-      const tidied = normalizeMerchantLabel(name);
-      if (tidied) names.push(tidied);
-    }
     const alternatives = await findAlternativeCategoryIds({
       type,
-      payees: names,
+      payees: withTidiedPayees(payees),
       bookedCategoryId: categoryId,
       offerable: await offerableCategoryIdsFor(type),
     });
-    if (alternatives.length > 0) await recordCategoryHint(operationId, categoryId, alternatives);
+    if (alternatives.length > 0) {
+      await recordCategoryHint(operationId, categoryId, alternatives, { type, merchant, packageName, payees });
+    }
     return alternatives;
   } catch (error) {
     console.warn('[categoryHints] Failed to work out a hint:', error);
@@ -227,6 +243,46 @@ export const loadCategoryHints = async () => {
     };
   }
   return hints;
+};
+
+/**
+ * Forget the hint for one operation and hand back what it was.
+ * @param {string|number} operationId
+ * @returns {Promise<Object|null>} the stored entry, or null when there was none
+ */
+const takeCategoryHint = (operationId) => serialize(async () => {
+  if (operationId == null) return null;
+  try {
+    const stored = await PreferencesDB.getJsonPreference(HINTS_KEY(), []);
+    const list = Array.isArray(stored) ? stored : [];
+    const entry = list.find((item) => item && String(item.operationId) === String(operationId)) || null;
+    if (!entry) return null;
+    await PreferencesDB.setJsonPreference(
+      HINTS_KEY(),
+      list.filter((item) => item && String(item.operationId) !== String(operationId)),
+    );
+    appEvents.emit(EVENTS.CATEGORY_HINTS_CHANGED);
+    return isLiveEntry(entry, Date.now()) ? entry : null;
+  } catch (error) {
+    console.warn('[categoryHints] Failed to clear a hint:', error);
+    return null;
+  }
+});
+
+/**
+ * Settle a hint the user answered by moving the operation to `categoryId`: forget
+ * the hint, and if the category picked has become the shop's usual one, offer to
+ * make it the default (see defaultCategoryOffers.js). The move itself is the
+ * caller's: OperationsDB headless, the operations context in the app.
+ *
+ * @param {string|number} operationId
+ * @param {string|number} categoryId - the category the operation now carries
+ * @returns {Promise<boolean>} whether a default-category offer was made
+ */
+export const settleMovedHint = async (operationId, categoryId) => {
+  const hint = await takeCategoryHint(operationId);
+  if (!hint || categoryId == null) return false;
+  return noteDefaultOffer({ operationId, categoryId, hint });
 };
 
 /**
@@ -286,6 +342,6 @@ export const applyHintCategory = async (operationId, categoryId, { fromCategoryI
   if (String(operation.categoryId) !== String(categoryId)) {
     await OperationsDB.updateOperation(operation.id, { categoryId: String(categoryId) });
   }
-  await clearCategoryHint(operationId);
+  await settleMovedHint(operationId, categoryId);
   return true;
 };

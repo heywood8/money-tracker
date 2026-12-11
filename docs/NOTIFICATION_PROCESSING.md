@@ -655,6 +655,27 @@ switch (`app/services/notifications/categoryHints.js`):
   moments ago, not a standing task. Hints are kept in one preference
   (`BANK_NOTIFICATIONS_CATEGORY_HINTS`), bounded and pruned on write, like the
   booked-operations registry.
+- **When an alternative becomes the usual one (default-category offers).** Habits
+  drift: a delivery app bound to Groceries can turn into mostly Restaurants, and
+  then every purchase needs the same move. So when a hint is answered by a move
+  (a chip under the row or the receipt's button, both through
+  `categoryHints.settleMovedHint`), `defaultCategoryOffers.js` checks whether the
+  category picked now leads the shop's operations of the last
+  `DEFAULT_OFFER_HISTORY_DAYS` (90), with at least `DEFAULT_OFFER_MIN_USES` (3)
+  uses and strictly more than the rule's category (the move just made counts).
+  If so, the same strip under that row asks "✕ Always book as Restaurants?
+  [✓ Make default]". "Make default" rebinds the shop's rule
+  (`upsertMerchantRule`, the merchant and bank app the booking used, which every
+  hint now records), so later purchases book there and the old default becomes
+  one of the hints. ✕ keeps the rule and snoozes that same switch for that shop
+  for `DEFAULT_OFFER_SNOOZE_MS` (90 days). No offer is made, and "Make default"
+  changes nothing, once the rule no longer holds the category the operation was
+  booked under (edited in the bindings since). An offer shows only while the
+  operation still sits in the category picked, one per shop at a time, and lapses
+  after `DEFAULT_OFFER_TTL_MS` (7 days). Offers and declines share one preference
+  (`BANK_NOTIFICATIONS_DEFAULT_OFFERS`), announced with the hints'
+  `CATEGORY_HINTS_CHANGED`. A move made in the operation form rather than from a
+  hint leads to no offer.
 
 Pressing an action button does **not** clear the notification on its own —
 Android's auto-cancel only covers a tap on the body — so the dismissal is ours,

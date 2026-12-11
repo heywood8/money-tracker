@@ -149,8 +149,12 @@ const OperationsScreen = () => {
     loadInitialOperations,
   } = useOperationsActions();
   // Other categories an automatically booked purchase from a shop that spans
-  // several may belong to, offered under its row (see categoryHints.js).
-  const { categoryHints, applyHint, dismissHint } = useCategoryHints({ updateOperation });
+  // several may belong to, offered under its row (see categoryHints.js), and,
+  // once one of them has become the shop's usual category, the offer to make it
+  // the default (defaultCategoryOffers.js).
+  const {
+    categoryHints, defaultOffers, applyHint, dismissHint, acceptDefaultOffer, declineDefaultOffer,
+  } = useCategoryHints({ updateOperation });
   const { accounts, visibleAccounts, loading: accountsLoading } = useAccountsData();
   const { categories, loading: categoriesLoading } = useCategories();
 
@@ -2270,6 +2274,9 @@ const OperationsScreen = () => {
         categoryHints={categoryHints}
         onApplyCategoryHint={applyHint}
         onDismissCategoryHint={dismissHint}
+        defaultOffers={defaultOffers}
+        onAcceptDefaultOffer={acceptDefaultOffer}
+        onDeclineDefaultOffer={declineDefaultOffer}
         firstRun={ledgerEmpty}
         onAddFirstOperation={welcomeButtonVisible ? handleAddFirstOperation : undefined}
       />

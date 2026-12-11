@@ -1,7 +1,8 @@
 /**
  * Tests for category hints: which of a shop's other categories are offered for
- * a booking, how hints are stored, lapse and are answered, and how picking one
- * moves the operation.
+ * a booking, how hints are stored, lapse and are answered, how picking one
+ * moves the operation, and how the hint answered by a move is handed on to the
+ * default-category offer.
  */
 
 import * as OperationsDB from '../../../app/services/OperationsDB';
@@ -20,7 +21,9 @@ import {
   noteCategoryHint,
   offerableCategoryIdsFor,
   recordCategoryHint,
+  settleMovedHint,
 } from '../../../app/services/notifications/categoryHints';
+import { noteDefaultOffer } from '../../../app/services/notifications/defaultCategoryOffers';
 
 jest.mock('../../../app/services/OperationsDB', () => ({
   getCategoryUsageForPayees: jest.fn(),
@@ -30,6 +33,10 @@ jest.mock('../../../app/services/OperationsDB', () => ({
 
 jest.mock('../../../app/services/CategoriesDB', () => ({
   getAllCategories: jest.fn(),
+}));
+
+jest.mock('../../../app/services/notifications/defaultCategoryOffers', () => ({
+  noteDefaultOffer: jest.fn(),
 }));
 
 jest.mock('../../../app/services/PreferencesDB', () => {
@@ -57,6 +64,7 @@ describe('categoryHints', () => {
     OperationsDB.getCategoryUsageForPayees.mockResolvedValue([]);
     OperationsDB.getOperationById.mockResolvedValue(null);
     OperationsDB.updateOperation.mockResolvedValue();
+    noteDefaultOffer.mockResolvedValue(false);
     CategoriesDB.getAllCategories.mockResolvedValue([
       { id: 'groceries', categoryType: 'expense' },
       { id: 'restaurants', categoryType: 'expense' },
@@ -261,6 +269,26 @@ describe('categoryHints', () => {
       );
     });
 
+    it('remembers whose booking it was, for a later default-category offer', async () => {
+      OperationsDB.getCategoryUsageForPayees.mockResolvedValue(usage(['groceries', 12], ['restaurants', 3]));
+
+      await noteCategoryHint({
+        operationId: 9,
+        type: 'expense',
+        categoryId: 'groceries',
+        payees: ['Yandex Eda', 'YANDEX EDA'],
+        merchant: 'YANDEX EDA',
+        packageName: 'com.bank',
+      });
+
+      expect(JSON.parse(PreferencesDB.__store.get(HINTS_KEY))[0]).toEqual(expect.objectContaining({
+        type: 'expense',
+        merchant: 'YANDEX EDA',
+        packageName: 'com.bank',
+        payees: ['Yandex Eda', 'YANDEX EDA'],
+      }));
+    });
+
     it('never offers an expense an income category', async () => {
       OperationsDB.getCategoryUsageForPayees.mockResolvedValue(usage(['groceries', 12], ['salary', 3]));
 
@@ -294,6 +322,35 @@ describe('categoryHints', () => {
     });
   });
 
+  describe('settleMovedHint', () => {
+    const SHOP = { type: 'expense', merchant: 'YANDEX EDA', packageName: 'com.bank', payees: ['Yandex Eda'] };
+
+    it('forgets the hint and hands it on to the default-category offer', async () => {
+      await recordCategoryHint('5', 'groceries', ['restaurants'], SHOP);
+      noteDefaultOffer.mockResolvedValue(true);
+
+      await expect(settleMovedHint('5', 'restaurants')).resolves.toBe(true);
+
+      expect(await loadCategoryHints()).toEqual({});
+      expect(noteDefaultOffer).toHaveBeenCalledWith({
+        operationId: '5',
+        categoryId: 'restaurants',
+        hint: expect.objectContaining({ categoryId: 'groceries', merchant: 'YANDEX EDA', packageName: 'com.bank' }),
+      });
+    });
+
+    it('offers nothing for an operation without a live hint', async () => {
+      await expect(settleMovedHint('5', 'restaurants')).resolves.toBe(false);
+
+      jest.useFakeTimers({ now: new Date('2026-12-11T10:00:00Z') });
+      await recordCategoryHint('6', 'groceries', ['restaurants'], SHOP);
+      jest.setSystemTime(new Date(Date.now() + HINT_TTL_MS + 1));
+      await expect(settleMovedHint('6', 'restaurants')).resolves.toBe(false);
+
+      expect(noteDefaultOffer).not.toHaveBeenCalled();
+    });
+  });
+
   describe('applyHintCategory', () => {
     it('moves the operation and answers its hint', async () => {
       await recordCategoryHint('5', 'groceries', ['restaurants']);
@@ -303,6 +360,10 @@ describe('categoryHints', () => {
 
       expect(OperationsDB.updateOperation).toHaveBeenCalledWith('5', { categoryId: 'restaurants' });
       expect(await loadCategoryHints()).toEqual({});
+      // A move from the receipt can lead to the default-category offer too.
+      expect(noteDefaultOffer).toHaveBeenCalledWith(expect.objectContaining({
+        operationId: '5', categoryId: 'restaurants',
+      }));
     });
 
     it('does not write when the operation is already there', async () => {
@@ -336,6 +397,8 @@ describe('categoryHints', () => {
       await expect(applyHintCategory('5', 'restaurants', { fromCategoryId: 'groceries' })).resolves.toBe(false);
       expect(OperationsDB.updateOperation).not.toHaveBeenCalled();
       expect(await loadCategoryHints()).toEqual({});
+      // Nothing was moved from the hint, so there is nothing to make the default.
+      expect(noteDefaultOffer).not.toHaveBeenCalled();
     });
 
     it('moves an operation still where it was booked', async () => {

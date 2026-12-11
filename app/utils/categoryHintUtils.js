@@ -1,11 +1,32 @@
 /**
- * Which category hints a list row actually shows (see
- * services/notifications/categoryHints.js for what a hint is).
+ * Which category hints and default-category offers a list row actually shows
+ * (see services/notifications/categoryHints.js and defaultCategoryOffers.js).
  *
  * Shared by the row, which draws the strip, and the list, which has to know the
  * strip's height before the row is laid out (getItemLayout). Both must agree, so
  * the decision lives here once.
  */
+
+import { normalizeMerchantLabel } from './labelUtils';
+
+/**
+ * The names a shop's history is matched by: the ones given, plus each one's
+ * tidied form ("YANDEX EDA" -> "Yandex eda"), which is what an operation entered
+ * by hand usually carries. Blanks dropped, duplicates kept out.
+ *
+ * @param {Array<string|null|undefined>} payees
+ * @returns {string[]}
+ */
+export const withTidiedPayees = (payees) => {
+  const names = [];
+  for (const name of Array.isArray(payees) ? payees : []) {
+    if (!name) continue;
+    if (!names.includes(name)) names.push(name);
+    const tidied = normalizeMerchantLabel(name);
+    if (tidied && !names.includes(tidied)) names.push(tidied);
+  }
+  return names;
+};
 
 /**
  * Ids of the categories a row may offer: hidden (shadow) categories excluded,
@@ -41,4 +62,22 @@ export const visibleHintAlternatives = (operation, hint, offerable) => {
     .map(String)
     .filter((id) => id !== String(operation.categoryId) && (!offerable || offerable.has(id)));
   return alternatives.length > 0 ? alternatives : null;
+};
+
+/**
+ * The category a row offers to make its shop's default, or null for no offer.
+ *
+ * Offered only while the operation still sits in the category the user moved it
+ * to (moving it again answers the question), and only while that category exists.
+ *
+ * @param {{ type?: string, categoryId?: string|number|null }} operation
+ * @param {{ toCategoryId: string }|null|undefined} offer
+ * @param {Set<string>} [offerable] - see offerableCategoryIds; omitted, every id passes
+ * @returns {string|null}
+ */
+export const visibleDefaultOffer = (operation, offer, offerable) => {
+  if (!operation || !offer || offer.toCategoryId == null || operation.type === 'transfer') return null;
+  const to = String(offer.toCategoryId);
+  if (operation.categoryId == null || String(operation.categoryId) !== to) return null;
+  return !offerable || offerable.has(to) ? to : null;
 };

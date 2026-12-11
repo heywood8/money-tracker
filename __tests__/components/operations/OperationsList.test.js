@@ -353,7 +353,39 @@ describe('OperationsList', () => {
       const section = toSection(group);
       const { sp } = await getSectionListProps({ groupedOperations: [group] });
 
-      expect(rowProps(sp.renderItem({ item: section.data[0], index: 0, section })).categoryHint).toBeNull();
+      const props = rowProps(sp.renderItem({ item: section.data[0], index: 0, section }));
+      expect(props.categoryHint).toBeNull();
+      expect(props.defaultOffer).toBeNull();
+    });
+
+    it('hands a row moved to its shop\'s new usual category the default offer', async () => {
+      const group = makeGroup(TODAY, [hintedOp]);
+      const section = toSection(group);
+      const onAcceptDefaultOffer = jest.fn();
+      const onDeclineDefaultOffer = jest.fn();
+      const { sp } = await getSectionListProps({
+        groupedOperations: [group],
+        defaultOffers: { 'op-h': { fromCategoryId: 'cat-key', toCategoryId: 'cat-1' } },
+        onAcceptDefaultOffer,
+        onDeclineDefaultOffer,
+      });
+
+      const props = rowProps(sp.renderItem({ item: section.data[0], index: 0, section }));
+      expect(props.defaultOffer).toBe('cat-1');
+      expect(props.categoryHint).toBeNull();
+      expect(props.onAcceptDefaultOffer).toBe(onAcceptDefaultOffer);
+      expect(props.onDeclineDefaultOffer).toBe(onDeclineDefaultOffer);
+    });
+
+    it('offers nothing once the row was moved off that category', async () => {
+      const group = makeGroup(TODAY, [hintedOp]);
+      const section = toSection(group);
+      const { sp } = await getSectionListProps({
+        groupedOperations: [group],
+        defaultOffers: { 'op-h': { fromCategoryId: 'cat-1', toCategoryId: 'cat-key' } },
+      });
+
+      expect(rowProps(sp.renderItem({ item: section.data[0], index: 0, section })).defaultOffer).toBeNull();
     });
   });
 
@@ -738,6 +770,19 @@ describe('OperationsList', () => {
         expect(frame.offset).toBe(expectedOffset);
         expectedOffset += frame.length;
       }
+    });
+
+    it('counts a default-offer strip like a hint strip', async () => {
+      const groups = [makeGroup(TODAY, makeOps('a', 3))];
+      const defaultOffers = { 'a-0': { fromCategoryId: 'cat-key', toCategoryId: 'cat-1' } };
+      const categoryHints = { 'a-2': { categoryId: 'cat-1', alternatives: ['cat-key'] } };
+      const { sp } = await getSectionListProps({ groupedOperations: groups, defaultOffers, categoryHints });
+      const layout = (i) => sp.getItemLayout(sp.sections, i);
+      const HINT = CATEGORY_HINT_ROW_HEIGHT;
+
+      expect(layout(1)).toEqual({ length: ROW + HINT + SEP, offset: HEADER, index: 1 });
+      expect(layout(2)).toEqual({ length: ROW + SEP, offset: HEADER + ROW + SEP + HINT, index: 2 });
+      expect(layout(3)).toEqual({ length: ROW + HINT, offset: HEADER + 2 * (ROW + SEP) + HINT, index: 3 });
     });
 
     it('adds nothing for a hint the row does not show', async () => {

@@ -1,8 +1,11 @@
 /**
- * Tests for the rule deciding which category hints a list row shows.
+ * Tests for the rules deciding which category hints and default-category offers
+ * a list row shows, and the names a shop's history is matched by.
  */
 
-import { offerableCategoryIds, visibleHintAlternatives } from '../../app/utils/categoryHintUtils';
+import {
+  offerableCategoryIds, visibleDefaultOffer, visibleHintAlternatives, withTidiedPayees,
+} from '../../app/utils/categoryHintUtils';
 
 describe('categoryHintUtils', () => {
   const hint = { categoryId: 'groceries', alternatives: ['restaurants', 'fast-food'] };
@@ -50,6 +53,40 @@ describe('categoryHintUtils', () => {
         { categoryId: '4', alternatives: [5] },
         new Set(['5']),
       )).toEqual(['5']);
+    });
+  });
+  describe('visibleDefaultOffer', () => {
+    const offer = { fromCategoryId: 'groceries', toCategoryId: 'restaurants' };
+
+    it('offers the category while the operation sits in it', () => {
+      expect(visibleDefaultOffer(op({ categoryId: 'restaurants' }), offer)).toBe('restaurants');
+      // Ids compared as strings.
+      expect(visibleDefaultOffer(op({ categoryId: 7 }), { toCategoryId: '7' })).toBe('7');
+    });
+
+    it('offers nothing once the operation was moved again', () => {
+      expect(visibleDefaultOffer(op({ categoryId: 'groceries' }), offer)).toBeNull();
+      expect(visibleDefaultOffer(op({ categoryId: null }), offer)).toBeNull();
+    });
+
+    it('offers nothing for a category that is gone, a transfer, or no offer', () => {
+      const offerable = new Set(['groceries']);
+      expect(visibleDefaultOffer(op({ categoryId: 'restaurants' }), offer, offerable)).toBeNull();
+      expect(visibleDefaultOffer(op({ type: 'transfer', categoryId: 'restaurants' }), offer)).toBeNull();
+      expect(visibleDefaultOffer(op(), null)).toBeNull();
+      expect(visibleDefaultOffer(null, offer)).toBeNull();
+    });
+  });
+
+  describe('withTidiedPayees', () => {
+    it('adds each name\'s tidied form, once', () => {
+      expect(withTidiedPayees(['YANDEX EDA', 'Yandex Eda', 'Ecosense'])).toEqual(['YANDEX EDA', 'Yandex Eda', 'Ecosense']);
+      expect(withTidiedPayees(['GURMAN'])).toEqual(['GURMAN', 'Gurman']);
+    });
+
+    it('drops blanks and survives no list', () => {
+      expect(withTidiedPayees([null, '', undefined, 'Shop'])).toEqual(['Shop']);
+      expect(withTidiedPayees(null)).toEqual([]);
     });
   });
 });
