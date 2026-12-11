@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.328.8](https://github.com/heywood8/money-tracker/compare/penny-v0.328.7...penny-v0.328.8) (2026-12-11)
+
+
+### Bug Fixes
+
+* **search:** rest the search pill on static styles after a transition ([#1970](https://github.com/heywood8/money-tracker/issues/1970)) ([d64126c](https://github.com/heywood8/money-tracker/commit/d64126cb480289a0058d690d6e8668d9cc3a95d8))
+
 ## [0.328.7](https://github.com/heywood8/money-tracker/compare/penny-v0.328.6...penny-v0.328.7) (2026-12-10)
 
 
