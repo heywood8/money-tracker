@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.330.0](https://github.com/heywood8/money-tracker/compare/penny-v0.329.0...penny-v0.330.0) (2026-12-11)
+
+
+### Features
+
+* **notifications:** offer to make a shop's new usual category default ([#1974](https://github.com/heywood8/money-tracker/issues/1974)) ([a3f16f7](https://github.com/heywood8/money-tracker/commit/a3f16f7febe7acf112f511a7259792c982a1cddf))
+
 ## [0.329.0](https://github.com/heywood8/money-tracker/compare/penny-v0.328.8...penny-v0.329.0) (2026-12-11)
 
 
