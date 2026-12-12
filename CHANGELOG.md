@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.330.2](https://github.com/heywood8/money-tracker/compare/penny-v0.330.1...penny-v0.330.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **tabs:** anchor the bottom fade to the tab bar's top edge ([#1978](https://github.com/heywood8/money-tracker/issues/1978)) ([9ac2d31](https://github.com/heywood8/money-tracker/commit/9ac2d31792881b8541e528050a1050dac46ca47c))
+
 ## [0.330.1](https://github.com/heywood8/money-tracker/compare/penny-v0.330.0...penny-v0.330.1) (2026-12-12)
 
 
