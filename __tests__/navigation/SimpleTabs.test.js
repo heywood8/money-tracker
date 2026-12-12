@@ -521,7 +521,7 @@ describe('SimpleTabs Component Rendering', () => {
 
   describe('Tab bar touch blocking', () => {
     // Regression: the gradient used to be a plain touch-absorbing View spanning
-    // TAB_OVERLAY_HEIGHT (130px), far taller than the bar itself. That killed
+    // a fixed 130px overlay, far taller than the bar itself. That killed
     // taps on anything anchored just above the bar — most visibly the undo
     // snackbar, pinned at insets.bottom + HEIGHTS.tabBar. Blocking must come
     // from the bar wrapper (bar height + margin + inset), never the gradient.
@@ -548,6 +548,75 @@ describe('SimpleTabs Component Rendering', () => {
       // …and every step derives from the theme background hex.
       stepColors.forEach((c) => {
         expect(c.toLowerCase()).toMatch(/^#ffffff/);
+      });
+    });
+
+    // Regression: the fade was a fixed 130 dp block from the screen's bottom
+    // edge with a cubic ease-in, so the bar, its margin and the gesture inset
+    // covered almost all of its visible part and rows just above the bar were
+    // dimmed by ~4%. It now ends at full strength at the bar's top edge, follows
+    // the measured bar height, and ramps up over the space above the bar.
+    describe('fade geometry', () => {
+      const alphaOf = (hex) => parseInt(hex.slice(7, 9), 16) / 255;
+      const layoutBar = (getByTestId, height) => act(() => {
+        fireEvent(getByTestId('tab-bar-wrapper'), 'layout', {
+          nativeEvent: { layout: { width: 412, height, x: 0, y: 0 } },
+        });
+      });
+      const readFade = (getByTestId) => {
+        const overlay = getByTestId('tab-gradient');
+        const bands = overlay.props.children.map((band) => StyleSheet.flatten(band.props.style));
+        return { height: StyleSheet.flatten(overlay.props.style).height, bands };
+      };
+
+      it('covers the measured bar plus a ramp above it', async () => {
+        const { getByTestId } = await render(<SimpleTabs />);
+        await layoutBar(getByTestId, 96);
+
+        const { height, bands } = readFade(getByTestId);
+        const barBand = bands[bands.length - 1];
+        const rampHeight = bands.slice(0, -1).reduce((sum, b) => sum + b.height, 0);
+
+        expect(barBand.height).toBe(96);
+        expect(height).toBeCloseTo(96 + rampHeight);
+        // The ramp reaches well above the bar, not just a sliver.
+        expect(rampHeight).toBeGreaterThanOrEqual(48);
+      });
+
+      it('is already strong at the bar top and fully dims what is behind the bar', async () => {
+        const { getByTestId } = await render(<SimpleTabs />);
+        await layoutBar(getByTestId, 96);
+
+        const alphas = readFade(getByTestId).bands.map((b) => alphaOf(b.backgroundColor));
+
+        expect(alphas[alphas.length - 1]).toBeGreaterThanOrEqual(0.9);
+        expect(alphas[alphas.length - 2]).toBeGreaterThanOrEqual(0.85);
+        // Halfway up the ramp the rows are visibly dimmed (the cubic version
+        // gave ~0.10 at its middle).
+        expect(alphas[Math.floor((alphas.length - 1) / 2)]).toBeGreaterThan(0.3);
+      });
+
+      it('ramps up monotonically from transparent at the top', async () => {
+        const { getByTestId } = await render(<SimpleTabs />);
+        await layoutBar(getByTestId, 96);
+
+        const alphas = readFade(getByTestId).bands.map((b) => alphaOf(b.backgroundColor));
+
+        expect(alphas[0]).toBeLessThan(0.02);
+        for (let i = 1; i < alphas.length; i += 1) {
+          expect(alphas[i]).toBeGreaterThanOrEqual(alphas[i - 1]);
+        }
+      });
+
+      it('grows with the bar when the gesture inset makes it taller', async () => {
+        const { getByTestId } = await render(<SimpleTabs />);
+        await layoutBar(getByTestId, 80);
+        const short = readFade(getByTestId).height;
+
+        await layoutBar(getByTestId, 120);
+        const tall = readFade(getByTestId).height;
+
+        expect(tall - short).toBeCloseTo(40);
       });
     });
 

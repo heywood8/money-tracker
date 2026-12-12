@@ -241,34 +241,58 @@ TabButton.propTypes = {
   updateProgress: PropTypes.number,
 };
 
-// Gradient geometry. The fade tints toward the theme background (not black), so
+// Fade geometry. The fade tints toward the theme background (not black), so
 // it dissolves the scrolling content into the surface behind the floating bar
 // the same way in both themes — a black fade looked like a dark smudge on the
-// light theme. Cubic ease-in gives a natural-looking ramp.
-const TAB_OVERLAY_HEIGHT = 130;
-const GRADIENT_STEPS = 20;
-const GRADIENT_MAX_OPACITY = 0.82;
+// light theme.
+//
+// The fade is anchored to the bar's top edge, not to the bottom of the screen.
+// It used to be a fixed 130 dp block from the screen's bottom edge with a cubic
+// ease-in to 82%: the bar, its margin and the gesture inset already take ~80 dp
+// of that, and a cubic ramp puts nearly all of its opacity in the bottom third,
+// so the rows visible just above the bar (around the add button) were dimmed by
+// ~4% at most. Now the ramp runs over FADE_ABOVE_BAR dp ending at the bar's top
+// with a smoothstep curve, and the region behind and beside the bar, down to
+// the screen's edge, holds the full FADE_MAX_OPACITY.
+const FADE_ABOVE_BAR = 64;
+const FADE_STEPS = 16;
+const FADE_MAX_OPACITY = 0.92;
+// Used for the first frame, before the bar wrapper reports its height: the bar
+// (~62 dp) plus its 12 dp margin, without a gesture inset.
+const FALLBACK_BAR_HEIGHT = 74;
 
-// Build the transparent → background-colored gradient steps for a given theme
-// background hex. Reuses withAlpha so each step is `${bgHex}${alpha}`.
-const buildGradientSteps = (backgroundHex) =>
-  Array.from({ length: GRADIENT_STEPS }, (_, i) => {
-    const t = i / (GRADIENT_STEPS - 1);
-    const easedT = t * t * t; // cubic ease-in
-    return withAlpha(backgroundHex, easedT * GRADIENT_MAX_OPACITY);
-  });
+const smoothstep = (t) => t * t * (3 - 2 * t);
 
-// Fade behind the tab bar region. Purely visual: it must not swallow touches,
+// The bands of the fade, top to bottom, for a theme background hex and the
+// measured height of the bar wrapper (bar + margin + safe-area inset): the
+// transparent → background ramp above the bar, then one band at full fade that
+// covers the bar's own height. Reuses withAlpha so each band is `${bgHex}${alpha}`.
+const buildFadeBands = (backgroundHex, barHeight) => {
+  const stepHeight = FADE_ABOVE_BAR / FADE_STEPS;
+  const ramp = Array.from({ length: FADE_STEPS }, (_, i) => ({
+    height: stepHeight,
+    // Sample each band at its middle so the last one sits just under full.
+    color: withAlpha(backgroundHex, smoothstep((i + 0.5) / FADE_STEPS) * FADE_MAX_OPACITY),
+  }));
+  const solid = {
+    height: barHeight > 0 ? barHeight : FALLBACK_BAR_HEIGHT,
+    color: withAlpha(backgroundHex, FADE_MAX_OPACITY),
+  };
+  return [...ramp, solid];
+};
+
+// Fade behind and above the tab bar. Purely visual: it must not swallow touches,
 // because it extends well above the bar and would make elements anchored just
 // above the bar (undo bar, FABs) untappable. Touch blocking around the pill
-// lives on floatingBarWrapper instead. `stepColors` is memoized by the parent
-// on colors.background so the memo() stays stable across unrelated re-renders.
-const TabGradient = memo(({ stepColors }) => {
-  const stepHeight = TAB_OVERLAY_HEIGHT / GRADIENT_STEPS;
+// lives on floatingBarWrapper instead. `bands` is memoized by the parent on
+// colors.background and the bar height so the memo() stays stable across
+// unrelated re-renders.
+const TabGradient = memo(({ bands }) => {
+  const height = bands.reduce((sum, band) => sum + band.height, 0);
   return (
-    <View style={styles.tabGradientOverlay} pointerEvents="none" testID="tab-gradient">
-      {stepColors.map((color, i) => (
-        <View key={i} style={{ height: stepHeight, backgroundColor: color }} />
+    <View style={[styles.tabGradientOverlay, { height }]} pointerEvents="none" testID="tab-gradient">
+      {bands.map((band, i) => (
+        <View key={i} style={{ height: band.height, backgroundColor: band.color }} />
       ))}
     </View>
   );
@@ -277,7 +301,10 @@ const TabGradient = memo(({ stepColors }) => {
 TabGradient.displayName = 'TabGradient';
 
 TabGradient.propTypes = {
-  stepColors: PropTypes.arrayOf(PropTypes.string).isRequired,
+  bands: PropTypes.arrayOf(PropTypes.shape({
+    height: PropTypes.number.isRequired,
+    color: PropTypes.string.isRequired,
+  })).isRequired,
 };
 
 export default function SimpleTabs() {
@@ -1046,10 +1073,11 @@ export default function SimpleTabs() {
 
   const displayedTab = active;
 
-  // Recomputed only when the theme background changes, not on every tab switch.
-  const gradientStepColors = useMemo(
-    () => buildGradientSteps(colors.background),
-    [colors.background],
+  // Recomputed only when the theme background or the bar's height changes, not
+  // on every tab switch.
+  const gradientBands = useMemo(
+    () => buildFadeBands(colors.background, tabBarHeight),
+    [colors.background, tabBarHeight],
   );
 
   return (
@@ -1074,7 +1102,7 @@ export default function SimpleTabs() {
       </View>
       {/* Visual gradient only — rendered before floatingBarWrapper so the tab
           buttons stay on top */}
-      <TabGradient stepColors={gradientStepColors} />
+      <TabGradient bands={gradientBands} />
       {/* Floating bar overlays content so screen shows through behind it.
           The wrapper is exactly as tall as the bar plus its bottom margin and
           safe-area inset, and it uses the default pointerEvents so the empty
@@ -1210,7 +1238,6 @@ const styles = StyleSheet.create({
     // gradient < floating bar. The overlay has no backgroundColor, so this does
     // not cast a shadow on Android — it only affects z-ordering.
     elevation: 8,
-    height: TAB_OVERLAY_HEIGHT,
     left: 0,
     position: 'absolute',
     right: 0,
