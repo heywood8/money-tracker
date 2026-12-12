@@ -211,6 +211,10 @@ module.exports = {
         },
       ],
       './plugins/withR8Config.js',
+      // Drops MainActivity's saved view hierarchy on stop. React Native views all
+      // carry ids, so with every tab mounted that bundle passed the binder limit
+      // and crashed the app on backgrounding (TransactionTooLargeException).
+      './plugins/withDroppedViewState.js',
       // Declares a no-op NotificationListenerService so the app can request the
       // "Notification access" special permission (read notifications in the
       // background). No notifications are read or processed.
