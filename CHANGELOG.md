@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.330.1](https://github.com/heywood8/money-tracker/compare/penny-v0.330.0...penny-v0.330.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **android:** drop saved view hierarchy to stop background crash ([#1976](https://github.com/heywood8/money-tracker/issues/1976)) ([38b1ae9](https://github.com/heywood8/money-tracker/commit/38b1ae970c2af924a1d5f7d89f7b92913c7b178d))
+
 ## [0.330.0](https://github.com/heywood8/money-tracker/compare/penny-v0.329.0...penny-v0.330.0) (2026-12-11)
 
 
