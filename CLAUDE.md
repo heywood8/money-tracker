@@ -58,7 +58,7 @@ The app follows a feature-based organization under the `app/` directory:
     - `QuickAddForm.js`, `SplitOperationModal.js`, `PickerModal.js`, `DateSeparator.js`, `DescriptionSuggestionRow.js`
     - `CategoryHintRow.js` (the strip under an automatically booked row from a shop that spans several categories: "✕ Or maybe: [Restaurants] [Fast food]"; after such a move, once that category has become the shop's usual one, the same strip asks "✕ Always book as Restaurants? [✓ Make default]"; hints from `services/notifications/categoryHints.js`, offers from `services/notifications/defaultCategoryOffers.js`, state in `hooks/useCategoryHints.js`, see "Shops that span several categories" in docs/NOTIFICATION_PROCESSING.md)
     - `OperationActionMenu.js` (long-press menu; its "Find by" chips search by the operation's category or one of its labels), `SearchInsightCard.js` (the card over a search's results: count, totals, 6-month bars when exactly one category (or, with no category, exactly one label) is selected and no Period filter is set, other facets may sit alongside, see `getSearchChartType`; figures from `utils/searchInsight.js`)
-  - **components/search/**: `SearchBar.js`, `FacetStrip.js`, `FacetStripReveal.js`, `FacetSheet.js`
+  - **components/search/**: `SearchBar.js`, `FacetStrip.js`, `FacetStripReveal.js`, `FacetSheet.js`, `SearchBacking.js` (the opaque band behind the floating search, with a short fade under it while rows scroll beneath)
   - **components/graphs/**: `ExpenseSummaryCard.js`, `IncomeSummaryCard.js`, `ExpensePieChart.js`, `IncomePieChart.js`
     - `TrendsCard.js`, `SpendingPredictionCard.js`, `BalanceHistoryCard.js`, `BalanceHistoryModal.js`
     - `ChartModal.js`, `CustomLegend.js`
