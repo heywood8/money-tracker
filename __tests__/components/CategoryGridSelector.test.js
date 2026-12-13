@@ -105,6 +105,20 @@ describe('CategoryGridSelector', () => {
     expect(getByTestId('plan-target-option-cat-food')).toBeTruthy();
   });
 
+  it('marks a folder by its subcategory count and a TalkBack hint, an entry by neither', async () => {
+    const { getByTestId, queryByTestId } = await render(
+      <CategoryGridSelector categories={CATEGORIES} categoryType="expense" onSelect={jest.fn()} colors={colors} t={t} />,
+    );
+    // Bills holds Rent; its tile shows the count where a folder icon used to sit.
+    expect(getByTestId('category-grid-bills-count')).toHaveTextContent('1');
+    const folder = getByTestId('category-grid-bills');
+    expect(folder.props.accessibilityLabel).toBe('Bills');
+    expect(folder.props.accessibilityHint).toBe('category_folder_hint');
+    // An entry opens nothing, so it has neither.
+    expect(queryByTestId('category-grid-food-count')).toBeNull();
+    expect(getByTestId('category-grid-food').props.accessibilityHint).toBeUndefined();
+  });
+
   describe('Multi-select', () => {
     it('marks every selected chip and reports each tap for the host to toggle', async () => {
       const onSelect = jest.fn();
