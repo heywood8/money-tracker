@@ -504,6 +504,8 @@ Two supporting rules:
 - **Scalars come from `designTokens.js`.** A bare number for `borderRadius`, `fontSize`, `gap` or padding is a defect unless it is genuinely one-off. In particular a radius that is half its element's own fixed height is `BORDER_RADIUS.pill`, not the computed half — `pill` clamps to half the height, so it renders identically and cannot fall out of sync when the height changes.
 - **There is one red: `colors.destructive`.** Errors, delete affordances and validation all read it. `colors.danger`, `colors.delete` and `colors.error` are aliases of the same value. Never hardcode a red at a call site — four of the old hardcoded ones were the *dark*-theme red, so they rendered unchanged on the light theme.
 
+**On/off options in a form render `app/components/SwitchCard.js`** (`SwitchCard` holding `SwitchCardRow`s: a bordered card, sentence-case title, muted hint, a divider between rows) rather than a local switch row. Rows may be conditional; the card handles the dividers and renders nothing when no row is shown. Hosts: `AccountsScreen` (account form), `OperationModal`.
+
 **Empty states render `app/components/EmptyState.js`** rather than a local icon-plus-text block. `fill={false}` for one that sits inline in a scrolling panel; `iconSet="ionicons"` where the surrounding panel draws from Ionicons.
 
 ### Testing

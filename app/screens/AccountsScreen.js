@@ -5,11 +5,12 @@ import PropTypes from 'prop-types';
 // eslint-disable-next-line react-native/split-platform-components
 import { View, StyleSheet, Keyboard, FlatList, TouchableOpacity, Pressable, Animated, Dimensions, ScrollView, Easing, ToastAndroid, BackHandler } from 'react-native';
 import { makeModalStyles, modalSharedStyles } from '../styles/modalStyles';
-import { Text, TextInput as PaperTextInput, Button, Portal, Modal, TouchableRipple, Switch } from 'react-native-paper';
+import { Text, TextInput as PaperTextInput, Button, Portal, Modal, TouchableRipple } from 'react-native-paper';
 import AddFAB from '../components/AddFAB';
 import AccountGridSelector from '../components/AccountGridSelector';
 import LoadingView from '../components/LoadingView';
 import EmptyState from '../components/EmptyState';
+import { SwitchCard, SwitchCardRow } from '../components/SwitchCard';
 import DraggableFlatList from 'react-native-draggable-flatlist';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 
@@ -1397,58 +1398,31 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
             ) : null}
 
             {/* Settings group */}
-            <View style={[styles.settingsGroup, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+            <SwitchCard>
               {editingId !== 'new' && (
-                <View style={[styles.settingItem, styles.settingItemBorder, { borderBottomColor: colors.border }]}>
-                  <View style={styles.settingItemText}>
-                    <Text style={[styles.settingTitle, { color: colors.text }]}>
-                      {t('default_account') || 'Default account'}
-                    </Text>
-                    <Text style={[styles.settingHint, { color: colors.mutedText }]}>
-                      {t('default_account_hint') || 'Pre-select this account when adding operations'}
-                    </Text>
-                  </View>
-                  <Switch
-                    testID="account-default-switch"
-                    value={defaultAccountId === editingId}
-                    onValueChange={handleToggleDefaultSwitch}
-                    color={colors.primary}
-                  />
-                </View>
-              )}
-              {editingId !== 'new' && (
-                <View style={[styles.settingItem, styles.settingItemBorder, { borderBottomColor: colors.border }]}>
-                  <View style={styles.settingItemText}>
-                    <Text style={[styles.settingTitle, { color: colors.text }]}>
-                      {t('create_adjustment_operation') || 'Log adjustment'}
-                    </Text>
-                    <Text style={[styles.settingHint, { color: colors.mutedText }]}>
-                      {t('create_adjustment_operation_hint') || 'Record balance change as a transaction'}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={createAdjustmentOperation}
-                    onValueChange={handleToggleAdjustmentSwitch}
-                    color={colors.primary}
-                  />
-                </View>
-              )}
-              <View style={styles.settingItem}>
-                <View style={styles.settingItemText}>
-                  <Text style={[styles.settingTitle, { color: colors.text }]}>
-                    {t('archived_account') || 'Archived account'}
-                  </Text>
-                  <Text style={[styles.settingHint, { color: colors.mutedText }]}>
-                    {t('archived_account_hint') || 'Keep this account out of the main list and operations'}
-                  </Text>
-                </View>
-                <Switch
-                  value={!!editValues.hidden}
-                  onValueChange={handleToggleHiddenSwitch}
-                  color={colors.primary}
+                <SwitchCardRow
+                  testID="account-default-switch"
+                  title={t('default_account') || 'Default account'}
+                  hint={t('default_account_hint') || 'Pre-select this account when adding operations'}
+                  value={defaultAccountId === editingId}
+                  onValueChange={handleToggleDefaultSwitch}
                 />
-              </View>
-            </View>
+              )}
+              {editingId !== 'new' && (
+                <SwitchCardRow
+                  title={t('create_adjustment_operation') || 'Log adjustment'}
+                  hint={t('create_adjustment_operation_hint') || 'Record balance change as a transaction'}
+                  value={createAdjustmentOperation}
+                  onValueChange={handleToggleAdjustmentSwitch}
+                />
+              )}
+              <SwitchCardRow
+                title={t('archived_account') || 'Archived account'}
+                hint={t('archived_account_hint') || 'Keep this account out of the main list and operations'}
+                value={!!editValues.hidden}
+                onValueChange={handleToggleHiddenSwitch}
+              />
+            </SwitchCard>
           </ScrollView>
 
           {/* Footer with Save/Cancel buttons. The tab bar is hidden while the
@@ -1937,34 +1911,6 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
     marginTop: 4,
     padding: 4,
-  },
-  settingHint: {
-    fontSize: FONT_SIZE.sm,
-    marginTop: 2,
-  },
-  settingItem: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-  },
-  settingItemBorder: {
-    borderBottomWidth: 1,
-  },
-  settingItemText: {
-    flex: 1,
-    marginRight: SPACING.lg,
-  },
-  settingTitle: {
-    fontSize: 15,
-    fontWeight: '500',
-  },
-  settingsGroup: {
-    borderRadius: BORDER_RADIUS.md,
-    borderWidth: 1,
-    marginTop: SPACING.sm,
-    overflow: 'hidden',
   },
   showHiddenButton: {
     borderRadius: BORDER_RADIUS.lg,
