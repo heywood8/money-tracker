@@ -481,6 +481,7 @@
   "all_expenses": "Alle Ausgaben",
   "all_income": "Alle Einnahmen",
   "whole_category": "Gesamte Kategorie",
+  "category_folder_hint": "Öffnet die Unterkategorien",
   "all_accounts": "Alle Konten",
   "default_account": "Standardkonto",
   "default_account_hint": "Dieses Konto beim Hinzufügen von Operationen vorauswählen",

@@ -720,6 +720,21 @@ describe('OperationFormFields', () => {
       expect(queryByText('Root 0')).toBeNull();
     });
 
+    it('marks a folder chip by its subcategory count and a TalkBack hint', async () => {
+      const props = browseProps();
+      const { getByTestId, findByTestId, queryByTestId } = await render(<OperationFormFields {...props} />);
+
+      fireEvent.press(getByTestId('all-categories-button'));
+      const folder = await findByTestId('category-browse-folder-food');
+
+      // Food holds Groceries and Restaurant.
+      expect(getByTestId('category-browse-folder-food-count')).toHaveTextContent('2');
+      expect(folder.props.accessibilityHint).toBe('category_folder_hint');
+      // A leaf at the same level opens nothing, so it has neither.
+      expect(queryByTestId('category-browse-root-cat-0-count')).toBeNull();
+      expect(getByTestId('category-browse-root-cat-0').props.accessibilityHint).toBeUndefined();
+    });
+
     it('returns to the suggestions grid via the back chip', async () => {
       const props = browseProps();
       const { getByTestId, findByTestId, queryByTestId } = await render(<OperationFormFields {...props} />);

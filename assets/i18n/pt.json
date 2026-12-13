@@ -485,6 +485,7 @@
   "all_expenses": "Todos os gastos",
   "all_income": "Todas as receitas",
   "whole_category": "Categoria inteira",
+  "category_folder_hint": "Abre as subcategorias",
   "all_accounts": "Todas as contas",
   "default_account": "Conta padrão",
   "default_account_hint": "Pré-selecionar esta conta ao adicionar operações",
