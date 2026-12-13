@@ -2159,6 +2159,71 @@ describe('OperationsScreen', () => {
       expect(scrollToTopButton).toBeNull();
     });
 
+    describe('search backing', () => {
+      const renderEmptyScreen = async () => {
+        const OperationsScreen = require('../../app/screens/OperationsScreen').default;
+        const { useOperationsData } = require('../../app/contexts/OperationsDataContext');
+        const { useOperationsActions } = require('../../app/contexts/OperationsActionsContext');
+
+        useOperationsData.mockReturnValue({
+          operations: [],
+          loading: false,
+          loadingMore: false,
+          hasMoreOperations: false,
+          activeFilters: {},
+          filtersActive: false,
+        });
+
+        useOperationsActions.mockReturnValue({
+          deleteOperation: jest.fn(),
+          addOperation: jest.fn(),
+          validateOperation: jest.fn(() => null),
+          loadMoreOperations: jest.fn(),
+          jumpToDate: jest.fn(),
+          updateFilters: jest.fn(),
+          clearFilters: jest.fn(),
+          getActiveFilterCount: jest.fn(() => 0),
+        });
+
+        return render(<OperationsScreen />);
+      };
+
+      it('backs the floating search with the screen background so rows do not read through the pill', async () => {
+        const { getByTestId } = await renderEmptyScreen();
+
+        const backing = StyleSheet.flatten(getByTestId('search-backing').props.style);
+        expect(backing.backgroundColor).toBe('#ffffff');
+        expect(backing.position).toBe('absolute');
+      });
+
+      it('fades in the backing edge once rows start going under the search, and out at the top', async () => {
+        const { withTiming } = require('react-native-reanimated');
+        const { DURATION_EXIT } = require('../../app/utils/motion');
+        // Under 250px nothing re-renders, so the backing's fade is the only tween.
+        const fadeTargets = () => withTiming.mock.calls
+          .filter(([, config]) => config?.duration === DURATION_EXIT)
+          .map(([target]) => target);
+
+        const { getByTestId } = await renderEmptyScreen();
+        const operationsList = getByTestId('operations-list');
+        withTiming.mockClear();
+
+        await act(async () => {
+          operationsList.props.onScroll({ nativeEvent: { contentOffset: { y: 40 } } });
+        });
+        await act(async () => {
+          operationsList.props.onScroll({ nativeEvent: { contentOffset: { y: 120 } } });
+        });
+        // Written when the answer changes, not on every scroll event.
+        expect(fadeTargets()).toEqual([1]);
+
+        await act(async () => {
+          operationsList.props.onScroll({ nativeEvent: { contentOffset: { y: 0 } } });
+        });
+        expect(fadeTargets()).toEqual([1, 0]);
+      });
+    });
+
     it('handleScrollToIndexFailed falls back gracefully without warnings or retries', async () => {
       const OperationsScreen = require('../../app/screens/OperationsScreen').default;
       const { useOperationsData } = require('../../app/contexts/OperationsDataContext');
