@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.332.0](https://github.com/heywood8/money-tracker/compare/penny-v0.331.0...penny-v0.332.0) (2026-12-13)
+
+
+### Features
+
+* **operations:** show a muted 0 in quick add while the amount is empty ([#1986](https://github.com/heywood8/money-tracker/issues/1986)) ([d78efd1](https://github.com/heywood8/money-tracker/commit/d78efd10b0654fece4a960bdcf28e38c6c31af63))
+
+
+### Bug Fixes
+
+* **ui:** let list ends scroll clear of the add button ([#1981](https://github.com/heywood8/money-tracker/issues/1981)) ([200502f](https://github.com/heywood8/money-tracker/commit/200502f8129d67407f4e411ded7821a79ee726a4))
+
 ## [0.331.0](https://github.com/heywood8/money-tracker/compare/penny-v0.330.2...penny-v0.331.0) (2026-12-13)
 
 
