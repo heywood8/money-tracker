@@ -248,6 +248,21 @@ describe('BudgetScreen', () => {
       expect(padding.paddingTop).toBe(112); // 100 measured + SPACING.md
     });
 
+    // The add FAB floats over the end of the plan, so the plan has to be able to
+    // scroll its last line clear of the button as well as the tab bar.
+    it('pads the list bottom clear of the tab bar and the add FAB', async () => {
+      const { FAB_CLEARANCE, scrollClearanceWithFab } = require('../../app/styles/designTokens');
+      const { getByTestId } = await render(<BudgetScreen />);
+      await waitFor(() => expect(getByTestId('budget-plan-list')).toBeTruthy());
+
+      const padding = StyleSheet.flatten(
+        getByTestId('budget-plan-list').props.contentContainerStyle,
+      );
+      // The global safe-area mock reports a 0 bottom inset.
+      expect(padding.paddingBottom).toBe(scrollClearanceWithFab(0));
+      expect(padding.paddingBottom).toBe(FAB_CLEARANCE);
+    });
+
     it('does not show a jump-to-current-month affordance while viewing the current month', async () => {
       const { getByTestId, queryByTestId } = await render(<BudgetScreen />);
       await waitFor(() => expect(getByTestId('budget-month-header')).toBeTruthy());

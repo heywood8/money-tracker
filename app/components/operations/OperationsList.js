@@ -3,11 +3,12 @@ import { View, Text, StyleSheet, SectionList, ActivityIndicator } from 'react-na
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateSeparator from './DateSeparator';
 import OperationListItem from './OperationListItem';
 import OperationsListPlaceholder from './OperationsListPlaceholder';
 import * as Currency from '../../services/currency';
-import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, SPACING } from '../../styles/designTokens';
+import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, SPACING, scrollClearanceWithFab } from '../../styles/designTokens';
 import EmptyState from '../EmptyState';
 import { relativeDayLabel } from '../../utils/dateUtils';
 import { offerableCategoryIds, visibleDefaultOffer, visibleHintAlternatives } from '../../utils/categoryHintUtils';
@@ -175,6 +176,14 @@ const OperationsList = forwardRef(({
   // The ledger is empty, not merely this search (see OperationsScreen). Only the
   // empty branch below ever reads it, so a stray `true` beside real rows is inert.
   const showFirstRun = firstRun && !showPlaceholder;
+
+  // The end of the list can scroll clear of both the floating tab bar and the
+  // screen's add button (see scrollClearanceWithFab).
+  const insets = useSafeAreaInsets();
+  const listContentStyle = useMemo(
+    () => ({ paddingBottom: scrollClearanceWithFab(insets.bottom) }),
+    [insets.bottom],
+  );
 
   // Handle end reached for lazy loading.
   //
@@ -549,10 +558,10 @@ const OperationsList = forwardRef(({
       }
       contentContainerStyle={
         showPlaceholder
-          ? styles.listContent
+          ? listContentStyle
           : sections.length === 0
             ? (showFirstRun ? styles.firstRunList : styles.emptyList)
-            : styles.listContent
+            : listContentStyle
       }
       onScroll={onScroll}
       scrollEventThrottle={16}
@@ -684,9 +693,6 @@ const styles = StyleSheet.create({
     borderRightWidth: 1,
     marginHorizontal: SPACING.lg,
     overflow: 'hidden',
-  },
-  listContent: {
-    paddingBottom: 180,
   },
   loadingMoreContainer: {
     alignItems: 'center',
