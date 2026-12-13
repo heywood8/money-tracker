@@ -268,6 +268,7 @@ TransferAccountChip.propTypes = {
  * @param {string} props.containerBackground - Background color for calculator container
  * @param {Function} props.onExchangeRateChange - Callback for exchange rate change (multi-currency transfers)
  * @param {Function} props.onDestinationAmountChange - Callback for destination amount change (multi-currency transfers)
+ * @param {string} props.amountPlaceholder - Muted text shown in the amount's place while it is empty (QuickAdd: '0')
  */
 const OperationFormFields = memo(({
   colors,
@@ -308,6 +309,7 @@ const OperationFormFields = memo(({
   flashError = null,
   addDisabled = false,
   showDateChip = false,
+  amountPlaceholder,
 }) => {
   const { hideBalances } = useDisplaySettings();
 
@@ -1154,7 +1156,7 @@ const OperationFormFields = memo(({
           value={values.amount}
           onValueChange={onAmountChange}
           colors={colors}
-          placeholder={t('amount')}
+          placeholder={amountPlaceholder}
           onAdd={onAdd}
           containerBackground={containerBackground}
           compact={compact}
@@ -1269,6 +1271,8 @@ OperationFormFields.propTypes = {
   foreignCurrencyEditable: PropTypes.bool,
   /** Quick-add only: render the date chip at the end of the type-selector row. */
   showDateChip: PropTypes.bool,
+  /** Muted text in the amount's place while it is empty (quick-add: '0'). Display only. */
+  amountPlaceholder: PropTypes.string,
   flashError: PropTypes.shape({
     field: PropTypes.oneOf(['category', 'account', 'toAccount', 'amount']),
     token: PropTypes.number,

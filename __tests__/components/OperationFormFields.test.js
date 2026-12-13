@@ -360,7 +360,15 @@ describe('OperationFormFields', () => {
       expect(calculator).toBeTruthy();
       expect(calculator.props.value).toBe('100');
       expect(calculator.props.onValueChange).toBe(defaultProps.onAmountChange);
-      expect(calculator.props.placeholder).toBe('amount');
+      // No placeholder unless the caller asks for one (quick add asks for '0').
+      expect(calculator.props.placeholder).toBeUndefined();
+    });
+
+    it('passes amountPlaceholder to the Calculator as its placeholder', async () => {
+      const { container } = await render(<OperationFormFields {...defaultProps} amountPlaceholder="0" />);
+
+      const calculator = container.queryAll(n => n.type === 'Calculator')[0];
+      expect(calculator.props.placeholder).toBe('0');
     });
   });
 
