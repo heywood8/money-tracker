@@ -320,11 +320,11 @@ jest.mock('react-native-svg', () => {
   const React = require('react');
   const { View } = require('react-native');
   const PropTypes = require('prop-types');
-  function Svg({ children, width, height }) {
-    return React.createElement(View, { testID: 'svg', width, height }, children);
+  function Svg({ children, width, height, viewBox, preserveAspectRatio }) {
+    return React.createElement(View, { testID: 'svg', width, height, viewBox, preserveAspectRatio }, children);
   }
   const size = PropTypes.oneOfType([PropTypes.number, PropTypes.string]);
-  Svg.propTypes = { children: PropTypes.node, width: size, height: size, viewBox: PropTypes.string };
+  Svg.propTypes = { children: PropTypes.node, width: size, height: size, viewBox: PropTypes.string, preserveAspectRatio: PropTypes.string };
   function Circle() { return null; }
   Circle.propTypes = { cx: PropTypes.number, cy: PropTypes.number, r: PropTypes.number, stroke: PropTypes.string, strokeWidth: PropTypes.number, fill: PropTypes.string, opacity: PropTypes.number, strokeDasharray: PropTypes.any, strokeDashoffset: PropTypes.number, strokeLinecap: PropTypes.string };
   // The tab bar fade is a gradient: render its parts as Views carrying their
@@ -562,6 +562,8 @@ describe('SimpleTabs Component Rendering', () => {
         nativeEvent: { layout: { width: 412, height, x: 0, y: 0 } },
       });
     });
+    // The fade is an SVG ramp of fixed height at the top of the overlay plus a
+    // solid View from `solidTop` down to the overlay's bottom.
     const readFade = (getByTestId) => {
       const overlay = getByTestId('tab-gradient');
       const stops = within(overlay).getAllByTestId('svg-stop').map((stop) => ({
@@ -569,12 +571,21 @@ describe('SimpleTabs Component Rendering', () => {
         opacity: stop.props.stopOpacity,
         color: stop.props.stopColor,
       }));
-      return { height: StyleSheet.flatten(overlay.props.style).height, stops };
+      const solid = StyleSheet.flatten(within(overlay).getByTestId('tab-gradient-solid').props.style);
+      return {
+        height: StyleSheet.flatten(overlay.props.style).height,
+        svgHeight: within(overlay).getByTestId('svg').props.height,
+        solid,
+        solidTop: solid.top,
+        stops,
+      };
     };
-    // Opacity of the fade at `dp` from its top, interpolated linearly between
-    // stops the way an SVG gradient renders.
-    const opacityAt = ({ height, stops }, dp) => {
-      const offset = dp / height;
+    // Opacity of the fade at `dp` from its top: opaque over the solid View,
+    // otherwise interpolated linearly between the SVG's stops the way an SVG
+    // gradient renders.
+    const opacityAt = ({ svgHeight, solidTop, stops }, dp) => {
+      if (dp >= solidTop) return 1;
+      const offset = dp / svgHeight;
       for (let i = 1; i < stops.length; i += 1) {
         const a = stops[i - 1];
         const b = stops[i];
@@ -664,27 +675,49 @@ describe('SimpleTabs Component Rendering', () => {
         expect(tall - short).toBeCloseTo(40);
       });
 
-      // Regression: on a device a pixel or two of the list showed through at
-      // the very bottom of the screen, under the gesture bar. The gradient
-      // was drawn at its own numeric height and could stop short of the
-      // overlay's pixel-snapped bottom. The overlay now hangs past the screen
-      // edge, opaque all the way, and the SVG fills the overlay.
-      it('reaches past the bottom edge of the screen, opaque all the way', async () => {
+      // Regression: the list showed through below the bar, first in the last
+      // pixel row or two of the screen, then (with the SVG sized in percent) in
+      // the whole gesture-inset band. react-native-svg on Android caches a
+      // shape's path and does not recompute it when the Svg view is resized,
+      // so an SVG that took its size from the bar kept its first frame's size.
+      // The opaque part must be a plain View pinned to the bottom, and the SVG
+      // must not change with the bar at all.
+      it('fills down to the bottom edge with a solid view, not the SVG', async () => {
         const { getByTestId } = await render(<SimpleTabs />);
         await layoutBar(getByTestId, 96);
 
         const overlay = getByTestId('tab-gradient');
-        const bottom = StyleSheet.flatten(overlay.props.style).bottom;
         const fade = readFade(getByTestId);
 
-        expect(bottom).toBeLessThan(0);
-        // Everything from the bar's lower half down to the overlay's end is solid.
-        expect(opacityAt(fade, fade.height + bottom - 1)).toBe(1);
-        expect(opacityAt(fade, fade.height - 1)).toBe(1);
+        expect(StyleSheet.flatten(overlay.props.style).bottom).toBe(0);
+        expect(fade.solid.position).toBe('absolute');
+        expect(fade.solid.bottom).toBe(0);
+        expect(fade.solid.backgroundColor.toLowerCase()).toBe('#ffffff');
+        // The solid View starts where the SVG is already opaque, and the SVG
+        // runs past that point, so the two overlap with no seam between them.
+        expect(fade.solidTop).toBeLessThan(fade.svgHeight);
+        expect(opacityAt({ ...fade, solidTop: Infinity }, fade.solidTop)).toBe(1);
+        expect(opacityAt({ ...fade, solidTop: Infinity }, fade.svgHeight)).toBe(1);
+      });
 
-        const svg = within(overlay).getByTestId('svg');
-        expect(svg.props.height).toBe('100%');
-        expect(within(overlay).getByTestId('svg-rect').props.height).toBe('100%');
+      it('keeps the SVG the same size and shape whatever the bar height', async () => {
+        const { getByTestId } = await render(<SimpleTabs />);
+        const first = readFade(getByTestId);
+        await layoutBar(getByTestId, 120);
+        const measured = readFade(getByTestId);
+
+        expect(measured.height).not.toBe(first.height);
+        expect(measured.svgHeight).toBe(first.svgHeight);
+        expect(measured.stops).toEqual(first.stops);
+        expect(typeof measured.svgHeight).toBe('number');
+        // A fixed viewBox stretched to the width, so no shape is sized in
+        // percent of the view.
+        const svg = within(getByTestId('tab-gradient')).getByTestId('svg');
+        expect(svg.props.viewBox).toBe(`0 0 1 ${measured.svgHeight}`);
+        expect(svg.props.preserveAspectRatio).toBe('none');
+        const rect = within(getByTestId('tab-gradient')).getByTestId('svg-rect');
+        expect(rect.props.height).toBe(measured.svgHeight);
+        expect(rect.props.width).toBe('1');
       });
     });
 
