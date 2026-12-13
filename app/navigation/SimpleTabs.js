@@ -52,6 +52,7 @@ import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
 import { useSetActiveTab } from '../contexts/TabFocusContext';
 import { useUpdateDownload } from '../contexts/UpdateDownloadContext';
 import { SwipeNavigationGestureProvider } from '../contexts/SwipeNavigationContext';
+import { TabBarControlProvider, TabSlotProvider } from '../contexts/TabBarContext';
 import Header from '../components/Header';
 import UpdateReadyButton from '../components/UpdateReadyButton';
 import SettingsScreen from '../screens/SettingsScreen';
@@ -314,6 +315,24 @@ export default function SimpleTabs() {
   const { isDownloading, downloadProgress, downloadPhase } = useUpdateDownload();
   const [active, setActive] = React.useState('Operations');
   const [subPanelActive, setSubPanelActive] = React.useState(false);
+  // Open hide requests per tab, from full-screen forms (see TabBarContext).
+  // Counted, so two forms on one tab cannot release each other's request.
+  const [tabBarHideRequests, setTabBarHideRequests] = React.useState({});
+  const requestTabBarHide = useCallback((tabKey) => {
+    setTabBarHideRequests((prev) => ({ ...prev, [tabKey]: (prev[tabKey] || 0) + 1 }));
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      setTabBarHideRequests((prev) => {
+        const next = { ...prev };
+        if ((prev[tabKey] || 0) > 1) next[tabKey] = prev[tabKey] - 1;
+        else delete next[tabKey];
+        return next;
+      });
+    };
+  }, []);
+  const tabBarControl = useMemo(() => ({ requestHide: requestTabBarHide }), [requestTabBarHide]);
   // The width of one page of the strip: the viewport the screens slide through.
   // It is measured from that viewport, never read once at module load. The
   // bundle also loads headless (a widget update, the bank-notification task),
@@ -331,6 +350,16 @@ export default function SimpleTabs() {
   const handleTabBarWrapperLayout = useCallback((e) => {
     setTabBarHeight(e.nativeEvent.layout.height);
   }, []);
+  // A full-screen form on the tab on screen has the bar (and everything docked
+  // to it) out of the way. Without the bar there is no way to another tab but
+  // closing the form, so swiping between tabs is off as well, as it is over a
+  // Settings sub-panel.
+  const tabBarHidden = Boolean(tabBarHideRequests[active]);
+  // Read by the hardware-back listener, which must not re-subscribe when the
+  // flag flips: listeners run newest first, and re-subscribing as a form in a
+  // Settings sub-panel closes would put this one ahead of the sub-panel's.
+  const tabBarHiddenRef = useRef(tabBarHidden);
+  tabBarHiddenRef.current = tabBarHidden;
 
   // Cold-start optimization: only the active Operations screen is real on the
   // first commit; the background tab slots render lightweight placeholders so
@@ -790,6 +819,10 @@ export default function SimpleTabs() {
   // Android hardware back button navigates to Operations from any other tab
   React.useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      // A form that hid the bar closes on back itself (its own listener, or the
+      // Settings sub-panel's); leaving the tab under it is not what back means.
+      // Returning false hands the press on, whichever listener came first.
+      if (tabBarHiddenRef.current) return false;
       if (active !== 'Operations' && !isTransitioningRef.current) {
         const outcome = handleTabPress('Operations');
         recordNav('back-button', { from: active, fromStrip: activeIndex.value, outcome });
@@ -806,7 +839,7 @@ export default function SimpleTabs() {
   // recognizer mid-animation which causes jitter.
   const panGesture = useMemo(() => {
     return Gesture.Pan()
-      .enabled(!subPanelActive)
+      .enabled(!subPanelActive && !tabBarHidden)
       .activeOffsetX([-10, 10])
       .failOffsetY([-10, 10])
       .onStart(() => {
@@ -901,8 +934,8 @@ export default function SimpleTabs() {
         // Runs for plain taps as well; the JS side ignores those.
         runOnJS(onNavWorkletEvent)('swipe-finalize');
       });
-  }, [translateX, activeIndex, startTranslateX, TABS, setActive, subPanelActive, pillPosition, isTransitioningShared,
-    pageWidthShared, onNavWorkletEvent]);
+  }, [translateX, activeIndex, startTranslateX, TABS, setActive, subPanelActive, tabBarHidden, pillPosition,
+    isTransitioningShared, pageWidthShared, onNavWorkletEvent]);
 
   // Taps and long presses on the tab bar, with the state they landed on.
   const handleTabButtonPress = useCallback((tabKey) => {
@@ -954,8 +987,8 @@ export default function SimpleTabs() {
   }, [active, activeIndex]);
 
   React.useEffect(() => {
-    recordNav('swipe-enabled', { enabled: !subPanelActive }, { log: false });
-  }, [subPanelActive]);
+    recordNav('swipe-enabled', { enabled: !subPanelActive && !tabBarHidden }, { log: false });
+  }, [subPanelActive, tabBarHidden]);
 
   React.useEffect(() => {
     const subscription = AppState.addEventListener?.('change', (state) => {
@@ -1062,7 +1095,9 @@ export default function SimpleTabs() {
       <>
         {orderedScreens.map((item, i) => (
           <Animated.View key={item.key} style={[styles.screen, { width: pageWidth }, positionStyles[i]]}>
-            {item.el}
+            <TabSlotProvider value={item.key}>
+              {item.el}
+            </TabSlotProvider>
           </Animated.View>
         ))}
       </>
@@ -1095,63 +1130,71 @@ export default function SimpleTabs() {
                 (e.g. label-suggestion chips) can take priority over screen
                 swipes via blocksExternalGesture. */}
             <SwipeNavigationGestureProvider value={panGesture}>
-              {renderScreens()}
+              <TabBarControlProvider value={tabBarControl}>
+                {renderScreens()}
+              </TabBarControlProvider>
             </SwipeNavigationGestureProvider>
           </Animated.View>
         </GestureDetector>
       </View>
-      {/* Visual gradient only — rendered before floatingBarWrapper so the tab
-          buttons stay on top */}
-      <TabGradient bands={gradientBands} />
-      {/* Floating bar overlays content so screen shows through behind it.
-          The wrapper is exactly as tall as the bar plus its bottom margin and
-          safe-area inset, and it uses the default pointerEvents so the empty
-          space beside and below the pill absorbs accidental taps — without
-          reaching any higher than the bar itself. */}
-      <SafeAreaView
-        edges={['bottom']}
-        style={styles.floatingBarWrapper}
-        onLayout={handleTabBarWrapperLayout}
-        testID="tab-bar-wrapper"
-      >
-        <View style={[
-          styles.floatingBar,
-          // Widen the bar for the extra tabs so labels don't get cramped. With the
-          // Planned tab removed the max tab count dropped from 6 to 5, so the
-          // thresholds shift down by one to keep each layout proportioned as before.
-          TABS.length >= 4 && styles.floatingBarWide,
-          TABS.length >= 5 && styles.floatingBarExtraWide,
-          {
-            backgroundColor: withAlpha(colors.surface, 0.87),
-            borderColor: withAlpha(colors.border, 0.5),
-          },
-        ]}>
-          <Animated.View
-            style={[
-              styles.activePill,
-              { backgroundColor: colors.primary + '1A' },
-              pillAnimatedStyle,
-            ]}
-          />
-          <View style={styles.tabsRow} onLayout={handleTabBarLayout}>
-            {TABS.map(tab => (
-              <TabButton
-                key={tab.key}
-                tab={tab}
-                isActive={displayedTab === tab.key}
-                colors={colors}
-                onPress={handleTabButtonPress}
-                onLongPress={handleTabButtonLongPress}
-                isUpdating={tab.key === 'Settings' && isDownloading}
-                updatePhase={downloadPhase}
-                updateProgress={downloadProgress}
+      {/* Both go while a full-screen form has the bar hidden: the form's footer
+          sits where the bar was, and the fade would dim it. */}
+      {!tabBarHidden && (
+        <>
+          {/* Visual gradient only — rendered before floatingBarWrapper so the tab
+              buttons stay on top */}
+          <TabGradient bands={gradientBands} />
+          {/* Floating bar overlays content so screen shows through behind it.
+              The wrapper is exactly as tall as the bar plus its bottom margin and
+              safe-area inset, and it uses the default pointerEvents so the empty
+              space beside and below the pill absorbs accidental taps — without
+              reaching any higher than the bar itself. */}
+          <SafeAreaView
+            edges={['bottom']}
+            style={styles.floatingBarWrapper}
+            onLayout={handleTabBarWrapperLayout}
+            testID="tab-bar-wrapper"
+          >
+            <View style={[
+              styles.floatingBar,
+              // Widen the bar for the extra tabs so labels don't get cramped. With the
+              // Planned tab removed the max tab count dropped from 6 to 5, so the
+              // thresholds shift down by one to keep each layout proportioned as before.
+              TABS.length >= 4 && styles.floatingBarWide,
+              TABS.length >= 5 && styles.floatingBarExtraWide,
+              {
+                backgroundColor: withAlpha(colors.surface, 0.87),
+                borderColor: withAlpha(colors.border, 0.5),
+              },
+            ]}>
+              <Animated.View
+                style={[
+                  styles.activePill,
+                  { backgroundColor: colors.primary + '1A' },
+                  pillAnimatedStyle,
+                ]}
               />
-            ))}
-          </View>
-        </View>
-      </SafeAreaView>
+              <View style={styles.tabsRow} onLayout={handleTabBarLayout}>
+                {TABS.map(tab => (
+                  <TabButton
+                    key={tab.key}
+                    tab={tab}
+                    isActive={displayedTab === tab.key}
+                    colors={colors}
+                    onPress={handleTabButtonPress}
+                    onLongPress={handleTabButtonLongPress}
+                    isUpdating={tab.key === 'Settings' && isDownloading}
+                    updatePhase={downloadPhase}
+                    updateProgress={downloadProgress}
+                  />
+                ))}
+              </View>
+            </View>
+          </SafeAreaView>
+        </>
+      )}
       {/* Not over a Settings sub-panel: the update panel has its own install buttons. */}
-      <UpdateReadyButton bottom={tabBarHeight} hidden={subPanelActive} />
+      <UpdateReadyButton bottom={tabBarHeight} hidden={subPanelActive || tabBarHidden} />
     </SafeAreaView>
   );
 }

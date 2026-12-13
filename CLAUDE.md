@@ -158,6 +158,8 @@ Uses custom tab-based navigation (`app/navigation/SimpleTabs.js`) instead of rea
 
 Bottom tab bar height is set to 80px with 24px bottom padding.
 
+A full-screen form inside a tab (the account and category add/edit panels, in the Accounts tab or a Settings sub-panel) hides the bar while it is open through `useHideTabBar` (`app/contexts/TabBarContext.js`, a per-tab request SimpleTabs reads for the tab on screen): the bar, its fade and the "Install update" button go, swiping between tabs is off, and back closes the form. The form's footer then clears only the safe-area inset.
+
 ### Key Components
 
 - **SimpleTabs** (`app/navigation/SimpleTabs.js`): Main navigation container with custom tab bar
