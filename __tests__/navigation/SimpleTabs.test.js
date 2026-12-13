@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
+import { render, fireEvent, waitFor, act, within } from '@testing-library/react-native';
 import { Dimensions, Linking, StyleSheet } from 'react-native';
 import SimpleTabs from '../../app/navigation/SimpleTabs';
 import * as haptics from '../../app/services/haptics';
@@ -314,10 +314,27 @@ jest.mock('react-native-svg', () => {
   function Svg({ children, width, height }) {
     return React.createElement(View, { testID: 'svg', width, height }, children);
   }
-  Svg.propTypes = { children: PropTypes.node, width: PropTypes.number, height: PropTypes.number, viewBox: PropTypes.string };
+  const size = PropTypes.oneOfType([PropTypes.number, PropTypes.string]);
+  Svg.propTypes = { children: PropTypes.node, width: size, height: size, viewBox: PropTypes.string };
   function Circle() { return null; }
   Circle.propTypes = { cx: PropTypes.number, cy: PropTypes.number, r: PropTypes.number, stroke: PropTypes.string, strokeWidth: PropTypes.number, fill: PropTypes.string, opacity: PropTypes.number, strokeDasharray: PropTypes.any, strokeDashoffset: PropTypes.number, strokeLinecap: PropTypes.string };
-  return { Svg, Circle };
+  // The tab bar fade is a gradient: render its parts as Views carrying their
+  // props so tests can read the stops.
+  const passThrough = (testID) => {
+    function Part({ children, ...props }) {
+      return React.createElement(View, { testID, ...props }, children);
+    }
+    Part.propTypes = { children: PropTypes.node };
+    return Part;
+  };
+  return {
+    Svg,
+    Circle,
+    Defs: passThrough('svg-defs'),
+    LinearGradient: passThrough('svg-linear-gradient'),
+    Stop: passThrough('svg-stop'),
+    Rect: passThrough('svg-rect'),
+  };
 });
 
 // Mock UpdateDownloadContext
@@ -531,6 +548,35 @@ describe('SimpleTabs Component Rendering', () => {
       expect(getByTestId('tab-gradient').props.pointerEvents).toBe('none');
     });
 
+    const layoutBar = (getByTestId, height) => act(() => {
+      fireEvent(getByTestId('tab-bar-wrapper'), 'layout', {
+        nativeEvent: { layout: { width: 412, height, x: 0, y: 0 } },
+      });
+    });
+    const readFade = (getByTestId) => {
+      const overlay = getByTestId('tab-gradient');
+      const stops = within(overlay).getAllByTestId('svg-stop').map((stop) => ({
+        offset: stop.props.offset,
+        opacity: stop.props.stopOpacity,
+        color: stop.props.stopColor,
+      }));
+      return { height: StyleSheet.flatten(overlay.props.style).height, stops };
+    };
+    // Opacity of the fade at `dp` from its top, interpolated linearly between
+    // stops the way an SVG gradient renders.
+    const opacityAt = ({ height, stops }, dp) => {
+      const offset = dp / height;
+      for (let i = 1; i < stops.length; i += 1) {
+        const a = stops[i - 1];
+        const b = stops[i];
+        if (offset <= b.offset) {
+          const span = b.offset - a.offset;
+          return span <= 0 ? b.opacity : a.opacity + ((offset - a.offset) / span) * (b.opacity - a.opacity);
+        }
+      }
+      return stops[stops.length - 1].opacity;
+    };
+
     // Regression: the fade used to be hardcoded rgba(0,0,0,…), which read as an
     // ugly dark smudge on the light theme. It now tints toward the theme
     // background (#FFFFFF here) so it dissolves content into the surface behind
@@ -538,73 +584,63 @@ describe('SimpleTabs Component Rendering', () => {
     it('tints the gradient toward the theme background, not black', async () => {
       const { getByTestId } = await render(<SimpleTabs />);
 
-      const steps = getByTestId('tab-gradient').props.children;
-      const stepColors = steps.map((s) => s.props.style.backgroundColor);
+      const { stops } = readFade(getByTestId);
 
-      // No step is a black overlay…
-      stepColors.forEach((c) => {
-        expect(c).not.toMatch(/rgba\(0,\s*0,\s*0/);
+      expect(stops.length).toBeGreaterThan(2);
+      stops.forEach((stop) => {
+        expect(stop.color.toLowerCase()).toBe('#ffffff');
       });
-      // …and every step derives from the theme background hex.
-      stepColors.forEach((c) => {
-        expect(c.toLowerCase()).toMatch(/^#ffffff/);
-      });
+    });
+
+    // Regression: the fade was a stack of solid Views, one per step. Android
+    // lays each out on whole pixels, so at some densities a one-pixel row
+    // between two steps stayed uncovered and showed the list at full
+    // brightness: a thin light line just above the bar. It must be one
+    // continuous gradient, not separate bands.
+    it('draws the fade as one gradient, with no stacked bands to leave seams', async () => {
+      const { getByTestId } = await render(<SimpleTabs />);
+
+      const overlay = getByTestId('tab-gradient');
+
+      expect(within(overlay).getAllByTestId('svg-linear-gradient')).toHaveLength(1);
+      expect(within(overlay).getAllByTestId('svg-rect')).toHaveLength(1);
+      const { stops } = readFade(getByTestId);
+      expect(stops[0].offset).toBe(0);
+      expect(stops[stops.length - 1].offset).toBe(1);
     });
 
     // Regression: the fade was a fixed 130 dp block from the screen's bottom
     // edge with a cubic ease-in, so the bar, its margin and the gesture inset
     // covered almost all of its visible part and rows just above the bar were
-    // dimmed by ~4%. It now ends at full strength at the bar's top edge, follows
-    // the measured bar height, and ramps up over the space above the bar.
+    // dimmed by ~4%. It is anchored to the bar's top edge and follows the
+    // measured bar height.
     describe('fade geometry', () => {
-      const alphaOf = (hex) => parseInt(hex.slice(7, 9), 16) / 255;
-      const layoutBar = (getByTestId, height) => act(() => {
-        fireEvent(getByTestId('tab-bar-wrapper'), 'layout', {
-          nativeEvent: { layout: { width: 412, height, x: 0, y: 0 } },
-        });
-      });
-      const readFade = (getByTestId) => {
-        const overlay = getByTestId('tab-gradient');
-        const bands = overlay.props.children.map((band) => StyleSheet.flatten(band.props.style));
-        return { height: StyleSheet.flatten(overlay.props.style).height, bands };
-      };
-
       it('covers the measured bar plus a ramp above it', async () => {
         const { getByTestId } = await render(<SimpleTabs />);
         await layoutBar(getByTestId, 96);
 
-        const { height, bands } = readFade(getByTestId);
-        const barBand = bands[bands.length - 1];
-        const rampHeight = bands.slice(0, -1).reduce((sum, b) => sum + b.height, 0);
+        const fade = readFade(getByTestId);
+        const rampHeight = fade.height - 96;
 
-        expect(barBand.height).toBe(96);
-        expect(height).toBeCloseTo(96 + rampHeight);
         // The ramp reaches well above the bar, not just a sliver.
         expect(rampHeight).toBeGreaterThanOrEqual(48);
+        // Transparent at its top, strong at the bar's top edge, and opaque
+        // behind the lower part of the bar down to the screen's edge.
+        expect(opacityAt(fade, 0)).toBeLessThan(0.02);
+        expect(opacityAt(fade, rampHeight)).toBeGreaterThanOrEqual(0.85);
+        expect(opacityAt(fade, rampHeight / 2)).toBeGreaterThan(0.3);
+        expect(opacityAt(fade, fade.height - 1)).toBe(1);
       });
 
-      it('is already strong at the bar top and fully dims what is behind the bar', async () => {
+      it('ramps up monotonically', async () => {
         const { getByTestId } = await render(<SimpleTabs />);
         await layoutBar(getByTestId, 96);
 
-        const alphas = readFade(getByTestId).bands.map((b) => alphaOf(b.backgroundColor));
+        const { stops } = readFade(getByTestId);
 
-        expect(alphas[alphas.length - 1]).toBeGreaterThanOrEqual(0.9);
-        expect(alphas[alphas.length - 2]).toBeGreaterThanOrEqual(0.85);
-        // Halfway up the ramp the rows are visibly dimmed (the cubic version
-        // gave ~0.10 at its middle).
-        expect(alphas[Math.floor((alphas.length - 1) / 2)]).toBeGreaterThan(0.3);
-      });
-
-      it('ramps up monotonically from transparent at the top', async () => {
-        const { getByTestId } = await render(<SimpleTabs />);
-        await layoutBar(getByTestId, 96);
-
-        const alphas = readFade(getByTestId).bands.map((b) => alphaOf(b.backgroundColor));
-
-        expect(alphas[0]).toBeLessThan(0.02);
-        for (let i = 1; i < alphas.length; i += 1) {
-          expect(alphas[i]).toBeGreaterThanOrEqual(alphas[i - 1]);
+        for (let i = 1; i < stops.length; i += 1) {
+          expect(stops[i].offset).toBeGreaterThanOrEqual(stops[i - 1].offset);
+          expect(stops[i].opacity).toBeGreaterThanOrEqual(stops[i - 1].opacity);
         }
       });
 
