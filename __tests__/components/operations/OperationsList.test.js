@@ -575,6 +575,30 @@ describe('OperationsList', () => {
       const { sp } = await getSectionListProps({ groupedOperations: [group] });
       await render(sp.renderSectionFooter({ section }));
     });
+
+    // The screen's add FAB floats over the end of the list, so the last day has
+    // to be able to scroll clear of the button as well as the tab bar.
+    it.each([[0], [48], [120]])(
+      'pads the list end clear of the tab bar and the add FAB with a %ipx bottom inset',
+      async (bottom) => {
+        const safeArea = require('react-native-safe-area-context');
+        const spy = jest.spyOn(safeArea, 'useSafeAreaInsets')
+          .mockReturnValue({ top: 0, bottom, left: 0, right: 0 });
+        const { StyleSheet } = require('react-native');
+        const { scrollClearanceWithFab } = require('../../../app/styles/designTokens');
+        const group = makeGroup(TODAY, [
+          { id: 'op-pad', type: 'expense', amount: '10.00', accountId: 'acc-usd', categoryId: 'cat-1' },
+        ]);
+
+        try {
+          const { sp } = await getSectionListProps({ groupedOperations: [group] });
+          expect(StyleSheet.flatten(sp.contentContainerStyle).paddingBottom)
+            .toBe(scrollClearanceWithFab(bottom));
+        } finally {
+          spy.mockRestore();
+        }
+      },
+    );
   });
 
   // ── day card surface ──────────────────────────────────────────────────────
