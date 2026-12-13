@@ -4,7 +4,8 @@
  */
 
 import React from 'react';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
+import { render, fireEvent, waitFor, within } from '@testing-library/react-native';
 import Calculator from '../../app/components/Calculator';
 
 // Mock the calculator utilities
@@ -106,6 +107,100 @@ describe('Calculator', () => {
       );
 
       expect(getByLabelText('backspace')).toBeTruthy();
+    });
+  });
+
+  describe('Empty placeholder', () => {
+    const colorsWithMuted = { ...mockColors, mutedText: '#888' };
+
+    it('shows the placeholder in the muted colour while the amount is empty', async () => {
+      const { getByTestId } = await render(
+        <Calculator
+          value=""
+          onValueChange={jest.fn()}
+          colors={colorsWithMuted}
+          placeholder="0"
+        />,
+      );
+
+      const placeholder = getByTestId('calculator-placeholder');
+      expect(placeholder.props.children).toBe('0');
+      expect(StyleSheet.flatten(placeholder.props.style).color).toBe('#888');
+      // Announced as the field's name, not as an amount of zero
+      expect(placeholder.props.accessibilityLabel).toBe('amount');
+    });
+
+    it('does not report the placeholder as a value', async () => {
+      const onValueChange = jest.fn();
+      await render(
+        <Calculator
+          value=""
+          onValueChange={onValueChange}
+          colors={colorsWithMuted}
+          placeholder="0"
+        />,
+      );
+
+      expect(onValueChange).not.toHaveBeenCalled();
+    });
+
+    it('hides the placeholder once a key is pressed', async () => {
+      const onValueChange = jest.fn();
+      const { getByText, queryByTestId } = await render(
+        <Calculator
+          value=""
+          onValueChange={onValueChange}
+          colors={colorsWithMuted}
+          placeholder="0"
+        />,
+      );
+
+      await fireEvent(getByText('5'), 'pressIn');
+
+      expect(onValueChange).toHaveBeenCalledWith('5');
+      expect(queryByTestId('calculator-placeholder')).toBeNull();
+    });
+
+    it('hides the placeholder when an operator is entered first', async () => {
+      const onValueChange = jest.fn();
+      const { getByText, queryByTestId } = await render(
+        <Calculator
+          value=""
+          onValueChange={onValueChange}
+          colors={colorsWithMuted}
+          placeholder="0"
+        />,
+      );
+
+      await fireEvent(getByText('-'), 'pressIn');
+
+      expect(onValueChange).toHaveBeenCalledWith('-');
+      expect(queryByTestId('calculator-placeholder')).toBeNull();
+    });
+
+    it('shows no placeholder when there is a value', async () => {
+      const { queryByTestId } = await render(
+        <Calculator
+          value="900"
+          onValueChange={jest.fn()}
+          colors={colorsWithMuted}
+          placeholder="0"
+        />,
+      );
+
+      expect(queryByTestId('calculator-placeholder')).toBeNull();
+    });
+
+    it('shows no placeholder unless one is given', async () => {
+      const { queryByTestId } = await render(
+        <Calculator
+          value=""
+          onValueChange={jest.fn()}
+          colors={colorsWithMuted}
+        />,
+      );
+
+      expect(queryByTestId('calculator-placeholder')).toBeNull();
     });
   });
 
@@ -520,6 +615,53 @@ describe('Calculator', () => {
       await fireEvent.press(getByLabelText('add'));
 
       expect(onAdd).toHaveBeenCalled();
+    });
+  });
+
+  describe('Backspace Placement', () => {
+    it('puts backspace in the keypad\'s last cell when there is no add button', async () => {
+      const { getAllByLabelText, getByTestId } = await render(
+        <Calculator
+          value="100"
+          onValueChange={jest.fn()}
+          colors={mockColors}
+        />,
+      );
+
+      expect(getAllByLabelText('backspace')).toHaveLength(1);
+      expect(within(getByTestId('calc-keypad')).getByLabelText('backspace')).toBeTruthy();
+      expect(within(getByTestId('calc-display')).queryByLabelText('backspace')).toBeNull();
+    });
+
+    it('keeps backspace in the amount row when the add button holds the last cell', async () => {
+      const { getAllByLabelText, getByTestId } = await render(
+        <Calculator
+          value="100"
+          onValueChange={jest.fn()}
+          colors={mockColors}
+          onAdd={jest.fn()}
+        />,
+      );
+
+      expect(getAllByLabelText('backspace')).toHaveLength(1);
+      expect(within(getByTestId('calc-display')).getByLabelText('backspace')).toBeTruthy();
+      expect(within(getByTestId('calc-keypad')).getByLabelText('add')).toBeTruthy();
+      expect(within(getByTestId('calc-keypad')).queryByLabelText('backspace')).toBeNull();
+    });
+
+    it('deletes the last character from the keypad cell', async () => {
+      const onValueChange = jest.fn();
+      const { getByTestId } = await render(
+        <Calculator
+          value="123"
+          onValueChange={onValueChange}
+          colors={mockColors}
+        />,
+      );
+
+      await fireEvent(within(getByTestId('calc-keypad')).getByLabelText('backspace'), 'pressIn');
+
+      expect(onValueChange).toHaveBeenCalledWith('12');
     });
   });
 

@@ -38,6 +38,7 @@ import { SUGGESTION_TIMEOUT_MS } from '../components/operations/DescriptionSugge
 import SearchBar, { PILL_CONTENT } from '../components/search/SearchBar';
 import FacetStrip from '../components/search/FacetStrip';
 import FacetStripReveal from '../components/search/FacetStripReveal';
+import SearchBacking from '../components/search/SearchBacking';
 import FacetSheet from '../components/search/FacetSheet';
 import SearchInsightCard from '../components/operations/SearchInsightCard';
 import { buildSearchInsight, getSearchChartType } from '../utils/searchInsight';
@@ -238,6 +239,11 @@ const OperationsScreen = () => {
   // jumping when the strip mounts.
   const facetStripHeight = useSharedValue(0);
   const scrollToTopShift = useAnimatedStyle(() => ({ transform: [{ translateY: facetStripHeight.value }] }));
+  // 1 while the list is scrolled at all, so rows are passing under the search
+  // area; shows the soft lower edge of its backing (see SearchBacking). Written
+  // only when the answer changes, not on every scroll event.
+  const scrolledUnderSearch = useSharedValue(0);
+  const scrolledUnderSearchRef = useRef(false);
   // Which QuickAdd field failed validation, if any. `token` bumps on every failed
   // attempt so re-omitting the same field re-triggers the red flash.
   const [quickAddFlash, setQuickAddFlash] = useState(null);
@@ -1950,9 +1956,14 @@ const OperationsScreen = () => {
   const handleScroll = useCallback((event) => {
     const offsetY = event.nativeEvent.contentOffset.y;
     scrollOffsetRef.current = offsetY;
+    const under = offsetY > 0;
+    if (under !== scrolledUnderSearchRef.current) {
+      scrolledUnderSearchRef.current = under;
+      scrolledUnderSearch.value = withTiming(under ? 1 : 0, { ...TIMING_ENTER, duration: DURATION_EXIT });
+    }
     // Show button when scrolled down past the calculator (roughly 250px)
     setShowScrollToTop(offsetY > 250);
-  }, []);
+  }, [scrolledUnderSearch]);
 
   // Scroll to top handler
   const scrollToTop = useCallback(() => {
@@ -2315,13 +2326,15 @@ const OperationsScreen = () => {
         </View>
       )}
 
-      {/* Floating search area — overlays the list so its content scrolls behind
-          it instead of being clipped by an opaque band. The matching topInset on
-          the list above keeps content from starting underneath the pill. */}
+      {/* Floating search area — overlays the list, which scrolls up behind it.
+          The matching topInset on the list above keeps content from starting
+          underneath the pill; the backing hides the rows once they go under it,
+          so they no longer read through the translucent pill. */}
       <View
         style={styles.floatingSearchArea}
         pointerEvents="box-none"
       >
+        <SearchBacking color={colors.background} scrolledUnder={scrolledUnderSearch} />
         {/* The bar alone is measured (the strip under it changes height in every
             frame of its tween and reaches the list through facetStripHeight). */}
         <View onLayout={handleSearchBarAreaLayout} pointerEvents="box-none">
