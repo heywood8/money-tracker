@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.0](https://github.com/heywood8/money-tracker/compare/penny-v0.332.0...penny-v0.333.0) (2026-12-13)
+
+
+### Features
+
+* **navigation:** hide the tab bar while a full-screen form is open ([#1982](https://github.com/heywood8/money-tracker/issues/1982)) ([82b6573](https://github.com/heywood8/money-tracker/commit/82b6573f5cc161bb198fb0347c78ce0df08e3ae4))
+
 ## [0.332.0](https://github.com/heywood8/money-tracker/compare/penny-v0.331.0...penny-v0.332.0) (2026-12-13)
 
 
