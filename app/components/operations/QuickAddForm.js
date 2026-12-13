@@ -100,6 +100,7 @@ const QuickAddForm = memo(({
           flashError={flashError}
           addDisabled={saving}
           showDateChip={true}
+          amountPlaceholder="0"
         />
       </View>
     </View>

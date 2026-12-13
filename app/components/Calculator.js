@@ -163,8 +163,10 @@ CalcButton.propTypes = {
  * - Backspace
  * - Shows "=" button when expression contains operations
  * - Evaluates expression and replaces with result
+ * - Optional muted `placeholder` in the amount's place while nothing is typed
+ *   (display only: it never becomes the value)
  */
-export default function Calculator({ t = (key) => key, value = '', onValueChange = () => {}, colors, placeholder = '0', onAdd = null, addDisabled = false, containerBackground = null, compact = false, currencyCode, onCurrencyPress, flashError = false }) {
+export default function Calculator({ t = (key) => key, value = '', onValueChange = () => {}, colors, placeholder = '', onAdd = null, addDisabled = false, containerBackground = null, compact = false, currencyCode, onCurrencyPress, flashError = false }) {
   const [expression, setExpression] = useState(value || '');
   const syncedFromPropRef = useRef(false);
 
@@ -250,6 +252,16 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
     { color: colors.text },
   ], [colors.text]);
 
+  // Muted stand-in shown where the amount will appear, in the amount's own
+  // font and size, until the first key press. Display only: the expression
+  // (and therefore the value handed to the parent) stays empty.
+  const placeholderTextStyle = useMemo(() => [
+    styles.displayText,
+    { color: colors.mutedText },
+  ], [colors.mutedText]);
+
+  const showPlaceholder = expression === '' && !!placeholder;
+
   // Memoize equals button text style
   const equalsButtonTextStyle = useMemo(() => [
     styles.equalsButtonText,
@@ -300,9 +312,21 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
         ) : (
           <View style={styles.displayLeftSpacer} />
         )}
-        <Text style={displayTextStyle} numberOfLines={1}>
-          {expression}
-        </Text>
+        {showPlaceholder ? (
+          <Text
+            style={placeholderTextStyle}
+            numberOfLines={1}
+            // Read as the field's name, not as an amount of zero.
+            accessibilityLabel={t('amount')}
+            testID="calculator-placeholder"
+          >
+            {placeholder}
+          </Text>
+        ) : (
+          <Text style={displayTextStyle} numberOfLines={1}>
+            {expression}
+          </Text>
+        )}
         <View style={styles.displayButtonsContainer}>
           {hasOperation && (
             <Pressable
