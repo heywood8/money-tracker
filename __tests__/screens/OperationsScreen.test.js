@@ -2191,8 +2191,13 @@ describe('OperationsScreen', () => {
       it('backs the floating search with the screen background so rows do not read through the pill', async () => {
         const { getByTestId } = await renderEmptyScreen();
 
+        // Earlier theme tests swap the mocked palette with mockReturnValue and it
+        // persists across tests, so compare against whatever the hook returns now.
+        const { useThemeColors } = require('../../app/contexts/ThemeColorsContext');
+        const { background } = useThemeColors().colors;
         const backing = StyleSheet.flatten(getByTestId('search-backing').props.style);
-        expect(backing.backgroundColor).toBe('#ffffff');
+        expect(background).toBeTruthy();
+        expect(backing.backgroundColor).toBe(background);
         expect(backing.position).toBe('absolute');
       });
 
