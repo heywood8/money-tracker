@@ -17,7 +17,7 @@ import Animated, {
   Easing,
   runOnJS,
 } from 'react-native-reanimated';
-import { Svg, Circle } from 'react-native-svg';
+import { Svg, Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import { SPRING_SETTLE, clampWithRubberband } from '../utils/motion';
 
 // One physics for a tab change, whichever way it was asked for.
@@ -247,65 +247,78 @@ TabButton.propTypes = {
 // the same way in both themes — a black fade looked like a dark smudge on the
 // light theme.
 //
-// The fade is anchored to the bar's top edge, not to the bottom of the screen.
-// It used to be a fixed 130 dp block from the screen's bottom edge with a cubic
-// ease-in to 82%: the bar, its margin and the gesture inset already take ~80 dp
-// of that, and a cubic ramp puts nearly all of its opacity in the bottom third,
-// so the rows visible just above the bar (around the add button) were dimmed by
-// ~4% at most. Now the ramp runs over FADE_ABOVE_BAR dp ending at the bar's top
-// with a smoothstep curve, and the region behind and beside the bar, down to
-// the screen's edge, holds the full FADE_MAX_OPACITY.
+// The fade is anchored to the bar's top edge, not to the bottom of the screen:
+// it ramps over FADE_ABOVE_BAR dp ending at the bar's top, then closes to fully
+// opaque FADE_SOLID_BELOW_BAR_TOP dp lower and stays so down to the screen's
+// edge, so nothing reads through beside or below the pill.
+//
+// It is ONE SVG linear gradient. It used to be a stack of solid Views, one per
+// step; Android lays each out on whole pixels, so at some densities two steps
+// left a one-pixel row between them uncovered and the content showed through
+// it at full brightness: a thin light line across the list just above the bar.
+// The steps were also visible as stripes on bright text.
 const FADE_ABOVE_BAR = 64;
-const FADE_STEPS = 16;
-const FADE_MAX_OPACITY = 0.92;
+const FADE_SOLID_BELOW_BAR_TOP = 24;
+const FADE_BAR_TOP_OPACITY = 0.92;
+// Stops sampled along the smoothstep ramp; SVG interpolates linearly between
+// them, which is smooth enough at this size.
+const FADE_RAMP_STOPS = 8;
 // Used for the first frame, before the bar wrapper reports its height: the bar
 // (~62 dp) plus its 12 dp margin, without a gesture inset.
 const FALLBACK_BAR_HEIGHT = 74;
 
 const smoothstep = (t) => t * t * (3 - 2 * t);
 
-// The bands of the fade, top to bottom, for a theme background hex and the
-// measured height of the bar wrapper (bar + margin + safe-area inset): the
-// transparent → background ramp above the bar, then one band at full fade that
-// covers the bar's own height. Reuses withAlpha so each band is `${bgHex}${alpha}`.
-const buildFadeBands = (backgroundHex, barHeight) => {
-  const stepHeight = FADE_ABOVE_BAR / FADE_STEPS;
-  const ramp = Array.from({ length: FADE_STEPS }, (_, i) => ({
-    height: stepHeight,
-    // Sample each band at its middle so the last one sits just under full.
-    color: withAlpha(backgroundHex, smoothstep((i + 0.5) / FADE_STEPS) * FADE_MAX_OPACITY),
-  }));
-  const solid = {
-    height: barHeight > 0 ? barHeight : FALLBACK_BAR_HEIGHT,
-    color: withAlpha(backgroundHex, FADE_MAX_OPACITY),
+// The fade's total height and its gradient stops (offset 0..1 from the top,
+// opacity of the theme background) for the measured height of the bar wrapper
+// (bar + margin + safe-area inset).
+const buildFade = (barHeight) => {
+  const bar = barHeight > 0 ? barHeight : FALLBACK_BAR_HEIGHT;
+  const height = FADE_ABOVE_BAR + bar;
+  const ramp = Array.from({ length: FADE_RAMP_STOPS + 1 }, (_, i) => {
+    const t = i / FADE_RAMP_STOPS;
+    return { offset: (t * FADE_ABOVE_BAR) / height, opacity: smoothstep(t) * FADE_BAR_TOP_OPACITY };
+  });
+  const solidFrom = Math.min(1, (FADE_ABOVE_BAR + FADE_SOLID_BELOW_BAR_TOP) / height);
+  return {
+    height,
+    stops: [...ramp, { offset: solidFrom, opacity: 1 }, { offset: 1, opacity: 1 }],
   };
-  return [...ramp, solid];
 };
+
+const FADE_GRADIENT_ID = 'tabBarFade';
 
 // Fade behind and above the tab bar. Purely visual: it must not swallow touches,
 // because it extends well above the bar and would make elements anchored just
 // above the bar (undo bar, FABs) untappable. Touch blocking around the pill
-// lives on floatingBarWrapper instead. `bands` is memoized by the parent on
-// colors.background and the bar height so the memo() stays stable across
-// unrelated re-renders.
-const TabGradient = memo(({ bands }) => {
-  const height = bands.reduce((sum, band) => sum + band.height, 0);
-  return (
-    <View style={[styles.tabGradientOverlay, { height }]} pointerEvents="none" testID="tab-gradient">
-      {bands.map((band, i) => (
-        <View key={i} style={{ height: band.height, backgroundColor: band.color }} />
-      ))}
-    </View>
-  );
-});
+// lives on floatingBarWrapper instead. `fade` is memoized by the parent on the
+// bar height so the memo() stays stable across unrelated re-renders.
+const TabGradient = memo(({ color, fade }) => (
+  <View style={[styles.tabGradientOverlay, { height: fade.height }]} pointerEvents="none" testID="tab-gradient">
+    <Svg width="100%" height={fade.height}>
+      <Defs>
+        <LinearGradient id={FADE_GRADIENT_ID} x1="0" y1="0" x2="0" y2="1">
+          {fade.stops.map((stop, i) => (
+            <Stop key={i} offset={stop.offset} stopColor={color} stopOpacity={stop.opacity} />
+          ))}
+        </LinearGradient>
+      </Defs>
+      <Rect x="0" y="0" width="100%" height={fade.height} fill={`url(#${FADE_GRADIENT_ID})`} />
+    </Svg>
+  </View>
+));
 
 TabGradient.displayName = 'TabGradient';
 
 TabGradient.propTypes = {
-  bands: PropTypes.arrayOf(PropTypes.shape({
+  color: PropTypes.string.isRequired,
+  fade: PropTypes.shape({
     height: PropTypes.number.isRequired,
-    color: PropTypes.string.isRequired,
-  })).isRequired,
+    stops: PropTypes.arrayOf(PropTypes.shape({
+      offset: PropTypes.number.isRequired,
+      opacity: PropTypes.number.isRequired,
+    })).isRequired,
+  }).isRequired,
 };
 
 export default function SimpleTabs() {
@@ -1108,12 +1121,8 @@ export default function SimpleTabs() {
 
   const displayedTab = active;
 
-  // Recomputed only when the theme background or the bar's height changes, not
-  // on every tab switch.
-  const gradientBands = useMemo(
-    () => buildFadeBands(colors.background, tabBarHeight),
-    [colors.background, tabBarHeight],
-  );
+  // Recomputed only when the bar's height changes, not on every tab switch.
+  const fade = useMemo(() => buildFade(tabBarHeight), [tabBarHeight]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top', 'left', 'right']}>
@@ -1143,7 +1152,7 @@ export default function SimpleTabs() {
         <>
           {/* Visual gradient only — rendered before floatingBarWrapper so the tab
               buttons stay on top */}
-          <TabGradient bands={gradientBands} />
+          <TabGradient color={colors.background} fade={fade} />
           {/* Floating bar overlays content so screen shows through behind it.
               The wrapper is exactly as tall as the bar plus its bottom margin and
               safe-area inset, and it uses the default pointerEvents so the empty
