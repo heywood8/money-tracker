@@ -663,6 +663,29 @@ describe('SimpleTabs Component Rendering', () => {
 
         expect(tall - short).toBeCloseTo(40);
       });
+
+      // Regression: on a device a pixel or two of the list showed through at
+      // the very bottom of the screen, under the gesture bar. The gradient
+      // was drawn at its own numeric height and could stop short of the
+      // overlay's pixel-snapped bottom. The overlay now hangs past the screen
+      // edge, opaque all the way, and the SVG fills the overlay.
+      it('reaches past the bottom edge of the screen, opaque all the way', async () => {
+        const { getByTestId } = await render(<SimpleTabs />);
+        await layoutBar(getByTestId, 96);
+
+        const overlay = getByTestId('tab-gradient');
+        const bottom = StyleSheet.flatten(overlay.props.style).bottom;
+        const fade = readFade(getByTestId);
+
+        expect(bottom).toBeLessThan(0);
+        // Everything from the bar's lower half down to the overlay's end is solid.
+        expect(opacityAt(fade, fade.height + bottom - 1)).toBe(1);
+        expect(opacityAt(fade, fade.height - 1)).toBe(1);
+
+        const svg = within(overlay).getByTestId('svg');
+        expect(svg.props.height).toBe('100%');
+        expect(within(overlay).getByTestId('svg-rect').props.height).toBe('100%');
+      });
     });
 
     it('absorbs taps in the empty space around the pill via the bar wrapper', async () => {

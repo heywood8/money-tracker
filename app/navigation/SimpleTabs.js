@@ -257,6 +257,13 @@ TabButton.propTypes = {
 // left a one-pixel row between them uncovered and the content showed through
 // it at full brightness: a thin light line across the list just above the bar.
 // The steps were also visible as stripes on bright text.
+//
+// The fade also hangs FADE_BLEED dp past the screen's bottom edge, where the
+// screen clips it. The gradient drawn with a numeric SVG height could end a
+// pixel or two above the overlay's own pixel-snapped bottom, and the list
+// showed through that last row under the gesture bar. The bleed keeps the
+// bottom edge solid whatever the rounding, and the SVG now takes its size
+// from the overlay instead of its own number.
 const FADE_ABOVE_BAR = 64;
 const FADE_SOLID_BELOW_BAR_TOP = 24;
 const FADE_BAR_TOP_OPACITY = 0.92;
@@ -266,15 +273,16 @@ const FADE_RAMP_STOPS = 8;
 // Used for the first frame, before the bar wrapper reports its height: the bar
 // (~62 dp) plus its 12 dp margin, without a gesture inset.
 const FALLBACK_BAR_HEIGHT = 74;
+const FADE_BLEED = 4;
 
 const smoothstep = (t) => t * t * (3 - 2 * t);
 
 // The fade's total height and its gradient stops (offset 0..1 from the top,
 // opacity of the theme background) for the measured height of the bar wrapper
-// (bar + margin + safe-area inset).
+// (bar + margin + safe-area inset). The height includes the off-screen bleed.
 const buildFade = (barHeight) => {
   const bar = barHeight > 0 ? barHeight : FALLBACK_BAR_HEIGHT;
-  const height = FADE_ABOVE_BAR + bar;
+  const height = FADE_ABOVE_BAR + bar + FADE_BLEED;
   const ramp = Array.from({ length: FADE_RAMP_STOPS + 1 }, (_, i) => {
     const t = i / FADE_RAMP_STOPS;
     return { offset: (t * FADE_ABOVE_BAR) / height, opacity: smoothstep(t) * FADE_BAR_TOP_OPACITY };
@@ -295,7 +303,7 @@ const FADE_GRADIENT_ID = 'tabBarFade';
 // bar height so the memo() stays stable across unrelated re-renders.
 const TabGradient = memo(({ color, fade }) => (
   <View style={[styles.tabGradientOverlay, { height: fade.height }]} pointerEvents="none" testID="tab-gradient">
-    <Svg width="100%" height={fade.height}>
+    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
       <Defs>
         <LinearGradient id={FADE_GRADIENT_ID} x1="0" y1="0" x2="0" y2="1">
           {fade.stops.map((stop, i) => (
@@ -303,7 +311,7 @@ const TabGradient = memo(({ color, fade }) => (
           ))}
         </LinearGradient>
       </Defs>
-      <Rect x="0" y="0" width="100%" height={fade.height} fill={`url(#${FADE_GRADIENT_ID})`} />
+      <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${FADE_GRADIENT_ID})`} />
     </Svg>
   </View>
 ));
@@ -1282,7 +1290,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   tabGradientOverlay: {
-    bottom: 0,
+    // Past the screen's edge on purpose: see FADE_BLEED.
+    bottom: -FADE_BLEED,
     // Match the elevation of the floating bar and the Settings subpanel overlay
     // so the gradient fade renders above an elevated subpanel (e.g. the Settings
     // sub-screens) the same way it does over the operations list. With equal
