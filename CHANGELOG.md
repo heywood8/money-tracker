@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.331.0](https://github.com/heywood8/money-tracker/compare/penny-v0.330.2...penny-v0.331.0) (2026-12-13)
+
+
+### Features
+
+* **operations:** move backspace into the empty keypad cell ([#1987](https://github.com/heywood8/money-tracker/issues/1987)) ([0362549](https://github.com/heywood8/money-tracker/commit/0362549b4f90ef8cf5e3684f3377c3a70d173549))
+
+
+### Bug Fixes
+
+* **search:** back the floating search pill so rows don't read through it ([#1983](https://github.com/heywood8/money-tracker/issues/1983)) ([7a49c69](https://github.com/heywood8/money-tracker/commit/7a49c69877e68593f761a30a846ac46c11bc77e8))
+
+
+### Styles
+
+* **categories:** show subcategory count instead of folder icon on tiles ([#1988](https://github.com/heywood8/money-tracker/issues/1988)) ([cbb7dcd](https://github.com/heywood8/money-tracker/commit/cbb7dcd335ff3926ccceb1e3905808e703b5fcc1))
+* **operations:** drop the day card border and quiet row dividers ([#1984](https://github.com/heywood8/money-tracker/issues/1984)) ([9eeefcf](https://github.com/heywood8/money-tracker/commit/9eeefcf7b7e5aff5ba5feb46a680b58cfcf63a3b))
+
 ## [0.330.2](https://github.com/heywood8/money-tracker/compare/penny-v0.330.1...penny-v0.330.2) (2026-12-12)
 
 
