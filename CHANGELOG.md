@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.1](https://github.com/heywood8/money-tracker/compare/penny-v0.333.0...penny-v0.333.1) (2026-12-13)
+
+
+### Styles
+
+* **operations:** render operation switches in the account form's card ([#1985](https://github.com/heywood8/money-tracker/issues/1985)) ([f89c7ad](https://github.com/heywood8/money-tracker/commit/f89c7ad770d4eedbc7b7372f678575876b566fbb))
+
 ## [0.333.0](https://github.com/heywood8/money-tracker/compare/penny-v0.332.0...penny-v0.333.0) (2026-12-13)
 
 
