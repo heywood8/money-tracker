@@ -78,12 +78,21 @@ jest.mock('../../app/screens/CategoriesScreen', () => {
   };
 });
 
+// Stands in for a tab with a full-screen form: the toggle opens and closes it,
+// and an open form asks for the tab bar to be hidden, as the Accounts form does.
 jest.mock('../../app/screens/GraphsScreen', () => {
   const React = require('react');
-  const { View, Text } = require('react-native');
+  const { View, Text, Pressable } = require('react-native');
+  const { useHideTabBar } = require('../../app/contexts/TabBarContext');
   return function GraphsScreen() {
+    const [formOpen, setFormOpen] = React.useState(false);
+    useHideTabBar(formOpen);
     return React.createElement(View, { testID: 'graphs-screen' },
-      React.createElement(Text, {}, 'Graphs Screen'));
+      React.createElement(Text, {}, 'Graphs Screen'),
+      React.createElement(Pressable, {
+        testID: 'mock-graphs-form-toggle',
+        onPress: () => setFormOpen((open) => !open),
+      }));
   };
 });
 
@@ -2456,5 +2465,88 @@ describe('SimpleTabs haptics', () => {
     });
 
     expect(haptics.selection).not.toHaveBeenCalled();
+  });
+});
+
+describe('SimpleTabs tab bar under a full-screen form', () => {
+  const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
+  const { BackHandler } = require('react-native');
+  const { Gesture } = require('react-native-gesture-handler');
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockShowAccountsTab = false;
+    mockShowBudgetTab = true;
+  });
+
+  const openGraphsForm = async (utils) => {
+    await act(async () => { fireEvent.press(utils.getByTestId('tab-Graphs')); });
+    await waitFor(() => {
+      expect(utils.getByTestId('tab-Graphs').props.accessibilityState).toEqual({ selected: true });
+    });
+    await waitFor(() => expect(utils.getByTestId('mock-graphs-form-toggle')).toBeTruthy());
+    await act(async () => { fireEvent.press(utils.getByTestId('mock-graphs-form-toggle')); });
+  };
+
+  it('takes the bar, its fade and the tab swipe away while the form is open, and gives them back', async () => {
+    const utils = await render(<SimpleTabs />);
+    await openGraphsForm(utils);
+
+    expect(utils.queryByTestId('tab-bar-wrapper')).toBeNull();
+    expect(utils.queryByTestId('tab-gradient')).toBeNull();
+    expect(Gesture.Pan().enabled).toHaveBeenLastCalledWith(false);
+
+    await act(async () => { fireEvent.press(utils.getByTestId('mock-graphs-form-toggle')); });
+
+    expect(utils.getByTestId('tab-bar-wrapper')).toBeTruthy();
+    expect(utils.getByTestId('tab-gradient')).toBeTruthy();
+    expect(Gesture.Pan().enabled).toHaveBeenLastCalledWith(true);
+  });
+
+  it('shows the bar on another tab a deep link opens, and hides it again on the way back', async () => {
+    const utils = await render(<SimpleTabs />);
+    await openGraphsForm(utils);
+    expect(utils.queryByTestId('tab-bar-wrapper')).toBeNull();
+
+    await act(async () => { appEvents.emit(EVENTS.OPEN_PENDING_OPERATIONS); });
+
+    await waitFor(() => {
+      expect(utils.getByTestId('tab-Operations').props.accessibilityState).toEqual({ selected: true });
+    });
+    expect(utils.getByTestId('tab-bar-wrapper')).toBeTruthy();
+
+    // The form is still open on Graphs.
+    await act(async () => { fireEvent.press(utils.getByTestId('tab-Graphs')); });
+    await waitFor(() => expect(utils.queryByTestId('tab-bar-wrapper')).toBeNull());
+  });
+
+  it('leaves the back press to the form instead of leaving the tab', async () => {
+    const handlers = [];
+    const backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((name, handler) => {
+      if (name === 'hardwareBackPress') handlers.push(handler);
+      return { remove: jest.fn() };
+    });
+    try {
+      const utils = await render(<SimpleTabs />);
+      await openGraphsForm(utils);
+
+      // The navigator's listener, the only one in this tree.
+      const navigatorBack = handlers[handlers.length - 1];
+      let handled;
+      await act(async () => { handled = navigatorBack(); });
+      expect(handled).toBe(false);
+      // Still on Graphs: on any other tab the bar would be back.
+      expect(utils.queryByTestId('tab-bar-wrapper')).toBeNull();
+
+      // Closed, back goes to Operations as before.
+      await act(async () => { fireEvent.press(utils.getByTestId('mock-graphs-form-toggle')); });
+      await act(async () => { handled = handlers[handlers.length - 1](); });
+      expect(handled).toBe(true);
+      await waitFor(() => {
+        expect(utils.getByTestId('tab-Operations').props.accessibilityState).toEqual({ selected: true });
+      });
+    } finally {
+      backSpy.mockRestore();
+    }
   });
 });

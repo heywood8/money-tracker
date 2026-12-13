@@ -3,13 +3,14 @@ import PropTypes from 'prop-types';
 // ToastAndroid is intentional: this is an Android-only app, so the platform-split
 // lint rule doesn't apply here.
 // eslint-disable-next-line react-native/split-platform-components
-import { View, StyleSheet, Keyboard, FlatList, TouchableOpacity, Pressable, Animated, Dimensions, ScrollView, Easing, ToastAndroid } from 'react-native';
+import { View, StyleSheet, Keyboard, FlatList, TouchableOpacity, Pressable, Animated, Dimensions, ScrollView, Easing, ToastAndroid, BackHandler } from 'react-native';
 import { makeModalStyles, modalSharedStyles } from '../styles/modalStyles';
-import { Text, TextInput as PaperTextInput, Button, Portal, Modal, TouchableRipple, Switch } from 'react-native-paper';
+import { Text, TextInput as PaperTextInput, Button, Portal, Modal, TouchableRipple } from 'react-native-paper';
 import AddFAB from '../components/AddFAB';
 import AccountGridSelector from '../components/AccountGridSelector';
 import LoadingView from '../components/LoadingView';
 import EmptyState from '../components/EmptyState';
+import { SwitchCard, SwitchCardRow } from '../components/SwitchCard';
 import DraggableFlatList from 'react-native-draggable-flatlist';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 
@@ -17,7 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeConfig } from '../contexts/ThemeConfigContext';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
-import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, HORIZONTAL_PADDING, SPACING, TAB_BAR_CLEARANCE, TOP_CONTENT_SPACING, Z_INDEX } from '../styles/designTokens';
+import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING, TOP_CONTENT_SPACING, Z_INDEX, scrollClearanceWithFab } from '../styles/designTokens';
 import { useAccountsData } from '../contexts/AccountsDataContext';
 import { useAccountsActions } from '../contexts/AccountsActionsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
@@ -26,7 +27,8 @@ import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
 import { motionDuration } from '../utils/reducedMotion';
 import { computeNetWorthSummary } from '../services/OperationsDB';
 import { relativeDayLabel, sameDayPreviousMonth } from '../utils/dateUtils';
-import { useTabFocusedEvent } from '../contexts/TabFocusContext';
+import { useTabFocused, useTabFocusedEvent } from '../contexts/TabFocusContext';
+import { useHideTabBar } from '../contexts/TabBarContext';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { parseCardMasks, serializeCardMasks, cardMaskLast4 } from '../utils/cardMask';
 import { normalizeDecimalComma } from '../utils/amountInput';
@@ -464,9 +466,9 @@ const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, 
         testID={`account-row-${(item.name ?? '').toLowerCase().replace(/\s+/g, '-')}`}
         onPress={handlePress}
         // The body starts a reorder too, not just the handle on the right: the
-        // list now scrolls its last row up to the tab bar, so the FAB floats
-        // over that row's right edge and its handle is the one thing down there
-        // a finger cannot reach. Long-pressing anywhere on the row drags it.
+        // FAB floats over the right edge of whichever row is passing under it,
+        // so that row's handle is the one thing down there a finger cannot
+        // reach. Long-pressing anywhere on the row drags it.
         onLongPress={drag}
         activeOpacity={0.7}
         style={styles.accountTouchableArea}
@@ -1065,13 +1067,11 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
     </View>
   ), [colors, t]);
 
-  // Clearance below the last row: the floating tab bar plus the bottom inset,
-  // nothing more. The screen used to reserve a flat 180 — room for a full-width
-  // "Add account" button that has since become the floating <AddFAB />, which
-  // overlays the list the way a FAB is meant to. Keeping that number left a
-  // visible strip of dead scroll under the last card on every account list.
+  // Clearance below the list's end: enough for it to scroll clear of both the
+  // floating tab bar and the <AddFAB />. Padding to the bar alone left the
+  // "Show archived accounts" button, the list's last element, under the FAB.
   const listContentStyle = useMemo(
-    () => ({ paddingBottom: insets.bottom + TAB_BAR_CLEARANCE }),
+    () => ({ paddingBottom: scrollClearanceWithFab(insets.bottom) }),
     [insets.bottom],
   );
 
@@ -1098,6 +1098,24 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
   }, [internalCanGoBack, internalGoBack, onBackStateChange]);
 
   useEffect(() => () => onBackStateChange?.(null), [onBackStateChange]);
+
+  // The add/edit form fills the screen and has its own Cancel / Save, so the
+  // bottom tab bar steps aside while it is open (whichever tab hosts it).
+  useHideTabBar(editingId !== null);
+
+  // As its own tab nobody embeds this screen to take the back press, and with
+  // the bar gone back should close the form (or its currency picker), not leave
+  // the tab. Only while the tab is on screen: a deep link can switch tabs with
+  // the form left open, and back there belongs to the navigator.
+  const tabFocused = useTabFocused(tabKey);
+  useEffect(() => {
+    if (onBackStateChange || !internalCanGoBack || !tabFocused) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      internalGoBack();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [onBackStateChange, internalCanGoBack, internalGoBack, tabFocused]);
 
   if (loading) {
     return <LoadingView message={t('loading_accounts') || 'Loading accounts...'} />;
@@ -1145,12 +1163,16 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
         ListEmptyComponent={listEmpty}
       />
 
-      <AddFAB
-        testID="accounts-add-fab"
-        onPress={addAccountHandler}
-        accessibilityLabel={t('add_account') || 'Add Account'}
-        accessibilityHint={t('add_account_hint') || 'Opens form to create a new account'}
-      />
+      {/* Goes with the tab bar while the form is open: the form covers it, but
+          TalkBack would still reach an add button behind the form. */}
+      {editingId === null && (
+        <AddFAB
+          testID="accounts-add-fab"
+          onPress={addAccountHandler}
+          accessibilityLabel={t('add_account') || 'Add Account'}
+          accessibilityHint={t('add_account_hint') || 'Opens form to create a new account'}
+        />
+      )}
 
       {/* Inline form panel — slides in from the right */}
       {editingId && (
@@ -1376,62 +1398,37 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
             ) : null}
 
             {/* Settings group */}
-            <View style={[styles.settingsGroup, { borderColor: colors.border, backgroundColor: colors.surface }]}>
+            <SwitchCard>
               {editingId !== 'new' && (
-                <View style={[styles.settingItem, styles.settingItemBorder, { borderBottomColor: colors.border }]}>
-                  <View style={styles.settingItemText}>
-                    <Text style={[styles.settingTitle, { color: colors.text }]}>
-                      {t('default_account') || 'Default account'}
-                    </Text>
-                    <Text style={[styles.settingHint, { color: colors.mutedText }]}>
-                      {t('default_account_hint') || 'Pre-select this account when adding operations'}
-                    </Text>
-                  </View>
-                  <Switch
-                    testID="account-default-switch"
-                    value={defaultAccountId === editingId}
-                    onValueChange={handleToggleDefaultSwitch}
-                    color={colors.primary}
-                  />
-                </View>
-              )}
-              {editingId !== 'new' && (
-                <View style={[styles.settingItem, styles.settingItemBorder, { borderBottomColor: colors.border }]}>
-                  <View style={styles.settingItemText}>
-                    <Text style={[styles.settingTitle, { color: colors.text }]}>
-                      {t('create_adjustment_operation') || 'Log adjustment'}
-                    </Text>
-                    <Text style={[styles.settingHint, { color: colors.mutedText }]}>
-                      {t('create_adjustment_operation_hint') || 'Record balance change as a transaction'}
-                    </Text>
-                  </View>
-                  <Switch
-                    value={createAdjustmentOperation}
-                    onValueChange={handleToggleAdjustmentSwitch}
-                    color={colors.primary}
-                  />
-                </View>
-              )}
-              <View style={styles.settingItem}>
-                <View style={styles.settingItemText}>
-                  <Text style={[styles.settingTitle, { color: colors.text }]}>
-                    {t('archived_account') || 'Archived account'}
-                  </Text>
-                  <Text style={[styles.settingHint, { color: colors.mutedText }]}>
-                    {t('archived_account_hint') || 'Keep this account out of the main list and operations'}
-                  </Text>
-                </View>
-                <Switch
-                  value={!!editValues.hidden}
-                  onValueChange={handleToggleHiddenSwitch}
-                  color={colors.primary}
+                <SwitchCardRow
+                  testID="account-default-switch"
+                  title={t('default_account') || 'Default account'}
+                  hint={t('default_account_hint') || 'Pre-select this account when adding operations'}
+                  value={defaultAccountId === editingId}
+                  onValueChange={handleToggleDefaultSwitch}
                 />
-              </View>
-            </View>
+              )}
+              {editingId !== 'new' && (
+                <SwitchCardRow
+                  title={t('create_adjustment_operation') || 'Log adjustment'}
+                  hint={t('create_adjustment_operation_hint') || 'Record balance change as a transaction'}
+                  value={createAdjustmentOperation}
+                  onValueChange={handleToggleAdjustmentSwitch}
+                />
+              )}
+              <SwitchCardRow
+                title={t('archived_account') || 'Archived account'}
+                hint={t('archived_account_hint') || 'Keep this account out of the main list and operations'}
+                value={!!editValues.hidden}
+                onValueChange={handleToggleHiddenSwitch}
+              />
+            </SwitchCard>
           </ScrollView>
 
-          {/* Footer with Save/Cancel buttons */}
-          <View style={[styles.formPanelFooter, { borderTopColor: colors.border, paddingBottom: insets.bottom + HEIGHTS.tabBar }]}>
+          {/* Footer with Save/Cancel buttons. The tab bar is hidden while the
+              form is open (useHideTabBar), so only the safe-area inset is kept
+              clear below them. */}
+          <View style={[styles.formPanelFooter, { borderTopColor: colors.border, paddingBottom: insets.bottom + SPACING.md }]}>
             <TouchableRipple
               onPress={saving ? undefined : handleCloseModal}
               disabled={saving}
@@ -1914,34 +1911,6 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
     marginTop: 4,
     padding: 4,
-  },
-  settingHint: {
-    fontSize: FONT_SIZE.sm,
-    marginTop: 2,
-  },
-  settingItem: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-  },
-  settingItemBorder: {
-    borderBottomWidth: 1,
-  },
-  settingItemText: {
-    flex: 1,
-    marginRight: SPACING.lg,
-  },
-  settingTitle: {
-    fontSize: 15,
-    fontWeight: '500',
-  },
-  settingsGroup: {
-    borderRadius: BORDER_RADIUS.md,
-    borderWidth: 1,
-    marginTop: SPACING.sm,
-    overflow: 'hidden',
   },
   showHiddenButton: {
     borderRadius: BORDER_RADIUS.lg,

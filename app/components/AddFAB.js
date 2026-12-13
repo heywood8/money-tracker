@@ -4,7 +4,7 @@ import { FAB } from 'react-native-paper';
 import PropTypes from 'prop-types';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import * as haptics from '../services/haptics';
-import { BORDER_RADIUS, SPACING } from '../styles/designTokens';
+import { BORDER_RADIUS, FAB_ANCHOR_BOTTOM, SPACING } from '../styles/designTokens';
 
 /**
  * Distance from the bottom of the FAB's parent to the bottom of the button
@@ -12,7 +12,7 @@ import { BORDER_RADIUS, SPACING } from '../styles/designTokens';
  * something else down there — an undo bar, a banner — can work out whether the
  * two overlap instead of guessing at the number.
  */
-export const FAB_BOTTOM_OFFSET = 100 + SPACING.lg;
+export const FAB_BOTTOM_OFFSET = FAB_ANCHOR_BOTTOM + SPACING.lg;
 
 const AddFAB = ({ onPress, testID, accessibilityLabel, accessibilityHint, icon = 'plus' }) => {
   const { colors } = useThemeColors();
@@ -58,7 +58,7 @@ const styles = StyleSheet.create({
   fab: {
     borderRadius: BORDER_RADIUS.xl,
     borderWidth: 1,
-    bottom: 100,
+    bottom: FAB_ANCHOR_BOTTOM,
     elevation: 8,
     margin: SPACING.lg,
     position: 'absolute',

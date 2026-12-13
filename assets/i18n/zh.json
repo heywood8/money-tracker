@@ -481,6 +481,7 @@
   "all_expenses": "所有支出",
   "all_income": "所有收入",
   "whole_category": "整个类别",
+  "category_folder_hint": "打开子类别",
   "all_accounts": "所有账户",
   "default_account": "默认账户",
   "default_account_hint": "添加操作时预先选择此账户",

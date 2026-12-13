@@ -160,11 +160,14 @@ CalcButton.propTypes = {
  * - Numeric keypad (0-9)
  * - Basic operations (+, -, x, %)
  * - Decimal point support
- * - Backspace
+ * - Backspace: in the amount row next to the ✓ when `onAdd` is given (quick add),
+ *   otherwise in the keypad's bottom-right cell, which would else be empty
  * - Shows "=" button when expression contains operations
  * - Evaluates expression and replaces with result
+ * - Optional muted `placeholder` in the amount's place while nothing is typed
+ *   (display only: it never becomes the value)
  */
-export default function Calculator({ t = (key) => key, value = '', onValueChange = () => {}, colors, placeholder = '0', onAdd = null, addDisabled = false, containerBackground = null, compact = false, currencyCode, onCurrencyPress, flashError = false }) {
+export default function Calculator({ t = (key) => key, value = '', onValueChange = () => {}, colors, placeholder = '', onAdd = null, addDisabled = false, containerBackground = null, compact = false, currencyCode, onCurrencyPress, flashError = false }) {
   const [expression, setExpression] = useState(value || '');
   const syncedFromPropRef = useRef(false);
 
@@ -250,6 +253,16 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
     { color: colors.text },
   ], [colors.text]);
 
+  // Muted stand-in shown where the amount will appear, in the amount's own
+  // font and size, until the first key press. Display only: the expression
+  // (and therefore the value handed to the parent) stays empty.
+  const placeholderTextStyle = useMemo(() => [
+    styles.displayText,
+    { color: colors.mutedText },
+  ], [colors.mutedText]);
+
+  const showPlaceholder = expression === '' && !!placeholder;
+
   // Memoize equals button text style
   const equalsButtonTextStyle = useMemo(() => [
     styles.equalsButtonText,
@@ -286,7 +299,7 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
     // Use provided containerBackground or fallback to altRow for compatibility
     <View style={[styles.container, compact && styles.containerCompact, { backgroundColor: containerBackground || colors.altRow }]}>
       {/* Display */}
-      <View style={[styles.display, flashError && { borderColor: colors.destructive }]}>
+      <View style={[styles.display, flashError && { borderColor: colors.destructive }]} testID="calc-display">
         {onCurrencyPress ? (
           <Pressable
             onPress={onCurrencyPress}
@@ -300,9 +313,21 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
         ) : (
           <View style={styles.displayLeftSpacer} />
         )}
-        <Text style={displayTextStyle} numberOfLines={1}>
-          {expression}
-        </Text>
+        {showPlaceholder ? (
+          <Text
+            style={placeholderTextStyle}
+            numberOfLines={1}
+            // Read as the field's name, not as an amount of zero.
+            accessibilityLabel={t('amount')}
+            testID="calculator-placeholder"
+          >
+            {placeholder}
+          </Text>
+        ) : (
+          <Text style={displayTextStyle} numberOfLines={1}>
+            {expression}
+          </Text>
+        )}
         <View style={styles.displayButtonsContainer}>
           {hasOperation && (
             <Pressable
@@ -314,18 +339,22 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
               <Text style={equalsButtonTextStyle}>=</Text>
             </Pressable>
           )}
-          <CalcButton
-            value="backspace"
-            onPress={handlePress}
-            style={[sharedButtonStyle, styles.deleteButtonInDisplay]}
-            icon="backspace-outline"
-            colors={colors}
-          />
+          {/* With no ✓ the keypad's last cell holds ⌫ instead; this container
+              keeps its width either way so the amount stays centred. */}
+          {onAdd && (
+            <CalcButton
+              value="backspace"
+              onPress={handlePress}
+              style={[sharedButtonStyle, styles.deleteButtonInDisplay]}
+              icon="backspace-outline"
+              colors={colors}
+            />
+          )}
         </View>
       </View>
 
       {/* Keypad */}
-      <View style={styles.keypad}>
+      <View style={styles.keypad} testID="calc-keypad">
         {/* Row 1: + 1 2 3 */}
         <View style={styles.row}>
           <CalcButton
@@ -422,7 +451,7 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
           />
         </View>
 
-        {/* Row 4: ÷ . 0 ✓ */}
+        {/* Row 4: ÷ . 0 ✓ (quick add) or ÷ . 0 ⌫ */}
         <View style={styles.row}>
           <CalcButton
             value="÷"
@@ -469,7 +498,13 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
               )}
             </Pressable>
           ) : (
-            <View style={styles.emptySpace} />
+            <CalcButton
+              value="backspace"
+              onPress={handlePress}
+              style={sharedButtonStyle}
+              icon="backspace-outline"
+              colors={colors}
+            />
           )}
         </View>
       </View>
@@ -573,9 +608,6 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.xl,
     fontWeight: '600',
     textAlign: 'center',
-  },
-  emptySpace: {
-    flex: 1,
   },
   equalsButton: {
     alignItems: 'center',

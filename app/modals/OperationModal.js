@@ -12,7 +12,6 @@ import {
   Dimensions,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import { Switch } from 'react-native-paper';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
@@ -29,6 +28,7 @@ import { getDistinctLabels } from '../services/OperationsDB';
 import * as Currency from '../services/currency';
 import { formatDate } from '../services/BalanceHistoryDB';
 import FormInput from '../components/FormInput';
+import { SwitchCard, SwitchCardRow } from '../components/SwitchCard';
 import { SPACING, BORDER_RADIUS, FONT_SIZE, ICON_SIZE } from '../styles/designTokens';
 import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
 import { motionDuration } from '../utils/reducedMotion';
@@ -736,53 +736,36 @@ export default function OperationModal({
             onFocus={handleDescriptionFocus}
           />
 
-          {/* Exclude-from-average toggle. Only when editing an expense (the burndown
-              forecast / daily average is expense-based), never for shadow ops. */}
-          {!isNew && !isShadowOperation && values.type === 'expense' && (
-            <View style={styles.excludeAvgRow}>
-              <View style={styles.excludeAvgTextContainer}>
-                <Text style={[modalSharedStyles.fieldLabel, styles.excludeAvgLabel, { color: colors.mutedText }]}>
-                  {(t('exclude_from_average') || 'Exclude from spending average').toUpperCase()}
-                </Text>
-                <Text style={[styles.excludeAvgHint, { color: colors.mutedText }]}>
-                  {t('exclude_from_average_hint') || "Won't affect the daily average or burndown forecast"}
-                </Text>
-              </View>
-              <Switch
+          {/* Per-operation switches, in the same card as the account form's. */}
+          <SwitchCard style={styles.switchCard}>
+            {/* Exclude-from-average toggle. Only when editing an expense (the burndown
+                forecast / daily average is expense-based), never for shadow ops. */}
+            {!isNew && !isShadowOperation && values.type === 'expense' && (
+              <SwitchCardRow
+                testID="exclude-from-avg-switch"
+                title={t('exclude_from_average') || 'Exclude from spending average'}
+                hint={t('exclude_from_average_hint') || "Won't affect the daily average or burndown forecast"}
                 value={!!values.excludeFromAvg}
                 onValueChange={handleToggleExcludeFromAvg}
-                trackColor={{ false: colors.border, true: colors.primary + '66' }}
-                thumbColor={values.excludeFromAvg ? colors.primary : colors.mutedText}
-                testID="exclude-from-avg-switch"
               />
-            </View>
-          )}
+            )}
 
-          {/* Hide-from-charts toggle. Expenses and income both feed a donut and the
-              summary totals; a transfer feeds neither, so it has nothing to hide.
-              Shown for a balance adjustment too — it is the one control that is live
-              on an otherwise read-only form, and skewed charts are exactly what a
-              correction causes (it writes itself straight to the DB, see the
-              handler). */}
-          {!isNew && values.type !== 'transfer' && (
-            <View style={styles.excludeAvgRow}>
-              <View style={styles.excludeAvgTextContainer}>
-                <Text style={[modalSharedStyles.fieldLabel, styles.excludeAvgLabel, { color: colors.mutedText }]}>
-                  {(t('exclude_from_charts') || 'Hide from charts').toUpperCase()}
-                </Text>
-                <Text style={[styles.excludeAvgHint, { color: colors.mutedText }]}>
-                  {t('exclude_from_charts_hint') || "Won't appear in the donut or the spending trend"}
-                </Text>
-              </View>
-              <Switch
+            {/* Hide-from-charts toggle. Expenses and income both feed a donut and the
+                summary totals; a transfer feeds neither, so it has nothing to hide.
+                Shown for a balance adjustment too — it is the one control that is live
+                on an otherwise read-only form, and skewed charts are exactly what a
+                correction causes (it writes itself straight to the DB, see the
+                handler). */}
+            {!isNew && values.type !== 'transfer' && (
+              <SwitchCardRow
+                testID="exclude-from-charts-switch"
+                title={t('exclude_from_charts') || 'Hide from charts'}
+                hint={t('exclude_from_charts_hint') || "Won't appear in the donut or the spending trend"}
                 value={!!values.excludeFromCharts}
                 onValueChange={handleToggleExcludeFromCharts}
-                trackColor={{ false: colors.border, true: colors.primary + '66' }}
-                thumbColor={values.excludeFromCharts ? colors.primary : colors.mutedText}
-                testID="exclude-from-charts-switch"
               />
-            </View>
-          )}
+            )}
+          </SwitchCard>
 
           {errors.general && <Text style={[styles.error, { color: colors.destructive }]}>{errors.general}</Text>}
         </Animated.View>
@@ -828,22 +811,6 @@ const styles = StyleSheet.create({
   error: {
     fontSize: FONT_SIZE.sm,
     marginBottom: SPACING.sm,
-  },
-  excludeAvgHint: {
-    fontSize: FONT_SIZE.sm,
-  },
-  excludeAvgLabel: {
-    marginBottom: 2,
-  },
-  excludeAvgRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: SPACING.md,
-    justifyContent: 'space-between',
-    marginBottom: SPACING.md,
-  },
-  excludeAvgTextContainer: {
-    flex: 1,
   },
   halfFieldWrapper: {
     flex: 1,
@@ -902,6 +869,12 @@ const styles = StyleSheet.create({
   splitButtonText: {
     fontSize: FONT_SIZE.md,
     fontWeight: '500',
+  },
+  // The fields above already end on their own SPACING.md, so the card drops its
+  // default top margin and keeps the form's one gap between blocks.
+  switchCard: {
+    marginBottom: SPACING.md,
+    marginTop: 0,
   },
 
 });

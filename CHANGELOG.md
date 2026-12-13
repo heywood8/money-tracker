@@ -1,5 +1,49 @@
 # Changelog
 
+## [0.333.1](https://github.com/heywood8/money-tracker/compare/penny-v0.333.0...penny-v0.333.1) (2026-12-13)
+
+
+### Styles
+
+* **operations:** render operation switches in the account form's card ([#1985](https://github.com/heywood8/money-tracker/issues/1985)) ([f89c7ad](https://github.com/heywood8/money-tracker/commit/f89c7ad770d4eedbc7b7372f678575876b566fbb))
+
+## [0.333.0](https://github.com/heywood8/money-tracker/compare/penny-v0.332.0...penny-v0.333.0) (2026-12-13)
+
+
+### Features
+
+* **navigation:** hide the tab bar while a full-screen form is open ([#1982](https://github.com/heywood8/money-tracker/issues/1982)) ([82b6573](https://github.com/heywood8/money-tracker/commit/82b6573f5cc161bb198fb0347c78ce0df08e3ae4))
+
+## [0.332.0](https://github.com/heywood8/money-tracker/compare/penny-v0.331.0...penny-v0.332.0) (2026-12-13)
+
+
+### Features
+
+* **operations:** show a muted 0 in quick add while the amount is empty ([#1986](https://github.com/heywood8/money-tracker/issues/1986)) ([d78efd1](https://github.com/heywood8/money-tracker/commit/d78efd10b0654fece4a960bdcf28e38c6c31af63))
+
+
+### Bug Fixes
+
+* **ui:** let list ends scroll clear of the add button ([#1981](https://github.com/heywood8/money-tracker/issues/1981)) ([200502f](https://github.com/heywood8/money-tracker/commit/200502f8129d67407f4e411ded7821a79ee726a4))
+
+## [0.331.0](https://github.com/heywood8/money-tracker/compare/penny-v0.330.2...penny-v0.331.0) (2026-12-13)
+
+
+### Features
+
+* **operations:** move backspace into the empty keypad cell ([#1987](https://github.com/heywood8/money-tracker/issues/1987)) ([0362549](https://github.com/heywood8/money-tracker/commit/0362549b4f90ef8cf5e3684f3377c3a70d173549))
+
+
+### Bug Fixes
+
+* **search:** back the floating search pill so rows don't read through it ([#1983](https://github.com/heywood8/money-tracker/issues/1983)) ([7a49c69](https://github.com/heywood8/money-tracker/commit/7a49c69877e68593f761a30a846ac46c11bc77e8))
+
+
+### Styles
+
+* **categories:** show subcategory count instead of folder icon on tiles ([#1988](https://github.com/heywood8/money-tracker/issues/1988)) ([cbb7dcd](https://github.com/heywood8/money-tracker/commit/cbb7dcd335ff3926ccceb1e3905808e703b5fcc1))
+* **operations:** drop the day card border and quiet row dividers ([#1984](https://github.com/heywood8/money-tracker/issues/1984)) ([9eeefcf](https://github.com/heywood8/money-tracker/commit/9eeefcf7b7e5aff5ba5feb46a680b58cfcf63a3b))
+
 ## [0.330.2](https://github.com/heywood8/money-tracker/compare/penny-v0.330.1...penny-v0.330.2) (2026-12-12)
 
 

@@ -488,6 +488,7 @@
   "all_expenses": "Все расходы",
   "all_income": "Все доходы",
   "whole_category": "Вся категория",
+  "category_folder_hint": "Открывает подкатегории",
   "all_accounts": "Все счета",
   "default_account": "Счёт по умолчанию",
   "default_account_hint": "Предварительно выбирать этот счёт при добавлении операций",

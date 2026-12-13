@@ -95,6 +95,8 @@ const CategoryChip = memo(({
   icon,
   isSelected,
   isFolder,
+  childCount,
+  accessibilityHint,
   disabled,
   compact,
   colors,
@@ -120,6 +122,8 @@ const CategoryChip = memo(({
       ]}
       onPress={() => onPress(item)}
       disabled={disabled}
+      accessibilityLabel={name}
+      accessibilityHint={accessibilityHint}
     >
       <Icon name={icon || (isFolder ? 'folder' : 'help-circle')} size={18} color={textColor} />
       <Text
@@ -129,10 +133,10 @@ const CategoryChip = memo(({
       >
         {name}
       </Text>
-      {isFolder && (
-        <View style={styles.browseFolderBadge}>
-          <Icon name="folder-outline" size={11} color={isSelected ? colors.primaryStrong : colors.mutedText} />
-        </View>
+      {isFolder && childCount > 0 && (
+        <Text testID={testID ? `${testID}-count` : undefined} style={[styles.browseFolderCount, { color: colors.mutedText }]}>
+          {childCount}
+        </Text>
       )}
     </Pressable>
   );
@@ -144,6 +148,8 @@ CategoryChip.propTypes = {
   icon: PropTypes.string,
   isSelected: PropTypes.bool,
   isFolder: PropTypes.bool,
+  childCount: PropTypes.number,
+  accessibilityHint: PropTypes.string,
   disabled: PropTypes.bool,
   compact: PropTypes.bool,
   colors: PropTypes.object.isRequired,
@@ -262,6 +268,7 @@ TransferAccountChip.propTypes = {
  * @param {string} props.containerBackground - Background color for calculator container
  * @param {Function} props.onExchangeRateChange - Callback for exchange rate change (multi-currency transfers)
  * @param {Function} props.onDestinationAmountChange - Callback for destination amount change (multi-currency transfers)
+ * @param {string} props.amountPlaceholder - Muted text shown in the amount's place while it is empty (QuickAdd: '0')
  */
 const OperationFormFields = memo(({
   colors,
@@ -302,6 +309,7 @@ const OperationFormFields = memo(({
   flashError = null,
   addDisabled = false,
   showDateChip = false,
+  amountPlaceholder,
 }) => {
   const { hideBalances } = useDisplaySettings();
 
@@ -396,6 +404,16 @@ const OperationFormFields = memo(({
     () => categories.filter(c => (browseFolderId == null ? !c.parentId : c.parentId === browseFolderId)),
     [categories, browseFolderId],
   );
+
+  // Direct children per folder: the count in a folder chip's corner, which is
+  // what tells a folder from an entry in the inline browser.
+  const browseChildCounts = useMemo(() => {
+    const counts = new Map();
+    categories.forEach((c) => {
+      if (c.parentId) counts.set(c.parentId, (counts.get(c.parentId) || 0) + 1);
+    });
+    return counts;
+  }, [categories]);
 
   // Whether enough leaf categories exist to warrant the "All categories" entry.
   const leafCategoryCount = useMemo(
@@ -773,6 +791,8 @@ const OperationFormFields = memo(({
         icon={info.icon}
         isSelected={!isFolder && values.categoryId === item.id}
         isFolder={isFolder}
+        childCount={isFolder ? (browseChildCounts.get(item.id) || 0) : 0}
+        accessibilityHint={isFolder ? t('category_folder_hint') : undefined}
         disabled={disabled}
         compact={compact}
         colors={colors}
@@ -1136,7 +1156,7 @@ const OperationFormFields = memo(({
           value={values.amount}
           onValueChange={onAmountChange}
           colors={colors}
-          placeholder={t('amount')}
+          placeholder={amountPlaceholder}
           onAdd={onAdd}
           containerBackground={containerBackground}
           compact={compact}
@@ -1251,6 +1271,8 @@ OperationFormFields.propTypes = {
   foreignCurrencyEditable: PropTypes.bool,
   /** Quick-add only: render the date chip at the end of the type-selector row. */
   showDateChip: PropTypes.bool,
+  /** Muted text in the amount's place while it is empty (quick-add: '0'). Display only. */
+  amountPlaceholder: PropTypes.string,
   flashError: PropTypes.shape({
     field: PropTypes.oneOf(['category', 'account', 'toAccount', 'amount']),
     token: PropTypes.number,
@@ -1289,9 +1311,11 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     textAlign: 'center',
   },
-  browseFolderBadge: {
+  browseFolderCount: {
+    fontSize: FONT_SIZE.xs,
+    fontWeight: '500',
     position: 'absolute',
-    right: 3,
+    right: 4,
     top: 3,
   },
   categoryButtonsContainer: {

@@ -1680,29 +1680,29 @@ describe('AccountsScreen', () => {
       expect(getByText('First')).toBeTruthy();
     });
 
-    // Regression: the list padded a flat 180 below its last row — the height of
-    // the full-width "Add account" button this screen used to end with. The
-    // button became a floating FAB long ago, so all that padding did was park
-    // the archived toggle a FAB's height above the tab bar with nothing in the
-    // gap. The clearance is the bar plus the bottom inset, same as Graphs.
-    it.each([[0], [24], [48]])(
-      'clears the tab bar and a %ipx bottom inset below the last row, nothing more',
+    // Regression: the list padded only to the tab bar, so the add FAB sat on
+    // top of the "Show archived accounts" button at the end of the list. The
+    // end must scroll clear of both the bar (with the bottom inset) and the FAB.
+    it.each([[0], [24], [48], [120]])(
+      'clears the tab bar, a %ipx bottom inset and the add FAB below the list end',
       async (bottom) => {
         const safeArea = require('react-native-safe-area-context');
         jest.spyOn(safeArea, 'useSafeAreaInsets')
           .mockReturnValue({ top: 0, bottom, left: 0, right: 0 });
 
         const { StyleSheet } = require('react-native');
-        const { TAB_BAR_CLEARANCE } = require('../../app/styles/designTokens');
+        const { FAB_CLEARANCE, HEIGHTS, TAB_BAR_CLEARANCE } = require('../../app/styles/designTokens');
+        const { FAB_BOTTOM_OFFSET } = require('../../app/components/AddFAB');
 
         await renderScreen();
 
         const props = mockDraggableProps[mockDraggableProps.length - 1];
         const padding = StyleSheet.flatten(props.contentContainerStyle);
 
-        expect(padding.paddingBottom).toBe(bottom + TAB_BAR_CLEARANCE);
-        // Never the FAB clearance again.
-        expect(padding.paddingBottom).toBeLessThan(180);
+        expect(padding.paddingBottom).toBe(Math.max(FAB_CLEARANCE, bottom + TAB_BAR_CLEARANCE));
+        // Above the FAB's top edge, and above the tab bar.
+        expect(padding.paddingBottom).toBeGreaterThan(FAB_BOTTOM_OFFSET + HEIGHTS.fab);
+        expect(padding.paddingBottom).toBeGreaterThanOrEqual(bottom + TAB_BAR_CLEARANCE);
       },
     );
 
@@ -1919,6 +1919,134 @@ describe('AccountsScreen — default account', () => {
 
     await waitFor(() => {
       expect(preferencesDB.setDefaultAccountId).toHaveBeenCalledWith(null);
+    });
+  });
+});
+
+// The add/edit form fills the screen and has its own Cancel / Save, so it takes
+// the bottom tab bar (and the add button) away while it is open, the way a
+// nested screen does in Telegram.
+describe('AccountsScreen — tab bar while the form is open', () => {
+  const { act } = require('@testing-library/react-native');
+  const { BackHandler, Animated } = require('react-native');
+  const { TabBarControlProvider, TabSlotProvider } = require('../../app/contexts/TabBarContext');
+  const accountsList = [
+    { id: 'acc-1', name: 'Cash', balance: '1000.00', currency: 'USD', order: 0 },
+  ];
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    const { useAccountsData } = require('../../app/contexts/AccountsDataContext');
+    const { useAccountsActions } = require('../../app/contexts/AccountsActionsContext');
+    const { useLocalization } = require('../../app/contexts/LocalizationContext');
+    useAccountsData.mockReturnValue(createAccountsDataMock({
+      accounts: accountsList,
+      displayedAccounts: accountsList,
+    }));
+    useAccountsActions.mockReturnValue(createAccountsActionsMock());
+    useLocalization.mockReturnValue({ t: jest.fn((key) => key), language: 'en' });
+  });
+
+  // Renders the screen in a tab slot of the navigator, with the navigator's
+  // hide request replaced by a spy.
+  const renderInSlot = async (slotKey, props = {}) => {
+    const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+    const release = jest.fn();
+    const control = { requestHide: jest.fn(() => release) };
+    const utils = await render(
+      <TabBarControlProvider value={control}>
+        <TabSlotProvider value={slotKey}>
+          <AccountsScreen {...props} />
+        </TabSlotProvider>
+      </TabBarControlProvider>,
+    );
+    return { ...utils, requestHide: control.requestHide, release };
+  };
+
+  it('hides the bar of its own tab and drops the add button while the form is open', async () => {
+    const { getByTestId, queryByTestId, requestHide } = await renderInSlot('Accounts');
+
+    expect(requestHide).not.toHaveBeenCalled();
+    await fireEvent.press(getByTestId('accounts-add-fab'));
+
+    await waitFor(() => expect(requestHide).toHaveBeenCalledWith('Accounts'));
+    expect(requestHide).toHaveBeenCalledTimes(1);
+    expect(queryByTestId('accounts-add-fab')).toBeNull();
+  });
+
+  it('hides the Settings bar when it is a Settings sub-panel', async () => {
+    const { getByLabelText, requestHide } = await renderInSlot('Settings', {
+      tabKey: 'Settings',
+      onBackStateChange: jest.fn(),
+    });
+
+    await fireEvent.press(getByLabelText('edit_account'));
+
+    await waitFor(() => expect(requestHide).toHaveBeenCalledWith('Settings'));
+  });
+
+  it('gives the bar back when it goes away with the form still open', async () => {
+    const { getByTestId, requestHide, release, unmount } = await renderInSlot('Accounts');
+
+    await fireEvent.press(getByTestId('accounts-add-fab'));
+    await waitFor(() => expect(requestHide).toHaveBeenCalled());
+    expect(release).not.toHaveBeenCalled();
+
+    await unmount();
+
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  describe('system back', () => {
+    let handlers;
+    let backSpy;
+
+    beforeEach(() => {
+      handlers = [];
+      backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((name, handler) => {
+        if (name === 'hardwareBackPress') handlers.push(handler);
+        return { remove: jest.fn() };
+      });
+    });
+
+    afterEach(() => {
+      backSpy.mockRestore();
+    });
+
+    it('closes the form when the screen is its own tab', async () => {
+      const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+      const { getByLabelText } = await render(<AccountsScreen />);
+
+      expect(handlers).toHaveLength(0);
+      await fireEvent.press(getByLabelText('edit_account'));
+      await waitFor(() => expect(handlers.length).toBeGreaterThan(0));
+
+      const timingSpy = jest.spyOn(Animated, 'timing');
+      try {
+        let handled;
+        await act(async () => { handled = handlers[handlers.length - 1](); });
+
+        expect(handled).toBe(true);
+        // The form panel slides out, as on Cancel.
+        expect(timingSpy).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ toValue: 0 }));
+      } finally {
+        timingSpy.mockRestore();
+      }
+    });
+
+    it('leaves back to the Settings sub-panel that embeds it', async () => {
+      const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+      const onBackStateChange = jest.fn();
+      const { getByLabelText } = await render(
+        <AccountsScreen tabKey="Settings" onBackStateChange={onBackStateChange} />,
+      );
+
+      await fireEvent.press(getByLabelText('edit_account'));
+      await waitFor(() => {
+        expect(onBackStateChange).toHaveBeenLastCalledWith(expect.any(Function));
+      });
+
+      expect(handlers).toHaveLength(0);
     });
   });
 });

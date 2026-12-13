@@ -485,6 +485,7 @@
   "all_expenses": "Tutte le uscite",
   "all_income": "Tutte le entrate",
   "whole_category": "Intera categoria",
+  "category_folder_hint": "Apre le sottocategorie",
   "all_accounts": "Tutti i conti",
   "default_account": "Conto predefinito",
   "default_account_hint": "Preseleziona questo conto quando aggiungi operazioni",

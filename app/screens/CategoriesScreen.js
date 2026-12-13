@@ -17,13 +17,14 @@ import { Text, TouchableRipple, TextInput as PaperTextInput } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
-import { TOP_CONTENT_SPACING, SPACING, BORDER_RADIUS, FONT_SIZE, HEIGHTS, Z_INDEX } from '../styles/designTokens';
+import { TOP_CONTENT_SPACING, SPACING, BORDER_RADIUS, FONT_SIZE, Z_INDEX } from '../styles/designTokens';
 import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
 import { motionDuration } from '../utils/reducedMotion';
 import AddFAB from '../components/AddFAB';
 import EmptyState from '../components/EmptyState';
 import LoadingView from '../components/LoadingView';
 import { useLocalization } from '../contexts/LocalizationContext';
+import { useHideTabBar } from '../contexts/TabBarContext';
 import { useDialog } from '../contexts/DialogContext';
 import { useCategories } from '../contexts/CategoriesContext';
 import { countCategoryUsage } from '../services/CategoriesDB';
@@ -375,6 +376,10 @@ const CategoriesScreen = ({ onBackStateChange }) => {
 
   useEffect(() => () => onBackStateChange?.(null), [onBackStateChange]);
 
+  // The form fills the screen and has its own Cancel / Save, so the bottom tab
+  // bar steps aside while it is open.
+  useHideTabBar(activePanel === 'form');
+
   if (loading) {
     return <LoadingView message={t('loading_categories') || 'Loading categories...'} />;
   }
@@ -535,8 +540,9 @@ const CategoriesScreen = ({ onBackStateChange }) => {
             )}
           </ScrollView>
 
-          {/* Form footer */}
-          <View style={[styles.formPanelFooter, { borderTopColor: colors.border, paddingBottom: insets.bottom + HEIGHTS.tabBar }]}>
+          {/* Form footer. The tab bar is hidden while the form is open
+              (useHideTabBar), so only the safe-area inset is kept clear below. */}
+          <View style={[styles.formPanelFooter, { borderTopColor: colors.border, paddingBottom: insets.bottom + SPACING.md }]}>
             <TouchableRipple
               onPress={saving ? undefined : handleCancelForm}
               disabled={saving}

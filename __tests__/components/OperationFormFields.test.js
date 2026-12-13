@@ -360,7 +360,15 @@ describe('OperationFormFields', () => {
       expect(calculator).toBeTruthy();
       expect(calculator.props.value).toBe('100');
       expect(calculator.props.onValueChange).toBe(defaultProps.onAmountChange);
-      expect(calculator.props.placeholder).toBe('amount');
+      // No placeholder unless the caller asks for one (quick add asks for '0').
+      expect(calculator.props.placeholder).toBeUndefined();
+    });
+
+    it('passes amountPlaceholder to the Calculator as its placeholder', async () => {
+      const { container } = await render(<OperationFormFields {...defaultProps} amountPlaceholder="0" />);
+
+      const calculator = container.queryAll(n => n.type === 'Calculator')[0];
+      expect(calculator.props.placeholder).toBe('0');
     });
   });
 
@@ -710,6 +718,21 @@ describe('OperationFormFields', () => {
       expect(getByText('Restaurant')).toBeTruthy();
       // Root sibling no longer shown at this level
       expect(queryByText('Root 0')).toBeNull();
+    });
+
+    it('marks a folder chip by its subcategory count and a TalkBack hint', async () => {
+      const props = browseProps();
+      const { getByTestId, findByTestId, queryByTestId } = await render(<OperationFormFields {...props} />);
+
+      fireEvent.press(getByTestId('all-categories-button'));
+      const folder = await findByTestId('category-browse-folder-food');
+
+      // Food holds Groceries and Restaurant.
+      expect(getByTestId('category-browse-folder-food-count')).toHaveTextContent('2');
+      expect(folder.props.accessibilityHint).toBe('category_folder_hint');
+      // A leaf at the same level opens nothing, so it has neither.
+      expect(queryByTestId('category-browse-root-cat-0-count')).toBeNull();
+      expect(getByTestId('category-browse-root-cat-0').props.accessibilityHint).toBeUndefined();
     });
 
     it('returns to the suggestions grid via the back chip', async () => {

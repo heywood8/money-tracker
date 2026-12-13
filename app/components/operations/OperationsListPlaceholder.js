@@ -127,7 +127,7 @@ const OperationsListPlaceholder = ({ colors, t }) => {
           </View>
 
           {/* Operations card */}
-          <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]}>
+          <View style={[styles.card, { backgroundColor: colors.surface }]}>
             {Array.from({ length: rowCount }, (_, index) => {
               const widths = ROW_WIDTHS[widthCursor++ % ROW_WIDTHS.length];
               return (
@@ -153,7 +153,7 @@ const OperationsListPlaceholder = ({ colors, t }) => {
                   </View>
 
                   {index < rowCount - 1 && (
-                    <View style={[styles.separator, { backgroundColor: colors.border }]} />
+                    <View style={[styles.separator, { backgroundColor: colors.divider || colors.border }]} />
                   )}
                 </View>
               );
@@ -168,6 +168,7 @@ const OperationsListPlaceholder = ({ colors, t }) => {
 OperationsListPlaceholder.propTypes = {
   colors: PropTypes.shape({
     border: PropTypes.string.isRequired,
+    divider: PropTypes.string,
     surface: PropTypes.string.isRequired,
   }).isRequired,
   t: PropTypes.func.isRequired,
@@ -181,9 +182,10 @@ const styles = StyleSheet.create({
     height: 10,
     marginLeft: SPACING.md,
   },
+  // No border, like the day cards it stands in for (see OperationsList), so the
+  // list does not gain an outline for the moment it is loading.
   card: {
     borderRadius: BORDER_RADIUS.lg,
-    borderWidth: 1,
     marginHorizontal: SPACING.lg,
     overflow: 'hidden',
   },

@@ -119,19 +119,31 @@ export const TOP_CONTENT_SPACING = SPACING.sm; // 12px - top margin for content
  * ~48px with Android's three-button navigation — a fixed guess is either dead
  * space on one and an overlap on the other.
  *
- * A screen that also renders <AddFAB /> has a choice. Padding the content clear
- * of the FAB's own footprint (FAB_BOTTOM_OFFSET plus HEIGHTS.fab, 172 from the
- * screen edge) guarantees nothing ever sits under the button, at the cost of a
- * strip of dead scroll below the last item on every list — Graphs used to copy
- * that number despite rendering no FAB at all, and Accounts carried a rounded-up
- * 180 from the days of a full-width "Add account" button. The alternative, and
- * what Accounts does now, is this clearance plus a way to reach whatever the FAB
- * overlaps: the list ends just above the bar and the FAB floats over its tail,
- * the way a FAB is meant to. There is no value in between — a row is either
- * wholly above the FAB or partly behind it — so pick the larger number only when
- * the last item's right edge carries something that has to stay legible.
+ * A screen that also renders <AddFAB /> pads with scrollClearanceWithFab()
+ * below instead, so its last item can scroll clear of the button as well.
  */
 export const TAB_BAR_CLEARANCE = 84;
+
+/**
+ * Where <AddFAB /> is anchored: its `bottom` offset from the bottom of the
+ * screen that hosts it, before the button's own SPACING.lg margin. Unlike the
+ * tab bar it does not move with the bottom safe-area inset.
+ */
+export const FAB_ANCHOR_BOTTOM = 100;
+
+/**
+ * Clearance below the content of a scrolling screen that renders <AddFAB />,
+ * measured from the screen's bottom edge (the inset is already accounted for,
+ * so pass the whole value as paddingBottom). The end of the content can scroll
+ * wholly above the button (anchor + margin + HEIGHTS.fab, with the same 12px of
+ * breathing room the tab bar gets), or above the tab bar if a tall bottom inset
+ * ever lifts the bar higher than the button. Padding only to the bar left the
+ * last row, or Accounts' "Show archived accounts" button, stuck under the FAB.
+ */
+export const FAB_CLEARANCE = FAB_ANCHOR_BOTTOM + SPACING.lg + HEIGHTS.fab + SPACING.md;
+
+export const scrollClearanceWithFab = (bottomInset = 0) =>
+  Math.max(FAB_CLEARANCE, bottomInset + TAB_BAR_CLEARANCE);
 
 // ============ ICON SIZES ============
 /**

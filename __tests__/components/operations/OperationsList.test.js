@@ -8,7 +8,7 @@
 
 import React from 'react';
 import { render, act, fireEvent } from '@testing-library/react-native';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, StyleSheet } from 'react-native';
 import OperationsList from '../../../app/components/operations/OperationsList';
 import { HEIGHTS, BORDER_RADIUS, SPACING } from '../../../app/styles/designTokens';
 import { CATEGORY_HINT_ROW_HEIGHT } from '../../../app/components/operations/CategoryHintRow';
@@ -574,6 +574,81 @@ describe('OperationsList', () => {
       const section = toSection(group);
       const { sp } = await getSectionListProps({ groupedOperations: [group] });
       await render(sp.renderSectionFooter({ section }));
+    });
+
+    // The screen's add FAB floats over the end of the list, so the last day has
+    // to be able to scroll clear of the button as well as the tab bar.
+    it.each([[0], [48], [120]])(
+      'pads the list end clear of the tab bar and the add FAB with a %ipx bottom inset',
+      async (bottom) => {
+        const safeArea = require('react-native-safe-area-context');
+        const spy = jest.spyOn(safeArea, 'useSafeAreaInsets')
+          .mockReturnValue({ top: 0, bottom, left: 0, right: 0 });
+        const { StyleSheet } = require('react-native');
+        const { scrollClearanceWithFab } = require('../../../app/styles/designTokens');
+        const group = makeGroup(TODAY, [
+          { id: 'op-pad', type: 'expense', amount: '10.00', accountId: 'acc-usd', categoryId: 'cat-1' },
+        ]);
+
+        try {
+          const { sp } = await getSectionListProps({ groupedOperations: [group] });
+          expect(StyleSheet.flatten(sp.contentContainerStyle).paddingBottom)
+            .toBe(scrollClearanceWithFab(bottom));
+        } finally {
+          spy.mockRestore();
+        }
+      },
+    );
+  });
+
+  // ── day card surface ──────────────────────────────────────────────────────
+  // The day card is set apart from the page by its fill alone: none of its
+  // three slices (top cap, row wrapper, bottom cap) draws a border.
+  describe('day card surface', () => {
+    const BORDER_KEY = /^border(Top|Bottom|Left|Right)?(Width|Color)$/;
+
+    // Every border width/colour set on any host view in a rendered tree.
+    const borderProps = (json) => {
+      const found = [];
+      const walk = (node) => {
+        if (!node || typeof node !== 'object') return;
+        if (Array.isArray(node)) { node.forEach(walk); return; }
+        const style = StyleSheet.flatten(node.props && node.props.style) || {};
+        Object.keys(style).forEach((key) => {
+          if (BORDER_KEY.test(key)) found.push(key);
+        });
+        (node.children || []).forEach(walk);
+      };
+      walk(json);
+      return found;
+    };
+
+    const setup = async () => {
+      const group = makeGroup(TODAY, [
+        { id: 'op-c1', type: 'expense', amount: '10.00', accountId: 'acc-usd', categoryId: 'cat-1' },
+        { id: 'op-c2', type: 'expense', amount: '20.00', accountId: 'acc-usd', categoryId: 'cat-1' },
+      ]);
+      const section = toSection(group);
+      const { sp } = await getSectionListProps({ groupedOperations: [group] });
+      return { sp, section };
+    };
+
+    it('draws no border on the top cap', async () => {
+      const { sp, section } = await setup();
+      const { toJSON } = await render(sp.renderSectionHeader({ section }));
+      expect(borderProps(toJSON())).toEqual([]);
+    });
+
+    it('draws no border on a row wrapper', async () => {
+      const { sp, section } = await setup();
+      const { toJSON } = await render(sp.renderItem({ item: section.data[0], index: 0, section }));
+      expect(borderProps(toJSON())).toEqual([]);
+    });
+
+    it('draws no border on the bottom cap', async () => {
+      const { sp, section } = await setup();
+      const { toJSON } = await render(sp.renderSectionFooter({ section }));
+      expect(borderProps(toJSON())).toEqual([]);
     });
   });
 

@@ -24,6 +24,11 @@ export const lightTheme = {
     text: '#111111',
     mutedText: '#666666',
     border: '#e6e6e6',
+    // The line between rows inside a card that already stands apart from the
+    // page by its fill (the Operations day cards). One step off `surface`
+    // rather than `border`: it only has to part two rows, so it should read
+    // after the text and amounts, not before them.
+    divider: '#f0f0f0',
     card: '#fff',
     modalBackground: 'rgba(0,0,0,0.65)',
     // Material 3's dialog scrim. Lighter than `modalBackground` on purpose: a
@@ -101,6 +106,8 @@ export const darkTheme = {
     text: '#ffffff',
     mutedText: '#aaaaaa',
     border: '#3a3a3a',
+    // See lightTheme note. One step lighter than `surface` (#1a1a1a).
+    divider: '#262626',
     card: '#222222',
     modalBackground: 'rgba(0,0,0,0.65)',
     // See lightTheme note. Same value in both themes — M3 states the scrim as
