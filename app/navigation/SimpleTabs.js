@@ -252,47 +252,59 @@ TabButton.propTypes = {
 // opaque FADE_SOLID_BELOW_BAR_TOP dp lower and stays so down to the screen's
 // edge, so nothing reads through beside or below the pill.
 //
-// It is ONE SVG linear gradient. It used to be a stack of solid Views, one per
-// step; Android lays each out on whole pixels, so at some densities two steps
-// left a one-pixel row between them uncovered and the content showed through
-// it at full brightness: a thin light line across the list just above the bar.
-// The steps were also visible as stripes on bright text.
+// The ramp is ONE SVG linear gradient. It used to be a stack of solid Views,
+// one per step; Android lays each out on whole pixels, so at some densities two
+// steps left a one-pixel row between them uncovered and the content showed
+// through it at full brightness: a thin light line across the list just above
+// the bar. The steps were also visible as stripes on bright text.
 //
-// The fade also hangs FADE_BLEED dp past the screen's bottom edge, where the
-// screen clips it. The gradient drawn with a numeric SVG height could end a
-// pixel or two above the overlay's own pixel-snapped bottom, and the list
-// showed through that last row under the gesture bar. The bleed keeps the
-// bottom edge solid whatever the rounding, and the SVG now takes its size
-// from the overlay instead of its own number.
+// Below the ramp, the opaque part is a plain View pinned to the overlay's
+// bottom, not more SVG. react-native-svg on Android caches each shape's path
+// and recomputes it only when the shape's own props change, not when the Svg
+// view is resized. A gradient sized from the bar height therefore kept the
+// size of its first frame, drawn with the fallback bar height before the
+// bar reports its real one: it stopped a gesture-inset short of the screen's
+// edge and the list showed through below the bar. A numeric height that
+// changed with the bar cleared that cache, but its float height in pixels
+// still came out a pixel or two short of the overlay's pixel-snapped bottom.
+// So the SVG here never changes size with the bar (constant height, a viewBox
+// stretched to the width), and the View, which Android lays out to the
+// overlay's own edges, carries the fade to the bottom pixel.
 const FADE_ABOVE_BAR = 64;
 const FADE_SOLID_BELOW_BAR_TOP = 24;
 const FADE_BAR_TOP_OPACITY = 0.92;
 // Stops sampled along the smoothstep ramp; SVG interpolates linearly between
 // them, which is smooth enough at this size.
 const FADE_RAMP_STOPS = 8;
+// Where the fade is fully opaque, from its top, and where the solid View
+// starts. The SVG runs FADE_OVERLAP dp past it, opaque, so the two overlap
+// and no pixel row between them can be left uncovered by rounding.
+const FADE_SOLID_FROM = FADE_ABOVE_BAR + FADE_SOLID_BELOW_BAR_TOP;
+const FADE_OVERLAP = 8;
+const FADE_SVG_HEIGHT = FADE_SOLID_FROM + FADE_OVERLAP;
 // Used for the first frame, before the bar wrapper reports its height: the bar
 // (~62 dp) plus its 12 dp margin, without a gesture inset.
 const FALLBACK_BAR_HEIGHT = 74;
-const FADE_BLEED = 4;
 
 const smoothstep = (t) => t * t * (3 - 2 * t);
 
-// The fade's total height and its gradient stops (offset 0..1 from the top,
-// opacity of the theme background) for the measured height of the bar wrapper
-// (bar + margin + safe-area inset). The height includes the off-screen bleed.
-const buildFade = (barHeight) => {
-  const bar = barHeight > 0 ? barHeight : FALLBACK_BAR_HEIGHT;
-  const height = FADE_ABOVE_BAR + bar + FADE_BLEED;
-  const ramp = Array.from({ length: FADE_RAMP_STOPS + 1 }, (_, i) => {
+// Gradient stops of the SVG part (offset 0..1 down its fixed height, opacity of
+// the theme background): the smoothstep ramp to the bar's top, then up to fully
+// opaque at FADE_SOLID_FROM, and opaque to the end of the overlap.
+const FADE_STOPS = [
+  ...Array.from({ length: FADE_RAMP_STOPS + 1 }, (_, i) => {
     const t = i / FADE_RAMP_STOPS;
-    return { offset: (t * FADE_ABOVE_BAR) / height, opacity: smoothstep(t) * FADE_BAR_TOP_OPACITY };
-  });
-  const solidFrom = Math.min(1, (FADE_ABOVE_BAR + FADE_SOLID_BELOW_BAR_TOP) / height);
-  return {
-    height,
-    stops: [...ramp, { offset: solidFrom, opacity: 1 }, { offset: 1, opacity: 1 }],
-  };
-};
+    return { offset: (t * FADE_ABOVE_BAR) / FADE_SVG_HEIGHT, opacity: smoothstep(t) * FADE_BAR_TOP_OPACITY };
+  }),
+  { offset: FADE_SOLID_FROM / FADE_SVG_HEIGHT, opacity: 1 },
+  { offset: 1, opacity: 1 },
+];
+
+// The fade's total height for the measured height of the bar wrapper
+// (bar + margin + safe-area inset): the ramp above the bar plus the bar itself.
+const buildFade = (barHeight) => ({
+  height: FADE_ABOVE_BAR + (barHeight > 0 ? barHeight : FALLBACK_BAR_HEIGHT),
+});
 
 const FADE_GRADIENT_ID = 'tabBarFade';
 
@@ -303,15 +315,23 @@ const FADE_GRADIENT_ID = 'tabBarFade';
 // bar height so the memo() stays stable across unrelated re-renders.
 const TabGradient = memo(({ color, fade }) => (
   <View style={[styles.tabGradientOverlay, { height: fade.height }]} pointerEvents="none" testID="tab-gradient">
-    <Svg style={StyleSheet.absoluteFill} width="100%" height="100%">
+    <View style={[styles.tabGradientSolid, { backgroundColor: color }]} testID="tab-gradient-solid" />
+    {/* viewBox in fixed units, stretched to the view: the shape's cached path
+        never depends on the view's size, so a width change redraws it right. */}
+    <Svg
+      width="100%"
+      height={FADE_SVG_HEIGHT}
+      viewBox={`0 0 1 ${FADE_SVG_HEIGHT}`}
+      preserveAspectRatio="none"
+    >
       <Defs>
         <LinearGradient id={FADE_GRADIENT_ID} x1="0" y1="0" x2="0" y2="1">
-          {fade.stops.map((stop, i) => (
+          {FADE_STOPS.map((stop, i) => (
             <Stop key={i} offset={stop.offset} stopColor={color} stopOpacity={stop.opacity} />
           ))}
         </LinearGradient>
       </Defs>
-      <Rect x="0" y="0" width="100%" height="100%" fill={`url(#${FADE_GRADIENT_ID})`} />
+      <Rect x="0" y="0" width="1" height={FADE_SVG_HEIGHT} fill={`url(#${FADE_GRADIENT_ID})`} />
     </Svg>
   </View>
 ));
@@ -322,10 +342,6 @@ TabGradient.propTypes = {
   color: PropTypes.string.isRequired,
   fade: PropTypes.shape({
     height: PropTypes.number.isRequired,
-    stops: PropTypes.arrayOf(PropTypes.shape({
-      offset: PropTypes.number.isRequired,
-      opacity: PropTypes.number.isRequired,
-    })).isRequired,
   }).isRequired,
 };
 
@@ -1290,8 +1306,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   tabGradientOverlay: {
-    // Past the screen's edge on purpose: see FADE_BLEED.
-    bottom: -FADE_BLEED,
+    bottom: 0,
     // Match the elevation of the floating bar and the Settings subpanel overlay
     // so the gradient fade renders above an elevated subpanel (e.g. the Settings
     // sub-screens) the same way it does over the operations list. With equal
@@ -1302,6 +1317,15 @@ const styles = StyleSheet.create({
     left: 0,
     position: 'absolute',
     right: 0,
+  },
+  // The opaque part of the fade, from where the SVG ramp is already opaque
+  // down to the overlay's (and the screen's) bottom edge. See FADE_SOLID_FROM.
+  tabGradientSolid: {
+    bottom: 0,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    top: FADE_SOLID_FROM,
   },
   tabLabel: {
     fontSize: 11,
