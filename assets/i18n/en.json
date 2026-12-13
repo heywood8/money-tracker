@@ -488,6 +488,7 @@
   "all_expenses": "All expenses",
   "all_income": "All income",
   "whole_category": "Whole category",
+  "category_folder_hint": "Opens subcategories",
   "all_accounts": "All accounts",
   "default_account": "Default account",
   "default_account_hint": "Pre-select this account when adding operations",

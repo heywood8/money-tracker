@@ -485,6 +485,7 @@
   "all_expenses": "すべての支出",
   "all_income": "すべての収入",
   "whole_category": "カテゴリー全体",
+  "category_folder_hint": "サブカテゴリーを開きます",
   "all_accounts": "すべての口座",
   "default_account": "デフォルト口座",
   "default_account_hint": "操作を追加するときにこの口座を事前選択します",

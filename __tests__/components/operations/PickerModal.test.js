@@ -246,8 +246,8 @@ describe('PickerModal', () => {
       expect(getByTestId('icon-car')).toBeTruthy();
     });
 
-    it('renders folder badge for folder categories', async () => {
-      const { getAllByTestId } = await render(
+    it('marks folder categories with their subcategory count instead of a folder icon', async () => {
+      const { getByTestId, queryByTestId, queryAllByTestId } = await render(
         <PickerModal
           {...defaultProps}
           pickerType="category"
@@ -256,8 +256,11 @@ describe('PickerModal', () => {
         />,
       );
 
-      const folderBadges = getAllByTestId('icon-folder-outline');
-      expect(folderBadges.length).toBe(1); // Only Shopping folder has badge
+      // Only the Shopping folder gets a count; it holds one subcategory.
+      expect(getByTestId('category-grid-cat-3-count').props.children).toBe(1);
+      expect(queryByTestId('category-grid-cat-1-count')).toBeNull();
+      expect(queryByTestId('category-grid-cat-2-count')).toBeNull();
+      expect(queryAllByTestId('icon-folder-outline')).toHaveLength(0);
     });
 
     it('drills into a folder instead of selecting it', async () => {
