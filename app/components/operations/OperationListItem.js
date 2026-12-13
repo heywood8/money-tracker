@@ -273,9 +273,14 @@ const OperationListItem = ({
         />
       ) : null}
 
-      {/* Separator line between items (not after the last one) */}
+      {/* Separator line between items (not after the last one). Inset to where
+          the text starts and drawn in `divider`, one step off the card fill, so
+          it parts the rows without competing with them. */}
       {!isLast && (
-        <View style={[styles.separator, { backgroundColor: colors.border }]} />
+        <View
+          testID="op-row-separator"
+          style={[styles.separator, { backgroundColor: colors.divider || colors.border }]}
+        />
       )}
     </>
   );
@@ -364,6 +369,8 @@ const styles = StyleSheet.create({
   rowPending: {
     opacity: 0.6,
   },
+  // Starts under the title: row padding + icon slot + the icon's margin. Kept
+  // at 1dp, which OperationsList's getItemLayout counts per row.
   separator: {
     height: 1,
     marginLeft: SPACING.lg + 32 + SPACING.md,

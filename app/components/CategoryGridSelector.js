@@ -116,6 +116,16 @@ export default function CategoryGridSelector({
     [typed, currentFolderId],
   );
 
+  // How many categories each folder holds directly — the small count in a folder
+  // tile's corner, which is what tells a folder from an entry at a glance.
+  const childCounts = useMemo(() => {
+    const counts = new Map();
+    typed.forEach((c) => {
+      if (c.parentId) counts.set(c.parentId, (counts.get(c.parentId) || 0) + 1);
+    });
+    return counts;
+  }, [typed]);
+
   // A search reaches across the whole tree — the point of typing is to skip the
   // walk down to a category, so results ignore which folder is open.
   const searchResults = useMemo(
@@ -306,6 +316,7 @@ export default function CategoryGridSelector({
     const isSelected = selectedIds.has(item.id);
     const name = displayName(item, t);
     const tone = isSelected ? colors.primaryStrong : colors.text;
+    const childCount = isFolder ? (childCounts.get(item.id) || 0) : 0;
 
     return (
       <Pressable
@@ -314,20 +325,24 @@ export default function CategoryGridSelector({
         onPress={() => (isFolder ? enterFolder(item) : select(item.id))}
         accessibilityRole={multiSelect && !isFolder ? 'checkbox' : 'button'}
         accessibilityState={multiSelect && !isFolder ? { checked: isSelected } : { selected: isSelected }}
+        // The name alone, so TalkBack does not read the corner count as a bare
+        // number; the hint says what the count shows — a tap opens a level.
+        accessibilityLabel={name}
+        accessibilityHint={isFolder ? t('category_folder_hint') : undefined}
         style={chipStyle([flashBorder, isSelected && { backgroundColor: selectedBackground, borderColor: colors.primary }])}
       >
         <Icon name={item.icon || (isFolder ? 'folder' : 'tag')} size={itemIconSize} color={tone} />
         <Text style={[styles.chipText, suggestMode && styles.chipTextCompact, { color: tone }]} numberOfLines={2}>
           {name}
         </Text>
-        {isFolder && (
-          <View style={styles.folderBadge}>
-            <Icon name="folder-outline" size={11} color={colors.mutedText} />
-          </View>
-        )}
-        {isSelected && (
-          <View style={styles.checkBadge}>
-            <Icon name="check-circle" size={12} color={colors.primary} />
+        {(childCount > 0 || isSelected) && (
+          <View style={styles.cornerBadges}>
+            {childCount > 0 && (
+              <Text testID={`${testIDPrefix}-${item.id}-count`} style={[styles.childCount, { color: colors.mutedText }]}>
+                {childCount}
+              </Text>
+            )}
+            {isSelected && <Icon name="check-circle" size={12} color={colors.primary} />}
           </View>
         )}
       </Pressable>
@@ -408,6 +423,12 @@ const styles = StyleSheet.create({
     right: 4,
     top: 4,
   },
+  // A folder tile's subcategory count, sharing the top-right corner with the
+  // selected tick when a selectable folder is picked.
+  childCount: {
+    fontSize: FONT_SIZE.xs,
+    fontWeight: '500',
+  },
   chip: {
     alignItems: 'center',
     borderRadius: BORDER_RADIUS.md,
@@ -436,15 +457,18 @@ const styles = StyleSheet.create({
   chipTextCompact: {
     fontSize: FONT_SIZE.xs,
   },
+  cornerBadges: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 3,
+    position: 'absolute',
+    right: 4,
+    top: 4,
+  },
   empty: {
     fontSize: FONT_SIZE.md,
     paddingVertical: SPACING.md,
     textAlign: 'center',
-  },
-  folderBadge: {
-    left: 4,
-    position: 'absolute',
-    top: 4,
   },
   grid: {
     gap: SPACING.xs,

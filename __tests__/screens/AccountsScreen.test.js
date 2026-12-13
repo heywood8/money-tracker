@@ -1680,29 +1680,29 @@ describe('AccountsScreen', () => {
       expect(getByText('First')).toBeTruthy();
     });
 
-    // Regression: the list padded a flat 180 below its last row — the height of
-    // the full-width "Add account" button this screen used to end with. The
-    // button became a floating FAB long ago, so all that padding did was park
-    // the archived toggle a FAB's height above the tab bar with nothing in the
-    // gap. The clearance is the bar plus the bottom inset, same as Graphs.
-    it.each([[0], [24], [48]])(
-      'clears the tab bar and a %ipx bottom inset below the last row, nothing more',
+    // Regression: the list padded only to the tab bar, so the add FAB sat on
+    // top of the "Show archived accounts" button at the end of the list. The
+    // end must scroll clear of both the bar (with the bottom inset) and the FAB.
+    it.each([[0], [24], [48], [120]])(
+      'clears the tab bar, a %ipx bottom inset and the add FAB below the list end',
       async (bottom) => {
         const safeArea = require('react-native-safe-area-context');
         jest.spyOn(safeArea, 'useSafeAreaInsets')
           .mockReturnValue({ top: 0, bottom, left: 0, right: 0 });
 
         const { StyleSheet } = require('react-native');
-        const { TAB_BAR_CLEARANCE } = require('../../app/styles/designTokens');
+        const { FAB_CLEARANCE, HEIGHTS, TAB_BAR_CLEARANCE } = require('../../app/styles/designTokens');
+        const { FAB_BOTTOM_OFFSET } = require('../../app/components/AddFAB');
 
         await renderScreen();
 
         const props = mockDraggableProps[mockDraggableProps.length - 1];
         const padding = StyleSheet.flatten(props.contentContainerStyle);
 
-        expect(padding.paddingBottom).toBe(bottom + TAB_BAR_CLEARANCE);
-        // Never the FAB clearance again.
-        expect(padding.paddingBottom).toBeLessThan(180);
+        expect(padding.paddingBottom).toBe(Math.max(FAB_CLEARANCE, bottom + TAB_BAR_CLEARANCE));
+        // Above the FAB's top edge, and above the tab bar.
+        expect(padding.paddingBottom).toBeGreaterThan(FAB_BOTTOM_OFFSET + HEIGHTS.fab);
+        expect(padding.paddingBottom).toBeGreaterThanOrEqual(bottom + TAB_BAR_CLEARANCE);
       },
     );
 

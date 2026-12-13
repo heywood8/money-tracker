@@ -214,6 +214,7 @@ describe('ThemeContext', () => {
         'text',
         'mutedText',
         'border',
+        'divider',
         'modalBackground',
         'inputBackground',
         'inputBorder',

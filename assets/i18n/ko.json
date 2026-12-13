@@ -485,6 +485,7 @@
   "all_expenses": "모든 지출",
   "all_income": "모든 수입",
   "whole_category": "카테고리 전체",
+  "category_folder_hint": "하위 카테고리를 엽니다",
   "all_accounts": "모든 계정",
   "default_account": "기본 계좌",
   "default_account_hint": "작업 추가 시 이 계좌를 미리 선택",

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { View, StyleSheet, FlatList } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
@@ -13,7 +14,7 @@ import CurrencySheet from '../components/CurrencySheet';
 import PeriodHeader from '../components/PeriodHeader';
 import AddFAB from '../components/AddFAB';
 import LoadingView from '../components/LoadingView';
-import { SPACING } from '../styles/designTokens';
+import { SPACING, scrollClearanceWithFab } from '../styles/designTokens';
 import { currentMonthKey, addMonths, formatMonthLabel } from '../utils/monthUtils';
 import { TIMING_ENTER } from '../utils/motion';
 
@@ -41,6 +42,7 @@ const MONTH_TRANSITION_DURATION = 280;
 
 const BudgetScreen = () => {
   const { colors } = useThemeColors();
+  const insets = useSafeAreaInsets();
   const { t, language } = useLocalization();
   // convertAllBudgets/setConvertAllBudgets is the shared multi-currency toggle:
   // owned here (BudgetsDataContext) and consumed by BudgetPlansDataContext, so
@@ -272,10 +274,14 @@ const BudgetScreen = () => {
 
   // The list starts one gap below the header's solid part and scrolls under it
   // from there. Measured rather than assumed: the header is one line whatever
-  // it holds, but that line is taller at a large font scale.
+  // it holds, but that line is taller at a large font scale. At the other end
+  // the plan can scroll clear of both the tab bar and the FAB.
   const listContentStyle = useMemo(
-    () => [styles.listContent, { paddingTop: headerHeight + SPACING.md }],
-    [headerHeight],
+    () => [styles.listContent, {
+      paddingTop: headerHeight + SPACING.md,
+      paddingBottom: scrollClearanceWithFab(insets.bottom),
+    }],
+    [headerHeight, insets.bottom],
   );
 
   if (loading) {
@@ -342,10 +348,10 @@ const styles = StyleSheet.create({
   },
   listContent: {
     flexGrow: 1,
-    // Clears the tab bar and the FAB. It was 260 to also clear the floating
-    // currency wheel, which left roughly a quarter of the screen as dead space
-    // at the end of the list; the wheel moved into the header.
-    paddingBottom: 180,
+    // paddingBottom is set inline from the bottom inset (scrollClearanceWithFab).
+    // It was once 260 to also clear the floating currency wheel, which left
+    // roughly a quarter of the screen as dead space at the end of the list; the
+    // wheel moved into the header.
     paddingHorizontal: SPACING.md,
   },
   // The animated wrapper sits between the screen's column and the FlatList, so
