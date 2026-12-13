@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.2](https://github.com/heywood8/money-tracker/compare/penny-v0.333.1...penny-v0.333.2) (2026-12-13)
+
+
+### Bug Fixes
+
+* **tabs:** draw the bottom fade as one gradient to remove the seam line ([#1980](https://github.com/heywood8/money-tracker/issues/1980)) ([ca8b8b5](https://github.com/heywood8/money-tracker/commit/ca8b8b51fad2dbe1fdaead6e052bc871b175bc86))
+
 ## [0.333.1](https://github.com/heywood8/money-tracker/compare/penny-v0.333.0...penny-v0.333.1) (2026-12-13)
 
 
