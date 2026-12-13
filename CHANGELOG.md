@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.4](https://github.com/heywood8/money-tracker/compare/penny-v0.333.3...penny-v0.333.4) (2026-12-13)
+
+
+### Bug Fixes
+
+* **tabs:** cover the gesture inset under the tab bar with a solid view ([#1996](https://github.com/heywood8/money-tracker/issues/1996)) ([5311166](https://github.com/heywood8/money-tracker/commit/5311166ee545e42d6a3269a6f8e1b535acaad76d))
+
 ## [0.333.3](https://github.com/heywood8/money-tracker/compare/penny-v0.333.2...penny-v0.333.3) (2026-12-13)
 
 
