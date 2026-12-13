@@ -380,30 +380,15 @@ const OperationsList = forwardRef(({
         t={t}
         onPress={onDateSeparatorPress}
       />
-      {/* Top of the card surface — provides border, radius, and background */}
-      <View
-        style={[
-          styles.cardTop,
-          {
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-          },
-        ]}
-      />
+      {/* Top of the card surface — provides radius and background. No border:
+          the fill against the page background is what sets the day apart. */}
+      <View style={[styles.cardTop, { backgroundColor: colors.surface }]} />
     </View>
   ), [formatDate, colors, onDateSeparatorPress, handleSectionHeaderLayout]);
 
   // Render a closing cap at the bottom of each section's card
   const renderSectionFooter = useCallback(({ section }) => (
-    <View
-      style={[
-        styles.cardBottom,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-        },
-      ]}
-    />
+    <View style={[styles.cardBottom, { backgroundColor: colors.surface }]} />
   ), [colors]);
 
   // A static, non-interactive copy of a row, handed to the long-press action
@@ -433,15 +418,7 @@ const OperationsList = forwardRef(({
   const renderItem = useCallback(({ item, index, section }) => {
     const isLast = index === section.data.length - 1;
     return (
-      <View
-        style={[
-          styles.itemWrapper,
-          {
-            backgroundColor: colors.surface,
-            borderColor: colors.border,
-          },
-        ]}
-      >
+      <View style={[styles.itemWrapper, { backgroundColor: colors.surface }]}>
         <OperationListItem
           testID={`operation-item-${index}`}
           operation={item}
@@ -644,22 +621,19 @@ const MemoizedOperationsList = memo(OperationsList);
 MemoizedOperationsList.displayName = 'OperationsList';
 
 const styles = StyleSheet.create({
+  // The day card is drawn in three slices (cardTop, a wrapper per row,
+  // cardBottom) and carries no border: its fill against the page background is
+  // the separation, as with LIST_GROUP in componentStyles.
   cardBottom: {
     borderBottomLeftRadius: BORDER_RADIUS.md,
     borderBottomRightRadius: BORDER_RADIUS.md,
-    borderBottomWidth: 1,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
     height: BORDER_RADIUS.md,
     marginBottom: SPACING.xs,
     marginHorizontal: SPACING.lg,
   },
   cardTop: {
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
     borderTopLeftRadius: BORDER_RADIUS.md,
     borderTopRightRadius: BORDER_RADIUS.md,
-    borderTopWidth: 1,
     height: BORDER_RADIUS.md,
     marginHorizontal: SPACING.lg,
   },
@@ -680,8 +654,6 @@ const styles = StyleSheet.create({
   },
   groupContainer: {},
   itemWrapper: {
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
     marginHorizontal: SPACING.lg,
     overflow: 'hidden',
   },
