@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { render, fireEvent, waitFor, within } from '@testing-library/react-native';
 import Calculator from '../../app/components/Calculator';
 
 // Mock the calculator utilities
@@ -520,6 +520,53 @@ describe('Calculator', () => {
       await fireEvent.press(getByLabelText('add'));
 
       expect(onAdd).toHaveBeenCalled();
+    });
+  });
+
+  describe('Backspace Placement', () => {
+    it('puts backspace in the keypad\'s last cell when there is no add button', async () => {
+      const { getAllByLabelText, getByTestId } = await render(
+        <Calculator
+          value="100"
+          onValueChange={jest.fn()}
+          colors={mockColors}
+        />,
+      );
+
+      expect(getAllByLabelText('backspace')).toHaveLength(1);
+      expect(within(getByTestId('calc-keypad')).getByLabelText('backspace')).toBeTruthy();
+      expect(within(getByTestId('calc-display')).queryByLabelText('backspace')).toBeNull();
+    });
+
+    it('keeps backspace in the amount row when the add button holds the last cell', async () => {
+      const { getAllByLabelText, getByTestId } = await render(
+        <Calculator
+          value="100"
+          onValueChange={jest.fn()}
+          colors={mockColors}
+          onAdd={jest.fn()}
+        />,
+      );
+
+      expect(getAllByLabelText('backspace')).toHaveLength(1);
+      expect(within(getByTestId('calc-display')).getByLabelText('backspace')).toBeTruthy();
+      expect(within(getByTestId('calc-keypad')).getByLabelText('add')).toBeTruthy();
+      expect(within(getByTestId('calc-keypad')).queryByLabelText('backspace')).toBeNull();
+    });
+
+    it('deletes the last character from the keypad cell', async () => {
+      const onValueChange = jest.fn();
+      const { getByTestId } = await render(
+        <Calculator
+          value="123"
+          onValueChange={onValueChange}
+          colors={mockColors}
+        />,
+      );
+
+      await fireEvent(within(getByTestId('calc-keypad')).getByLabelText('backspace'), 'pressIn');
+
+      expect(onValueChange).toHaveBeenCalledWith('12');
     });
   });
 
