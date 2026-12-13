@@ -242,6 +242,37 @@ describe('OperationListItem', () => {
     });
   });
 
+  describe('Row separator', () => {
+    it('is drawn in the quieter divider colour when the theme has one', async () => {
+      const { getByTestId } = await render(
+        <OperationListItem {...baseProps} colors={{ ...mockColors, divider: '#262626' }} />,
+      );
+
+      expect(StyleSheet.flatten(getByTestId('op-row-separator').props.style).backgroundColor)
+        .toBe('#262626');
+    });
+
+    it('falls back to the border colour without one', async () => {
+      const { getByTestId } = await render(<OperationListItem {...baseProps} />);
+
+      expect(StyleSheet.flatten(getByTestId('op-row-separator').props.style).backgroundColor)
+        .toBe(mockColors.border);
+    });
+
+    it('starts where the text starts, not at the card edge', async () => {
+      const { getByTestId } = await render(<OperationListItem {...baseProps} />);
+
+      expect(StyleSheet.flatten(getByTestId('op-row-separator').props.style).marginLeft)
+        .toBeGreaterThan(0);
+    });
+
+    it('is not drawn under the last row of a day', async () => {
+      const { queryByTestId } = await render(<OperationListItem {...baseProps} isLast />);
+
+      expect(queryByTestId('op-row-separator')).toBeNull();
+    });
+  });
+
   describe('List Item Rendering', () => {
     it('renders category as title, account as subtitle, and the note as a label chip', async () => {
       const { getByText } = await render(
