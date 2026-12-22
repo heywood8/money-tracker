@@ -139,7 +139,9 @@ const CategoriesScreen = ({ onBackStateChange }) => {
     Animated.parallel([
       Animated.timing(formAnim, { toValue: 0, duration: motionDuration(180), easing: Easing.in(Easing.quad), useNativeDriver: true }),
       Animated.timing(listAnim, { toValue: 0, duration: motionDuration(240), easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-    ]).start(() => {
+    ]).start(({ finished }) => {
+      // Interrupted: a form opened meanwhile, and it must not be closed.
+      if (!finished) return;
       setActivePanel(null);
       setFormErrors({});
       setActivePicker(null);
@@ -229,7 +231,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
       duration: motionDuration(180),
       easing: Easing.in(Easing.quad),
       useNativeDriver: true,
-    }).start(() => setActivePicker(null));
+    }).start(({ finished }) => { if (finished) setActivePicker(null); });
   }, [pickerSlideAnim]);
 
   const potentialParents = useMemo(() => {

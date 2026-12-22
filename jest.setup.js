@@ -1146,6 +1146,7 @@ jest.mock('expo-haptics', () => ({
     Context_Click: 'context-click',
     Long_Press: 'long-press',
     Virtual_Key: 'virtual-key',
+    Keyboard_Tap: 'keyboard-tap',
     Clock_Tick: 'clock-tick',
     Segment_Tick: 'segment-tick',
   },

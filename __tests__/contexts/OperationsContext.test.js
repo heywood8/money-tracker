@@ -339,9 +339,9 @@ describe('OperationsContext', () => {
       expect(error).toBeDefined();
       expect(error.message).toBe('Create failed');
       expect(mockShowDialog).toHaveBeenCalledWith(
-        'Error',
-        'Failed to create operation. Please try again.',
-        [{ text: 'OK' }],
+        'error',
+        'failed_to_create_operation',
+        [{ text: 'ok' }],
       );
     });
 

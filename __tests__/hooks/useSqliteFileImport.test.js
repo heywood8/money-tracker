@@ -198,7 +198,8 @@ describe('useSqliteFileImport hook', () => {
     expect(mockCancelImport).toHaveBeenCalledTimes(1);
     // First dialog = warning, second dialog = error.
     expect(mockShowDialog).toHaveBeenCalledTimes(2);
-    expect(mockShowDialog.mock.calls[1][1]).toBe('bad file');
+    // The error's own English message goes to the log, not to the user.
+    expect(mockShowDialog.mock.calls[1][1]).toBe('restore_error');
     expect(mockCompleteImport).not.toHaveBeenCalled();
   });
 

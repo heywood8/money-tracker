@@ -25,6 +25,12 @@ export class CancelledImportError extends Error {
 }
 
 /**
+ * The file itself is the problem. The message is for the log; `code` is what the
+ * user's text is chosen by (see utils/restoreErrorText.js).
+ */
+const invalidBackup = (message, code = 'BACKUP_INVALID') => Object.assign(new Error(message), { code });
+
+/**
  * Create a backup of the entire database
  * @returns {Promise<Object>} Backup data object
  */
@@ -544,28 +550,29 @@ const VALID_BUDGET_PERIODS = ['weekly', 'monthly', 'yearly'];
  */
 const validateBackup = (backup) => {
   if (!backup || typeof backup !== 'object') {
-    throw new Error('Invalid backup format: not an object');
+    throw invalidBackup('Invalid backup format: not an object');
   }
 
   if (!backup.version) {
-    throw new Error('Invalid backup format: missing version');
+    throw invalidBackup('Invalid backup format: missing version');
   }
 
   if (backup.version > BACKUP_VERSION) {
-    throw new Error(
+    throw invalidBackup(
       `Backup version ${backup.version} is not supported by this app version (max: ${BACKUP_VERSION})`,
+      'BACKUP_TOO_NEW',
     );
   }
 
   if (!backup.data || typeof backup.data !== 'object') {
-    throw new Error('Invalid backup format: missing or invalid data');
+    throw invalidBackup('Invalid backup format: missing or invalid data');
   }
 
   // Check required tables
   const requiredTables = ['accounts', 'categories', 'operations'];
   for (const table of requiredTables) {
     if (!Array.isArray(backup.data[table])) {
-      throw new Error(`Invalid backup format: missing or invalid ${table} data`);
+      throw invalidBackup(`Invalid backup format: missing or invalid ${table} data`);
     }
   }
 
@@ -613,7 +620,7 @@ const validateBackup = (backup) => {
   }
 
   if (errors.length > 0) {
-    throw new Error(
+    throw invalidBackup(
       `Backup contains invalid enum values:\n${errors.join('\n')}`,
     );
   }
@@ -676,7 +683,7 @@ export const restoreBackup = async (backup, cancelToken) => {
       const uniqueIds = [...new Set(unmappedAccountIds.map(String))];
       const sample = uniqueIds.slice(0, 3).join(', ');
       const extra = uniqueIds.length > 3 ? ` (and ${uniqueIds.length - 3} more)` : '';
-      throw new Error(
+      throw invalidBackup(
         `Backup references account IDs not found in the backup's accounts list: ${sample}${extra}. Restore aborted — your data has not been changed.`,
       );
     }
@@ -1939,7 +1946,7 @@ const importBackupCSV = async (fileUri, cancelToken) => {
   // all three core markers even for an empty table, so a file missing any of
   // them is refused before anything is touched.
   if (!accountsMatch || !categoriesMatch || !operationsMatch) {
-    throw new Error('Invalid backup format: not a complete Penny CSV backup (accounts, categories or operations section missing)');
+    throw invalidBackup('Invalid backup format: not a complete Penny CSV backup (accounts, categories or operations section missing)');
   }
 
   if (accountsMatch) sections.accounts = parseCSV(accountsMatch[1]);
@@ -2033,7 +2040,7 @@ export const readCarriedNotificationData = async (sourceDb, tablesInFile) => {
 export const assertPennyDatabaseTables = (tablesInFile) => {
   const missing = ['accounts', 'categories', 'operations'].filter(name => !tablesInFile.has(name));
   if (missing.length > 0) {
-    throw new Error(
+    throw invalidBackup(
       `Invalid backup format: not a Penny database (missing table${missing.length > 1 ? 's' : ''}: ${missing.join(', ')})`,
     );
   }
@@ -2332,7 +2339,7 @@ export const importBackupFromFile = async ({ fileUri, filename }, cancelToken) =
       try {
         backup = JSON.parse(fileContent);
       } catch (error) {
-        throw new Error('Invalid backup file: not valid JSON');
+        throw invalidBackup('Invalid backup file: not valid JSON');
       }
       appEvents.emit(IMPORT_PROGRESS_EVENT, { stepId: 'import', status: 'completed' });
       await restoreBackup(backup, cancelToken);

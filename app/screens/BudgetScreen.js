@@ -29,7 +29,7 @@ const renderNothing = () => null;
 
 // How far the plan travels when the month changes, and for how long.
 //
-// 20dp, not a screen width. The tab strip already owns full-bleed horizontal
+// A few dp, not a screen width. The tab strip already owns full-bleed horizontal
 // travel (SimpleTabs swipes between tabs), so a plan that slid the whole way
 // would claim to be a second pager on the same axis. This is a directional hint:
 // enough to say "later" or "earlier", not enough to be mistaken for navigation.
@@ -38,8 +38,12 @@ const renderNothing = () => null;
 // that, and they stack vertically inside the FlatList header — the exiting copy
 // would push the incoming one down the screen. The graph panel resolved the same
 // problem the same way (chartTransitions.js): a fade through, not a cross-fade.
-const MONTH_SHIFT = 20;
-const MONTH_TRANSITION_DURATION = 280;
+//
+// The plan dims rather than disappears, and settles quickly: starting from
+// nothing, a run of taps through the months kept the screen blank throughout.
+const MONTH_SHIFT = 8;
+const MONTH_TRANSITION_DURATION = 150;
+const MONTH_START_OPACITY = 0.55;
 
 const BudgetScreen = () => {
   const { colors } = useThemeColors();
@@ -155,7 +159,7 @@ const BudgetScreen = () => {
   }, [monthState, monthProgress, monthDir]);
 
   const monthTransitionStyle = useAnimatedStyle(() => ({
-    opacity: monthProgress.value,
+    opacity: MONTH_START_OPACITY + (1 - MONTH_START_OPACITY) * monthProgress.value,
     transform: [{ translateX: (1 - monthProgress.value) * monthDir.value * MONTH_SHIFT }],
   }));
 

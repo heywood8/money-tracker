@@ -7,6 +7,7 @@ import { AMOUNT_TEXT } from '../styles/componentStyles';
 import { hasOperation as checkHasOperation, evaluateExpression as evalExpr } from '../utils/calculatorUtils';
 import { groupAmountText } from '../utils/groupedAmount';
 import { getDecimalPlaces } from '../services/currency';
+import * as haptics from '../services/haptics';
 import { useLocalization } from '../contexts/LocalizationContext';
 
 /**
@@ -56,6 +57,8 @@ const CalcButton = memo(({ value = '', onPress = () => {}, style = null, textSty
     isPressedRef.current = true;
     intervalActiveRef.current = false; // Reset interval flag
     stopRequestedRef.current = false; // Reset stop flag
+    // Once per press: a held key that repeats does not buzz on every repeat.
+    haptics.keyPress();
     // Execute immediately on press down
     onPress(value);
   }, [onPress, value]);
@@ -125,7 +128,7 @@ const CalcButton = memo(({ value = '', onPress = () => {}, style = null, textSty
     <Pressable
       style={({ pressed }) => [
         buttonStyle,
-        pressed && { opacity: 0.7 },
+        pressed && [styles.buttonPressed, { backgroundColor: colors.selected }],
       ]}
       onPressIn={handlePressIn}
       onLongPress={handleLongPress}
@@ -479,10 +482,11 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
           />
           {onAdd ? (
             <Pressable
-              style={[
+              style={({ pressed }) => [
                 styles.button,
                 sharedButtonStyle,
                 { backgroundColor: colors.selected },
+                pressed && styles.buttonPressed,
                 addDisabled && styles.buttonDisabled,
               ]}
               // While a save is in flight the press is dropped here as well as in the
@@ -549,6 +553,10 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.5,
+  },
+  // Shrinks in place, so the keypad keeps its height.
+  buttonPressed: {
+    transform: [{ scale: 0.96 }],
   },
   buttonText: {
     fontSize: FONT_SIZE.base,

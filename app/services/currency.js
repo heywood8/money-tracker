@@ -211,6 +211,26 @@ export const getCurrencySymbol = (currencyCode) => (
   currenciesData[currencyCode]?.symbol ?? currencyCode ?? ''
 );
 
+const groupingFormats = new Map();
+
+/**
+ * The number format for a language and a number of decimals, built once.
+ * `toLocaleString` builds one per call, and a list formats dozens of amounts.
+ * Throws when Intl is unavailable or the language tag is junk.
+ */
+const groupingFormat = (language, decimals) => {
+  const key = `${language || ''}:${decimals}`;
+  let format = groupingFormats.get(key);
+  if (!format) {
+    format = new Intl.NumberFormat(language || undefined, {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+    groupingFormats.set(key, format);
+  }
+  return format;
+};
+
 /**
  * The app's ONE money formatter.
  *
@@ -256,10 +276,7 @@ export const formatMoney = (amount, currencyCode = 'USD', options = {}) => {
     // Grouped through Intl so a Russian or French user gets their own
     // separators. Fed the already-rounded string so the grouping step cannot
     // reintroduce a floating-point artefact.
-    body = Number(fixed).toLocaleString(language || undefined, {
-      minimumFractionDigits: decimals,
-      maximumFractionDigits: decimals,
-    });
+    body = groupingFormat(language, decimals).format(Number(fixed));
   } catch {
     // Intl unavailable or the language tag is junk: the fixed string is correct,
     // just ungrouped.

@@ -4,6 +4,7 @@ import { useDialog } from '../contexts/DialogContext';
 import { useImportProgress } from '../contexts/ImportProgressContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { importBackupFromFile, CancelledImportError } from '../services/BackupRestore';
+import { restoreErrorText } from '../utils/restoreErrorText';
 
 /**
  * Recognized backup file extensions. When the opened file URI carries one of
@@ -73,11 +74,7 @@ export const useSqliteFileImport = ({ enabled = true } = {}) => {
         cancelImport();
         if (error instanceof CancelledImportError) return;
         console.error('[useSqliteFileImport] import error:', error);
-        showDialog(
-          t('error') || 'Error',
-          error.message || t('restore_error') || 'Failed to restore backup',
-          [{ text: t('ok') || 'OK' }],
-        );
+        showDialog(t('error'), restoreErrorText(error, t), [{ text: t('ok') }]);
       }
     };
 
