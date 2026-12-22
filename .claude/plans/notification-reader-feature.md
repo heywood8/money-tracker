@@ -10,16 +10,16 @@ Enable the Penny app to read bank transaction notifications, automatically parse
 
 ```
 ARCA transactions
-PRE-PURCHASE | 1,300.00 AMD | 4083***7027, | YANDEX.GO, AM | 11.12.2025 12:09 | BALANCE: 475,760.04 AMD
+PRE-PURCHASE | 1,300.00 AMD | 4000***4242, | YANDEX.GO, AM | 11.12.2025 12:09 | BALANCE: 234,567.89 AMD
 ```
 
 **Parsed fields:**
 - Transaction type: `PRE-PURCHASE` (expense)
 - Amount: `1,300.00 AMD`
-- Card mask: `4083***7027`
+- Card mask: `4000***4242`
 - Purchase source: `YANDEX.GO, AM`
 - Date: `11.12.2025 12:09`
-- Balance after: `475,760.04 AMD`
+- Balance after: `234,567.89 AMD`
 
 ## Database Schema Changes
 
@@ -30,7 +30,7 @@ Maps masked card numbers to accounts:
 ```javascript
 export const cardBindings = sqliteTable('card_bindings', {
   id: integer('id').primaryKey({ autoIncrement: true }),
-  cardMask: text('card_mask').notNull().unique(), // e.g., "4083***7027"
+  cardMask: text('card_mask').notNull().unique(), // e.g., "4000***4242"
   accountId: integer('account_id').notNull().references(() => accounts.id, { onDelete: 'cascade' }),
   bankName: text('bank_name'), // e.g., "ARCA" (optional, for display)
   lastUsed: text('last_used').notNull(), // ISO 8601

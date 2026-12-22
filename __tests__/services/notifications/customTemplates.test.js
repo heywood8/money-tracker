@@ -152,7 +152,7 @@ describe('parseWithCustomTemplates', () => {
 describe('the dispatcher', () => {
   it('prefers a user template over the built-in parser for the same app', async () => {
     const ameriaText =
-      'PURCHASE | 3,900.00 AMD | 4083***7027, | GURMAN, AM | 28.06.2026 10:15 | BALANCE: 1.00 AMD';
+      'PURCHASE | 3,900.00 AMD | 4000***4242, | GURMAN, AM | 28.06.2026 10:15 | BALANCE: 1.00 AMD';
     NotificationTemplatesDB.getAllTemplates.mockResolvedValue([makeTemplate({
       name: 'My Ameria rule',
       packageName: 'com.banqr.ameriabank',
@@ -175,7 +175,7 @@ describe('the dispatcher', () => {
   it('falls through to the built-in parser when no template claims it', async () => {
     await ensureCustomTemplatesLoaded();
     const result = parseBankNotification({
-      text: 'PURCHASE | 3,900.00 AMD | 4083***7027, | GURMAN, AM | 28.06.2026 10:15',
+      text: 'PURCHASE | 3,900.00 AMD | 4000***4242, | GURMAN, AM | 28.06.2026 10:15',
       packageName: 'com.banqr.ameriabank',
     });
     expect(result.kind).toBe('PURCHASE');

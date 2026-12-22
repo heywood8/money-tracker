@@ -3,7 +3,7 @@
  *
  * Adds the storage needed to turn incoming bank notifications into operations:
  *
- * 1. accounts.card_mask — the masked card number (e.g. "4083***7027") used to
+ * 1. accounts.card_mask — the masked card number (e.g. "4000***4242") used to
  *    bind a notification to an account. Nullable.
  * 2. notification_merchant_rules — learned merchant -> category mappings, so a
  *    merchant the user has categorized once is auto-categorized next time.

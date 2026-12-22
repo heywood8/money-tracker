@@ -14,7 +14,7 @@ import { parseBankNotification } from '../../../app/services/notifications/parse
 import { __resetCustomTemplatesCache } from '../../../app/services/notifications/customTemplates';
 
 const AMERIA = {
-  text: 'PURCHASE | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD',
+  text: 'PURCHASE | 3,900.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD',
   packageName: 'com.banqr.ameriabank',
   postTime: 1782000000000,
 };
@@ -51,7 +51,7 @@ describe('notificationHighlights', () => {
     it('finds an amount whose reading depends on its currency', () => {
       // "1.500" is 1.5 in KWD but 1500 in AMD; the lookup has to read it the way
       // the parser did, or the amount the parser found is never highlighted.
-      const kwd = { ...AMERIA, text: 'PURCHASE | 1.500 KWD | 4083***7027, | SHOP, KW | 28.06.2026 10:15' };
+      const kwd = { ...AMERIA, text: 'PURCHASE | 1.500 KWD | 4000***4242, | SHOP, KW | 28.06.2026 10:15' };
       const descriptor = parseBankNotification(kwd);
       expect(descriptor.amount).toBe('1.500');
       expect(highlighted(kwd.text, notificationHighlights(kwd, descriptor).text).amount).toBe('1.500');
@@ -62,8 +62,8 @@ describe('notificationHighlights', () => {
         kind: 'PURCHASE',
         amount: '3,900.00',
         currency: 'AMD',
-        card: '4083***7027',
-        merchant: 'NAREK MEHRABYAN',
+        card: '4000***4242',
+        merchant: 'SAMPLE MERCHANT',
         date: '28.06.2026',
         time: '10:15',
       });

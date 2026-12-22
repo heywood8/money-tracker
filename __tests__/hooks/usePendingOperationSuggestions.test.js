@@ -28,13 +28,13 @@ jest.mock('../../app/services/AccountsDB', () => ({
 
 const EXPENSE = {
   id: 'p1', kind: 'PURCHASE', type: 'expense', amount: '3900.00', currency: 'AMD',
-  cardMask: '4083***7027', merchant: 'SAS SUPERMARKET', date: '2026-06-28',
+  cardMask: '4000***4242', merchant: 'SAS SUPERMARKET', date: '2026-06-28',
   accountId: 1, categoryId: 'c1', packageName: 'am.bank',
 };
 
 const TRANSFER = {
   id: 'p2', kind: 'ATM CASH', type: 'transfer', amount: '50000.00', currency: 'AMD',
-  cardMask: '4083***7027', merchant: 'ATM YEREVAN', date: '2026-06-28',
+  cardMask: '4000***4242', merchant: 'ATM YEREVAN', date: '2026-06-28',
   accountId: 1, categoryId: null, packageName: 'am.bank',
 };
 
@@ -154,13 +154,13 @@ describe('usePendingOperationSuggestions', () => {
     it('re-resolves the account for a card-bound item the pipeline left unresolved', async () => {
       // The card was bound after this item was enqueued (or only became matchable
       // once matching went last-4): the empty account must fill in from the card.
-      const UNRESOLVED = { ...EXPENSE, id: 'p9', accountId: null, cardMask: '*7027' };
+      const UNRESOLVED = { ...EXPENSE, id: 'p9', accountId: null, cardMask: '*4242' };
       PendingNotificationsDB.getPendingNotifications.mockResolvedValue([UNRESOLVED]);
       AccountsDB.getAccountByCardMask.mockResolvedValue({ id: 9, name: 'T-bank' });
 
       const { result } = await renderHook(() => usePendingOperationSuggestions());
       await waitFor(() => expect(result.current.choices.p9?.accountId).toBe(9));
-      expect(AccountsDB.getAccountByCardMask).toHaveBeenCalledWith('*7027');
+      expect(AccountsDB.getAccountByCardMask).toHaveBeenCalledWith('*4242');
     });
 
     it('leaves the account null when the card resolves to nothing', async () => {
@@ -181,7 +181,7 @@ describe('usePendingOperationSuggestions', () => {
     });
 
     it('backfills a resolved account onto an existing unresolved choice on reload', async () => {
-      const UNRESOLVED = { ...EXPENSE, id: 'p9', accountId: null, cardMask: '*7027' };
+      const UNRESOLVED = { ...EXPENSE, id: 'p9', accountId: null, cardMask: '*4242' };
       PendingNotificationsDB.getPendingNotifications.mockResolvedValue([UNRESOLVED]);
       AccountsDB.getAccountByCardMask.mockResolvedValueOnce(null); // not bound yet
       const { result } = await renderHook(() => usePendingOperationSuggestions());

@@ -24,7 +24,7 @@ describe('NotificationRulesDB', () => {
 
   describe('normalizeMerchant', () => {
     it('uppercases, trims, and collapses whitespace', () => {
-      expect(NotificationRulesDB.normalizeMerchant('  narek   mehrabyan ')).toBe('NAREK MEHRABYAN');
+      expect(NotificationRulesDB.normalizeMerchant('  sample   merchant ')).toBe('SAMPLE MERCHANT');
     });
     it('returns empty string for falsy input', () => {
       expect(NotificationRulesDB.normalizeMerchant(null)).toBe('');
@@ -40,10 +40,10 @@ describe('NotificationRulesDB', () => {
 
     it('queries by normalized merchant key', async () => {
       mockDb.queryAll.mockResolvedValue([]);
-      await NotificationRulesDB.getMerchantRule('Narek Mehrabyan');
+      await NotificationRulesDB.getMerchantRule('Sample Merchant');
       expect(mockDb.queryAll).toHaveBeenCalledWith(
         expect.stringContaining('WHERE merchant = ?'),
-        ['NAREK MEHRABYAN'],
+        ['SAMPLE MERCHANT'],
       );
     });
 
@@ -73,9 +73,9 @@ describe('NotificationRulesDB', () => {
   describe('getCategoryForMerchant', () => {
     it('returns the category id of the matched rule', async () => {
       mockDb.queryAll.mockResolvedValue([
-        { id: 'r1', merchant: 'NAREK MEHRABYAN', package_name: null, category_id: 'cat-food' },
+        { id: 'r1', merchant: 'SAMPLE MERCHANT', package_name: null, category_id: 'cat-food' },
       ]);
-      expect(await NotificationRulesDB.getCategoryForMerchant('Narek Mehrabyan')).toBe('cat-food');
+      expect(await NotificationRulesDB.getCategoryForMerchant('Sample Merchant')).toBe('cat-food');
     });
     it('returns null when no rule exists', async () => {
       mockDb.queryAll.mockResolvedValue([]);
@@ -92,12 +92,12 @@ describe('NotificationRulesDB', () => {
 
     it('inserts a new rule when none exists', async () => {
       mockDb.queryFirst.mockResolvedValue(null);
-      const rule = await NotificationRulesDB.upsertMerchantRule('Narek Mehrabyan', 'cat-food', 'am.bank');
+      const rule = await NotificationRulesDB.upsertMerchantRule('Sample Merchant', 'cat-food', 'am.bank');
       expect(mockDb.executeQuery).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO notification_merchant_rules'),
-        expect.arrayContaining(['NAREK MEHRABYAN', 'am.bank', 'cat-food']),
+        expect.arrayContaining(['SAMPLE MERCHANT', 'am.bank', 'cat-food']),
       );
-      expect(rule.merchant).toBe('NAREK MEHRABYAN');
+      expect(rule.merchant).toBe('SAMPLE MERCHANT');
       expect(rule.categoryId).toBe('cat-food');
     });
 

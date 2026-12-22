@@ -99,7 +99,7 @@ describe('notificationStrings.getPendingAlertCopy', () => {
       amount: '1299.00',
       currency: 'AMD',
       merchant: 'SAS SUPERMARKET',
-      cardMask: '4083***7027',
+      cardMask: '4000***4242',
       date: '2026-07-20',
       accountName: 'Main card',
       categoryName: 'Groceries',
@@ -118,7 +118,7 @@ describe('notificationStrings.getPendingAlertCopy', () => {
       const copy = await getPendingAlertCopy(1, [detail({ categoryName: null })]);
       const [recognized, needs] = copy.body.split('\n');
 
-      expect(recognized).toContain('4083***7027');
+      expect(recognized).toContain('4000***4242');
       expect(recognized).toContain('Account: Main card');
       expect(recognized).not.toContain('Category:');
       expect(needs).toBe(enJson.bank_notifications_bg_needs_category);

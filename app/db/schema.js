@@ -22,7 +22,7 @@ export const accounts = sqliteTable('accounts', {
   // name so existing databases, backups and Sheets exports need no migration.
   hidden: integer('hidden').default(0),
   monthlyTarget: text('monthly_target'),
-  // Masked card number (e.g. "4083***7027") used to bind incoming bank
+  // Masked card number (e.g. "4000***4242") used to bind incoming bank
   // notifications to this account. Nullable — only set for accounts that
   // receive transaction notifications.
   cardMask: text('card_mask'),
@@ -176,7 +176,7 @@ export const plannedOperations = sqliteTable('planned_operations', {
 /**
  * Notification merchant rules table
  *
- * Maps a merchant name parsed from a bank notification (e.g. "NAREK MEHRABYAN")
+ * Maps a merchant name parsed from a bank notification (e.g. "SAMPLE MERCHANT")
  * to a category. Learned the first time the user categorizes a transaction for
  * that merchant, then auto-applied to future notifications. Optionally scoped by
  * the source bank app's package name so the same merchant string can map

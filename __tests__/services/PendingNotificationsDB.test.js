@@ -29,8 +29,8 @@ describe('PendingNotificationsDB', () => {
         type: 'expense',
         amount: '3900.00',
         currency: 'AMD',
-        cardMask: '4083***7027',
-        merchant: 'NAREK MEHRABYAN',
+        cardMask: '4000***4242',
+        merchant: 'SAMPLE MERCHANT',
         country: 'AM',
         date: '2026-06-28',
         time: '10:15',
@@ -43,12 +43,12 @@ describe('PendingNotificationsDB', () => {
 
       expect(mockDb.executeQuery).toHaveBeenCalledWith(
         expect.stringContaining('INSERT INTO pending_notifications'),
-        expect.arrayContaining(['PURCHASE', 'expense', '3900.00', 'AMD', '4083***7027', 'NAREK MEHRABYAN']),
+        expect.arrayContaining(['PURCHASE', 'expense', '3900.00', 'AMD', '4000***4242', 'SAMPLE MERCHANT']),
       );
       expect(result).toMatchObject({
         kind: 'PURCHASE',
         amount: '3900.00',
-        cardMask: '4083***7027',
+        cardMask: '4000***4242',
         accountId: 5,
         categoryId: null,
       });
@@ -103,14 +103,14 @@ describe('PendingNotificationsDB', () => {
       mockDb.queryAll.mockResolvedValue([
         {
           id: 'p1', kind: 'PURCHASE', type: 'expense', amount: '3900.00', currency: 'AMD',
-          card_mask: '4083***7027', merchant: 'NAREK MEHRABYAN', country: 'AM',
+          card_mask: '4000***4242', merchant: 'SAMPLE MERCHANT', country: 'AM',
           date: '2026-06-28', time: '10:15', account_id: 5, category_id: null,
           package_name: 'am.bank', raw: 'raw', created_at: '2026-06-28T10:15:00.000Z',
         },
       ]);
       const list = await PendingNotificationsDB.getPendingNotifications();
       expect(list[0]).toMatchObject({
-        id: 'p1', cardMask: '4083***7027', merchant: 'NAREK MEHRABYAN', accountId: 5,
+        id: 'p1', cardMask: '4000***4242', merchant: 'SAMPLE MERCHANT', accountId: 5,
         categoryId: null, packageName: 'am.bank',
       });
     });

@@ -4,12 +4,12 @@
  * Ameria posts each card event as a single pipe-delimited "ARCA transaction"
  * line. Five kinds are recognized today:
  *
- *   PURCHASE                | 3,900.00 AMD  | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD
- *   E-POS PURCHASE          | 129.99 EUR    | 4083***7027, | Nike ES, ES         | 29.06.2026 15:14 | BALANCE: 27,608.20 AMD
- *   C2C                     | 19,200.00 AMD | 4083***7027, | TO: N. DORVANYAN | AMERIABANK API GATE, AM | 28.06.2026 16:23 | BALANCE: 106,819.97 AMD
- *   PRE-PURCHASE COMPLETION | 2,800.00 AMD  | 4083***7027, | YANDEX.GO, AM | 30.06.2026 13:51 | BALANCE: 19,095.20 AMD
- *   DEBIT ACCOUNT           | 7,500.00 AMD  | 4083***7027, | AMERIABANK API GATE, AM | 01.07.2026 12:02 | BALANCE: 104,320.20 AMD
- *   ATM CASH                | 200,000.00 AMD| 4083***7027, | ATM 401 REPUBLIC 67/1, AM | 01.07.2026 09:13 | BALANCE: 111,820.20 AMD
+ *   PURCHASE                | 3,900.00 AMD  | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD
+ *   E-POS PURCHASE          | 129.99 EUR    | 4000***4242, | Nike ES, ES         | 29.06.2026 15:14 | BALANCE: 12,345.60 AMD
+ *   C2C                     | 19,200.00 AMD | 4000***4242, | TO: J. SAMPLEMAN | AMERIABANK API GATE, AM | 28.06.2026 16:23 | BALANCE: 112,233.44 AMD
+ *   PRE-PURCHASE COMPLETION | 2,800.00 AMD  | 4000***4242, | YANDEX.GO, AM | 30.06.2026 13:51 | BALANCE: 10,500.20 AMD
+ *   DEBIT ACCOUNT           | 7,500.00 AMD  | 4000***4242, | AMERIABANK API GATE, AM | 01.07.2026 12:02 | BALANCE: 101,010.10 AMD
+ *   ATM CASH                | 200,000.00 AMD| 4000***4242, | ATM 100 EXAMPLES 10/1, AM | 01.07.2026 09:13 | BALANCE: 110,220.30 AMD
  *
  * DEBIT ACCOUNT is a direct debit routed through the bank's API gateway (its
  * merchant segment is the generic "AMERIABANK API GATE"). Like C2C, that generic
@@ -126,20 +126,20 @@ const KINDS_REQUIRING_CATEGORY = new Set(['C2C', 'DEBIT ACCOUNT']);
 export const kindRequiresCategory = (kind) =>
   KINDS_REQUIRING_CATEGORY.has(String(kind || '').toUpperCase());
 
-// "TO: N. DORVANYAN" — a leading recipient label on C2C transfer segments. The
+// "TO: J. SAMPLEMAN" — a leading recipient label on C2C transfer segments. The
 // descriptive part (the recipient) is what we keep as the merchant.
 const RECIPIENT_LABEL_RE = /^(?:TO|FROM)\s*:\s*/i;
 
-// "FROM: A. PETROSYAN" — the counterparty sent the money to this card, so the
+// "FROM: A. SAMPLESON" — the counterparty sent the money to this card, so the
 // C2C is incoming. Booking it with the kind's default type (expense) turned a
 // +5,000 AMD receipt into a -5,000 AMD charge.
 const INCOMING_LABEL_RE = /^FROM\s*:/i;
 
 // "3,900.00 AMD" — amount with optional thousands separators followed by a
-// 3-letter currency code, anchored so "BALANCE: 133,719.97 AMD" never matches.
+// 3-letter currency code, anchored so "BALANCE: 123,456.78 AMD" never matches.
 const AMOUNT_CURRENCY_RE = /^([\d.,]+)\s+([A-Z]{3})$/;
 
-// "4083***7027" — a masked card number (4 digits, asterisks, 4 digits).
+// "4000***4242" — a masked card number (4 digits, asterisks, 4 digits).
 const CARD_MASK_RE = /\d{2,6}\*{2,}\d{2,6}/;
 
 // "28.06.2026 10:15" — DD.MM.YYYY with an optional HH:MM time.
@@ -157,8 +157,8 @@ const TRAILING_COUNTRY_RE = /,\s*([A-Z]{2})\s*$/;
  *   type: 'expense'|'income', // operation type the kind maps to
  *   amount: string,           // normalized decimal string, e.g. '3900.00'
  *   currency: string,         // ISO code, e.g. 'AMD'
- *   cardMask: string|null,    // e.g. '4083***7027'
- *   merchant: string|null,    // e.g. 'NAREK MEHRABYAN'
+ *   cardMask: string|null,    // e.g. '4000***4242'
+ *   merchant: string|null,    // e.g. 'SAMPLE MERCHANT'
  *   country: string|null,     // ISO alpha-2, e.g. 'AM'
  *   date: string|null,        // 'YYYY-MM-DD'
  *   time: string|null,        // 'HH:MM'

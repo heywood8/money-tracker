@@ -66,13 +66,13 @@ const CATEGORIES = [
 
 const EXPENSE = {
   id: 'p1', kind: 'PURCHASE', type: 'expense', amount: '3900.00', currency: 'AMD',
-  cardMask: '4083***7027', merchant: 'SAS SUPERMARKET', date: '2026-06-28',
+  cardMask: '4000***4242', merchant: 'SAS SUPERMARKET', date: '2026-06-28',
   accountId: 1, categoryId: 'c1', packageName: 'am.bank',
 };
 
 const TRANSFER = {
   id: 'p2', kind: 'ATM CASH', type: 'transfer', amount: '50000.00', currency: 'AMD',
-  cardMask: '4083***7027', merchant: 'ATM YEREVAN', date: '2026-06-28',
+  cardMask: '4000***4242', merchant: 'ATM YEREVAN', date: '2026-06-28',
   accountId: 1, categoryId: null, packageName: 'am.bank',
 };
 
@@ -502,7 +502,7 @@ describe('NotificationBindingStack', () => {
     const meta = String(getByTestId('binding-card-meta').props.children);
     // The raw machine date must not reach the UI; the localized form + card mask do.
     expect(meta).not.toContain('2026-06-28');
-    expect(meta).toContain('4083***7027');
+    expect(meta).toContain('4000***4242');
   });
 
   it('caps the deck at MAX_DECK layers and sums the overflow in a "+N" badge', async () => {

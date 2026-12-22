@@ -75,7 +75,7 @@ describe('NotificationsContentPanel', () => {
       // Parses as a bank transaction (Ameria ARCA layout).
       {
         title: 'АРКА транзакции',
-        text: 'PURCHASE | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD',
+        text: 'PURCHASE | 3,900.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD',
         packageName: 'am.bank',
         postTime: 1718000000000,
       },
@@ -87,11 +87,11 @@ describe('NotificationsContentPanel', () => {
     );
     expect(getByText('New message')).toBeTruthy();
     // The shop, tidied out of ALL CAPS, and the signed amount.
-    expect(getByText('Narek Mehrabyan')).toBeTruthy();
+    expect(getByText('Sample Merchant')).toBeTruthy();
     // AMD is a whole-unit currency in Penny, so no fraction.
     expect(getByText('−֏3,900')).toBeTruthy();
     // The card, since no account is bound to it here.
-    expect(getByText(/•• 7027/)).toBeTruthy();
+    expect(getByText(/•• 4242/)).toBeTruthy();
     // The raw text stays folded until the row is tapped.
     expect(queryByText(/BALANCE/)).toBeNull();
   });
@@ -150,7 +150,7 @@ describe('NotificationsContentPanel', () => {
 
     const BANK = {
       title: 'АРКА транзакции',
-      text: 'PURCHASE | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15',
+      text: 'PURCHASE | 3,900.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15',
       packageName: 'am.bank',
       postTime: 1718000000000,
     };
@@ -160,7 +160,7 @@ describe('NotificationsContentPanel', () => {
         <NotificationFeedRow notification={BANK} colors={colors} t={t} accountName="Checking" />,
       );
       expect(getByText(/Checking/)).toBeTruthy();
-      expect(queryByText(/•• 7027/)).toBeNull();
+      expect(queryByText(/•• 4242/)).toBeNull();
     });
 
     it('says when the notification is waiting in the review queue', async () => {

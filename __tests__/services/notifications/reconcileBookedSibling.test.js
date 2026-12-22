@@ -65,7 +65,7 @@ const PKG = 'com.banqr.ameriabank';
 const AMD = { id: 9, currency: 'AMD', autoTxnRounding: null, autoTxnRoundingMode: null, hidden: false };
 const purchase = (merchant, time, postTime) => ({
   title: 'ARCA',
-  text: `PURCHASE | 1,000.00 AMD | 4083***7027, | ${merchant}, AM | 28.06.2026 ${time} | BALANCE: 90,000.00 AMD`,
+  text: `PURCHASE | 1,000.00 AMD | 4000***4242, | ${merchant}, AM | 28.06.2026 ${time} | BALANCE: 90,000.00 AMD`,
   packageName: PKG,
   postTime,
 });
@@ -96,7 +96,7 @@ beforeEach(() => {
     pending = pending.filter(p => p.id !== id);
   });
   PendingNotificationsDB.getPendingCount.mockImplementation(async () => pending.length);
-  AccountsDB.getAccountByCardMask.mockImplementation(async (mask) => (mask === '4083***7027' ? AMD : null));
+  AccountsDB.getAccountByCardMask.mockImplementation(async (mask) => (mask === '4000***4242' ? AMD : null));
   AccountsDB.getAllAccounts.mockResolvedValue([AMD]);
   AccountsDB.getAccountById.mockImplementation(async (id) => (id === AMD.id ? AMD : null));
   NotificationRulesDB.getMerchantRule.mockImplementation(async (merchant) => (

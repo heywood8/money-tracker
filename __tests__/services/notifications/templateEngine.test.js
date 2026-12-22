@@ -23,7 +23,7 @@ import {
 import { normalizeNotificationText } from '../../../app/services/notifications/valueFormat';
 
 const AMERIA_TEXT =
-  'PURCHASE | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD';
+  'PURCHASE | 3,900.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD';
 
 const TINKOFF = {
   title: 'МегаФон',
@@ -54,7 +54,7 @@ const build = (sample, marks, extra = {}) => {
 
 describe('templatePattern', () => {
   it('generalizes digit runs so a card number in an anchor is not baked in', () => {
-    expect(templatePattern('4083***7027,')).toBe('\\d+\\*\\*\\*\\d+,');
+    expect(templatePattern('4000***4242,')).toBe('\\d+\\*\\*\\*\\d+,');
   });
 
   it('collapses whitespace so one space and a newline both match', () => {
@@ -84,9 +84,9 @@ describe('refineSpan', () => {
   });
 
   it('keeps a multi-word payee but drops delimiters around it', () => {
-    const merchant = ' | NAREK MEHRABYAN, ';
+    const merchant = ' | SAMPLE MERCHANT, ';
     expect(refineSpan(merchant, { start: 0, end: merchant.length }, 'merchant').value)
-      .toBe('NAREK MEHRABYAN');
+      .toBe('SAMPLE MERCHANT');
   });
 
   it('returns null for a span with nothing usable in it', () => {
@@ -127,8 +127,8 @@ describe('deriveFieldRule', () => {
       'text',
     );
     const other = AMERIA_TEXT
-      .replace('4083***7027', '5555***1111')
-      .replace('NAREK MEHRABYAN, AM', 'GURMAN, AM');
+      .replace('4000***4242', '5555***1111')
+      .replace('SAMPLE MERCHANT, AM', 'GURMAN, AM');
     expect(extractField({ text: other }, rule).value).toBe('GURMAN, AM');
   });
 
@@ -208,8 +208,8 @@ describe('matchTemplate', () => {
       type: 'expense',
       amount: '3900.00',
       currency: 'AMD',
-      cardMask: '4083***7027',
-      merchant: 'NAREK MEHRABYAN',
+      cardMask: '4000***4242',
+      merchant: 'SAMPLE MERCHANT',
       date: '2026-06-28',
       time: '10:15',
       isTransfer: false,
@@ -221,7 +221,7 @@ describe('matchTemplate', () => {
 
   it('generalizes to another notification of the same shape', () => {
     const next = {
-      text: 'PURCHASE | 12 500.50 AMD | 4083***7027, | GURMAN, AM | 01.07.2026 09:13 | BALANCE: 1,219.47 AMD',
+      text: 'PURCHASE | 12 500.50 AMD | 4000***4242, | GURMAN, AM | 01.07.2026 09:13 | BALANCE: 1,111.11 AMD',
       packageName: 'com.example.bank',
     };
     expect(matchTemplate(template, next)).toMatchObject({
@@ -231,12 +231,12 @@ describe('matchTemplate', () => {
 
   it('never reads the balance as the amount', () => {
     const result = matchTemplate(template, sample);
-    expect(result.amount).not.toBe('133719.97');
+    expect(result.amount).not.toBe('123456.78');
   });
 
   it('declines a notification missing its trigger word', () => {
     expect(matchTemplate(template, {
-      text: 'REFUND | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15',
+      text: 'REFUND | 3,900.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15',
       packageName: 'com.example.bank',
     })).toBeNull();
   });
@@ -251,14 +251,14 @@ describe('matchTemplate', () => {
 
   it('declines when the amount is absent', () => {
     expect(matchTemplate(template, {
-      text: 'PURCHASE | no amount here | 4083***7027,',
+      text: 'PURCHASE | no amount here | 4000***4242,',
       packageName: 'com.example.bank',
     })).toBeNull();
   });
 
   it('declines a zero amount rather than booking a meaningless operation', () => {
     expect(matchTemplate(template, {
-      text: 'PURCHASE | 0.00 AMD | 4083***7027, | X, AM | 28.06.2026 10:15',
+      text: 'PURCHASE | 0.00 AMD | 4000***4242, | X, AM | 28.06.2026 10:15',
       packageName: 'com.example.bank',
     })).toBeNull();
   });
