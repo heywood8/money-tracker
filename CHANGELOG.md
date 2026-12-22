@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.12](https://github.com/heywood8/money-tracker/compare/penny-v0.333.11...penny-v0.333.12) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** translate error dialogs and tidy form, month and keypad motion ([#2013](https://github.com/heywood8/money-tracker/issues/2013)) ([20f2308](https://github.com/heywood8/money-tracker/commit/20f2308ad428ad8f88b96352209428c3d2892051))
+
 ## [0.333.11](https://github.com/heywood8/money-tracker/compare/penny-v0.333.10...penny-v0.333.11) (2026-12-22)
 
 
