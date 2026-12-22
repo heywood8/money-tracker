@@ -13,6 +13,7 @@ import MonthPickerSheet from '../components/budgets/MonthPickerSheet';
 import CurrencySheet from '../components/CurrencySheet';
 import PeriodHeader from '../components/PeriodHeader';
 import AddFAB from '../components/AddFAB';
+import TabBarFade from '../components/TabBarFade';
 import LoadingView from '../components/LoadingView';
 import { HORIZONTAL_PADDING, SPACING, scrollClearanceWithFab } from '../styles/designTokens';
 import { currentMonthKey, addMonths, formatMonthLabel } from '../utils/monthUtils';
@@ -306,6 +307,7 @@ const BudgetScreen = () => {
           contentContainerStyle={listContentStyle}
         />
       </Animated.View>
+      <TabBarFade />
       {monthHeader}
 
       <MonthPickerSheet

@@ -58,6 +58,7 @@ import { useDriveBackup } from '../contexts/DriveBackupContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
 import { TIMING_ENTER, TIMING_EXIT, DURATION_ENTER, DURATION_EXIT, SPRING_SETTLE, recommitSharedValue } from '../utils/motion';
 import AddFAB, { FAB_BOTTOM_OFFSET } from '../components/AddFAB';
+import TabBarFade from '../components/TabBarFade';
 
 // Note: dynamic createStyles removed to keep linting stable.
 
@@ -2291,6 +2292,8 @@ const OperationsScreen = () => {
         firstRun={ledgerEmpty}
         onAddFirstOperation={welcomeButtonVisible ? handleAddFirstOperation : undefined}
       />
+
+      <TabBarFade />
 
       {/* Floating undo snackbar — pinned above the tab bar, OUTSIDE the list, so
           virtualization / removeClippedSubviews can't clip it (see UndoSnackbar

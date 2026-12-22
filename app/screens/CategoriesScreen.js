@@ -21,6 +21,7 @@ import { TOP_CONTENT_SPACING, SPACING, BORDER_RADIUS, FONT_SIZE, Z_INDEX } from 
 import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
 import { motionDuration } from '../utils/reducedMotion';
 import AddFAB from '../components/AddFAB';
+import TabBarFade from '../components/TabBarFade';
 import EmptyState from '../components/EmptyState';
 import LoadingView from '../components/LoadingView';
 import { useLocalization } from '../contexts/LocalizationContext';
@@ -418,6 +419,8 @@ const CategoriesScreen = ({ onBackStateChange }) => {
           windowSize={10}
           removeClippedSubviews={true}
         />
+
+        <TabBarFade />
 
         <AddFAB
           testID="categories-add-fab"

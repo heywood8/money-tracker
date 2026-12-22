@@ -1952,7 +1952,7 @@ describe('AccountsScreen — tab bar while the form is open', () => {
   const renderInSlot = async (slotKey, props = {}) => {
     const AccountsScreen = require('../../app/screens/AccountsScreen').default;
     const release = jest.fn();
-    const control = { requestHide: jest.fn(() => release) };
+    const control = { requestHide: jest.fn(() => release), claimFade: jest.fn(() => jest.fn()) };
     const utils = await render(
       <TabBarControlProvider value={control}>
         <TabSlotProvider value={slotKey}>
@@ -1962,6 +1962,14 @@ describe('AccountsScreen — tab bar while the form is open', () => {
     );
     return { ...utils, requestHide: control.requestHide, release };
   };
+
+  it('draws the bar\'s fade under the add button', async () => {
+    const { getAllByTestId } = await renderInSlot('Accounts');
+
+    // Matches come in document order, which is the draw order.
+    const drawn = getAllByTestId(/^(tab-gradient-Accounts|accounts-add-fab)$/).map((node) => node.props.testID);
+    expect(drawn).toEqual(['tab-gradient-Accounts', 'accounts-add-fab']);
+  });
 
   it('hides the bar of its own tab and drops the add button while the form is open', async () => {
     const { getByTestId, queryByTestId, requestHide } = await renderInSlot('Accounts');

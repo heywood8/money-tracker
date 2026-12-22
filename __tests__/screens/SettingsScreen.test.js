@@ -380,6 +380,20 @@ describe('SettingsScreen', () => {
       expect(mockSetSubPanelActive).toHaveBeenCalledWith(true);
     });
 
+    // The embedded screen takes the page's own fade away for its own, which
+    // slides in with it; the list it slides over keeps one meanwhile.
+    it('keeps the bar fade over the list under the accounts subpanel only', async () => {
+      const { TabSlotProvider } = require('../../app/contexts/TabBarContext');
+      const { getByTestId, queryByTestId } = await render(
+        <TabSlotProvider value="Settings"><SettingsScreen setSubPanelActive={jest.fn()} /></TabSlotProvider>,
+      );
+      expect(queryByTestId('tab-gradient-Settings')).toBeNull();
+
+      await fireEvent.press(getByTestId('settings-accounts-row'));
+
+      expect(getByTestId('tab-gradient-Settings')).toBeTruthy();
+    });
+
     it('back navigation drills into the embedded accounts screen before closing the panel', async () => {
       const { getByTestId } = await render(
         <SettingsScreen setSubPanelActive={mockSetSubPanelActive} />,

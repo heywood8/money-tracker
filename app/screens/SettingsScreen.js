@@ -12,6 +12,7 @@ import Animated from 'react-native-reanimated';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useSwipeDismiss } from '../hooks/useSwipeDismiss';
 import useSettingsPanelStack from '../hooks/useSettingsPanelStack';
+import TabBarFade from '../components/TabBarFade';
 import SettingsList from '../components/settings/SettingsList';
 import LanguagePanel from '../components/settings/LanguagePanel';
 import AppearancePanel from '../components/settings/AppearancePanel';
@@ -461,6 +462,9 @@ export default function SettingsScreen({ setSubPanelActive }) {
       onLayout={handleContainerLayout}
     >
       <SettingsList onOpenPanel={openSubPanel} />
+      {/* These two place the bar's fade themselves, under their add button, which
+          takes the page's own away: the list needs one while they slide over it. */}
+      {(activeSubPanel === 'accounts' || activeSubPanel === 'categories') && <TabBarFade />}
       {subPanelOverlay}
     </View>
   );
