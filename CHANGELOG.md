@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.10](https://github.com/heywood8/money-tracker/compare/penny-v0.333.9...penny-v0.333.10) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** ask before closing a form with unsaved changes ([#2010](https://github.com/heywood8/money-tracker/issues/2010)) ([1a32b96](https://github.com/heywood8/money-tracker/commit/1a32b96b89d8d957785c4c0c26dd875177e4ccb4))
+
 ## [0.333.9](https://github.com/heywood8/money-tracker/compare/penny-v0.333.8...penny-v0.333.9) (2026-12-22)
 
 
