@@ -1,5 +1,5 @@
-import { foldSliceTail } from '../../app/utils/chartSlices';
-import { MAX_CATEGORY_SLICES, otherSliceColor } from '../../app/styles/chartPalette';
+import { foldSliceTail, separateSliceColors } from '../../app/utils/chartSlices';
+import { categoricalPalette, MAX_CATEGORY_SLICES, otherSliceColor } from '../../app/styles/chartPalette';
 
 const colors = { surface: '#ffffff', text: '#111111' };
 
@@ -51,5 +51,30 @@ describe('foldSliceTail', () => {
     const data = makeSlices(MAX_CATEGORY_SLICES + 2);
     const result = foldSliceTail(data, colors, 'Other');
     expect(result.slice(0, MAX_CATEGORY_SLICES - 1)).toEqual(data.slice(0, MAX_CATEGORY_SLICES - 1));
+  });
+});
+
+describe('separateSliceColors', () => {
+  it('recolours the smaller of two categories that share a colour', () => {
+    const [blue, orange] = categoricalPalette(colors);
+    const result = separateSliceColors([
+      { name: 'Travel', amount: 300, color: blue },
+      { name: 'Food', amount: 200, color: orange },
+      { name: 'Fun', amount: 10, color: blue },
+    ], colors);
+
+    expect(result[0].color).toBe(blue);
+    expect(result[1].color).toBe(orange);
+    expect(new Set(result.map(item => item.color)).size).toBe(3);
+  });
+
+  it('gives a full chart eight different colours', () => {
+    const result = separateSliceColors(foldSliceTail(makeSlices(20), colors, 'Other'), colors);
+    expect(new Set(result.map(item => item.color)).size).toBe(MAX_CATEGORY_SLICES);
+  });
+
+  it('leaves colours that do not clash alone', () => {
+    const data = categoricalPalette(colors).map((color, i) => ({ name: `C${i}`, amount: 8 - i, color }));
+    expect(separateSliceColors(data, colors)).toEqual(data);
   });
 });

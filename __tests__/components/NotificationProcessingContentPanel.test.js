@@ -59,14 +59,14 @@ jest.mock('../../app/services/notifications/notificationFilters', () => ({
 
 const PENDING = {
   id: 'p1', kind: 'PURCHASE', type: 'expense', amount: '3900.00', currency: 'AMD',
-  cardMask: '4083***7027', merchant: 'NAREK MEHRABYAN', date: '2026-06-28',
+  cardMask: '4000***4242', merchant: 'SAMPLE MERCHANT', date: '2026-06-28',
   accountId: null, categoryId: null, packageName: 'am.bank',
 };
 
 // A raw notification whose text parses as a bank transaction.
 const BANK_RAW = {
   title: 'АРКА транзакции',
-  text: 'PURCHASE | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD',
+  text: 'PURCHASE | 3,900.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD',
   packageName: 'am.bank',
   postTime: 1718000000000,
 };
@@ -136,7 +136,7 @@ describe('NotificationProcessingContentPanel', () => {
     const { getByTestId } = await render(<NotificationProcessingContentPanel />);
     await waitFor(() => expect(getByTestId('feed-row-am.bank')).toBeTruthy());
     // No account carries this card here: the row falls back to its last four.
-    expect(within(getByTestId('feed-row-am.bank')).getByText(/•• 7027/)).toBeTruthy();
+    expect(within(getByTestId('feed-row-am.bank')).getByText(/•• 4242/)).toBeTruthy();
   });
 
   it('shows the review empty state when nothing is pending', async () => {
@@ -157,12 +157,12 @@ describe('NotificationProcessingContentPanel', () => {
     // Account pre-filled, but a C2C transfer must also have a category.
     const C2C_PENDING = {
       id: 'p2', kind: 'C2C', type: 'expense', amount: '19200.00', currency: 'AMD',
-      cardMask: '4083***7027', merchant: 'N. DORVANYAN', date: '2026-06-28',
+      cardMask: '4000***4242', merchant: 'J. SAMPLEMAN', date: '2026-06-28',
       accountId: 1, categoryId: null, packageName: 'am.bank',
     };
     PendingNotificationsDB.getPendingNotifications.mockResolvedValue([C2C_PENDING]);
     const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
-    await waitFor(() => expect(getByText('N. DORVANYAN')).toBeTruthy());
+    await waitFor(() => expect(getByText('J. SAMPLEMAN')).toBeTruthy());
 
     await fireEvent.press(getByText('save'));
     expect(pipeline.resolvePendingNotification).not.toHaveBeenCalled();
@@ -301,7 +301,7 @@ describe('NotificationProcessingContentPanel', () => {
     it('has no secondary-label field on a transfer card', async () => {
       const ATM_PENDING = {
         id: 'p9', kind: 'ATM CASH', type: 'transfer', amount: '50000.00', currency: 'AMD',
-        cardMask: '4083***7027', merchant: 'ATM YEREVAN', date: '2026-06-28',
+        cardMask: '4000***4242', merchant: 'ATM YEREVAN', date: '2026-06-28',
         accountId: 1, categoryId: null, packageName: 'am.bank',
       };
       PendingNotificationsDB.getPendingNotifications.mockResolvedValue([ATM_PENDING]);
@@ -368,7 +368,7 @@ describe('NotificationProcessingContentPanel', () => {
     await waitFor(() => expect(getByText('New message')).toBeTruthy());
     // The bank row shows the shop and the amount; the chat row its own text.
     const bankRow = getByTestId('feed-row-am.bank');
-    expect(within(bankRow).getByText('Narek Mehrabyan')).toBeTruthy();
+    expect(within(bankRow).getByText('Sample Merchant')).toBeTruthy();
     expect(within(bankRow).getByText('−֏3,900')).toBeTruthy();
     expect(within(getByTestId('feed-row-com.chat')).queryByText(/֏/)).toBeNull();
   });
@@ -445,14 +445,14 @@ describe('NotificationProcessingContentPanel', () => {
   describe('ATM cash transfer review', () => {
     const ATM_PENDING = {
       id: 'pt1', kind: 'ATM CASH', type: 'transfer', amount: '200000.00', currency: 'AMD',
-      cardMask: '4083***7027', merchant: 'ATM 401 REPUBLIC 67/1', date: '2026-07-01',
+      cardMask: '4000***4242', merchant: 'ATM 100 EXAMPLES 10/1', date: '2026-07-01',
       accountId: 1, categoryId: null, packageName: 'am.bank',
     };
 
     it('shows a target-account picker instead of a category grid for a transfer', async () => {
       PendingNotificationsDB.getPendingNotifications.mockResolvedValue([ATM_PENDING]);
       const { getByText, queryByTestId, getByTestId } = await render(<NotificationProcessingContentPanel />);
-      await waitFor(() => expect(getByText('ATM 401 REPUBLIC 67/1')).toBeTruthy());
+      await waitFor(() => expect(getByText('ATM 100 EXAMPLES 10/1')).toBeTruthy());
       // The "To account" field is present and the category grid is not.
       expect(getByText('BANK_NOTIFICATIONS_TRANSFER_TO *')).toBeTruthy();
       expect(queryByTestId('category-grid-c1')).toBeNull();
@@ -463,7 +463,7 @@ describe('NotificationProcessingContentPanel', () => {
       pipeline.resolveAtmTargetAccount.mockResolvedValue(null);
       PendingNotificationsDB.getPendingNotifications.mockResolvedValue([ATM_PENDING]);
       const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
-      await waitFor(() => expect(getByText('ATM 401 REPUBLIC 67/1')).toBeTruthy());
+      await waitFor(() => expect(getByText('ATM 100 EXAMPLES 10/1')).toBeTruthy());
 
       await fireEvent.press(getByText('save'));
       expect(pipeline.resolvePendingNotification).not.toHaveBeenCalled();
@@ -475,7 +475,7 @@ describe('NotificationProcessingContentPanel', () => {
       pipeline.resolveAtmTargetAccount.mockResolvedValue({ id: 2, currency: 'AMD' });
       PendingNotificationsDB.getPendingNotifications.mockResolvedValue([ATM_PENDING]);
       const { getByText, getByTestId } = await render(<NotificationProcessingContentPanel />);
-      await waitFor(() => expect(getByText('ATM 401 REPUBLIC 67/1')).toBeTruthy());
+      await waitFor(() => expect(getByText('ATM 100 EXAMPLES 10/1')).toBeTruthy());
 
       fireEvent.press(getByText('save'));
       await waitFor(() =>

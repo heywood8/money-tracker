@@ -174,7 +174,7 @@ describe('Tinkoff notification parser', () => {
     // The newer T-Bank template: no merchant title, and the available balance
     // ("Доступно") trails the transaction on the same line after ". ".
     const TINKOFF_TOPUP = {
-      text: 'Пополнение на 242 787,85 ₽, счет RUB. Доступно 281 787,85 ₽',
+      text: 'Пополнение на 123 456,85 ₽, счет RUB. Доступно 162 456,85 ₽',
       packageName: 'com.idamob.tinkoff.android',
       postTime: 1782000900000,
     };
@@ -194,13 +194,13 @@ describe('Tinkoff notification parser', () => {
     });
 
     it('extracts the transaction amount, stripping the space grouping', () => {
-      expect(result.amount).toBe('242787.85');
+      expect(result.amount).toBe('123456.85');
     });
 
     it('never reads the "Доступно" available-balance amount', () => {
-      expect(result.amount).not.toBe('281787.85');
+      expect(result.amount).not.toBe('162456.85');
       const { raw, ...structured } = result;
-      expect(JSON.stringify(structured)).not.toContain('281787');
+      expect(JSON.stringify(structured)).not.toContain('162456');
     });
 
     it('extracts the account currency from "счет RUB"', () => {
@@ -336,7 +336,7 @@ describe('Tinkoff notification parser', () => {
       // Ameria text has no Cyrillic kind, so the Tinkoff parser returns null and
       // the Ameria parser handles it — the result must be the Ameria PURCHASE.
       const result = parseBankNotification({
-        text: 'PURCHASE | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD',
+        text: 'PURCHASE | 3,900.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD',
         packageName: 'com.banqr.ameriabank',
       });
       expect(result.kind).toBe('PURCHASE');

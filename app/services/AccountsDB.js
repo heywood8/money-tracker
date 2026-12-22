@@ -109,10 +109,10 @@ export const createAccount = async (account) => {
  * `card_mask`), so every account's list is scanned. Matching prefers an exact
  * literal within a list (fast, precise) and falls back to the card's last four
  * digits — the only stable identity a bank exposes — so a notification's short
- * mask ("*5285") still resolves an account storing a full one ("4083***5285").
+ * mask ("*4343") still resolves an account storing a full one ("4000***4343").
  * Lowest id wins if two accounts ever claim the same card.
  *
- * @param {string} cardMask - e.g. "4083***7027" or "*7027"
+ * @param {string} cardMask - e.g. "4000***4242" or "*4242"
  * @returns {Promise<Object|null>}
  */
 export const getAccountByCardMask = async (cardMask) => {

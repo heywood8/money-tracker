@@ -17,8 +17,8 @@ const descriptor = {
   type: 'expense',
   amount: '3900.00',
   currency: 'AMD',
-  cardMask: '4083***7027',
-  merchant: 'NAREK MEHRABYAN',
+  cardMask: '4000***4242',
+  merchant: 'SAMPLE MERCHANT',
   packageName: 'am.bank',
 };
 
@@ -133,7 +133,7 @@ describe('resolveNotification', () => {
     it('uses the learned merchant rule', async () => {
       NotificationRulesDB.getMerchantRule.mockResolvedValue({ categoryId: 'cat-food' });
       expect(await resolver.resolveCategoryId(descriptor)).toBe('cat-food');
-      expect(NotificationRulesDB.getMerchantRule).toHaveBeenCalledWith('NAREK MEHRABYAN', 'am.bank');
+      expect(NotificationRulesDB.getMerchantRule).toHaveBeenCalledWith('SAMPLE MERCHANT', 'am.bank');
     });
 
     it('returns null without a merchant', async () => {
@@ -157,7 +157,7 @@ describe('resolveNotification', () => {
     it('returns the learned label override for the merchant', async () => {
       NotificationRulesDB.getMerchantRule.mockResolvedValue({ labelOverride: 'Ecosense' });
       expect(await resolver.resolveLabelOverride(descriptor)).toBe('Ecosense');
-      expect(NotificationRulesDB.getMerchantRule).toHaveBeenCalledWith('NAREK MEHRABYAN', 'am.bank');
+      expect(NotificationRulesDB.getMerchantRule).toHaveBeenCalledWith('SAMPLE MERCHANT', 'am.bank');
     });
 
     it('returns null without a merchant', async () => {

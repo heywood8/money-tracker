@@ -260,7 +260,7 @@ export default function BudgetLineGroupModal({
                 <Text style={[styles.buttonText, { color: colors.text }]}>{t('cancel')}</Text>
               </Pressable>
               <Pressable
-                style={[styles.button, { backgroundColor: colors.primary }, saving && styles.buttonDisabled]}
+                style={[styles.button, { backgroundColor: colors.primaryFill }, saving && styles.buttonDisabled]}
                 onPress={handleSave}
                 disabled={saving}
                 accessibilityRole="button"
@@ -268,7 +268,7 @@ export default function BudgetLineGroupModal({
                 accessibilityState={{ disabled: saving, busy: saving }}
                 testID="plan-group-save"
               >
-                <Text style={[styles.buttonText, { color: colors.text }]}>{t('save')}</Text>
+                <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>{t('save')}</Text>
               </Pressable>
             </View>
           </Pressable>

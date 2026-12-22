@@ -126,6 +126,31 @@ const COMPACT_UNITS = [
   { suffix: 'K', divisor: 1e3 },
 ];
 
+// "1.24M" is "1,24M" in Russian, German and most of the app's languages. Cached:
+// a budget screen formats dozens of these per render and Intl is slow on Hermes.
+const decimalSeparators = {};
+const decimalSeparator = (language) => {
+  if (!language) return '.';
+  if (!decimalSeparators[language]) {
+    try {
+      decimalSeparators[language] = (1.5).toLocaleString(language).replace(/\d/g, '') || '.';
+    } catch {
+      decimalSeparators[language] = '.';
+    }
+  }
+  return decimalSeparators[language];
+};
+
+/**
+ * Swap the dot in an already formatted short figure ("1.5M") for the language's
+ * own decimal separator, so chart ticks agree with the totals beside them.
+ *
+ * @param {string} text
+ * @param {string} [language] - App language code; omitted leaves the dot
+ * @returns {string}
+ */
+export const localizeDecimalPoint = (text, language) => text.replace('.', decimalSeparator(language));
+
 /**
  * Format an amount as a short magnitude for AGGREGATE figures — summary strips,
  * headers, totals — where space is tight and the minor units carry no decision
@@ -140,9 +165,10 @@ const COMPACT_UNITS = [
  * (a fixed 1 decimal would render 1.6K next to 986.5K, which don't align).
  *
  * @param {Decimal|string|number} amount - Amount to format
+ * @param {string} [language] - The app's language, for the decimal separator
  * @returns {string} Compact representation, with a leading '-' for negatives
  */
-export const formatCompact = (amount) => {
+export const formatCompact = (amount, language) => {
   const decimal = toDecimal(amount);
   const sign = decimal.isNegative() ? '-' : '';
   const magnitude = decimal.abs();
@@ -169,7 +195,7 @@ export const formatCompact = (amount) => {
     // on the decimal point: a bare integer (12000B, past the largest unit) must
     // keep its zeros.
     const text = scaled.toFixed(decimals).replace(/\.(\d*?)0+$/, (_, keep) => (keep ? `.${keep}` : ''));
-    return `${sign}${text}${suffix}`;
+    return `${sign}${localizeDecimalPoint(text, language)}${suffix}`;
   }
 
   return `${sign}${magnitude.toFixed(0)}`;
@@ -221,7 +247,7 @@ export const formatMoney = (amount, currencyCode = 'USD', options = {}) => {
   // is no magnitude to shorten, and rounding "500.50" to "501" would drop the
   // minor units from a figure that still has room for them.
   if (compact && magnitude.gte(COMPACT_UNITS[COMPACT_UNITS.length - 1].divisor)) {
-    return `${sign}${prefix}${formatCompact(magnitude)}`;
+    return `${sign}${prefix}${formatCompact(magnitude, language)}`;
   }
 
   const fixed = magnitude.toFixed(decimals);

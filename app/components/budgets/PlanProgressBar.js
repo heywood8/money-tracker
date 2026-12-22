@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
+import { PixelRatio, View, StyleSheet } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import PropTypes from 'prop-types';
 import { BORDER_RADIUS } from '../../styles/designTokens';
@@ -172,7 +172,15 @@ export default PlanProgressBar;
  *
  * Sized for the longest realistic pair ("124M / 124M").
  */
-export const PAIR_COLUMN_WIDTH = 96;
+const PAIR_COLUMN_WIDTH = 96;
+
+/** The pair's text and its column stop growing together, so the text always fits. */
+export const PAIR_MAX_FONT_SCALE = 1.6;
+
+/** The column's width at the current system font size, so a large font does not cut the target. */
+export const pairColumnWidth = () => (
+  PAIR_COLUMN_WIDTH * Math.min(PAIR_MAX_FONT_SCALE, Math.max(1, PixelRatio.getFontScale()))
+);
 
 const styles = StyleSheet.create({
   overFill: {

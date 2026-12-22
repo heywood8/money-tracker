@@ -167,9 +167,9 @@ describe('services/sentry', () => {
     // description, a merchant or an account name.
     it('scrubs money and free-text fields of a logged object, whatever their size', () => {
       const { mod } = loadWith({ dsn: DSN });
-      const line = 'adjust: {"accountId":7,"newBalance":"950","description":"Rent to John Smith","amount":12,"accountName":"Main card","card_mask":"4083***7027","merchant":"YANDEX.GO"}';
+      const line = 'adjust: {"accountId":7,"newBalance":"950","description":"Rent to John Smith","amount":12,"accountName":"Main card","card_mask":"4000***4242","merchant":"YANDEX.GO"}';
       const out = mod.redactText(line);
-      expect(out).not.toMatch(/950|John|Main card|4083|YANDEX/);
+      expect(out).not.toMatch(/950|John|Main card|4000|YANDEX/);
       expect(out).toContain('"newBalance":"[redacted]"');
       expect(out).toContain('"description":"[redacted]"');
       expect(out).toContain('"amount":"[redacted]"');

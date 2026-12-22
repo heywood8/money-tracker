@@ -19,7 +19,7 @@
  *
  * Anchors are templated rather than literal: every run of digits inside one
  * becomes `\d+`. Without that, marking the payee in
- * "PURCHASE | 3,900.00 AMD | 4083***7027, | GURMAN" would bake that exact card
+ * "PURCHASE | 3,900.00 AMD | 4000***4242, | GURMAN" would bake that exact card
  * number into the anchor and the template would match nothing else.
  *
  * ## Why the anchors are grown, not guessed
@@ -121,7 +121,7 @@ const MERCHANT_PATTERN_OPEN = String.raw`[^\n|]+`;
  * The regex source matching a field's *value*.
  *
  * Amount, currency and time have fixed shapes. Card masks and dates are far too
- * varied across banks to pin down generically ("4083***7027", "•• 5678",
+ * varied across banks to pin down generically ("4000***4242", "•• 5678",
  * "28.06.2026", "2026-06-28"), so their pattern is derived from the shape of the
  * value the user actually marked — digits generalized, punctuation kept exact.
  *
@@ -142,7 +142,7 @@ const valuePattern = (rule, bounded) => {
   case 'card':
   case 'date':
   default:
-    // Shape of the marked sample: "4083***7027" -> \d+\*\*\*\d+.
+    // Shape of the marked sample: "4000***4242" -> \d+\*\*\*\d+.
     return templatePattern(rule.value || '') || String.raw`\S+`;
   }
 };

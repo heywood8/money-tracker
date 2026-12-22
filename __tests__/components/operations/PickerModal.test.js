@@ -8,7 +8,7 @@ import PickerModal from '../../../app/components/operations/PickerModal';
 
 // Mock Currency service
 jest.mock('../../../app/services/currency', () => ({
-  formatAmount: (amount, currency) => amount.toFixed(2),
+  formatMoney: (amount, currency) => `${{ USD: '$', EUR: '€', GBP: '£' }[currency] ?? currency ?? ''}${amount.toFixed(2)}`,
 }));
 
 // Mock currencies.json

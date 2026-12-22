@@ -18,7 +18,7 @@ transaction" template as the reference:
 
 ```
 title: АРКА транзакции
-text:  PURCHASE | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD
+text:  PURCHASE | 3,900.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD
 ```
 
 | Template field    | Example          | Becomes                                  |
@@ -26,11 +26,11 @@ text:  PURCHASE | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026
 | kind              | `PURCHASE`       | operation `type: 'expense'`              |
 | amount            | `3,900.00`       | `amount: '3900.00'`                      |
 | currency          | `AMD`            | used to validate/match the account       |
-| card mask         | `4083***7027`    | bound to an **account**                  |
-| merchant          | `NAREK MEHRABYAN`| bound to a **category**                  |
+| card mask         | `4000***4242`    | bound to an **account**                  |
+| merchant          | `SAMPLE MERCHANT`| bound to a **category**                  |
 | country           | `AM`             | kept as context (label / future use)     |
 | date + time       | `28.06.2026 10:15`| `date: '2026-06-28'`                     |
-| balance           | `133,719.97 AMD` | **ignored**                              |
+| balance           | `123,456.78 AMD` | **ignored**                              |
 
 ### Client-to-client transfers (`C2C`)
 
@@ -38,13 +38,13 @@ The same Ameria template also emits **C2C** notifications for transfers to
 another person:
 
 ```
-text: C2C | 19,200.00 AMD | 4083***7027, | TO: N. DORVANYAN | AMERIABANK API GATE, AM | 28.06.2026 16:23 | BALANCE: 106,819.97 AMD
+text: C2C | 19,200.00 AMD | 4000***4242, | TO: J. SAMPLEMAN | AMERIABANK API GATE, AM | 28.06.2026 16:23 | BALANCE: 112,233.44 AMD
 ```
 
 C2C parses exactly like `PURCHASE` (also an `expense`), with two differences:
 
 - The recipient segment carries a `TO:` / `FROM:` label, which is stripped so the
-  counterparty name (`N. DORVANYAN`) becomes the `merchant`/description.
+  counterparty name (`J. SAMPLEMAN`) becomes the `merchant`/description.
 - **The category is never inferred and never learned.** A transfer to a friend
   can be for many different reasons (a loan, splitting a bill, a gift), so a
   single learned `merchant → category` rule would be wrong as often as right.
@@ -57,7 +57,7 @@ C2C parses exactly like `PURCHASE` (also an `expense`), with two differences:
 Ameria also emits an **ATM CASH** notification when the user withdraws cash:
 
 ```
-text: ATM CASH | 200,000.00 AMD | 4083***7027, | ATM 401 REPUBLIC 67/1, AM | 01.07.2026 09:13 | BALANCE: 111,820.20 AMD
+text: ATM CASH | 200,000.00 AMD | 4000***4242, | ATM 100 EXAMPLES 10/1, AM | 01.07.2026 09:13 | BALANCE: 110,220.30 AMD
 ```
 
 A withdrawal does not reduce net worth — the money moves from the card account
@@ -67,7 +67,7 @@ category:
 
 - The parser maps `ATM CASH` to `type: 'transfer'` and flags the descriptor with
   `isTransfer: true` (see `TRANSFER_KINDS` / `kindIsTransfer` in
-  `bankParsers/ameriabank.js`). The ATM location (`ATM 401 REPUBLIC 67/1`) becomes
+  `bankParsers/ameriabank.js`). The ATM location (`ATM 100 EXAMPLES 10/1`) becomes
   the operation's description.
 - The destination is the account bound in the `BANK_NOTIFICATIONS_ATM_ACCOUNT`
   preference. **Bound on first sight:** the first ATM withdrawal lands in the
@@ -105,11 +105,11 @@ A second, newer template carries no merchant title and puts an *available*
 balance (`Доступно`) on the same line as the transaction, separated by `. `:
 
 ```
-text:  Пополнение на 242 787,85 ₽, счет RUB. Доступно 281 787,85 ₽
+text:  Пополнение на 123 456,85 ₽, счет RUB. Доступно 162 456,85 ₽
 ```
 
-Here `Пополнение` maps to `income`, `amount` is `242787.85`, `currency` is `RUB`,
-and the `Доступно 281 787,85 ₽` balance segment is stripped and ignored just like
+Here `Пополнение` maps to `income`, `amount` is `123456.85`, `currency` is `RUB`,
+and the `Доступно 162 456,85 ₽` balance segment is stripped and ignored just like
 `Баланс`.
 
 The parser lives in `app/services/notifications/bankParsers/tinkoff.js` and is
@@ -328,8 +328,8 @@ Each parser exposes a pure function:
   type: 'expense',
   amount: '3900.00',   // normalized decimal string, grouping separators stripped
   currency: 'AMD',
-  cardMask: '4083***7027',
-  merchant: 'NAREK MEHRABYAN',
+  cardMask: '4000***4242',
+  merchant: 'SAMPLE MERCHANT',
   country: 'AM',
   date: '2026-06-28',  // ISO, converted from DD.MM.YYYY
   time: '10:15',

@@ -84,7 +84,7 @@ export default function ImportPanel({
   bottomInset,
 }) {
   const { colors } = useThemeColors();
-  const { t } = useLocalization();
+  const { t, language } = useLocalization();
   const { showDialog } = useDialog();
   const { startImport, cancelImport, completeImport, getCancelToken } = useImportProgress();
 
@@ -326,7 +326,7 @@ export default function ImportPanel({
         <Ionicons name="warning-outline" size={48} color={colors.destructive} style={styles.confirmWarningIcon} />
         {selectedBackup && (
           <Text style={[styles.confirmText, { color: colors.mutedText }]}>
-            {formatBackupLabel(selectedBackup.filename, t)}
+            {formatBackupLabel(selectedBackup.filename, t, language)}
           </Text>
         )}
         <Text style={[styles.confirmText, { color: colors.text }]}>

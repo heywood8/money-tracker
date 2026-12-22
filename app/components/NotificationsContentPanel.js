@@ -81,12 +81,12 @@ const renderHighlighted = (value, ranges, type, colors) => {
 
 // Renders the "date · time" label for a notification's post time. Mirrors the
 // update panel's timestamp treatment so the two subpanels read alike.
-const formatPostTime = (postTime) => {
+const formatPostTime = (postTime, language) => {
   if (!postTime) return null;
   const parsed = new Date(postTime);
   if (Number.isNaN(parsed.getTime())) return null;
-  const datePart = parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  const timePart = parsed.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  const datePart = parsed.toLocaleDateString(language || undefined, { month: 'short', day: 'numeric' });
+  const timePart = parsed.toLocaleTimeString(language || undefined, { hour: '2-digit', minute: '2-digit' });
   return `${datePart} · ${timePart}`;
 };
 
@@ -300,7 +300,7 @@ export function NotificationFeedRow({
               </Text>
             ) : null}
             <Text style={[styles.rawMeta, { color: colors.mutedText }]} numberOfLines={1}>
-              {[packageName, formatPostTime(postTime)].filter(Boolean).join(' · ')}
+              {[packageName, formatPostTime(postTime, language)].filter(Boolean).join(' · ')}
             </Text>
           </View>
 

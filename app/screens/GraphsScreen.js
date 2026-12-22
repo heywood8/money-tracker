@@ -10,8 +10,7 @@ import { useCategories } from '../contexts/CategoriesContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
 import { BORDER_RADIUS, FONT_SIZE, SPACING, TAB_BAR_CLEARANCE, TOP_CONTENT_SPACING } from '../styles/designTokens';
 import { getUnconvertibleCurrencies } from '../services/OperationsDB';
-import { formatAmount } from '../services/currency';
-import currenciesJson from '../../assets/currencies.json';
+import { formatMoney } from '../services/currency';
 import EmptyState from '../components/EmptyState';
 import MonthPickerSheet from '../components/budgets/MonthPickerSheet';
 import PeriodHeader from '../components/PeriodHeader';
@@ -62,15 +61,14 @@ const PERIOD_TRANSITION_DURATION = 280;
  *
  * @param {{ id: *, name: string, balance: string, currency: string }} account
  * @param {boolean} hideBalances
+ * @param {string} [language] the app's language, for digit grouping
  * @returns {{ label: string, value: *, subLabel: string }}
  */
-export const accountPickerItem = (account, hideBalances) => {
-  const currencyInfo = currenciesJson[account.currency];
-  const symbol = currencyInfo ? currencyInfo.symbol : account.currency;
+export const accountPickerItem = (account, hideBalances, language) => {
   return {
     label: account.name,
     value: account.id,
-    subLabel: hideBalances ? account.currency : `${symbol}${formatAmount(account.balance, account.currency)}`,
+    subLabel: hideBalances ? account.currency : formatMoney(account.balance, account.currency, { language }),
   };
 };
 
@@ -338,7 +336,7 @@ const GraphsScreen = () => {
   const accountItems = useMemo(() => {
     const items = accounts
       .filter(acc => !acc.hidden)
-      .map(acc => accountPickerItem(acc, hideBalances));
+      .map(acc => accountPickerItem(acc, hideBalances, language));
     // First in the list, above the individual accounts: everything at once, as a
     // single line in the display currency.
     if (netWorthAvailable) {
@@ -349,7 +347,7 @@ const GraphsScreen = () => {
       });
     }
     return items;
-  }, [accounts, netWorthAvailable, selectedCurrency, t, hideBalances]);
+  }, [accounts, netWorthAvailable, selectedCurrency, t, hideBalances, language]);
 
   // Human-readable name of the selected period, the header's title.
   const selectedPeriodLabel = useMemo(() => (

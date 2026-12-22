@@ -26,6 +26,7 @@ import { getDefaultAccountId, setDefaultAccountId } from '../services/Preference
 import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
 import { motionDuration } from '../utils/reducedMotion';
 import { computeNetWorthSummary } from '../services/OperationsDB';
+import { formatMoney } from '../services/currency';
 import { relativeDayLabel, sameDayPreviousMonth } from '../utils/dateUtils';
 import { useTabFocused, useTabFocusedEvent } from '../contexts/TabFocusContext';
 import { useHideTabBar } from '../contexts/TabBarContext';
@@ -244,10 +245,6 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
     return 'USD';
   }, [accounts]);
 
-  const currencyData = currencies[displayCurrency] || currencies['USD'];
-  const decimals = currencyData?.decimal_digits ?? 2;
-  const currencySymbol = currencyData?.symbol || displayCurrency;
-
   // Only worth offering a convert toggle when accounts span more than one currency.
   const hasMultipleCurrencies = useMemo(
     () => new Set(accounts.map(acc => acc.currency || displayCurrency)).size > 1,
@@ -349,16 +346,7 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
   const unconvertible = convertAll ? (current?.unconvertible || []) : [];
 
   const isNegative = totalBalance < 0;
-  const abs = Math.abs(totalBalance);
-  const [intPart, decPart] = abs.toFixed(decimals).split('.');
-  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const formatted = decPart ? `${formattedInt}.${decPart}` : formattedInt;
-
   const changeIsPositive = change >= 0;
-  const absChange = Math.abs(change);
-  const [changeIntPart, changeDecPart] = absChange.toFixed(decimals).split('.');
-  const formattedChangeInt = changeIntPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const formattedChange = changeDecPart ? `${formattedChangeInt}.${changeDecPart}` : formattedChangeInt;
 
   // Names the day the change is measured from, because "the same day last month"
   // is not self-evident from a bare figure — and on the 29th to 31st it is not
@@ -382,8 +370,8 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
           style={[
             styles.netWorthConvertToggle,
             {
-              backgroundColor: convertAll ? colors.primary : colors.surface,
-              borderColor: convertAll ? colors.primary : colors.border,
+              backgroundColor: convertAll ? colors.primaryFill : colors.surface,
+              borderColor: convertAll ? colors.primaryFill : colors.border,
             },
           ]}
           onPress={() => setConvertAll(v => !v)}
@@ -394,7 +382,7 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
           accessibilityLabel={t('graphs_convert_currencies')}
           accessibilityHint={convertHint}
         >
-          <Icon name="cash-sync" size={16} color={convertAll ? colors.surface : colors.mutedText} />
+          <Icon name="cash-sync" size={16} color={convertAll ? colors.onPrimaryFill : colors.mutedText} />
         </TouchableOpacity>
       )}
       <Text style={[styles.netWorthLabel, { color: colors.mutedText }]}>
@@ -405,12 +393,12 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
       ) : (
         <>
           <Text style={[styles.netWorthAmount, { color: isNegative ? colors.expense : colors.text }]}>
-            {isNegative ? '-' : ''}{currencySymbol}{formatted}
+            {formatMoney(totalBalance, displayCurrency, { language })}
           </Text>
           {change !== 0 && sinceLabel && (
             <View style={styles.monthlyChangeRow}>
               <Text style={[styles.monthlyChangeText, { color: changeIsPositive ? colors.income : colors.expense }]}>
-                {changeIsPositive ? '↗' : '↘'} {changeIsPositive ? '+' : '-'}{currencySymbol}{formattedChange} {sinceLabel}
+                {changeIsPositive ? '↗' : '↘'} {changeIsPositive ? '+' : '-'}{formatMoney(Math.abs(change), displayCurrency, { language })} {sinceLabel}
               </Text>
             </View>
           )}
@@ -434,8 +422,8 @@ NetWorthCard.propTypes = {
   accounts: PropTypes.array,
   colors: PropTypes.object,
   t: PropTypes.func,
-  // App language, for the comparison date's label. The date is formatted in the
-  // APP's language, not the device's (see relativeDayLabel).
+  // App language, for the amounts and the comparison date's label. Both are
+  // formatted in the APP's language, not the device's (see relativeDayLabel).
   language: PropTypes.string,
   // Which tab this card is on, so its summary query can be deferred while that
   // tab is hidden. AccountsScreen is mounted twice — as the Accounts tab and as
@@ -444,17 +432,9 @@ NetWorthCard.propTypes = {
 };
 
 // Memoized account row component
-const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, drag = () => {}, isActive = false, isDefault = false }) => {
+const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, language, drag = () => {}, isActive = false, isDefault = false }) => {
   const { hideBalances } = useDisplaySettings();
-  const decimals = currencies[item.currency]?.decimal_digits ?? 2;
-  const balance = parseFloat(item.balance);
-  const isNegative = balance < 0;
-
-  // Format balance with thousands separators
-  const absBalance = Math.abs(balance);
-  const [intPart, decPart] = absBalance.toFixed(decimals).split('.');
-  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
-  const formattedBalance = decPart ? `${formattedInt}.${decPart}` : formattedInt;
+  const isNegative = parseFloat(item.balance) < 0;
 
   const handlePress = useCallback(() => {
     onPress(item.id);
@@ -503,7 +483,7 @@ const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, 
               numberOfLines={1}
               ellipsizeMode="tail"
             >
-              {isNegative ? '-' : ''}{item.currencySymbol}{formattedBalance}
+              {formatMoney(item.balance, item.currency, { language })}
             </Text>
           )}
         </View>
@@ -529,6 +509,7 @@ AccountRow.propTypes = {
   colors: PropTypes.object,
   onPress: PropTypes.func,
   t: PropTypes.func,
+  language: PropTypes.string,
   drag: PropTypes.func,
   isActive: PropTypes.bool,
   isDefault: PropTypes.bool,
@@ -968,14 +949,6 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
     }
   }, [accountToDelete, transferConfirmDestinationId, deleteAccount, editingId, t, closeFormPanel]);
 
-  // Enhance accounts with currency symbol for better performance
-  const enhancedAccounts = useMemo(() => {
-    return displayedAccounts.map(acc => ({
-      ...acc,
-      currencySymbol: currencies[acc.currency]?.symbol || acc.currency,
-    }));
-  }, [displayedAccounts, currencies]);
-
   // Memoize transfer confirmation message
   const transferConfirmMessage = useMemo(() => {
     if (!accountToDelete || !transferConfirmDestinationId) return '';
@@ -991,8 +964,8 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
   // screen's scroll view now (see the render block) and there is no wrapper
   // View left to carry the card. Ends are matched by id rather than the render
   // callback's index so a reorder mid-drag can't hand out a stale position.
-  const firstAccountId = enhancedAccounts[0]?.id;
-  const lastAccountId = enhancedAccounts[enhancedAccounts.length - 1]?.id;
+  const firstAccountId = displayedAccounts[0]?.id;
+  const lastAccountId = displayedAccounts[displayedAccounts.length - 1]?.id;
 
   const renderItem = useCallback(({ item, drag, isActive }) => {
     const isFirst = item.id === firstAccountId;
@@ -1011,6 +984,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
           colors={colors}
           onPress={startEdit}
           t={t}
+          language={language}
           drag={drag}
           isActive={isActive}
           isDefault={item.id === defaultAccountId}
@@ -1018,7 +992,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
         {!isLast && <View style={[styles.divider, { backgroundColor: colors.border }]} />}
       </View>
     );
-  }, [colors, startEdit, t, defaultAccountId, firstAccountId, lastAccountId]);
+  }, [colors, startEdit, t, language, defaultAccountId, firstAccountId, lastAccountId]);
 
   const handleDragEnd = useCallback(({ data, from, to }) => {
     // A long press that never moved still ends a drag, and the row body is a
@@ -1034,7 +1008,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
 
   const listHeader = useMemo(() => (
     <NetWorthCard accounts={accounts} colors={colors} t={t} language={language} tabKey={tabKey} />
-  ), [accounts, colors, t]);
+  ), [accounts, colors, t, language, tabKey]);
 
   const listFooter = useMemo(() => (
     hiddenAccounts.length > 0 ? (
@@ -1148,7 +1122,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
           where scrolling wins and the Pan only matters once a long-press on a
           drag handle has actually started a reorder. */}
       <DraggableFlatList
-        data={enhancedAccounts}
+        data={displayedAccounts}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         onDragEnd={handleDragEnd}
@@ -1316,7 +1290,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
                 onSubmitEditing={handleAddCardMask}
                 autoCapitalize="characters"
                 autoCorrect={false}
-                placeholder="4083***7027"
+                placeholder="4000***4242"
                 style={[modalSharedStyles.textInput, styles.cardMaskInput]}
               />
               <Button
@@ -1345,13 +1319,13 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
                     onPress={() => handleRoundingSelect(opt.value)}
                     style={[
                       styles.roundingOption,
-                      selected && { backgroundColor: colors.primary },
+                      selected && { backgroundColor: colors.primaryFill },
                     ]}
                   >
                     <Text
                       style={[
                         styles.roundingOptionText,
-                        selected ? styles.roundingOptionTextSelected : { color: colors.text },
+                        { color: selected ? colors.onPrimaryFill : colors.text },
                       ]}
                     >
                       {opt.value === null ? (t('rounding_off') || 'Off') : opt.label}
@@ -1379,13 +1353,13 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
                         onPress={() => handleRoundingModeSelect(opt.value)}
                         style={[
                           styles.roundingOption,
-                          selected && { backgroundColor: colors.primary },
+                          selected && { backgroundColor: colors.primaryFill },
                         ]}
                       >
                         <Text
                           style={[
                             styles.roundingOptionText,
-                            selected ? styles.roundingOptionTextSelected : { color: colors.text },
+                            { color: selected ? colors.onPrimaryFill : colors.text },
                           ]}
                         >
                           {t(opt.labelKey) || opt.fallback}
@@ -1441,9 +1415,9 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
               onPress={saving ? undefined : saveEdit}
               disabled={saving}
               accessibilityState={{ disabled: saving, busy: saving }}
-              style={[styles.formFooterBtn, styles.formFooterBtnPrimary, { backgroundColor: colors.primary }, saving && styles.formFooterBtnDisabled]}
+              style={[styles.formFooterBtn, styles.formFooterBtnPrimary, { backgroundColor: colors.primaryFill }, saving && styles.formFooterBtnDisabled]}
             >
-              <Text style={styles.formFooterBtnPrimaryText}>{t('save') || 'Save'}</Text>
+              <Text style={{ color: colors.onPrimaryFill }}>{t('save') || 'Save'}</Text>
             </TouchableRipple>
           </View>
 
@@ -1759,9 +1733,6 @@ const styles = StyleSheet.create({
   formFooterBtnPrimary: {
     borderWidth: 0,
   },
-  formFooterBtnPrimaryText: {
-    color: '#fff',
-  },
   formPanel: {
     bottom: 0,
     left: 0,
@@ -1900,9 +1871,6 @@ const styles = StyleSheet.create({
   roundingOptionText: {
     fontSize: 15,
     fontWeight: '600',
-  },
-  roundingOptionTextSelected: {
-    color: '#fff',
   },
   roundingRow: {
     borderRadius: 10,

@@ -8,7 +8,7 @@ import React from 'react';
 import PropTypes from 'prop-types';
 import AppInitializer from './app/screens/AppInitializer';
 import { ThemeConfigProvider } from './app/contexts/ThemeConfigContext';
-import { ThemeColorsProvider } from './app/contexts/ThemeColorsContext';
+import { ThemeColorsProvider, useThemeColors } from './app/contexts/ThemeColorsContext';
 import { AccountsDataProvider } from './app/contexts/AccountsDataContext';
 import { AccountsActionsProvider } from './app/contexts/AccountsActionsContext';
 import { CategoriesProvider } from './app/contexts/CategoriesContext';
@@ -80,6 +80,7 @@ BlurHost.propTypes = {
 function AppContent() {
   const paperTheme = useMaterialTheme();
   const { hostRef } = useOverlayHost();
+  const { colors } = useThemeColors();
 
   // The content view and the overlay outlet are siblings filling the same parent, so
   // they share an origin: anything measured against `hostRef` can be positioned in the
@@ -87,7 +88,10 @@ function AppContent() {
   // purpose — the blur is for what's behind them (see OverlayHostContext).
   return (
     <PaperProvider theme={paperTheme}>
-      <View style={styles.container}>
+      {/* The blur fades the content out at the screen's edges, and what shows
+          there is this view. Unpainted, it let the window's light background
+          through as a white rim around every modal in the dark theme. */}
+      <View style={[styles.container, { backgroundColor: colors.background }]}>
         <BlurHost hostRef={hostRef}>
           <ThemedStatusBar />
           <AppInitializer />

@@ -3,9 +3,9 @@
  *
  * A bank only ever reveals a card's last four digits; everything else in a mask
  * (the BIN prefix, and the bullet / asterisk / space decoration around the
- * digits) is cosmetic and varies by source. The T-Bank parser emits "*5285",
- * another notification format might carry "•• 5285", and a user typing the mask
- * into the account editor uses the full "4083***5285". Matching on the raw
+ * digits) is cosmetic and varies by source. The T-Bank parser emits "*4343",
+ * another notification format might carry "•• 4343", and a user typing the mask
+ * into the account editor uses the full "4000***4343". Matching on the raw
  * literal makes those miss each other, so a card's identity is defined here by
  * its trailing four digits alone.
  *
@@ -24,8 +24,8 @@ export const CARD_MASK_DELIMITER = '|';
  * The last four digits of a card mask, or null when fewer than four digits are
  * present. Ignores every non-digit character (decoration) and any BIN prefix.
  *
- * @param {string|null|undefined} mask - e.g. "*5285", "•• 5285", "4083***5285"
- * @returns {string|null} e.g. "5285"
+ * @param {string|null|undefined} mask - e.g. "*4343", "•• 4343", "4000***4343"
+ * @returns {string|null} e.g. "4343"
  */
 export const cardMaskLast4 = (mask) => {
   if (mask == null) return null;

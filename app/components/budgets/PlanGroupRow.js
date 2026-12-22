@@ -3,7 +3,8 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import * as Currency from '../../services/currency';
-import PlanProgressBar, { PAIR_COLUMN_WIDTH } from './PlanProgressBar';
+import { useLocalization } from '../../contexts/LocalizationContext';
+import PlanProgressBar, { PAIR_MAX_FONT_SCALE, pairColumnWidth } from './PlanProgressBar';
 import useAnchoredLongPress from '../../hooks/useAnchoredLongPress';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 
@@ -58,6 +59,7 @@ const PlanGroupRow = memo(function PlanGroupRow({
   onLongPress = NOOP,
   lifted = false,
 }) {
+  const { language } = useLocalization();
   // See PlanLineRow: the copy the action menu lifts over this row needs testIDs
   // of its own, or a query naming the row matches both.
   const testIDPrefix = lifted ? 'plan-group-lifted' : 'plan-group';
@@ -86,10 +88,10 @@ const PlanGroupRow = memo(function PlanGroupRow({
     remaining = Currency.subtract(target, status.actual, planCurrency);
     // A zero budget has no percentage to state — see PlanLineRow.
     primaryText = Currency.formatFillPercent(status.actual, target)
-      ?? Currency.formatCompact(remaining);
-    pairText = `${Currency.formatCompact(status.actual)} / ${Currency.formatCompact(target)}`;
+      ?? Currency.formatCompact(remaining, language);
+    pairText = `${Currency.formatCompact(status.actual, language)} / ${Currency.formatCompact(target, language)}`;
   } else {
-    primaryText = Currency.formatCompact(target);
+    primaryText = Currency.formatCompact(target, language);
   }
 
   const overspent = remaining != null && Currency.isNegative(remaining);
@@ -101,7 +103,7 @@ const PlanGroupRow = memo(function PlanGroupRow({
   const childSum = status?.overrideApplied
     && status.childAmount != null
     && Currency.compare(status.childAmount, status.amount) !== 0
-    ? Currency.formatCompact(status.childAmount)
+    ? Currency.formatCompact(status.childAmount, language)
     : null;
 
   // Measured on long-press so the host can lift a copy of this row above the
@@ -199,7 +201,8 @@ const PlanGroupRow = memo(function PlanGroupRow({
             </View>
             {pairText && (
               <Text
-                style={[styles.groupPair, { color: colors.mutedText }]}
+                style={[styles.groupPair, { color: colors.mutedText, width: pairColumnWidth() }]}
+                maxFontSizeMultiplier={PAIR_MAX_FONT_SCALE}
                 numberOfLines={1}
                 testID={`${testIDPrefix}-pair-${group.id}`}
               >
@@ -287,7 +290,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginLeft: SPACING.sm,
     textAlign: 'right',
-    width: PAIR_COLUMN_WIDTH,
   },
   groupRow: {
     // No hairline under the header any more: the rail down the left edge is what

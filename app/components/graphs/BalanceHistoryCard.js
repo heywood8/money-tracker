@@ -109,7 +109,7 @@ const tickUnit = (scaled, suffix) => `${Number(scaled.toFixed(1))}${suffix}`;
 // Compact Y-axis tick formatter. Exported so it can be unit-tested directly
 // (Victory Native XL consumes it via axisOptions.formatYLabel, whose output is
 // rendered on the Skia canvas and therefore not inspectable from the test tree).
-export const formatYAxisLabel = (value, hideBalances) => {
+export const formatYAxisLabel = (value, hideBalances, language) => {
   if (hideBalances) return '';
   const numValue = parseFloat(value);
   if (!Number.isFinite(numValue) || numValue === 0) return '';
@@ -124,6 +124,7 @@ export const formatYAxisLabel = (value, hideBalances) => {
   } else {
     result = tickUnit(absValue, '');
   }
+  result = Currency.localizeDecimalPoint(result, language);
   return isNegative ? `-${result}` : result;
 };
 
@@ -778,6 +779,7 @@ DeviationBand.propTypes = {
  * state is allocated per series key and cannot change shape in place.
  */
 const BalanceChart = ({
+  language,
   chartData,
   chartYKeys,
   chartSeries,
@@ -866,10 +868,10 @@ const BalanceChart = ({
     font: axisFont,
     lineColor: colors.border,
     labelColor: colors.mutedText,
-    formatYLabel: (value) => formatYAxisLabel(value, hideBalances),
+    formatYLabel: (value) => formatYAxisLabel(value, hideBalances, language),
     // Solid hairline grid: dashes read as a threshold line, and this is a grid.
     enableRescaling: true,
-  }]), [axisFont, colors.border, colors.mutedText, hideBalances]);
+  }]), [axisFont, colors.border, colors.mutedText, hideBalances, language]);
 
   return (
     <CartesianChart
@@ -941,6 +943,7 @@ const BalanceChart = ({
 };
 
 BalanceChart.propTypes = {
+  language: PropTypes.string,
   axisFont: PropTypes.object,
   chartData: PropTypes.array.isRequired,
   chartWidth: PropTypes.number,
@@ -1346,6 +1349,7 @@ const BalanceHistoryCard = ({
                       colors={colors}
                       axisFont={axisFont}
                       hideBalances={hideBalances}
+                      language={language}
                       lastDay={chartComputed.lastDay}
                       onScrub={handleScrub}
                       xTickValues={isYearView ? chartComputed.monthTicks : undefined}
@@ -1364,10 +1368,10 @@ const BalanceHistoryCard = ({
                   {/* Header row */}
                   <View style={styles.legendTableRow}>
                     <View style={styles.legendTableLabelCell} />
-                    <Text style={[styles.legendTableHeader, { color: colors.mutedText }]}>{t('max') || 'Max'}</Text>
-                    <Text style={[styles.legendTableHeader, { color: colors.mutedText }]}>{t('current') || 'Current'}</Text>
-                    <Text style={[styles.legendTableHeader, { color: colors.mutedText }]}>{t('daily_avg') || 'Daily Avg'}</Text>
-                    <Text style={[styles.legendTableHeader, { color: colors.mutedText }]}>{t('end') || 'End'}</Text>
+                    <Text maxFontSizeMultiplier={1.25} style={[styles.legendTableHeader, { color: colors.mutedText }]}>{t('max') || 'Max'}</Text>
+                    <Text maxFontSizeMultiplier={1.25} style={[styles.legendTableHeader, { color: colors.mutedText }]}>{t('current') || 'Current'}</Text>
+                    <Text maxFontSizeMultiplier={1.25} style={[styles.legendTableHeader, { color: colors.mutedText }]}>{t('daily_avg') || 'Daily Avg'}</Text>
+                    <Text maxFontSizeMultiplier={1.25} style={[styles.legendTableHeader, { color: colors.mutedText }]}>{t('end') || 'End'}</Text>
                   </View>
 
                   {/* Actual + Forecast row (combined line) */}

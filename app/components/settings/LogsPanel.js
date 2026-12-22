@@ -12,7 +12,7 @@ import { useLogEntries } from '../../hooks/useLogEntries';
 import EmptyState from '../EmptyState';
 import { BADGE, BADGE_TEXT, CHIP, CHIP_TEXT } from '../../styles/componentStyles';
 import { DESTRUCTIVE } from '../../styles/semanticColors';
-import { FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
+import { FONT_SIZE, HORIZONTAL_PADDING, SPACING, TAB_BAR_FADE_CLEARANCE } from '../../styles/designTokens';
 import { EMPTY_CONTAINER, FLEX_LIST } from './settingsPanelStyles';
 
 // Log severity is a categorical scale, fixed across both themes like
@@ -34,7 +34,7 @@ const SELECTED_BADGE_BG = 'rgba(255,255,255,0.3)';
 // The list is inverted with the entries reversed, so the newest is item[0] and
 // lands at the bottom without a scroll call, and without paying to render every
 // entry on mount.
-export default function LogsPanel({ bottomInset }) {
+export default function LogsPanel({ bottomInset = 0 }) {
   const { colors } = useThemeColors();
   const { t } = useLocalization();
   const [logFilter, setLogFilter] = useState('all');
@@ -113,7 +113,7 @@ export default function LogsPanel({ bottomInset }) {
           const count = f === 'all' ? 0 : (counts?.[f] || 0);
           const badgeColor = f === 'error' || f === 'warn' ? LOG_LEVEL_COLORS[f] : colors.mutedText;
           const badgeBackground = isSelected ? SELECTED_BADGE_BG : `${badgeColor}26`;
-          const badgeTextColor = isSelected ? '#fff' : badgeColor;
+          const badgeTextColor = isSelected ? colors.onPrimaryFill : badgeColor;
           return (
             <TouchableOpacity
               key={f}
@@ -124,12 +124,12 @@ export default function LogsPanel({ bottomInset }) {
               style={[
                 styles.filterChip,
                 { borderColor: colors.border },
-                isSelected && { backgroundColor: colors.primary },
+                isSelected && { backgroundColor: colors.primaryFill },
               ]}
             >
               <Text style={[
                 styles.filterChipText,
-                isSelected ? styles.filterChipTextSelected : { color: colors.text },
+                { color: isSelected ? colors.onPrimaryFill : colors.text },
               ]}>
                 {label}
               </Text>
@@ -168,7 +168,7 @@ export default function LogsPanel({ bottomInset }) {
 
       <Divider />
 
-      <View style={[styles.logsActionBar, { paddingBottom: bottomInset }]}>
+      <View style={[styles.logsActionBar, { paddingBottom: bottomInset + TAB_BAR_FADE_CLEARANCE }]}>
         <TouchableOpacity onPress={handleShareLogs} style={styles.logsActionButton}>
           <Ionicons name="share-outline" size={20} color={colors.primary} />
           <Text style={[styles.logsActionText, { color: colors.primary }]}>
@@ -196,9 +196,6 @@ const styles = StyleSheet.create({
   filterChipBadge: BADGE,
   filterChipBadgeText: BADGE_TEXT,
   filterChipText: CHIP_TEXT,
-  filterChipTextSelected: {
-    color: '#fff',
-  },
   filterRow: {
     flexDirection: 'row',
     gap: SPACING.sm,

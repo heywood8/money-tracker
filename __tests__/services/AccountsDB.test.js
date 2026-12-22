@@ -111,42 +111,42 @@ describe('AccountsDB', () => {
     it('returns the exact-literal match', async () => {
       mockDrizzle.orderBy.mockResolvedValue([
         { id: 1, name: 'Cash', cardMask: null, currency: 'RUB' },
-        { id: 2, name: 'T-bank', cardMask: '4083***5285', currency: 'RUB' },
+        { id: 2, name: 'T-bank', cardMask: '4000***4343', currency: 'RUB' },
       ]);
 
-      const result = await AccountsDB.getAccountByCardMask('4083***5285');
+      const result = await AccountsDB.getAccountByCardMask('4000***4343');
 
       expect(result).toMatchObject({ id: 2, name: 'T-bank' });
     });
 
     it('falls back to a last-4 match when the literal differs', async () => {
-      // A notification carries "*5285" but the account stored the full mask.
+      // A notification carries "*4343" but the account stored the full mask.
       mockDrizzle.orderBy.mockResolvedValue([
         { id: 1, name: 'Cash', cardMask: null, currency: 'RUB' },
-        { id: 2, name: 'T-bank', cardMask: '4083***5285', currency: 'RUB' },
+        { id: 2, name: 'T-bank', cardMask: '4000***4343', currency: 'RUB' },
       ]);
 
-      const result = await AccountsDB.getAccountByCardMask('*5285');
+      const result = await AccountsDB.getAccountByCardMask('*4343');
 
       expect(result).toMatchObject({ id: 2, name: 'T-bank' });
     });
 
     it('matches any card in an account holding several', async () => {
       mockDrizzle.orderBy.mockResolvedValue([
-        { id: 1, name: 'T-bank', cardMask: '*5285|4083***1234', currency: 'RUB' },
+        { id: 1, name: 'T-bank', cardMask: '*4343|4000***1234', currency: 'RUB' },
       ]);
 
       expect(await AccountsDB.getAccountByCardMask('*1234')).toMatchObject({ id: 1 });
-      expect(await AccountsDB.getAccountByCardMask('*5285')).toMatchObject({ id: 1 });
+      expect(await AccountsDB.getAccountByCardMask('*4343')).toMatchObject({ id: 1 });
     });
 
     it('returns the lowest-id account when two share a last-4', async () => {
       mockDrizzle.orderBy.mockResolvedValue([
-        { id: 5, name: 'B', cardMask: '9999***5285' },
-        { id: 3, name: 'A', cardMask: '•• 5285' },
+        { id: 5, name: 'B', cardMask: '9999***4343' },
+        { id: 3, name: 'A', cardMask: '•• 4343' },
       ]);
 
-      const result = await AccountsDB.getAccountByCardMask('*5285');
+      const result = await AccountsDB.getAccountByCardMask('*4343');
 
       expect(result).toMatchObject({ id: 3 });
     });
@@ -156,7 +156,7 @@ describe('AccountsDB', () => {
         { id: 1, name: 'Cash', cardMask: '*1234' },
       ]);
 
-      const result = await AccountsDB.getAccountByCardMask('*5285');
+      const result = await AccountsDB.getAccountByCardMask('*4343');
 
       expect(result).toBeNull();
     });
@@ -164,8 +164,8 @@ describe('AccountsDB', () => {
 
   describe('getAccountCardMasks', () => {
     it('parses the account card_mask list', async () => {
-      mockDrizzle.limit.mockResolvedValue([{ id: 1, cardMask: '*5285|4083***1234' }]);
-      expect(await AccountsDB.getAccountCardMasks(1)).toEqual(['*5285', '4083***1234']);
+      mockDrizzle.limit.mockResolvedValue([{ id: 1, cardMask: '*4343|4000***1234' }]);
+      expect(await AccountsDB.getAccountCardMasks(1)).toEqual(['*4343', '4000***1234']);
     });
 
     it('returns an empty list when the account has no cards', async () => {
@@ -186,13 +186,13 @@ describe('AccountsDB', () => {
       // different format and must give it up (single owner).
       mockDrizzle.orderBy.mockResolvedValue([
         { id: 1, name: 'T-bank', cardMask: '*1111' },
-        { id: 2, name: 'Old', cardMask: '4083***5285|*2222' },
+        { id: 2, name: 'Old', cardMask: '4000***4343|*2222' },
       ]);
 
-      await AccountsDB.addAccountCardMask(1, '*5285');
+      await AccountsDB.addAccountCardMask(1, '*4343');
 
       expect(mockTxDb.runAsync).toHaveBeenCalledTimes(2);
-      // Old owner keeps its other card, loses 5285.
+      // Old owner keeps its other card, loses 4343.
       expect(mockTxDb.runAsync).toHaveBeenCalledWith(
         'UPDATE accounts SET card_mask = ?, updated_at = ? WHERE id = ?',
         ['*2222', expect.any(String), 2],
@@ -200,16 +200,16 @@ describe('AccountsDB', () => {
       // Target gains the new card alongside its existing one.
       expect(mockTxDb.runAsync).toHaveBeenCalledWith(
         'UPDATE accounts SET card_mask = ?, updated_at = ? WHERE id = ?',
-        ['*1111|*5285', expect.any(String), 1],
+        ['*1111|*4343', expect.any(String), 1],
       );
     });
 
     it('is a no-op when the target already holds the card and no other does', async () => {
       mockDrizzle.orderBy.mockResolvedValue([
-        { id: 1, name: 'T-bank', cardMask: '4083***5285' },
+        { id: 1, name: 'T-bank', cardMask: '4000***4343' },
       ]);
 
-      await AccountsDB.addAccountCardMask(1, '*5285');
+      await AccountsDB.addAccountCardMask(1, '*4343');
 
       expect(db.executeTransaction).not.toHaveBeenCalled();
     });
@@ -229,20 +229,20 @@ describe('AccountsDB', () => {
     });
 
     it('removes just the named card and keeps the rest', async () => {
-      mockDrizzle.limit.mockResolvedValue([{ id: 1, cardMask: '*5285|4083***1234' }]);
+      mockDrizzle.limit.mockResolvedValue([{ id: 1, cardMask: '*4343|4000***1234' }]);
 
-      await AccountsDB.removeAccountCardMask(1, '*5285');
+      await AccountsDB.removeAccountCardMask(1, '*4343');
 
       expect(mockTxDb.runAsync).toHaveBeenCalledWith(
         'UPDATE accounts SET card_mask = ?, updated_at = ? WHERE id = ?',
-        ['4083***1234', expect.any(String), 1],
+        ['4000***1234', expect.any(String), 1],
       );
     });
 
     it('clears the column when removing the last card', async () => {
-      mockDrizzle.limit.mockResolvedValue([{ id: 1, cardMask: '*5285' }]);
+      mockDrizzle.limit.mockResolvedValue([{ id: 1, cardMask: '*4343' }]);
 
-      await AccountsDB.removeAccountCardMask(1, '4083***5285'); // different format, same last-4
+      await AccountsDB.removeAccountCardMask(1, '4000***4343'); // different format, same last-4
 
       expect(mockTxDb.runAsync).toHaveBeenCalledWith(
         'UPDATE accounts SET card_mask = ?, updated_at = ? WHERE id = ?',
@@ -253,7 +253,7 @@ describe('AccountsDB', () => {
     it('is a no-op when the account does not hold the card', async () => {
       mockDrizzle.limit.mockResolvedValue([{ id: 1, cardMask: '*1234' }]);
 
-      await AccountsDB.removeAccountCardMask(1, '*5285');
+      await AccountsDB.removeAccountCardMask(1, '*4343');
 
       expect(db.executeTransaction).not.toHaveBeenCalled();
     });

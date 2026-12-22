@@ -810,7 +810,7 @@ describe('BackupRestore', () => {
         timestamp: '2024-01-01T00:00:00.000Z',
         platform: 'native',
         data: {
-          accounts: [{ ...mockAccounts[0], card_mask: '4083***7027' }],
+          accounts: [{ ...mockAccounts[0], card_mask: '4000***4242' }],
           categories: mockCategories,
           operations: [],
           app_metadata: mockMetadata,
@@ -819,7 +819,7 @@ describe('BackupRestore', () => {
 
       const call = findInsert(dbInstance, 'accounts');
       expect(call[0]).toContain('card_mask');
-      expect(call[1]).toEqual(expect.arrayContaining(['4083***7027']));
+      expect(call[1]).toEqual(expect.arrayContaining(['4000***4242']));
     });
 
     it('restores learned merchant rules from a backup', async () => {
@@ -836,14 +836,14 @@ describe('BackupRestore', () => {
           operations: [],
           app_metadata: mockMetadata,
           notification_merchant_rules: [
-            { id: 'r1', merchant: 'NAREK MEHRABYAN', package_name: 'am.bank', category_id: 'cat-1', created_at: 'x', updated_at: 'y' },
+            { id: 'r1', merchant: 'SAMPLE MERCHANT', package_name: 'am.bank', category_id: 'cat-1', created_at: 'x', updated_at: 'y' },
           ],
         },
       });
 
       const call = findOrIgnoreInsert(dbInstance, 'notification_merchant_rules');
       expect(call).toBeTruthy();
-      expect(call[1]).toEqual(expect.arrayContaining(['NAREK MEHRABYAN', 'cat-1']));
+      expect(call[1]).toEqual(expect.arrayContaining(['SAMPLE MERCHANT', 'cat-1']));
     });
 
     it('includes the new data in a created backup', async () => {
@@ -1436,7 +1436,7 @@ accent_preference,emerald,2024-01-02T00:00:00.000Z
   describe('restore keeps the bank-notification review queue', () => {
     // The live row joined with its account, as the preservation read returns it.
     const queued = {
-      id: 'p1', kind: 'PURCHASE', type: 'expense', amount: '1000', currency: 'AMD', card_mask: '4083***7027',
+      id: 'p1', kind: 'PURCHASE', type: 'expense', amount: '1000', currency: 'AMD', card_mask: '4000***4242',
       merchant: 'NEW BAKERY', country: 'AM', date: '2026-06-28', time: '09:10', account_id: 2,
       category_id: 'gone-category', package_name: 'am.bank', raw: 'PURCHASE | 1,000.00 AMD',
       latitude: null, longitude: null, force_added: 0, created_at: '2026-06-28T05:10:00.000Z',

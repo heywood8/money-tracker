@@ -54,7 +54,7 @@ jest.mock('../../app/services/NotificationRulesDB');
 jest.mock('../../app/services/AccountsDB');
 jest.mock('../../app/services/notifications/processBankNotifications');
 
-const CARD_ACCOUNT = { id: 1, name: 'Checking', currency: 'AMD', cardMask: '4083***7027' };
+const CARD_ACCOUNT = { id: 1, name: 'Checking', currency: 'AMD', cardMask: '4000***4242' };
 const CASH_ACCOUNT = { id: 2, name: 'Cash', currency: 'AMD', cardMask: null };
 const CATEGORY_RULE = {
   id: 'r1', merchant: 'COFFEE HOUSE', packageName: 'am.bank', categoryId: 'c1', labelOverride: null,
@@ -90,9 +90,9 @@ describe('NotificationBindingsContentPanel', () => {
 
   it('lists cards by account, the ATM account and the merchants', async () => {
     const { getByText, getByTestId } = await render(<NotificationBindingsContentPanel />);
-    await waitFor(() => expect(getByText('•• 7027')).toBeTruthy());
+    await waitFor(() => expect(getByText('•• 4242')).toBeTruthy());
     // The card is a chip on its account's row.
-    expect(within(getByTestId('binding-card-1-4083***7027')).getByText('•• 7027')).toBeTruthy();
+    expect(within(getByTestId('binding-card-1-4000***4242')).getByText('•• 4242')).toBeTruthy();
     expect(getByText('Checking')).toBeTruthy();
     expect(getByText('notification_bindings_atm')).toBeTruthy();
     // The ATM chip names the bound account.
@@ -120,24 +120,24 @@ describe('NotificationBindingsContentPanel', () => {
 
   it('unfolds a card editor naming the whole mask on a chip tap', async () => {
     const { getByTestId, getByText, queryByText } = await render(<NotificationBindingsContentPanel />);
-    await waitFor(() => expect(getByText('•• 7027')).toBeTruthy());
-    expect(queryByText('4083***7027')).toBeNull();
-    await fireEvent.press(getByTestId('binding-card-1-4083***7027'));
-    expect(within(getByTestId('binding-card-editor-1')).getByText('4083***7027')).toBeTruthy();
+    await waitFor(() => expect(getByText('•• 4242')).toBeTruthy());
+    expect(queryByText('4000***4242')).toBeNull();
+    await fireEvent.press(getByTestId('binding-card-1-4000***4242'));
+    expect(within(getByTestId('binding-card-editor-1')).getByText('4000***4242')).toBeTruthy();
     // A second tap folds it again.
-    await fireEvent.press(getByTestId('binding-card-1-4083***7027'));
-    expect(queryByText('4083***7027')).toBeNull();
+    await fireEvent.press(getByTestId('binding-card-1-4000***4242'));
+    expect(queryByText('4000***4242')).toBeNull();
   });
 
   it('removes a card binding by dropping just that card from the account', async () => {
     const screen = await render(<NotificationBindingsContentPanel />);
-    await removeVia(screen, 'binding-card-1-4083***7027');
-    await waitFor(() => expect(AccountsDB.removeAccountCardMask).toHaveBeenCalledWith(1, '4083***7027'));
+    await removeVia(screen, 'binding-card-1-4000***4242');
+    await waitFor(() => expect(AccountsDB.removeAccountCardMask).toHaveBeenCalledWith(1, '4000***4242'));
   });
 
   it('does not remove a binding when the delete confirmation is cancelled', async () => {
     const { getByLabelText, getByTestId } = await render(<NotificationBindingsContentPanel />);
-    await fireEvent.press(await waitFor(() => getByTestId('binding-card-1-4083***7027')));
+    await fireEvent.press(await waitFor(() => getByTestId('binding-card-1-4000***4242')));
     await fireEvent.press(getByLabelText('notification_bindings_remove')); // arm
     await fireEvent.press(await waitFor(() => getByLabelText('cancel'))); // back out
     expect(AccountsDB.removeAccountCardMask).not.toHaveBeenCalled();
@@ -146,9 +146,9 @@ describe('NotificationBindingsContentPanel', () => {
   });
 
   it('groups every card of a multi-card account on one row', async () => {
-    mockAccounts = [{ id: 1, name: 'Checking', currency: 'AMD', cardMask: '4083***7027|*1234' }, CASH_ACCOUNT];
+    mockAccounts = [{ id: 1, name: 'Checking', currency: 'AMD', cardMask: '4000***4242|*1234' }, CASH_ACCOUNT];
     const { getByText, getAllByText } = await render(<NotificationBindingsContentPanel />);
-    await waitFor(() => expect(getByText('•• 7027')).toBeTruthy());
+    await waitFor(() => expect(getByText('•• 4242')).toBeTruthy());
     expect(getByText('•• 1234')).toBeTruthy();
     expect(getAllByText('Checking')).toHaveLength(1);
   });
@@ -352,7 +352,7 @@ describe('NotificationBindingsContentPanel', () => {
     fireEvent.changeText(getByPlaceholderText('search'), 'grocery');
     await waitFor(() => expect(queryByText('COFFEE HOUSE')).toBeNull());
     expect(getByText('GROCERY')).toBeTruthy();
-    expect(queryByText('•• 7027')).toBeNull();
+    expect(queryByText('•• 4242')).toBeNull();
   });
 
   it('finds a merchant by its category', async () => {

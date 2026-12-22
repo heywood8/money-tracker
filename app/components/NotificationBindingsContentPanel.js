@@ -46,7 +46,7 @@ const ICON_TILE = 36;
 const EDITOR_INDENT = SPACING.lg + ICON_TILE + SPACING.md;
 const HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
 
-// A card chip names the card the way the feed does ("•• 7027"); a mask with no
+// A card chip names the card the way the feed does ("•• 4242"); a mask with no
 // four digits to show is shown as stored.
 const cardChipLabel = (mask) => {
   const last4 = cardMaskLast4(mask);

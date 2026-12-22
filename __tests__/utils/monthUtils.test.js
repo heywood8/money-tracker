@@ -53,6 +53,10 @@ describe('monthUtils', () => {
       expect(label[0]).toBe(label[0].toUpperCase());
     });
 
+    it('drops the Russian year suffix', () => {
+      expect(formatMonthLabel('2026-12', 'ru')).toBe('Декабрь 2026');
+    });
+
     it('includes the year', () => {
       expect(formatMonthLabel('2026-07', 'en')).toMatch(/2026/);
     });

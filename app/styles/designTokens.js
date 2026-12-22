@@ -125,6 +125,13 @@ export const TOP_CONTENT_SPACING = SPACING.sm; // 12px - top margin for content
 export const TAB_BAR_CLEARANCE = 84;
 
 /**
+ * Extra lift for a row of buttons pinned to the bottom of a panel. Scrolling
+ * content may pass through the fade above the tab bar, but a button resting in it
+ * looks disabled, so it stops above the part that visibly dims.
+ */
+export const TAB_BAR_FADE_CLEARANCE = 40;
+
+/**
  * Where <AddFAB /> is anchored: its `bottom` offset from the bottom of the
  * screen that hosts it, before the button's own SPACING.lg margin. Unlike the
  * tab bar it does not move with the bottom safe-area inset.

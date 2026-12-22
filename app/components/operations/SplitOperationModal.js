@@ -238,11 +238,11 @@ export default function SplitOperationModal({
                     </Text>
                   </Pressable>
                   <Pressable
-                    style={[styles.button, { backgroundColor: colors.primary }]}
+                    style={[styles.button, { backgroundColor: colors.primaryFill }]}
                     onPress={handleConfirm}
                     testID="confirm-button"
                   >
-                    <Text style={[styles.buttonText, { color: colors.text }]}>
+                    <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>
                       {t('split')}
                     </Text>
                   </Pressable>

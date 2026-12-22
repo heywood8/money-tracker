@@ -222,6 +222,12 @@ describe('Currency Service', () => {
   });
 
   describe('formatCompact', () => {
+    it('uses the decimal separator of the app language', async () => {
+      expect(Currency.formatCompact('1240000', 'ru')).toBe('1,24M');
+      expect(Currency.formatCompact('1240000', 'en')).toBe('1.24M');
+      expect(Currency.formatMoney('1240000', 'USD', { language: 'ru', compact: true })).toBe('$1,24M');
+    });
+
     it('leaves amounts below a thousand exact and integral', async () => {
       expect(Currency.formatCompact('0')).toBe('0');
       expect(Currency.formatCompact('842')).toBe('842');

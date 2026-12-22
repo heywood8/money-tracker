@@ -48,6 +48,9 @@ const BAR_ANIMATION = { type: 'spring' };
 // hold their position whatever month is selected; wide enough for a spelled-out
 // month and year at the label's own size.
 const LABEL_COLUMN_WIDTH = '32%';
+// A series name and its figure share one line; past this scale the name is cut to
+// a couple of letters.
+const HEADER_MAX_FONT_SCALE = 1.2;
 // TalkBack can still step through months now that the RN hit slots are gone.
 const ACCESSIBILITY_ACTIONS = [{ name: 'increment' }, { name: 'decrement' }];
 
@@ -131,9 +134,9 @@ export const canLabelYear = (slot, yearWidth, monthWidth, fontSize) => (
   slot >= (yearWidth + monthWidth) / 2 + labelGapFor(fontSize) / 2
 );
 
-export const formatYTick = (value) => {
+export const formatYTick = (value, language) => {
   const num = Number(value);
-  if (num >= 1000000) return `${(num / 1000000).toFixed(1)}M`;
+  if (num >= 1000000) return Currency.localizeDecimalPoint(`${(num / 1000000).toFixed(1)}M`, language);
   if (num >= 1000) return `${(num / 1000).toFixed(0)}K`;
   return num.toFixed(0);
 };
@@ -168,6 +171,7 @@ const niceStepFor = (max) => {
  * more or fewer fit at once.
  */
 const TrendBarChart = ({
+  language,
   data,
   vsData,
   monthAbbreviations,
@@ -491,12 +495,12 @@ const TrendBarChart = ({
       // the spoken label must not read them back.
       accessibilityLabel={hideBalances
         ? selectedMonthLabel
-        : `${selectedMonthLabel} ${formatYTick(data[selectedIndex]?.total ?? 0)}`}
+        : `${selectedMonthLabel} ${formatYTick(data[selectedIndex]?.total ?? 0, language)}`}
       accessibilityActions={ACCESSIBILITY_ACTIONS}
       onAccessibilityAction={handleAccessibilityAction}
     >
       <View style={styles.chartRow}>
-        <TrendAxisColumn domain={domain} axisFont={axisFont} colors={colors} hideBalances={hideBalances} />
+        <TrendAxisColumn domain={domain} axisFont={axisFont} colors={colors} hideBalances={hideBalances} language={language} />
 
         <GestureDetector gesture={containerGesture}>
           <ScrollView
@@ -580,7 +584,7 @@ const ALL_SERIES_ICON = { income: 'arrow-bottom-left', expense: 'arrow-top-right
  */
 const hiddenTick = () => '';
 
-const TrendAxisColumn = React.memo(function TrendAxisColumn({ domain, axisFont, colors, hideBalances = false }) {
+const TrendAxisColumn = React.memo(function TrendAxisColumn({ domain, axisFont, colors, hideBalances = false, language }) {
   return (
     <View style={styles.axisColumn} pointerEvents="none" testID="trend-chart-axis">
       <CartesianChart
@@ -602,7 +606,7 @@ const TrendAxisColumn = React.memo(function TrendAxisColumn({ domain, axisFont, 
           lineWidth: 0,
           labelColor: colors.mutedText,
           tickCount: 5,
-          formatYLabel: hideBalances ? hiddenTick : formatYTick,
+          formatYLabel: hideBalances ? hiddenTick : (value) => formatYTick(value, language),
         }]}
         frame={{ lineWidth: 0 }}
       >
@@ -614,6 +618,7 @@ const TrendAxisColumn = React.memo(function TrendAxisColumn({ domain, axisFont, 
 
 TrendAxisColumn.propTypes = {
   domain: PropTypes.object.isRequired,
+  language: PropTypes.string,
   axisFont: PropTypes.object,
   colors: PropTypes.object.isRequired,
   hideBalances: PropTypes.bool,
@@ -885,13 +890,13 @@ const TrendsCard = ({
               {primaryIcon && (
                 <Icon name={primaryIcon} size={18} color={colors.text} />
               )}
-              <Text style={[styles.categoryName, { color: colors.text }]} numberOfLines={1}>
+              <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} style={[styles.categoryName, { color: colors.text }]} numberOfLines={1}>
                 {primaryLabel}
               </Text>
               <Icon name="chevron-down" size={18} color={colors.mutedText} />
             </TouchableOpacity>
             {!hideBalances && (
-              <Text style={[styles.currentAmount, { color: colors.text }]} numberOfLines={1}>
+              <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} style={[styles.currentAmount, { color: colors.text }]} numberOfLines={1}>
                 {formatCurrency(displayedTotal, selectedCurrency, language)}
               </Text>
             )}
@@ -906,19 +911,19 @@ const TrendsCard = ({
             >
               {vs ? (
                 <>
-                  <Text style={[styles.vsText, { color: colors.mutedText }]}>{t('vs')}</Text>
+                  <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} style={[styles.vsText, { color: colors.mutedText }]}>{t('vs')}</Text>
                   <View style={[styles.seriesDot, { backgroundColor: vsColor }]} />
                   {vsIcon && (
                     <Icon name={vsIcon} size={14} color={colors.text} />
                   )}
-                  <Text style={[styles.vsCategoryName, { color: colors.text }]} numberOfLines={1}>
+                  <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} style={[styles.vsCategoryName, { color: colors.text }]} numberOfLines={1}>
                     {vsLabel}
                   </Text>
                 </>
               ) : (
                 <>
                   <Icon name="plus-circle-outline" size={13} color={colors.mutedText} />
-                  <Text style={[styles.vsText, { color: colors.mutedText }]}>{t('vs')}</Text>
+                  <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} style={[styles.vsText, { color: colors.mutedText }]}>{t('vs')}</Text>
                 </>
               )}
             </TouchableOpacity>
@@ -932,8 +937,8 @@ const TrendsCard = ({
               </TouchableOpacity>
             )}
             {vs && !hideBalances && (
-              <Text style={[styles.vsAmount, { color: colors.text }]} numberOfLines={1}>
-                {vsLoading ? '...' : formatCurrency(vsDisplayedTotal, selectedCurrency)}
+              <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} style={[styles.vsAmount, { color: colors.text }]} numberOfLines={1}>
+                {vsLoading ? '...' : formatCurrency(vsDisplayedTotal, selectedCurrency, language)}
               </Text>
             )}
           </View>
@@ -987,6 +992,7 @@ const TrendsCard = ({
           selectedIndex={effectiveBarIndex}
           onBarPress={setSelectedBarIndex}
           hideBalances={hideBalances}
+          language={language}
         />
       )}
     </View>
@@ -994,6 +1000,7 @@ const TrendsCard = ({
 };
 
 TrendBarChart.propTypes = {
+  language: PropTypes.string,
   colors: PropTypes.object.isRequired,
   seriesColor: PropTypes.string.isRequired,
   vsSeriesColor: PropTypes.string.isRequired,

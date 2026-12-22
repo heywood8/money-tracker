@@ -8,15 +8,15 @@ import * as db from '../../app/services/db';
 
 jest.mock('../../app/services/db');
 
-const RAW = 'PURCHASE | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD';
+const RAW = 'PURCHASE | 3,900.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD';
 const PURCHASE = {
   packageName: 'com.banqr.ameriabank',
   kind: 'PURCHASE',
   type: 'expense',
   amount: '3900.00',
   currency: 'AMD',
-  cardMask: '4083***7027',
-  merchant: 'NAREK MEHRABYAN',
+  cardMask: '4000***4242',
+  merchant: 'SAMPLE MERCHANT',
   date: '2026-06-28',
   time: '10:15',
   raw: RAW,
@@ -56,7 +56,7 @@ describe('DismissedNotificationsDB', () => {
     });
 
     it('ignores case and surrounding whitespace', () => {
-      expect(DismissedNotificationsDB.notificationFingerprint({ ...PURCHASE, merchant: '  narek mehrabyan ' }))
+      expect(DismissedNotificationsDB.notificationFingerprint({ ...PURCHASE, merchant: '  sample merchant ' }))
         .toBe(DismissedNotificationsDB.notificationFingerprint(PURCHASE));
     });
 
@@ -88,7 +88,7 @@ describe('DismissedNotificationsDB', () => {
       ['amount', { amount: '3901.00' }],
       ['currency', { currency: 'USD' }],
       ['merchant', { merchant: 'SOMEONE ELSE' }],
-      ['card', { cardMask: '4083***9999' }],
+      ['card', { cardMask: '4000***9999' }],
       ['source app', { packageName: 'com.other.bank' }],
       ['kind', { kind: 'ATM CASH' }],
     ])('distinguishes transactions that differ by %s', (_label, patch) => {

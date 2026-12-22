@@ -3,7 +3,7 @@
  *
  * Adds notification_merchant_rules.secondary_labels. The rule's label_override is
  * the merchant's name, its primary label; these are the extra labels the user
- * attached to the same binding ("Ecosense" + "Groceries", "Narek" + "Rent").
+ * attached to the same binding ("Ecosense" + "Groceries", "Sample" + "Rent").
  * Every operation booked from the merchant's notifications carries the name first
  * and these after it.
  *

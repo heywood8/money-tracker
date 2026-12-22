@@ -12,7 +12,7 @@ import {
 // The canonical Ameria "ARCA transaction" PURCHASE notification from the design.
 const AMERIA_PURCHASE = {
   title: 'АРКА транзакции',
-  text: 'PURCHASE | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD',
+  text: 'PURCHASE | 3,900.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD',
   packageName: 'com.banqr.ameriabank',
   postTime: 1782000900000,
 };
@@ -42,11 +42,11 @@ describe('parseBankNotification', () => {
     });
 
     it('extracts the card mask for account binding', () => {
-      expect(result.cardMask).toBe('4083***7027');
+      expect(result.cardMask).toBe('4000***4242');
     });
 
     it('extracts the merchant for category binding', () => {
-      expect(result.merchant).toBe('NAREK MEHRABYAN');
+      expect(result.merchant).toBe('SAMPLE MERCHANT');
     });
 
     it('extracts the trailing country code off the merchant', () => {
@@ -82,7 +82,7 @@ describe('parseBankNotification', () => {
     // The Ameria "ARCA transaction" C2C notification from the design.
     const AMERIA_C2C = {
       title: 'АРКА транзакции',
-      text: 'C2C | 19,200.00 AMD | 4083***7027, | TO: N. DORVANYAN | AMERIABANK API GATE, AM | 28.06.2026 16:23 | BALANCE: 106,819.97 AMD',
+      text: 'C2C | 19,200.00 AMD | 4000***4242, | TO: J. SAMPLEMAN | AMERIABANK API GATE, AM | 28.06.2026 16:23 | BALANCE: 112,233.44 AMD',
       packageName: 'com.banqr.ameriabank',
       postTime: 1782000900000,
     };
@@ -106,11 +106,11 @@ describe('parseBankNotification', () => {
     });
 
     it('extracts the card mask', () => {
-      expect(result.cardMask).toBe('4083***7027');
+      expect(result.cardMask).toBe('4000***4242');
     });
 
     it('strips the "TO:" label and keeps the recipient as the merchant', () => {
-      expect(result.merchant).toBe('N. DORVANYAN');
+      expect(result.merchant).toBe('J. SAMPLEMAN');
     });
 
     it('flags that the category must be chosen manually', () => {
@@ -130,14 +130,14 @@ describe('parseBankNotification', () => {
 
     it('strips a "FROM:" recipient label too', () => {
       const incoming = parseBankNotification({
-        text: 'C2C | 5,000.00 AMD | 4083***7027 | FROM: A. PETROSYAN | 28.06.2026 16:23',
+        text: 'C2C | 5,000.00 AMD | 4000***4242 | FROM: A. SAMPLESON | 28.06.2026 16:23',
       });
-      expect(incoming.merchant).toBe('A. PETROSYAN');
+      expect(incoming.merchant).toBe('A. SAMPLESON');
     });
 
     it('books an incoming "FROM:" transfer as income', () => {
       const incoming = parseBankNotification({
-        text: 'C2C | 5,000.00 AMD | 4083***7027 | FROM: A. PETROSYAN | 28.06.2026 16:23',
+        text: 'C2C | 5,000.00 AMD | 4000***4242 | FROM: A. SAMPLESON | 28.06.2026 16:23',
       });
       expect(incoming.type).toBe('income');
       expect(incoming.requiresCategory).toBe(true);
@@ -153,7 +153,7 @@ describe('parseBankNotification', () => {
     // an AMD card account (note the balance segment is in AMD, the charge in EUR).
     const AMERIA_EPOS = {
       title: 'АРКА транзакции',
-      text: 'E-POS PURCHASE | 129.99 EUR | 4083***7027, | Nike ES, ES | 29.06.2026 15:14 | BALANCE: 27,608.20 AMD',
+      text: 'E-POS PURCHASE | 129.99 EUR | 4000***4242, | Nike ES, ES | 29.06.2026 15:14 | BALANCE: 12,345.60 AMD',
       packageName: 'com.banqr.ameriabank',
       postTime: 1782062040000,
     };
@@ -186,7 +186,7 @@ describe('parseBankNotification', () => {
     });
 
     it('extracts the card mask, date and time', () => {
-      expect(result.cardMask).toBe('4083***7027');
+      expect(result.cardMask).toBe('4000***4242');
       expect(result.date).toBe('2026-06-29');
       expect(result.time).toBe('15:14');
     });
@@ -195,7 +195,7 @@ describe('parseBankNotification', () => {
   describe('PRE-PURCHASE COMPLETION template (settlement of hold)', () => {
     const AMERIA_PRE_PURCHASE_COMPLETION = {
       title: 'АРКА транзакции',
-      text: 'PRE-PURCHASE COMPLETION | 2,800.00 AMD | 4083***7027, | YANDEX.GO, AM | 30.06.2026 13:51 | BALANCE: 19,095.20 AMD',
+      text: 'PRE-PURCHASE COMPLETION | 2,800.00 AMD | 4000***4242, | YANDEX.GO, AM | 30.06.2026 13:51 | BALANCE: 10,500.20 AMD',
       packageName: 'com.banqr.ameriabank',
       postTime: 1782000900000,
     };
@@ -216,7 +216,7 @@ describe('parseBankNotification', () => {
     it('extracts amount, currency, card mask, merchant, country, date and time', () => {
       expect(result.amount).toBe('2800.00');
       expect(result.currency).toBe('AMD');
-      expect(result.cardMask).toBe('4083***7027');
+      expect(result.cardMask).toBe('4000***4242');
       expect(result.merchant).toBe('YANDEX.GO');
       expect(result.country).toBe('AM');
       expect(result.date).toBe('2026-06-30');
@@ -229,7 +229,7 @@ describe('parseBankNotification', () => {
 
     it('handles a completion with a different amount than the original hold', () => {
       const result = parseBankNotification({
-        text: 'PRE-PURCHASE COMPLETION | 2,500.00 AMD | 4083***7027, | YANDEX.GO, AM | 30.06.2026 13:03 | BALANCE: 19,095.20 AMD',
+        text: 'PRE-PURCHASE COMPLETION | 2,500.00 AMD | 4000***4242, | YANDEX.GO, AM | 30.06.2026 13:03 | BALANCE: 10,500.20 AMD',
         packageName: 'com.banqr.ameriabank',
       });
       expect(result).not.toBeNull();
@@ -242,7 +242,7 @@ describe('parseBankNotification', () => {
     // The Ameria "ARCA transaction" DEBIT ACCOUNT notification from the design.
     const AMERIA_DEBIT_ACCOUNT = {
       title: 'АРКА транзакции',
-      text: 'DEBIT ACCOUNT | 7,500.00 AMD | 4083***7027, | AMERIABANK API GATE, AM | 01.07.2026 12:02 | BALANCE: 104,320.20 AMD',
+      text: 'DEBIT ACCOUNT | 7,500.00 AMD | 4000***4242, | AMERIABANK API GATE, AM | 01.07.2026 12:02 | BALANCE: 101,010.10 AMD',
       packageName: 'com.banqr.ameriabank',
       postTime: 1782000900000,
     };
@@ -263,7 +263,7 @@ describe('parseBankNotification', () => {
     it('extracts amount, currency, card mask, merchant, country, date and time', () => {
       expect(result.amount).toBe('7500.00');
       expect(result.currency).toBe('AMD');
-      expect(result.cardMask).toBe('4083***7027');
+      expect(result.cardMask).toBe('4000***4242');
       expect(result.merchant).toBe('AMERIABANK API GATE');
       expect(result.country).toBe('AM');
       expect(result.date).toBe('2026-07-01');
@@ -288,7 +288,7 @@ describe('parseBankNotification', () => {
     // The Ameria "ARCA transaction" ATM CASH notification from the screenshot.
     const AMERIA_ATM_CASH = {
       title: 'АРКА транзакции',
-      text: 'ATM CASH | 200,000.00 AMD | 4083***7027, | ATM 401 REPUBLIC 67/1, AM | 01.07.2026 09:13 | BALANCE: 111,820.20 AMD',
+      text: 'ATM CASH | 200,000.00 AMD | 4000***4242, | ATM 100 EXAMPLES 10/1, AM | 01.07.2026 09:13 | BALANCE: 110,220.30 AMD',
       packageName: 'com.banqr.ameriabank',
       postTime: 1782000900000,
     };
@@ -310,8 +310,8 @@ describe('parseBankNotification', () => {
     it('extracts amount, currency, card mask, ATM location, country, date and time', () => {
       expect(result.amount).toBe('200000.00');
       expect(result.currency).toBe('AMD');
-      expect(result.cardMask).toBe('4083***7027');
-      expect(result.merchant).toBe('ATM 401 REPUBLIC 67/1');
+      expect(result.cardMask).toBe('4000***4242');
+      expect(result.merchant).toBe('ATM 100 EXAMPLES 10/1');
       expect(result.country).toBe('AM');
       expect(result.date).toBe('2026-07-01');
       expect(result.time).toBe('09:13');
@@ -351,7 +351,7 @@ describe('parseBankNotification', () => {
     it('returns null for a PRE-PURCHASE notification', () => {
       expect(
         parseBankNotification({
-          text: 'PRE-PURCHASE | 2,800.00 AMD | 4083***7027, | YANDEX.GO, AM | 30.06.2026 10:51 | BALANCE: 19,095.20 AMD',
+          text: 'PRE-PURCHASE | 2,800.00 AMD | 4000***4242, | YANDEX.GO, AM | 30.06.2026 10:51 | BALANCE: 10,500.20 AMD',
           packageName: 'com.banqr.ameriabank',
         }),
       ).toBeNull();
@@ -387,7 +387,7 @@ describe('parseBankNotification', () => {
   describe('source-app dispatch', () => {
     it('parses notifications from the registered Ameriabank package', () => {
       const result = parseBankNotification({
-        text: 'PURCHASE | 3,900.00 AMD | 4083***7027 | SHOP, AM | 28.06.2026 10:15',
+        text: 'PURCHASE | 3,900.00 AMD | 4000***4242 | SHOP, AM | 28.06.2026 10:15',
         packageName: 'com.banqr.ameriabank',
       });
       expect(result).not.toBeNull();
@@ -399,13 +399,13 @@ describe('parseBankNotification', () => {
       // A manual paste (no packageName) or a different app still parses if its
       // text matches a known format.
       const noPkg = parseBankNotification({
-        text: 'PURCHASE | 3,900.00 AMD | 4083***7027 | SHOP, AM | 28.06.2026 10:15',
+        text: 'PURCHASE | 3,900.00 AMD | 4000***4242 | SHOP, AM | 28.06.2026 10:15',
       });
       expect(noPkg).not.toBeNull();
       expect(noPkg.kind).toBe('PURCHASE');
 
       const otherPkg = parseBankNotification({
-        text: 'C2C | 5,000.00 AMD | 4083***7027 | TO: A. PETROSYAN | 28.06.2026 10:15',
+        text: 'C2C | 5,000.00 AMD | 4000***4242 | TO: A. SAMPLESON | 28.06.2026 10:15',
         packageName: 'com.some.otherbank',
       });
       expect(otherPkg).not.toBeNull();
@@ -422,7 +422,7 @@ describe('parseBankNotification', () => {
   describe('amount normalization', () => {
     const amountFor = (segment) =>
       parseBankNotification({
-        text: `PURCHASE | ${segment} | 4083***7027 | SHOP, AM | 28.06.2026 10:15`,
+        text: `PURCHASE | ${segment} | 4000***4242 | SHOP, AM | 28.06.2026 10:15`,
       })?.amount;
 
     it('handles amounts without a fractional part', () => {
@@ -466,7 +466,7 @@ describe('parseBankNotification', () => {
   describe('date validation', () => {
     const dateFor = (segment) =>
       parseBankNotification({
-        text: `PURCHASE | 100 AMD | 4083***7027 | SHOP, AM | ${segment}`,
+        text: `PURCHASE | 100 AMD | 4000***4242 | SHOP, AM | ${segment}`,
       })?.date;
 
     it('rejects an impossible calendar date', () => {
@@ -483,7 +483,7 @@ describe('parseBankNotification', () => {
 
     it('skips an invalid date segment and uses a later valid one', () => {
       const result = parseBankNotification({
-        text: 'PURCHASE | 100 AMD | 4083***7027 | 31.02.2026 | SHOP, AM | 28.06.2026 10:15',
+        text: 'PURCHASE | 100 AMD | 4000***4242 | 31.02.2026 | SHOP, AM | 28.06.2026 10:15',
       });
       expect(result.date).toBe('2026-06-28');
     });
@@ -492,15 +492,15 @@ describe('parseBankNotification', () => {
   describe('robustness', () => {
     it('parses regardless of whitespace around pipes', () => {
       const result = parseBankNotification({
-        text: 'PURCHASE|3,900.00 AMD|4083***7027|NAREK MEHRABYAN, AM|28.06.2026 10:15',
+        text: 'PURCHASE|3,900.00 AMD|4000***4242|SAMPLE MERCHANT, AM|28.06.2026 10:15',
       });
       expect(result.amount).toBe('3900.00');
-      expect(result.merchant).toBe('NAREK MEHRABYAN');
+      expect(result.merchant).toBe('SAMPLE MERCHANT');
     });
 
     it('handles a notification with no time component', () => {
       const result = parseBankNotification({
-        text: 'PURCHASE | 3,900.00 AMD | 4083***7027 | NAREK MEHRABYAN, AM | 28.06.2026',
+        text: 'PURCHASE | 3,900.00 AMD | 4000***4242 | SAMPLE MERCHANT, AM | 28.06.2026',
       });
       expect(result.date).toBe('2026-06-28');
       expect(result.time).toBeNull();
@@ -508,7 +508,7 @@ describe('parseBankNotification', () => {
 
     it('handles a merchant with no trailing country code', () => {
       const result = parseBankNotification({
-        text: 'PURCHASE | 3,900.00 AMD | 4083***7027 | SOME LOCAL SHOP | 28.06.2026 10:15',
+        text: 'PURCHASE | 3,900.00 AMD | 4000***4242 | SOME LOCAL SHOP | 28.06.2026 10:15',
       });
       expect(result.merchant).toBe('SOME LOCAL SHOP');
       expect(result.country).toBeNull();
@@ -516,16 +516,16 @@ describe('parseBankNotification', () => {
 
     it('handles a missing card mask gracefully', () => {
       const result = parseBankNotification({
-        text: 'PURCHASE | 3,900.00 AMD | NAREK MEHRABYAN, AM | 28.06.2026 10:15',
+        text: 'PURCHASE | 3,900.00 AMD | SAMPLE MERCHANT, AM | 28.06.2026 10:15',
       });
       expect(result).not.toBeNull();
       expect(result.cardMask).toBeNull();
-      expect(result.merchant).toBe('NAREK MEHRABYAN');
+      expect(result.merchant).toBe('SAMPLE MERCHANT');
     });
 
     it('recognizes the kind keyword case-insensitively', () => {
       const result = parseBankNotification({
-        text: 'purchase | 3,900.00 AMD | 4083***7027 | SHOP, AM | 28.06.2026 10:15',
+        text: 'purchase | 3,900.00 AMD | 4000***4242 | SHOP, AM | 28.06.2026 10:15',
       });
       expect(result).not.toBeNull();
       expect(result.kind).toBe('PURCHASE');
@@ -550,7 +550,7 @@ describe('parseBankNotification', () => {
     it('returns null when the amount is missing', () => {
       expect(
         parseBankNotification({
-          text: 'PURCHASE | 4083***7027 | NAREK MEHRABYAN, AM | 28.06.2026 10:15',
+          text: 'PURCHASE | 4000***4242 | SAMPLE MERCHANT, AM | 28.06.2026 10:15',
         }),
       ).toBeNull();
     });

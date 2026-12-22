@@ -10,6 +10,7 @@ jest.mock('../../app/contexts/ThemeColorsContext', () => ({
   useThemeColors: () => ({
     colors: {
       text: '#000', mutedText: '#888', border: '#ddd', primary: '#6200ee', card: '#fff', delete: '#f00',
+      primaryFill: '#4fd1a1', onPrimaryFill: '#04261a',
     },
   }),
 }));
@@ -39,6 +40,11 @@ describe('ModalShell footer', () => {
     expect(getByText('cancel')).toBeTruthy();
     expect(getByText('save')).toBeTruthy();
     expect(queryByText('custom footer')).toBeNull();
+  });
+
+  it('writes Save in the colour made for the accent fill', async () => {
+    const { getByText } = await setup({ onSave: jest.fn() });
+    expect(StyleSheet.flatten(getByText('save').props.style).color).toBe('#04261a');
   });
 
   it('replaces the Cancel / Save row with a footer node', async () => {

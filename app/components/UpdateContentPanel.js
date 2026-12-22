@@ -5,7 +5,7 @@ import { Text, Divider } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
-import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../styles/designTokens';
+import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING, TAB_BAR_FADE_CLEARANCE } from '../styles/designTokens';
 import { BUTTON_COMPACT, BUTTON_TEXT } from '../styles/componentStyles';
 import { motionDuration } from '../utils/reducedMotion';
 import { supportsInAppUpdates } from '../services/distribution';
@@ -110,21 +110,21 @@ const renderNotesWithLinks = (text, repoBase, linkColor) => {
   return segments;
 };
 
-const formatApkDate = (modificationTime) => {
+const formatApkDate = (modificationTime, language) => {
   if (!modificationTime) return '';
-  return new Date(modificationTime * 1000).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return new Date(modificationTime * 1000).toLocaleDateString(language || undefined, { month: 'short', day: 'numeric' });
 };
 
 // Builds the "date · time" label shown beside a release version. GitHub's `published_at`
 // timestamp carries the time of day, so we prefer it and render both date and time. When it
 // is missing (older payloads, or the date was only lifted from the release-note heading) we
 // fall back to the bare date string, which has no time component.
-export const formatReleaseDateTime = (publishedAt, fallbackDate) => {
+export const formatReleaseDateTime = (publishedAt, fallbackDate, language) => {
   if (publishedAt) {
     const parsed = new Date(publishedAt);
     if (!Number.isNaN(parsed.getTime())) {
-      const datePart = parsed.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
-      const timePart = parsed.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+      const datePart = parsed.toLocaleDateString(language || undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+      const timePart = parsed.toLocaleTimeString(language || undefined, { hour: '2-digit', minute: '2-digit' });
       return `${datePart} · ${timePart}`;
     }
   }
@@ -139,8 +139,9 @@ const WARNING_AMBER = '#f0a500';
 const REDOWNLOAD_HIT_SLOP = { top: 10, bottom: 10, left: 10, right: 4 };
 
 function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProgress, buildFailure, matchedApk, downloadUrl, checksumUrl, repoBase, onInstallApk, onUpdate, onRedownload, colors, t, isInstalled, isLatestInstalled, isUpdateCandidate }) {
+  const { language } = useLocalization();
   const { date, body } = parseReleaseNotes(notes, version);
-  const dateLabel = formatReleaseDateTime(publishedAt, date);
+  const dateLabel = formatReleaseDateTime(publishedAt, date, language);
   const releasePageUrl = releaseUrlFor(releaseUrl, repoBase, version);
   const spinAnim = useRef(new Animated.Value(0)).current;
   useEffect(() => {
@@ -169,7 +170,7 @@ function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProg
   const canAct = !isInstalled && (isCached || !!downloadUrl)
     && (supportsInAppUpdates() || isUpdateCandidate);
   const actionFilled = isUpdateCandidate; // the recommended update gets the prominent filled button
-  const actionColor = actionFilled ? '#fff' : colors.primary;
+  const actionColor = actionFilled ? colors.onPrimaryFill : colors.primary;
   const handleActionPress = () => {
     if (isCached) {
       onInstallApk(matchedApk.uri);
@@ -297,7 +298,7 @@ function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProg
               style={[
                 styles.releaseActionButton,
                 actionFilled
-                  ? { backgroundColor: colors.primary }
+                  ? { backgroundColor: colors.primaryFill }
                   : { borderColor: colors.primary, borderWidth: StyleSheet.hairlineWidth },
               ]}
               accessibilityRole="button"
@@ -387,6 +388,7 @@ MoreReleasesLink.propTypes = {
 
 // Compact list of downloaded APKs that did not line up with a release shown above.
 function UnmatchedApks({ apks, onInstallApk, colors, t, compact }) {
+  const { language } = useLocalization();
   if (!apks.length) return null;
   return (
     <View style={compact ? styles.downloadedApksCompact : styles.downloadedApksSection}>
@@ -407,7 +409,7 @@ function UnmatchedApks({ apks, onInstallApk, colors, t, compact }) {
               {item.version ? `v${item.version}` : item.filename.replace(/\.apk$/i, '')}
             </Text>
             <Text style={[styles.apkChipDate, { color: colors.mutedText }]}>
-              {formatApkDate(item.modificationTime)}
+              {formatApkDate(item.modificationTime, language)}
             </Text>
           </TouchableOpacity>
         ))}
@@ -572,7 +574,7 @@ export default function UpdateContentPanel({ isChecking = false, updateResult = 
                   </View>
                 ) : null}
                 {unmatched.length > 0 ? (
-                  <View style={[styles.updateBottomRow, { paddingBottom: bottomInset }]}>
+                  <View style={[styles.updateBottomRow, { paddingBottom: bottomInset + TAB_BAR_FADE_CLEARANCE }]}>
                     <UnmatchedApks apks={unmatched} onInstallApk={onInstallApk} colors={colors} t={t} compact />
                   </View>
                 ) : null}
@@ -615,7 +617,7 @@ export default function UpdateContentPanel({ isChecking = false, updateResult = 
                 {upToDateHasBottomRow && (
                   <>
                     <Divider style={styles.updateDivider} />
-                    <View style={[styles.updateBottomRow, { paddingBottom: bottomInset }]}>
+                    <View style={[styles.updateBottomRow, { paddingBottom: bottomInset + TAB_BAR_FADE_CLEARANCE }]}>
                       <UnmatchedApks apks={unmatched} onInstallApk={onInstallApk} colors={colors} t={t} compact />
                       {!latestShownOnCard ? (
                         <View style={styles.upToDateBottomRight}>
@@ -716,13 +718,13 @@ export default function UpdateContentPanel({ isChecking = false, updateResult = 
           {onRefresh ? (
             <TouchableOpacity
               onPress={() => onRefresh()}
-              style={[styles.retryButton, { backgroundColor: colors.primary }]}
+              style={[styles.retryButton, { backgroundColor: colors.primaryFill }]}
               accessibilityRole="button"
               accessibilityLabel={t('retry') || 'Retry'}
               testID="update-retry-button"
             >
-              <Ionicons name="refresh" size={18} color="#fff" />
-              <Text style={styles.retryButtonText}>
+              <Ionicons name="refresh" size={18} color={colors.onPrimaryFill} />
+              <Text style={[styles.retryButtonText, { color: colors.onPrimaryFill }]}>
                 {t('retry') || 'Retry'}
               </Text>
             </TouchableOpacity>
@@ -1018,8 +1020,6 @@ const styles = StyleSheet.create({
   },
   retryButtonText: {
     ...BUTTON_TEXT,
-    // Sits on colors.primary, matching the filled release action button above.
-    color: '#fff',
   },
   upToDateBottomRight: {
     alignItems: 'center',

@@ -74,33 +74,33 @@ import * as Currency from '../../../app/services/currency';
 const PKG = 'com.banqr.ameriabank';
 const PURCHASE = {
   title: 'АРКА транзакции',
-  text: 'PURCHASE | 3,900.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD',
+  text: 'PURCHASE | 3,900.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD',
   packageName: PKG,
   postTime: 1782000900000,
 };
 const PURCHASE_NO_DATE = {
   title: 'АРКА транзакции',
-  text: 'PURCHASE | 3,900.00 AMD | 4083***7027 | NAREK MEHRABYAN, AM',
+  text: 'PURCHASE | 3,900.00 AMD | 4000***4242 | SAMPLE MERCHANT, AM',
   packageName: PKG,
   postTime: 1782000900000,
 };
 // E-POS (online point-of-sale) purchase charged in EUR on an AMD card account.
 const EPOS_EUR = {
   title: 'АРКА транзакции',
-  text: 'E-POS PURCHASE | 129.99 EUR | 4083***7027, | Nike ES, ES | 29.06.2026 15:14 | BALANCE: 27,608.20 AMD',
+  text: 'E-POS PURCHASE | 129.99 EUR | 4000***4242, | Nike ES, ES | 29.06.2026 15:14 | BALANCE: 12,345.60 AMD',
   packageName: PKG,
   postTime: 1782062040000,
 };
 const C2C = {
   title: 'АРКА транзакции',
-  text: 'C2C | 19,200.00 AMD | 4083***7027, | TO: N. DORVANYAN | AMERIABANK API GATE, AM | 28.06.2026 16:23 | BALANCE: 106,819.97 AMD',
+  text: 'C2C | 19,200.00 AMD | 4000***4242, | TO: J. SAMPLEMAN | AMERIABANK API GATE, AM | 28.06.2026 16:23 | BALANCE: 112,233.44 AMD',
   packageName: PKG,
   postTime: 1782002580000,
 };
 // ATM cash withdrawal — booked as a transfer from the card account to a cash account.
 const ATM_CASH = {
   title: 'АРКА транзакции',
-  text: 'ATM CASH | 200,000.00 AMD | 4083***7027, | ATM 401 REPUBLIC 67/1, AM | 01.07.2026 09:13 | BALANCE: 111,820.20 AMD',
+  text: 'ATM CASH | 200,000.00 AMD | 4000***4242, | ATM 100 EXAMPLES 10/1, AM | 01.07.2026 09:13 | BALANCE: 110,220.30 AMD',
   packageName: PKG,
   postTime: 1782003180000,
 };
@@ -234,7 +234,7 @@ describe('processBankNotifications', () => {
       );
       expect(OperationsDB.getCategoryUsageForPayees).toHaveBeenCalledWith(
         'expense',
-        expect.arrayContaining(['Groceries', 'NAREK MEHRABYAN']),
+        expect.arrayContaining(['Groceries', 'SAMPLE MERCHANT']),
         expect.objectContaining({ since: expect.any(String) }),
       );
       expect(summary.createdItems).toEqual([
@@ -294,7 +294,7 @@ describe('processBankNotifications', () => {
     expect(summary).toMatchObject({ created: 0, pending: 1, skipped: 0 });
     expect(OperationsDB.createOperation).not.toHaveBeenCalled();
     expect(PendingNotificationsDB.addPendingNotification).toHaveBeenCalledWith(
-      expect.objectContaining({ merchant: 'NAREK MEHRABYAN', accountId: 7, categoryId: 'cat-food' }),
+      expect.objectContaining({ merchant: 'SAMPLE MERCHANT', accountId: 7, categoryId: 'cat-food' }),
     );
   });
 
@@ -330,7 +330,7 @@ describe('processBankNotifications', () => {
     it('does not carry a legacy stored location onto the resolved operation', async () => {
       PendingNotificationsDB.getPendingNotificationById.mockResolvedValue({
         id: 'p1', type: 'expense', amount: '3900.00', currency: 'AMD',
-        cardMask: '4083***7027', merchant: 'NAREK MEHRABYAN', date: '2026-06-28',
+        cardMask: '4000***4242', merchant: 'SAMPLE MERCHANT', date: '2026-06-28',
         accountId: null, categoryId: null, packageName: PKG,
         latitude: '40.1', longitude: '44.2',
         createdAt: '2026-06-28T10:15:00.000Z',
@@ -360,7 +360,7 @@ describe('processBankNotifications', () => {
   it('rounds the auto-created amount per the account rounding setting', async () => {
     const ROUNDED = {
       ...PURCHASE,
-      text: 'PURCHASE | 3,916.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD',
+      text: 'PURCHASE | 3,916.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD',
     };
     NotificationAccess.getRecentNotifications.mockResolvedValue([ROUNDED]);
     AccountsDB.getAccountByCardMask.mockResolvedValue({ id: 7, currency: 'AMD', autoTxnRounding: 100 });
@@ -379,7 +379,7 @@ describe('processBankNotifications', () => {
   it("rounds the auto-created amount up when the account rounding mode is 'up'", async () => {
     const ROUNDED = {
       ...PURCHASE,
-      text: 'PURCHASE | 3,916.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD',
+      text: 'PURCHASE | 3,916.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD',
     };
     NotificationAccess.getRecentNotifications.mockResolvedValue([ROUNDED]);
     AccountsDB.getAccountByCardMask.mockResolvedValue({ id: 7, currency: 'AMD', autoTxnRounding: 100, autoTxnRoundingMode: 'up' });
@@ -399,7 +399,7 @@ describe('processBankNotifications', () => {
     // a distinct, direction-specific result.
     const ROUNDED = {
       ...PURCHASE,
-      text: 'PURCHASE | 3,960.00 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD',
+      text: 'PURCHASE | 3,960.00 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD',
     };
     NotificationAccess.getRecentNotifications.mockResolvedValue([ROUNDED]);
     AccountsDB.getAccountByCardMask.mockResolvedValue({ id: 7, currency: 'AMD', autoTxnRounding: 100, autoTxnRoundingMode: 'down' });
@@ -451,7 +451,7 @@ describe('processBankNotifications', () => {
     // saving the same notification from the review queue does.
     const FRACTIONAL = {
       ...PURCHASE,
-      text: 'PURCHASE | 1,234.56 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD',
+      text: 'PURCHASE | 1,234.56 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD',
     };
     NotificationAccess.getRecentNotifications.mockResolvedValue([FRACTIONAL]);
     AccountsDB.getAccountByCardMask.mockResolvedValue({ id: 7, currency: 'AMD' });
@@ -468,7 +468,7 @@ describe('processBankNotifications', () => {
   it('skips a fractional charge already entered by hand in whole units', async () => {
     const FRACTIONAL = {
       ...PURCHASE,
-      text: 'PURCHASE | 1,234.56 AMD | 4083***7027, | NAREK MEHRABYAN, AM | 28.06.2026 10:15 | BALANCE: 133,719.97 AMD',
+      text: 'PURCHASE | 1,234.56 AMD | 4000***4242, | SAMPLE MERCHANT, AM | 28.06.2026 10:15 | BALANCE: 123,456.78 AMD',
     };
     NotificationAccess.getRecentNotifications.mockResolvedValue([FRACTIONAL]);
     AccountsDB.getAccountByCardMask.mockResolvedValue({ id: 7, currency: 'AMD' });
@@ -600,8 +600,8 @@ describe('processBankNotifications', () => {
     expect(OperationsDB.createOperation).not.toHaveBeenCalled();
     expect(PendingNotificationsDB.addPendingNotification).toHaveBeenCalledWith(
       expect.objectContaining({
-        merchant: 'NAREK MEHRABYAN',
-        cardMask: '4083***7027',
+        merchant: 'SAMPLE MERCHANT',
+        cardMask: '4000***4242',
         accountId: 7,
         // Normal ingestion stays reconcilable — only an explicit re-add is pinned.
         forceAdded: false,
@@ -663,7 +663,7 @@ describe('processBankNotifications', () => {
       // Queued with the recipient as merchant and the category left blank.
       expect(PendingNotificationsDB.addPendingNotification).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: 'C2C', merchant: 'N. DORVANYAN', accountId: 7, categoryId: null,
+          kind: 'C2C', merchant: 'J. SAMPLEMAN', accountId: 7, categoryId: null,
         }),
       );
     });
@@ -684,7 +684,7 @@ describe('processBankNotifications', () => {
       expect(OperationsDB.createOperation).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'transfer', amount: '200000', accountId: 7, toAccountId: 9,
-          date: '2026-07-01', description: 'Atm 401 Republic 67/1',
+          date: '2026-07-01', description: 'Atm 100 Examples 10/1',
         }),
       );
       // The alert describes a transfer by its cash account, not a category.
@@ -707,7 +707,7 @@ describe('processBankNotifications', () => {
       expect(OperationsDB.createOperation).not.toHaveBeenCalled();
       expect(PendingNotificationsDB.addPendingNotification).toHaveBeenCalledWith(
         expect.objectContaining({
-          kind: 'ATM CASH', type: 'transfer', merchant: 'ATM 401 REPUBLIC 67/1',
+          kind: 'ATM CASH', type: 'transfer', merchant: 'ATM 100 EXAMPLES 10/1',
           accountId: 7, categoryId: null,
         }),
       );
@@ -871,7 +871,7 @@ describe('processBankNotifications', () => {
   describe('resolvePendingNotification', () => {
     const pending = {
       id: 'p1', type: 'expense', amount: '3900.00', currency: 'AMD',
-      cardMask: '4083***7027', merchant: 'NAREK MEHRABYAN', date: '2026-06-28',
+      cardMask: '4000***4242', merchant: 'SAMPLE MERCHANT', date: '2026-06-28',
       accountId: null, categoryId: null, packageName: PKG,
       createdAt: '2026-06-28T10:15:00.000Z',
     };
@@ -939,9 +939,9 @@ describe('processBankNotifications', () => {
       expect(OperationsDB.createOperation).toHaveBeenCalledWith(
         expect.objectContaining({ accountId: 7, categoryId: 'cat-food', amount: '3900.00', date: '2026-06-28' }),
       );
-      expect(AccountsDB.addAccountCardMask).toHaveBeenCalledWith(7, '4083***7027');
+      expect(AccountsDB.addAccountCardMask).toHaveBeenCalledWith(7, '4000***4242');
       expect(NotificationRulesDB.upsertMerchantRule).toHaveBeenCalledWith(
-        'NAREK MEHRABYAN', 'cat-food', PKG, { labelIfNew: 'Narek Mehrabyan' },
+        'SAMPLE MERCHANT', 'cat-food', PKG, { labelIfNew: 'Sample Merchant' },
       );
       expect(PreferencesDB.setJsonPreference).toHaveBeenCalledWith(
         'bank_notifications_packages', [PKG],
@@ -952,7 +952,7 @@ describe('processBankNotifications', () => {
     it('bumps the merchant rule match so its binding floats to the top', async () => {
       PendingNotificationsDB.getPendingNotificationById.mockResolvedValue(pending);
       await pipeline.resolvePendingNotification('p1', { accountId: 7, categoryId: 'cat-food' });
-      expect(NotificationRulesDB.touchMerchantRuleMatch).toHaveBeenCalledWith('NAREK MEHRABYAN', PKG);
+      expect(NotificationRulesDB.touchMerchantRuleMatch).toHaveBeenCalledWith('SAMPLE MERCHANT', PKG);
     });
 
     it('converts the amount to the chosen account currency when they differ', async () => {
@@ -1188,9 +1188,9 @@ describe('processBankNotifications', () => {
 
       await pipeline.resolvePendingNotification('p1', { accountId: 7, categoryId: 'cat-food' });
 
-      // 'NAREK MEHRABYAN' -> 'Narek Mehrabyan' (first-capital per word).
+      // 'SAMPLE MERCHANT' -> 'Sample Merchant' (first-capital per word).
       expect(OperationsDB.createOperation).toHaveBeenCalledWith(
-        expect.objectContaining({ description: 'Narek Mehrabyan' }),
+        expect.objectContaining({ description: 'Sample Merchant' }),
       );
       expect(NotificationRulesDB.upsertMerchantLabel).not.toHaveBeenCalled();
     });
@@ -1229,10 +1229,10 @@ describe('processBankNotifications', () => {
         });
 
         expect(OperationsDB.createOperation).toHaveBeenCalledWith(
-          expect.objectContaining({ description: 'Narek Mehrabyan | Rent' }),
+          expect.objectContaining({ description: 'Sample Merchant | Rent' }),
         );
         expect(NotificationRulesDB.upsertMerchantRule).toHaveBeenCalledWith(
-          'NAREK MEHRABYAN', 'cat-food', PKG, { labelIfNew: 'Narek Mehrabyan' },
+          'SAMPLE MERCHANT', 'cat-food', PKG, { labelIfNew: 'Sample Merchant' },
         );
         expect(mentions(ruleWrites(), 'Rent')).toBe(false);
       });
@@ -1270,17 +1270,17 @@ describe('processBankNotifications', () => {
         });
 
         expect(OperationsDB.createOperation).toHaveBeenCalledWith(
-          expect.objectContaining({ description: 'Narek Mehrabyan | Shoes', categoryId: 'cat-clothes' }),
+          expect.objectContaining({ description: 'Sample Merchant | Shoes', categoryId: 'cat-clothes' }),
         );
         expect(NotificationRulesDB.upsertMerchantSkipCategory).toHaveBeenCalledWith(
-          'NAREK MEHRABYAN', PKG, { labelIfNew: 'Narek Mehrabyan' },
+          'SAMPLE MERCHANT', PKG, { labelIfNew: 'Sample Merchant' },
         );
         expect(mentions(ruleWrites(), 'Shoes')).toBe(false);
       });
 
       it('books them on a C2C transfer, which learns no rule at all', async () => {
         PendingNotificationsDB.getPendingNotificationById.mockResolvedValue({
-          ...pending, kind: 'C2C', merchant: 'N. DORVANYAN',
+          ...pending, kind: 'C2C', merchant: 'J. SAMPLEMAN',
         });
 
         await pipeline.resolvePendingNotification('p1', {
@@ -1288,7 +1288,7 @@ describe('processBankNotifications', () => {
         });
 
         expect(OperationsDB.createOperation).toHaveBeenCalledWith(
-          expect.objectContaining({ description: 'N. Dorvanyan | Rent' }),
+          expect.objectContaining({ description: 'J. Sampleman | Rent' }),
         );
         expect(ruleWrites()).toEqual([]);
       });
@@ -1306,7 +1306,7 @@ describe('processBankNotifications', () => {
         await pipeline.resolvePendingNotification('p1', { accountId: 7, categoryId: 'cat-food' });
 
         expect(NotificationRulesDB.upsertMerchantRule).toHaveBeenCalledWith(
-          'NAREK MEHRABYAN', 'cat-food', PKG, { labelIfNew: 'Narek Mehrabyan' },
+          'SAMPLE MERCHANT', 'cat-food', PKG, { labelIfNew: 'Sample Merchant' },
         );
         // No separate label write: the name rides on the category write.
         expect(NotificationRulesDB.upsertMerchantLabel).not.toHaveBeenCalled();
@@ -1321,7 +1321,7 @@ describe('processBankNotifications', () => {
         });
 
         expect(NotificationRulesDB.upsertMerchantRule).toHaveBeenCalledWith(
-          'NAREK MEHRABYAN', 'cat-food', PKG, { labelIfNew: 'Narek Mehrabyan' },
+          'SAMPLE MERCHANT', 'cat-food', PKG, { labelIfNew: 'Sample Merchant' },
         );
         expect(NotificationRulesDB.upsertMerchantLabel).not.toHaveBeenCalled();
       });
@@ -1342,12 +1342,12 @@ describe('processBankNotifications', () => {
         PendingNotificationsDB.getPendingNotificationById.mockResolvedValue(pending);
 
         await pipeline.resolvePendingNotification('p1', {
-          accountId: 7, categoryId: 'cat-food', labelOverride: 'Narek',
+          accountId: 7, categoryId: 'cat-food', labelOverride: 'Sample',
         });
 
-        expect(NotificationRulesDB.upsertMerchantLabel).toHaveBeenCalledWith('NAREK MEHRABYAN', 'Narek', PKG);
+        expect(NotificationRulesDB.upsertMerchantLabel).toHaveBeenCalledWith('SAMPLE MERCHANT', 'Sample', PKG);
         expect(NotificationRulesDB.upsertMerchantRule).toHaveBeenCalledWith(
-          'NAREK MEHRABYAN', 'cat-food', PKG, { labelIfNew: 'Narek' },
+          'SAMPLE MERCHANT', 'cat-food', PKG, { labelIfNew: 'Sample' },
         );
         expect(NotificationRulesDB.upsertMerchantLabel.mock.invocationCallOrder[0])
           .toBeLessThan(NotificationRulesDB.upsertMerchantRule.mock.invocationCallOrder[0]);
@@ -1411,12 +1411,12 @@ describe('processBankNotifications', () => {
           expect.objectContaining({ accountId: 7, categoryId: 'cat-food' }),
         );
         expect(NotificationRulesDB.upsertMerchantSkipCategory).toHaveBeenCalledWith(
-          'NAREK MEHRABYAN', PKG, { labelIfNew: 'Narek Mehrabyan' },
+          'SAMPLE MERCHANT', PKG, { labelIfNew: 'Sample Merchant' },
         );
         expect(NotificationRulesDB.upsertMerchantRule).not.toHaveBeenCalled();
         // Everything else is still learned as usual.
-        expect(AccountsDB.addAccountCardMask).toHaveBeenCalledWith(7, '4083***7027');
-        expect(NotificationRulesDB.touchMerchantRuleMatch).toHaveBeenCalledWith('NAREK MEHRABYAN', PKG);
+        expect(AccountsDB.addAccountCardMask).toHaveBeenCalledWith(7, '4000***4242');
+        expect(NotificationRulesDB.touchMerchantRuleMatch).toHaveBeenCalledWith('SAMPLE MERCHANT', PKG);
       });
 
       it('still needs a category for this operation when the box is ticked', async () => {
@@ -1441,7 +1441,7 @@ describe('processBankNotifications', () => {
 
       it('writes no rule for a kind that never learns a category (C2C)', async () => {
         PendingNotificationsDB.getPendingNotificationById.mockResolvedValue({
-          ...pending, kind: 'C2C', merchant: 'N. DORVANYAN',
+          ...pending, kind: 'C2C', merchant: 'J. SAMPLEMAN',
         });
 
         await pipeline.resolvePendingNotification('p1', {
@@ -1469,7 +1469,7 @@ describe('processBankNotifications', () => {
 
     it('does not learn a merchant rule for a C2C transfer, even with a category', async () => {
       PendingNotificationsDB.getPendingNotificationById.mockResolvedValue({
-        ...pending, kind: 'C2C', merchant: 'N. DORVANYAN',
+        ...pending, kind: 'C2C', merchant: 'J. SAMPLEMAN',
       });
       await pipeline.resolvePendingNotification('p1', { accountId: 7, categoryId: 'cat-loan' });
 
@@ -1477,7 +1477,7 @@ describe('processBankNotifications', () => {
       expect(OperationsDB.createOperation).toHaveBeenCalledWith(
         expect.objectContaining({ accountId: 7, categoryId: 'cat-loan' }),
       );
-      expect(AccountsDB.addAccountCardMask).toHaveBeenCalledWith(7, '4083***7027');
+      expect(AccountsDB.addAccountCardMask).toHaveBeenCalledWith(7, '4000***4242');
       // ...but the friend -> category rule is never remembered, nor a name for it.
       expect(NotificationRulesDB.upsertMerchantRule).not.toHaveBeenCalled();
       expect(NotificationRulesDB.upsertMerchantLabel).not.toHaveBeenCalled();
@@ -1493,7 +1493,7 @@ describe('processBankNotifications', () => {
       expect(OperationsDB.createOperation).toHaveBeenCalledWith(
         expect.objectContaining({ accountId: 7, categoryId: 'cat-fees' }),
       );
-      expect(AccountsDB.addAccountCardMask).toHaveBeenCalledWith(7, '4083***7027');
+      expect(AccountsDB.addAccountCardMask).toHaveBeenCalledWith(7, '4000***4242');
       // ...but the generic gateway -> category rule is never remembered.
       expect(NotificationRulesDB.upsertMerchantRule).not.toHaveBeenCalled();
     });
@@ -1502,7 +1502,7 @@ describe('processBankNotifications', () => {
   describe('resolvePendingNotification — transfers (ATM cash)', () => {
     const pendingTransfer = {
       id: 'pt1', kind: 'ATM CASH', type: 'transfer', amount: '200000.00', currency: 'AMD',
-      cardMask: '4083***7027', merchant: 'ATM 401 REPUBLIC 67/1', date: '2026-07-01',
+      cardMask: '4000***4242', merchant: 'ATM 100 EXAMPLES 10/1', date: '2026-07-01',
       accountId: null, categoryId: null, packageName: PKG,
       createdAt: '2026-07-01T09:13:00.000Z',
     };
@@ -1518,11 +1518,11 @@ describe('processBankNotifications', () => {
       expect(OperationsDB.createOperation).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'transfer', amount: '200000', accountId: 7, toAccountId: 9,
-          date: '2026-07-01', description: 'Atm 401 Republic 67/1',
+          date: '2026-07-01', description: 'Atm 100 Examples 10/1',
         }),
       );
       // Learns the card -> source-account binding.
-      expect(AccountsDB.addAccountCardMask).toHaveBeenCalledWith(7, '4083***7027');
+      expect(AccountsDB.addAccountCardMask).toHaveBeenCalledWith(7, '4000***4242');
       // Binds the cash account for future auto-create ("first time" binding).
       expect(PreferencesDB.setPreference).toHaveBeenCalledWith('bank_notifications_atm_account', '9');
       // Trusts the source package for auto-create.
@@ -1703,7 +1703,7 @@ describe('processBankNotifications', () => {
     it('remembers the rejection before deleting the row', async () => {
       const pending = {
         id: 'p1', kind: 'purchase', type: 'expense', amount: '3900.00',
-        currency: 'AMD', cardMask: '4083***7027', merchant: 'NAREK MEHRABYAN',
+        currency: 'AMD', cardMask: '4000***4242', merchant: 'SAMPLE MERCHANT',
         date: '2026-06-28', time: '10:15', packageName: PKG, raw: PURCHASE.text,
       };
       PendingNotificationsDB.getPendingNotificationById.mockResolvedValue(pending);
@@ -1734,7 +1734,7 @@ describe('processBankNotifications', () => {
     const dismissedPurchase = new Set([
       DismissedNotificationsDB.notificationFingerprint({
         packageName: PKG, kind: 'purchase', type: 'expense', amount: '3900.00',
-        currency: 'AMD', cardMask: '4083***7027', merchant: 'NAREK MEHRABYAN',
+        currency: 'AMD', cardMask: '4000***4242', merchant: 'SAMPLE MERCHANT',
         raw: PURCHASE.text,
       }),
     ]);

@@ -503,13 +503,13 @@ export default function ModalShell({
                         accessibilityState={{ disabled: saveDisabled, busy: saveDisabled }}
                         style={[
                           styles.btn,
-                          { backgroundColor: colors.primary },
+                          { backgroundColor: colors.primaryFill },
                           saveDisabled && styles.disabled,
                         ]}
                         rippleColor="rgba(255,255,255,0.2)"
                         borderless={false}
                       >
-                        <Text style={[styles.btnText, styles.saveBtnText]}>
+                        <Text style={[styles.btnText, { color: colors.onPrimaryFill }]}>
                           {saveLabel || t('save')}
                         </Text>
                       </TouchableRipple>
@@ -632,9 +632,6 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     overflow: 'hidden',
-  },
-  saveBtnText: {
-    color: '#fff',
   },
   scroll: {
     flexShrink: 1,

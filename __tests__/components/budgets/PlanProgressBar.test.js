@@ -127,3 +127,20 @@ describe('PlanProgressBar', () => {
     });
   });
 });
+
+describe('pairColumnWidth', () => {
+  const { PixelRatio } = require('react-native');
+  const { PAIR_MAX_FONT_SCALE, pairColumnWidth } = require('../../../app/components/budgets/PlanProgressBar');
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it.each([
+    [0.85, 96],
+    [1, 96],
+    [1.5, 144],
+    [2, 96 * PAIR_MAX_FONT_SCALE],
+  ])('at font scale %s is %s wide', (scale, width) => {
+    jest.spyOn(PixelRatio, 'getFontScale').mockReturnValue(scale);
+    expect(pairColumnWidth()).toBeCloseTo(width);
+  });
+});

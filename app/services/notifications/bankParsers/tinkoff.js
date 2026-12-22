@@ -13,7 +13,7 @@
  * A second, newer template carries no merchant title and puts an *available*
  * balance ("Доступно") on the same line as the transaction, separated by ". ":
  *
- *   text:  Пополнение на 242 787,85 ₽, счет RUB. Доступно 281 787,85 ₽
+ *   text:  Пополнение на 123 456,85 ₽, счет RUB. Доступно 162 456,85 ₽
  *
  * Both the "Баланс" and "Доступно" balance segments are stripped before parsing
  * (see step 1 in `parse`) so their amounts can never be read as the transaction

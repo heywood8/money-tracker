@@ -3,8 +3,8 @@ import PropTypes from 'prop-types';
 import { View, Text, Pressable, StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
+import { useLocalization } from '../contexts/LocalizationContext';
 import * as Currency from '../services/currency';
-import currencies from '../../assets/currencies.json';
 import { SPACING, BORDER_RADIUS, FONT_SIZE, HEIGHTS } from '../styles/designTokens';
 import { selectionTint } from '../utils/colorUtils';
 import * as haptics from '../services/haptics';
@@ -15,8 +15,6 @@ import * as haptics from '../services/haptics';
 const COLUMNS = 3;
 
 const DEFAULT_TEST_ID_PREFIX = 'account-grid';
-
-const symbolOf = (code) => (code ? (currencies[code]?.symbol || code) : '');
 
 /**
  * The app's one account picker.
@@ -66,6 +64,7 @@ export default function AccountGridSelector({
   // as a prop so no host can forget it. The `|| {}` is for host tests that render
   // the grid outside the provider — in the app it is always there.
   const { hideBalances } = useDisplaySettings() || {};
+  const { language } = useLocalization() || {};
 
   const multiSelect = Array.isArray(selectedAccountIds);
   // Keyed by String: account ids are integers in the database but reach a host
@@ -150,7 +149,7 @@ export default function AccountGridSelector({
         <Text style={[styles.chipBalance, { color: colors.mutedText }]} numberOfLines={1}>
           {hideBalances
             ? '••••'
-            : `${symbolOf(account.currency)}${Currency.formatAmount(account.balance, account.currency)}`}
+            : Currency.formatMoney(account.balance, account.currency, { language })}
         </Text>
         {isSelected && (
           <View style={styles.checkBadge}>

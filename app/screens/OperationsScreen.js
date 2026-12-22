@@ -500,7 +500,7 @@ const OperationsScreen = () => {
     clearDate: clearQuickAddDate,
     foreignRateSource,
     foreignExchangeRate,
-  } = useQuickAddForm(visibleAccounts, accounts, categories, t);
+  } = useQuickAddForm(visibleAccounts, accounts, categories, t, language);
 
   const {
     pickerState,

@@ -108,7 +108,7 @@ const categoryNameOf = (language, detail) => (detail.categoryNameKey
   : detail.categoryName);
 
 /**
- * "4083***7027 · Jun 28 · Account: Main · Category: Groceries" — everything the
+ * "4000***4242 · Jun 28 · Account: Main · Category: Groceries" — everything the
  * pipeline managed to resolve for one item. Absent parts are dropped.
  *
  * A transfer (ATM withdrawal) has no category; its counterpart is the cash
