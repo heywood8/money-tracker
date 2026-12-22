@@ -1,6 +1,6 @@
 {
   "name": "penny",
-  "version": "0.333.5",
+  "version": "0.333.6",
   "main": "index.js",
   "scripts": {
     "start": "expo start",

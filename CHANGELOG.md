@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.6](https://github.com/heywood8/money-tracker/compare/penny-v0.333.5...penny-v0.333.6) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** unify card margins, switches and segmented controls, add a system theme option ([#2001](https://github.com/heywood8/money-tracker/issues/2001)) ([703076c](https://github.com/heywood8/money-tracker/commit/703076c70ffb58a38b6a60d5074f7f5a2b45419d))
+
 ## [0.333.5](https://github.com/heywood8/money-tracker/compare/penny-v0.333.4...penny-v0.333.5) (2026-12-22)
 
 
