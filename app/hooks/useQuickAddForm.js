@@ -7,16 +7,6 @@ import * as Currency from '../services/currency';
 import * as OperationsDB from '../services/OperationsDB';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import useTopCategoryIds from './useTopCategoryIds';
-import currencies from '../../assets/currencies.json';
-
-/**
- * Get currency symbol from currency code
- */
-const getCurrencySymbol = (currencyCode) => {
-  if (!currencyCode) return '';
-  const currency = currencies[currencyCode];
-  return currency ? currency.symbol : currencyCode;
-};
 
 /**
  * Custom hook for managing quick add form state and helpers
@@ -54,7 +44,7 @@ const pickStructural = (values) => {
 
 const structuralEqual = (a, b) => STRUCTURAL_FIELDS.every(field => a[field] === b[field]);
 
-const useQuickAddForm = (visibleAccounts, accounts, categories, t) => {
+const useQuickAddForm = (visibleAccounts, accounts, categories, t, language) => {
   // The full form values live in an external store rather than in state, so a
   // character typed into the amount re-renders the form and nothing above it.
   // See useQuickAddValuesStore for why.
@@ -194,9 +184,8 @@ const useQuickAddForm = (visibleAccounts, accounts, categories, t) => {
   const getAccountBalance = useCallback((accountId) => {
     const account = accounts.find(acc => acc.id === accountId);
     if (!account) return '';
-    const symbol = getCurrencySymbol(account.currency);
-    return `${symbol}${Currency.formatAmount(account.balance, account.currency)}`;
-  }, [accounts]);
+    return Currency.formatMoney(account.balance, account.currency, { language });
+  }, [accounts, language]);
 
   // Get category info
   const getCategoryInfo = useCallback((categoryId) => {

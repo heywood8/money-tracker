@@ -7,13 +7,6 @@ import { isProtectedOperation } from '../utils/labelUtils';
 import { hasOperation, evaluateExpression } from '../utils/calculatorUtils';
 import * as Currency from '../services/currency';
 import * as haptics from '../services/haptics';
-import currencies from '../../assets/currencies.json';
-
-const getCurrencySymbol = (currencyCode) => {
-  if (!currencyCode) return '';
-  const currency = currencies[currencyCode];
-  return currency ? currency.symbol : currencyCode;
-};
 
 /**
  * Whether a foreign-currency expense/income row holds its rate the wrong way
@@ -51,6 +44,7 @@ const useOperationForm = ({
   accounts,
   categories,
   t,
+  language,
   addOperation,
   splitOperation,
   updateOperation,
@@ -705,9 +699,8 @@ const useOperationForm = ({
   const getAccountBalance = useCallback((accountId) => {
     const account = accounts.find(acc => acc.id === accountId);
     if (!account) return '';
-    const symbol = getCurrencySymbol(account.currency);
-    return `${symbol}${Currency.formatAmount(account.balance, account.currency)}`;
-  }, [accounts]);
+    return Currency.formatMoney(account.balance, account.currency, { language });
+  }, [accounts, language]);
 
   // Helper: Get category name for display
   const getCategoryName = useCallback((categoryId) => {
@@ -720,12 +713,12 @@ const useOperationForm = ({
   // which is the previous local day west of Greenwich — anchor to local time.
   const formatDateForDisplay = useCallback((isoDate) => {
     const date = new Date(isoDate.includes('T') ? isoDate : `${isoDate}T00:00:00`);
-    return date.toLocaleDateString(undefined, {
+    return date.toLocaleDateString(language || undefined, {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
     });
-  }, []);
+  }, [language]);
 
   // Filter categories by operation type and exclude shadow categories
   const filteredCategories = useMemo(() => {

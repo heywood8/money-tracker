@@ -981,7 +981,7 @@ export default function BudgetPlanLineModal({
                 disabled={!newGroupName.trim()}
                 style={[
                   styles.newGroupButton,
-                  { backgroundColor: colors.primary },
+                  { backgroundColor: colors.primaryFill },
                   !newGroupName.trim() && styles.disabled,
                 ]}
                 accessibilityRole="button"
@@ -989,7 +989,7 @@ export default function BudgetPlanLineModal({
                 accessibilityState={{ disabled: !newGroupName.trim() }}
                 testID="plan-group-create"
               >
-                <Icon name="plus" size={ICON_SIZE.md} color="#fff" />
+                <Icon name="plus" size={ICON_SIZE.md} color={colors.onPrimaryFill} />
               </Pressable>
             </View>
           )}

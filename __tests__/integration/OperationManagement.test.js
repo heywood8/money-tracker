@@ -39,7 +39,9 @@ const asWrittenRow = (operation, id) => ({
   category_id: operation.categoryId ?? null,
   to_account_id: operation.toAccountId ?? null,
   date: operation.date,
-  created_at: new Date().toISOString(),
+  // A second apart by id: two saves within one millisecond used to tie, and the
+  // list's created_at order then came out either way round.
+  created_at: new Date(Date.now() + id * 1000).toISOString(),
   description: operation.description ?? null,
   exchange_rate: operation.exchangeRate ?? null,
   destination_amount: operation.destinationAmount ?? null,

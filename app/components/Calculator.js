@@ -167,7 +167,7 @@ CalcButton.propTypes = {
  * - Optional muted `placeholder` in the amount's place while nothing is typed
  *   (display only: it never becomes the value)
  */
-export default function Calculator({ t = (key) => key, value = '', onValueChange = () => {}, colors, placeholder = '', onAdd = null, addDisabled = false, containerBackground = null, compact = false, currencyCode, onCurrencyPress, flashError = false }) {
+export default function Calculator({ t = (key) => key, value = '', onValueChange = () => {}, colors, placeholder = '', onAdd = null, addDisabled = false, containerBackground = null, compact = false, currencyCode, currencyLabel = currencyCode, onCurrencyPress, flashError = false }) {
   const [expression, setExpression] = useState(value || '');
   const syncedFromPropRef = useRef(false);
 
@@ -307,7 +307,7 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
             accessibilityRole="button"
             accessibilityLabel={currencyCode}
           >
-            <Text style={[styles.currencyChipText, { color: colors.text }]}>{currencyCode}</Text>
+            <Text style={[styles.currencyChipText, { color: colors.text }]}>{currencyLabel}</Text>
             <Icon name="chevron-down" size={12} color={colors.mutedText} />
           </Pressable>
         ) : (
@@ -525,6 +525,8 @@ Calculator.propTypes = {
   containerBackground: PropTypes.oneOfType([PropTypes.string, PropTypes.object]),
   compact: PropTypes.bool,
   currencyCode: PropTypes.string,
+  // What the currency chip prints; the code itself decides the decimals.
+  currencyLabel: PropTypes.string,
   onCurrencyPress: PropTypes.func,
   flashError: PropTypes.bool,
 };

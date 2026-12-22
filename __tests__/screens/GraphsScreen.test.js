@@ -108,7 +108,7 @@ describe('GraphsScreen', () => {
     const account = { id: 7, name: 'Card', balance: '1234.5', currency: 'USD' };
 
     it('shows the balance when balances are visible', () => {
-      expect(accountPickerItem(account, false)).toEqual({ label: 'Card', value: 7, subLabel: '$1234.50' });
+      expect(accountPickerItem(account, false)).toEqual({ label: 'Card', value: 7, subLabel: '$1,234.50' });
     });
 
     it('names the currency instead of the balance when balances are hidden', () => {

@@ -11,6 +11,7 @@ import { useDriveBackup } from '../../contexts/DriveBackupContext';
 import { exportBackup, createBackup } from '../../services/BackupRestore';
 import { DAILY_BACKUP_DIR, acceptBackupBaseline, getBackupStatus } from '../../services/DailyBackupService';
 import { getValidAccessToken, signIn as googleSignIn, exportToSheets } from '../../services/GoogleSheetsService';
+import { parseLocalDay } from '../../utils/dateUtils';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 import { BUTTON, BUTTON_TEXT } from '../../styles/componentStyles';
 import SheetsProgressList, { sheetsErrorTextStyle } from './SheetsProgressList';
@@ -41,6 +42,13 @@ const pendingSteps = () => SHEETS_STEPS.map(s => ({ ...s, status: 'pending' }));
 
 // The colour a row's icon and title take once its export has succeeded.
 const SUCCESS_GREEN = '#4caf50';
+
+// "Save externally to CSV" in the app's language. A key that does not resolve
+// comes back as itself, without the placeholder, and would drop the format name.
+const exportAsFileLabel = (t, format) => {
+  const template = t('export_as_file');
+  return (template?.includes('{format}') ? template : 'Save externally to {format}').replace('{format}', format);
+};
 
 // One export destination. All five rows are the same shape — icon, title,
 // description that doubles as the status line, and a trailing affordance that
@@ -103,7 +111,7 @@ ExportRow.propTypes = {
  */
 function AutoBackupStatus() {
   const { colors } = useThemeColors();
-  const { t } = useLocalization();
+  const { t, language } = useLocalization();
   const [status, setStatus] = useState(null);
   const [accepting, setAccepting] = useState(false);
   const [acceptFailed, setAcceptFailed] = useState(false);
@@ -131,7 +139,7 @@ function AutoBackupStatus() {
   if (!status) return null;
 
   const lastLabel = status.lastDailyDate
-    ? `${t('last_backup') || 'Last backup'}: ${status.lastDailyDate}`
+    ? `${t('last_backup') || 'Last backup'}: ${parseLocalDay(status.lastDailyDate).toLocaleDateString(language || undefined, { year: 'numeric', month: 'short', day: 'numeric' })}`
     : (t('no_backup_yet') || 'No automatic backup yet');
 
   return (
@@ -354,10 +362,10 @@ export default function ExportPanel({
         {sheetsSuccessUrl && (
           <TouchableOpacity
             onPress={() => Linking.openURL(sheetsSuccessUrl)}
-            style={[styles.sheetsOpenButton, { backgroundColor: colors.primary }]}
+            style={[styles.sheetsOpenButton, { backgroundColor: colors.primaryFill }]}
           >
-            <Ionicons name="open-outline" size={16} color="#fff" />
-            <Text style={styles.sheetsOpenButtonText}>
+            <Ionicons name="open-outline" size={16} color={colors.onPrimaryFill} />
+            <Text style={[styles.sheetsOpenButtonText, { color: colors.onPrimaryFill }]}>
               {t('google_sheets_open') || 'Open in Google Sheets'}
             </Text>
           </TouchableOpacity>
@@ -416,7 +424,7 @@ export default function ExportPanel({
 
       <ExportRow
         icon="server-outline"
-        title="Save externally to SQLite"
+        title={exportAsFileLabel(t, 'SQLite')}
         description={
           fileRow('sqlite').loading
             ? (t('exporting') || 'Exporting…')
@@ -431,7 +439,7 @@ export default function ExportPanel({
 
       <ExportRow
         icon="document-text-outline"
-        title="Save externally to CSV"
+        title={exportAsFileLabel(t, 'CSV')}
         description={
           fileRow('csv').loading
             ? (t('exporting') || 'Exporting…')
@@ -446,7 +454,7 @@ export default function ExportPanel({
 
       <ExportRow
         icon="code-outline"
-        title="Save externally to JSON"
+        title={exportAsFileLabel(t, 'JSON')}
         description={
           fileRow('json').loading
             ? (t('exporting') || 'Exporting…')
@@ -505,7 +513,6 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
   },
   sheetsOpenButtonText: {
-    color: '#fff',
     fontSize: FONT_SIZE.base,
     fontWeight: '600',
   },

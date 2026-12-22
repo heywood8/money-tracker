@@ -82,10 +82,10 @@ import * as haptics from '../services/haptics';
  * currency sheet carries a convert-all switch only one of them has.
  */
 
-// The glass. 0.88 sits in the same family as the floating tab bar's 0.87 pill
-// and the search pill: enough of the list shows through to say the content
-// continues under it, not enough to fight the title for legibility.
-const SURFACE_ALPHA = 0.88;
+// The glass. Nearly solid, more so than the floating tab bar: rows of large
+// figures scroll right under the title here, and at 0.88 they were readable
+// through it and fought it. A hint of movement is all that is left to show.
+const SURFACE_ALPHA = 0.96;
 
 // The dissolve below the solid part, and how many bands draw it. Stepped views
 // rather than a gradient library, exactly as the tab bar does it — the app

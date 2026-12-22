@@ -209,12 +209,12 @@ const NotificationBindingStack = memo(function NotificationBindingStack({
         // Drawn last (on top) but positioned over the deepest card's visible
         // strip, so the count survives the front cards covering that card's body.
         <View
-          style={[styles.overflowBadge, { backgroundColor: colors.primary }]}
+          style={[styles.overflowBadge, { backgroundColor: colors.primaryFill }]}
           pointerEvents="none"
           accessibilityLabel={(t('suggested_more_to_review') || '{count} more to review')
             .replace('{count}', String(overflowCount))}
         >
-          <Text style={styles.overflowBadgeText}>+{overflowCount}</Text>
+          <Text style={[styles.overflowBadgeText, { color: colors.onPrimaryFill }]}>+{overflowCount}</Text>
         </View>
       ) : null}
     </View>
@@ -247,7 +247,6 @@ const styles = StyleSheet.create({
   },
   overflowBadgeText: {
     ...BADGE_TEXT,
-    color: '#ffffff',
   },
   peekCard: {
     borderLeftWidth: 3,

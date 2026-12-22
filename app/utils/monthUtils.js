@@ -72,7 +72,9 @@ export const addMonths = (monthKey, delta) => {
 export const formatMonthLabel = (monthKey, language) => {
   const [y, m] = monthKey.split('-').map(Number);
   const d = new Date(y, m - 1, 1);
-  const label = d.toLocaleDateString(language || undefined, { month: 'long', year: 'numeric' });
+  // Russian appends "г." (year), which a heading does without and has no room for.
+  const label = d.toLocaleDateString(language || undefined, { month: 'long', year: 'numeric' })
+    .replace(/\s*г\.$/, '');
   // Several locales (Russian among them) render the month lowercase mid-sentence;
   // this label is a heading, so lift the first letter.
   return label.charAt(0).toUpperCase() + label.slice(1);

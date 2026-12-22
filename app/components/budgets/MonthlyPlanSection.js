@@ -1102,8 +1102,8 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
               exact income is one tap away on the lines themselves. */}
           <Text style={[styles.sectionAmount, { color: colors.text }]} testID="plan-income-total">
             {planStatus
-              ? `${Currency.formatCompact(planStatus.totals.actualIncome)} / ${Currency.formatCompact(displayExpectedIncome)}${currencySuffix}`
-              : `${Currency.formatCompact(displayExpectedIncome)}${currencySuffix}`}
+              ? `${Currency.formatCompact(planStatus.totals.actualIncome, language)} / ${Currency.formatCompact(displayExpectedIncome, language)}${currencySuffix}`
+              : `${Currency.formatCompact(displayExpectedIncome, language)}${currencySuffix}`}
           </Text>
         </View>
 
@@ -1170,15 +1170,15 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
             )}
             <View style={styles.emptyActions}>
               <Pressable
-                style={[styles.primaryAction, { backgroundColor: colors.primary }]}
+                style={[styles.primaryAction, { backgroundColor: colors.primaryFill }]}
                 onPress={handleCreateEmpty}
                 disabled={busy}
                 accessibilityRole="button"
                 accessibilityLabel={t('create_empty_plan')}
                 testID="plan-create-empty"
               >
-                <Icon name="plus" size={18} color={colors.text} />
-                <Text style={[styles.primaryActionText, { color: colors.text }]}>{t('create_empty_plan')}</Text>
+                <Icon name="plus" size={18} color={colors.onPrimaryFill} />
+                <Text style={[styles.primaryActionText, { color: colors.onPrimaryFill }]}>{t('create_empty_plan')}</Text>
               </Pressable>
               {prevPlanExists && (
                 <Pressable
@@ -1212,7 +1212,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
             {!controlledMonth && (
               <View style={[styles.totalsRow, { borderTopColor: colors.border }]} testID="plan-totals">
                 <Text style={[styles.totalsLabel, { color: colors.mutedText }]} numberOfLines={1}>
-                  {t('allocated')}: {Currency.formatCompact(displayAllocated)}{currencySuffix}
+                  {t('allocated')}: {Currency.formatCompact(displayAllocated, language)}{currencySuffix}
                 </Text>
                 {planStatus && (
                   <Text
@@ -1220,7 +1220,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
                     numberOfLines={1}
                     testID="plan-actual-total"
                   >
-                    {t('actual')}: {Currency.formatCompact(planStatus.totals.totalActual)}{currencySuffix}
+                    {t('actual')}: {Currency.formatCompact(planStatus.totals.totalActual, language)}{currencySuffix}
                   </Text>
                 )}
               </View>

@@ -10,12 +10,7 @@ import CategoryHintRow from './CategoryHintRow';
 import useAnchoredLongPress from '../../hooks/useAnchoredLongPress';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HEIGHTS } from '../../styles/designTokens';
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
-import currencies from '../../../assets/currencies.json';
-
-const getForeignSymbol = (currencyCode) => {
-  if (!currencyCode) return '';
-  return currencies[currencyCode]?.symbol || currencyCode;
-};
+import { formatMoney } from '../../services/currency';
 
 // Cap the chips shown per row so a heavily-labelled operation can't blow up the
 // row height; any remainder is summarised as a "+N" chip.
@@ -31,6 +26,7 @@ const OperationListItem = ({
   getCategoryInfo,
   getAccountName,
   formatCurrency,
+  language,
   isLast = false,
   onEdit,
   onLongPress = () => {},
@@ -224,7 +220,7 @@ const OperationListItem = ({
             )}
             {isForeignCurrencyOp && (
               <Text style={[styles.foreignAmount, { color: colors.mutedText }]} numberOfLines={1}>
-                {getForeignSymbol(operation.sourceCurrency)}{operation.destinationAmount}
+                {formatMoney(operation.destinationAmount, operation.sourceCurrency, { language })}
               </Text>
             )}
           </View>
@@ -309,6 +305,7 @@ OperationListItem.propTypes = {
   getCategoryInfo: PropTypes.func.isRequired,
   getAccountName: PropTypes.func.isRequired,
   formatCurrency: PropTypes.func.isRequired,
+  language: PropTypes.string,
   isLast: PropTypes.bool,
   onEdit: PropTypes.func.isRequired,
   onLongPress: PropTypes.func,

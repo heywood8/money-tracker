@@ -353,7 +353,7 @@ export default function SettingsScreen({ setSubPanelActive }) {
             >
               <Ionicons name="arrow-back" size={24} color={colors.text} />
             </TouchableOpacity>
-            <Text variant="titleLarge" style={[styles.subPanelTitle, { color: colors.text }]}>
+            <Text variant="titleLarge" numberOfLines={1} style={[styles.subPanelTitle, { color: colors.text }]}>
               {subPanelTitle}
             </Text>
             {headerRightSlot}
@@ -514,7 +514,12 @@ const styles = StyleSheet.create({
     zIndex: Z_INDEX.dropdown,
   },
   subPanelTitle: {
+    // Takes the row between the two slots rather than its own measured width:
+    // Android can measure a title a hair narrower than it draws it, and then
+    // wraps its last word out of sight ("Export format" read "Export").
+    flex: 1,
     fontWeight: '600',
+    textAlign: 'center',
   },
 });
 

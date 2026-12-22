@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
+import { useLocalization } from '../../contexts/LocalizationContext';
 import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, SPACING } from '../../styles/designTokens';
 import { CARD_SURFACE } from '../../styles/componentStyles';
 import { primarySeriesColor } from '../../styles/chartPalette';
@@ -121,6 +122,7 @@ const MonthSummaryCard = ({
   t,
   testID = 'budget-summary-card',
 }) => {
+  const { language } = useLocalization();
   const flow = useMemo(() => (totals ? computeFlow(totals) : null), [totals]);
 
   // Only for the month in progress. A finished month has nothing to be ahead or
@@ -308,7 +310,7 @@ const MonthSummaryCard = ({
                 numberOfLines={1}
                 testID={`budget-legend-amount-${item.key}`}
               >
-                {Currency.formatCompact(item.amount)}
+                {Currency.formatCompact(item.amount, language)}
                 {item.percent != null && (
                   <Text
                     style={[styles.legendPercent, {

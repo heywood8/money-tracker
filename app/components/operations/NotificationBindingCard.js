@@ -14,6 +14,7 @@ import FormInput from '../FormInput';
 import LabelInput from './LabelInput';
 import CategoryGridSelector from '../CategoryGridSelector';
 import SkipCategoryBindingToggle from '../SkipCategoryBindingToggle';
+import { useLocalization } from '../../contexts/LocalizationContext';
 import useTopCategoryIds from '../../hooks/useTopCategoryIds';
 import useSourceCategoryIds from '../../hooks/useSourceCategoryIds';
 import useLabelSuggestions from '../../hooks/useLabelSuggestions';
@@ -40,11 +41,11 @@ const TYPE_OPTIONS = [
 // "Jun 28" for an ISO YYYY-MM-DD date, localized to the app's language. The
 // T00:00:00 anchors the bare string to local midnight (a bare date parses as UTC
 // and shifts a day west of Greenwich). Mirrors the deleted SuggestedOperationsStack.
-const formatSuggestionDate = (isoDate) => {
+const formatSuggestionDate = (isoDate, language) => {
   if (!isoDate) return null;
   const parsed = new Date(`${isoDate}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return isoDate;
-  return parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  return parsed.toLocaleDateString(language || undefined, { month: 'short', day: 'numeric' });
 };
 
 /**
@@ -75,6 +76,7 @@ const NotificationBindingCard = ({
   onSave,
   onDismiss,
 }) => {
+  const { language } = useLocalization();
   // The type the card will book: what the user switched it to, else what the
   // notification was parsed as. A bank's wording cannot tell a payment from a move
   // between the user's own accounts, so the card lets them say which it is.
@@ -207,7 +209,7 @@ const NotificationBindingCard = ({
                   sourceLabel's textTransform:'uppercase' would otherwise shout the
                   localized date (e.g. "15 ИЮЛ."). A nested Text resets the case. */}
               <Text testID="binding-card-meta" style={styles.sourceMeta}>
-                {[formatSuggestionDate(item.date), item.cardMask]
+                {[formatSuggestionDate(item.date, language), item.cardMask]
                   .filter(Boolean)
                   .map((part) => ` · ${part}`)
                   .join('')}
@@ -239,9 +241,9 @@ const NotificationBindingCard = ({
             const selected = value === type;
             const label = t(labelKey) || fallback;
             const chipColors = selected
-              ? { backgroundColor: colors.primary, borderColor: colors.primary }
+              ? { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }
               : { backgroundColor: 'transparent', borderColor: colors.border };
-            const textColor = { color: selected ? '#ffffff' : colors.text };
+            const textColor = { color: selected ? colors.onPrimaryFill : colors.text };
             return (
               <TouchableOpacity
                 key={value}
@@ -389,12 +391,12 @@ const NotificationBindingCard = ({
           style={[
             styles.actionButton,
             styles.actionButtonPrimary,
-            { backgroundColor: colors.primary },
+            { backgroundColor: colors.primaryFill },
           ]}
           accessibilityRole="button"
           accessibilityLabel={`${t('save') || 'Save'}: ${itemContext}`}
         >
-          <Text style={[styles.actionLabel, styles.actionLabelPrimary]}>
+          <Text style={[styles.actionLabel, { color: colors.onPrimaryFill }]}>
             {t('save') || 'Save'}
           </Text>
         </TouchableOpacity>
@@ -427,9 +429,6 @@ const styles = StyleSheet.create({
     minWidth: 88,
   },
   actionLabel: BUTTON_TEXT,
-  actionLabelPrimary: {
-    color: '#ffffff',
-  },
   actions: {
     alignItems: 'center',
     flexDirection: 'row',

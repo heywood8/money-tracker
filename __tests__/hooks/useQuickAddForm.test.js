@@ -25,6 +25,7 @@ jest.mock('../../app/services/PreferencesDB', () => ({
 
 jest.mock('../../app/services/currency', () => ({
   formatAmount: jest.fn((amount) => String(amount)),
+  formatMoney: jest.fn((amount, currency) => `${{ USD: '$', EUR: '€' }[currency] ?? currency}${amount}`),
   fetchLiveExchangeRate: jest.fn().mockResolvedValue({ rate: '1.08', source: 'live' }),
   getExchangeRate: jest.fn().mockReturnValue('1.08'),
 }));

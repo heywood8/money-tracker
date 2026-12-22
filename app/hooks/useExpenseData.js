@@ -6,7 +6,7 @@ import { useTabFocusedEvent } from '../contexts/TabFocusContext';
 import * as Currency from '../services/currency';
 import { adjustmentSliceColor, seriesColorForSlot } from '../styles/chartPalette';
 import { getCategoryColorSlot } from '../utils/categoryUtils';
-import { foldSliceTail } from '../utils/chartSlices';
+import { foldSliceTail, separateSliceColors } from '../utils/chartSlices';
 
 /**
  * Custom hook for loading and managing expense data for GraphsScreen.
@@ -161,7 +161,7 @@ const useExpenseData = (selectedYear, selectedMonth, selectedCurrency, selectedC
 
     data.sort((a, b) => b.amount - a.amount);
 
-    return foldSliceTail(data, colors, t('other_categories'));
+    return separateSliceColors(foldSliceTail(data, colors, t('other_categories')), colors);
   }, [rawSpending, selectedCategory, categories, colors, t, selectedCurrency]);
 
   const totalExpenses = useMemo(

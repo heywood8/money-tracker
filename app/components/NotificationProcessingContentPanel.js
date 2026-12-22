@@ -535,7 +535,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
   );
 
   // The account a card is bound to, for the row's subtitle ("Ameriabank ·
-  // Checking" rather than "Ameriabank · •• 7027").
+  // Checking" rather than "Ameriabank · •• 4242").
   // Each account's masks are parsed once per accounts change, not once per row.
   const boundCards = useMemo(
     () => accounts.flatMap((a) => parseCardMasks(a.cardMask).map((m) => ({ mask: m, name: a.name }))),

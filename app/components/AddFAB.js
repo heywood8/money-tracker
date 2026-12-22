@@ -31,8 +31,8 @@ const AddFAB = ({ onPress, testID, accessibilityLabel, accessibilityHint, icon =
       style={[
         styles.fab,
         {
-          backgroundColor: colors.surface + 'DE',
-          borderColor: colors.border + '80',
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
         },
       ]}
       color={colors.text}

@@ -76,7 +76,7 @@ export default function OperationModal({
   openCategoryPicker = false,
 }) {
   const { colors } = useThemeColors();
-  const { t } = useLocalization();
+  const { t, language } = useLocalization();
   const { showDialog } = useDialog();
   // A subpanel covers the sheet edge to edge, including the strip ModalShell
   // reserves for the system navigation bar — so it pads that back in itself.
@@ -123,6 +123,7 @@ export default function OperationModal({
     accounts: allAccounts,
     categories,
     t,
+    language,
     addOperation,
     splitOperation,
     updateOperation,

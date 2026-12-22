@@ -43,7 +43,7 @@ const FORMAT_ROWS = [
  */
 export default function DriveBackupPanel({ bottomInset }) {
   const { colors } = useThemeColors();
-  const { t } = useLocalization();
+  const { t, language } = useLocalization();
   const { startBackup, cancelBackup, isRunning, cancelling, progress, lastResult } = useDriveBackup();
 
   const [enabled, setEnabled] = useState(false);
@@ -117,7 +117,7 @@ export default function DriveBackupPanel({ bottomInset }) {
   const statusLine = (() => {
     if (isRunning) return getDriveBackupStatusLabel(progress, t, { cancelling });
     if (!lastResult) return t('drive_backup_never_run') || 'No backup uploaded yet';
-    const when = new Date(lastResult.at).toLocaleString();
+    const when = new Date(lastResult.at).toLocaleString(language || undefined, { dateStyle: 'medium', timeStyle: 'short' });
     if (lastResult.status === 'success') {
       return `${t('drive_backup_last_success') || 'Last backup'}: ${when}`;
     }
@@ -249,15 +249,15 @@ export default function DriveBackupPanel({ bottomInset }) {
         disabled={isRunning}
         style={[
           styles.button,
-          { backgroundColor: colors.primary },
+          { backgroundColor: colors.primaryFill },
           isRunning && styles.buttonDisabled,
         ]}
         accessibilityRole="button"
         accessibilityLabel={t('drive_backup_now') || 'Back up now'}
         testID="drive-backup-now-button"
       >
-        <Ionicons name="cloud-upload-outline" size={18} color="#fff" />
-        <Text style={styles.buttonText}>{t('drive_backup_now') || 'Back up now'}</Text>
+        <Ionicons name="cloud-upload-outline" size={18} color={colors.onPrimaryFill} />
+        <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>{t('drive_backup_now') || 'Back up now'}</Text>
       </TouchableOpacity>
 
       <Text style={[styles.explainer, { color: colors.mutedText }]}>
@@ -288,7 +288,6 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   buttonText: {
-    color: '#fff',
     fontSize: FONT_SIZE.base,
     fontWeight: '600',
   },

@@ -3,7 +3,8 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import * as Currency from '../../services/currency';
-import PlanProgressBar, { PAIR_COLUMN_WIDTH } from './PlanProgressBar';
+import { useLocalization } from '../../contexts/LocalizationContext';
+import PlanProgressBar, { pairColumnWidth } from './PlanProgressBar';
 import useAnchoredLongPress from '../../hooks/useAnchoredLongPress';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 import { ENVELOPE_RAIL_CHILD_ALPHA } from '../../styles/envelopePalette';
@@ -62,6 +63,7 @@ const PlanLineRow = memo(function PlanLineRow({
   onLongPress = NOOP,
   lifted = false,
 }) {
+  const { language } = useLocalization();
   // The lifted copy answers to its own testIDs: it is drawn on top of the row it
   // copies, and two nodes under one testID is a query that can no longer name
   // either of them.
@@ -131,10 +133,10 @@ const PlanLineRow = memo(function PlanLineRow({
     // A zero target has no percentage (nothing to be a fraction of), so such a
     // row says what is left instead of printing a meaningless 0%.
     primaryText = Currency.formatFillPercent(status.actual, displayAmount)
-      ?? Currency.formatCompact(remaining);
-    pairText = `${Currency.formatCompact(status.actual)} / ${Currency.formatCompact(displayAmount)}`;
+      ?? Currency.formatCompact(remaining, language);
+    pairText = `${Currency.formatCompact(status.actual, language)} / ${Currency.formatCompact(displayAmount, language)}`;
   } else {
-    primaryText = Currency.formatCompact(displayAmount);
+    primaryText = Currency.formatCompact(displayAmount, language);
   }
 
   // Over target is the one thing on this row that gets a colour. Everything else
@@ -254,7 +256,7 @@ const PlanLineRow = memo(function PlanLineRow({
             </View>
             {pairText && (
               <Text
-                style={[styles.linePair, { color: colors.mutedText }]}
+                style={[styles.linePair, { color: colors.mutedText, width: pairColumnWidth() }]}
                 numberOfLines={1}
                 testID={`${testIDPrefix}-pair-${line.id}`}
               >
@@ -377,7 +379,6 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginLeft: SPACING.sm,
     textAlign: 'right',
-    width: PAIR_COLUMN_WIDTH,
   },
   lineRow: {
     borderRadius: BORDER_RADIUS.md,

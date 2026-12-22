@@ -7,6 +7,10 @@ import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { FONT_SIZE, SPACING } from '../../styles/designTokens';
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
 
+// The strip's height is fixed (GraphsScreen animates the panel from it), and two
+// lines of type past this scale touch its edges.
+const MAX_FONT_SCALE = 1.2;
+
 /**
  * One half of the income/expense tab strip. The whole tab is the press target —
  * the chevron is decoration, not a separate button — and the active tab is
@@ -49,8 +53,8 @@ const SummaryTab = ({
         <Icon name={icon} size={16} color={accent} />
       </View>
       <View style={styles.textContent}>
-        <Text style={[styles.label, { color: colors.mutedText }]}>{label}</Text>
-        <Text style={[styles.amount, { color: colors.text }]}>
+        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.label, { color: colors.mutedText }]}>{label}</Text>
+        <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={[styles.amount, { color: colors.text }]}>
           {hideBalances ? '••••' : (loading ? '...' : Currency.formatMoney(amount, selectedCurrency, { language, compact: true }))}
         </Text>
       </View>

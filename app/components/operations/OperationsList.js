@@ -412,10 +412,11 @@ const OperationsList = forwardRef(({
       getCategoryInfo={getCategoryInfo}
       getAccountName={getAccountName}
       formatCurrency={formatCurrency}
+      language={language}
       isLast
       onEdit={NOOP}
     />
-  ), [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency]);
+  ), [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, language]);
 
   // Bridge OperationListItem's (operation, layout) long-press up to the screen,
   // attaching the lifted-row clone for the action menu.
@@ -437,6 +438,7 @@ const OperationsList = forwardRef(({
           getCategoryInfo={getCategoryInfo}
           getAccountName={getAccountName}
           formatCurrency={formatCurrency}
+          language={language}
           isLast={isLast}
           onEdit={onEditOperation}
           onLongPress={handleItemLongPress}
@@ -452,7 +454,7 @@ const OperationsList = forwardRef(({
         />
       </View>
     );
-  }, [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, onEditOperation, handleItemLongPress, pendingSuggestionId, pendingSuggestions, onApplySuggestion, onDismissSuggestion, hintRows, onApplyCategoryHint, onDismissCategoryHint, offerRows, onAcceptDefaultOffer, onDeclineDefaultOffer]);
+  }, [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, language, onEditOperation, handleItemLongPress, pendingSuggestionId, pendingSuggestions, onApplySuggestion, onDismissSuggestion, hintRows, onApplyCategoryHint, onDismissCategoryHint, offerRows, onAcceptDefaultOffer, onDeclineDefaultOffer]);
 
   const keyExtractor = useCallback((item) => item.id, []);
 

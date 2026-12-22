@@ -1,4 +1,4 @@
-import { MAX_CATEGORY_SLICES, otherSliceColor } from '../styles/chartPalette';
+import { categoricalPalette, MAX_CATEGORY_SLICES, otherSliceColor } from '../styles/chartPalette';
 
 /**
  * Fold everything past the palette's capacity into a single "Other" slice.
@@ -34,4 +34,33 @@ export const foldSliceTail = (data, colors, label) => {
       foldedCount: tail.length,
     },
   ];
+};
+
+/**
+ * Give every category in one chart a colour of its own.
+ *
+ * A category's colour is its palette slot among ALL its siblings, wrapped into
+ * eight, so with nine or more of them two can land on the same colour in the
+ * same chart. The larger slice keeps its own; the smaller one takes the first
+ * colour nobody in this chart uses. Only a clashing category ever moves, so the
+ * rest keep the colour the reader has learned from other months.
+ *
+ * Runs after foldSliceTail, which guarantees there is a colour for everyone.
+ *
+ * @param {Array} data - Slices sorted by amount descending
+ * @param {Object} colors - Theme colours
+ * @returns {Array} The same slices, with repeats recoloured
+ */
+export const separateSliceColors = (data, colors) => {
+  const own = new Set(data.map((item) => item.color));
+  const free = categoricalPalette(colors).filter((color) => !own.has(color));
+  const seen = new Set();
+  return data.map((item) => {
+    if (!seen.has(item.color)) {
+      seen.add(item.color);
+      return item;
+    }
+    const color = free.shift();
+    return color ? { ...item, color } : item;
+  });
 };

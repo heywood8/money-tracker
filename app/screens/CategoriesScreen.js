@@ -46,7 +46,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
   const themed = useMemo(() => ({
     pickerItemText: { color: colors.text, fontSize: FONT_SIZE.lg },
     parentText: { color: colors.text, fontSize: FONT_SIZE.lg, marginLeft: 12 },
-    saveButtonText: { color: '#fff' },
+    saveButtonText: { color: colors.onPrimaryFill },
     cancelButtonText: { color: colors.text },
   }), [colors]);
   const { t } = useLocalization();
@@ -556,7 +556,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
               onPress={saving ? undefined : handleSave}
               disabled={saving}
               accessibilityState={{ disabled: saving, busy: saving }}
-              style={[styles.formFooterBtn, styles.formFooterBtnPrimary, { backgroundColor: colors.primary }, saving && styles.formFooterBtnDisabled]}
+              style={[styles.formFooterBtn, styles.formFooterBtnPrimary, { backgroundColor: colors.primaryFill }, saving && styles.formFooterBtnDisabled]}
               borderless={false}
             >
               <Text style={themed.saveButtonText}>{t('save') || 'Save'}</Text>

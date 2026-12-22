@@ -630,14 +630,14 @@ export default function NotificationTemplateEditorPanel({
                   key={order}
                   onPress={() => setDateOrder(order)}
                   style={[styles.typeButton, {
-                    backgroundColor: active ? colors.primary : colors.surface,
+                    backgroundColor: active ? colors.primaryFill : colors.surface,
                     borderColor: active ? colors.primary : colors.border,
                   }]}
                   testID={`template-date-order-${order}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: active }}
                 >
-                  <Text style={[styles.typeButtonText, active ? styles.chipTextActive : { color: colors.text }]}>
+                  <Text style={[styles.typeButtonText, { color: active ? colors.onPrimaryFill : colors.text }]}>
                     {order.toUpperCase()}
                   </Text>
                 </TouchableOpacity>
@@ -704,15 +704,15 @@ export default function NotificationTemplateEditorPanel({
           onPress={handleSave}
           disabled={!canSave}
           style={[styles.actionButton, styles.actionButtonPrimary, {
-            backgroundColor: canSave ? colors.primary : colors.border,
+            backgroundColor: canSave ? colors.primaryFill : colors.border,
           }]}
           accessibilityRole="button"
           testID="template-save"
         >
           {saving ? (
-            <ActivityIndicator size="small" color="#ffffff" />
+            <ActivityIndicator size="small" color={colors.onPrimaryFill} />
           ) : (
-            <Text style={[styles.actionLabel, styles.actionLabelPrimary]}>
+            <Text style={[styles.actionLabel, { color: canSave ? colors.onPrimaryFill : colors.mutedText }]}>
               {label('save', 'Save')}
             </Text>
           )}
@@ -745,9 +745,6 @@ const styles = StyleSheet.create({
     minWidth: 88,
   },
   actionLabel: BUTTON_TEXT,
-  actionLabelPrimary: {
-    color: '#ffffff',
-  },
   actions: {
     alignItems: 'center',
     flexDirection: 'row',

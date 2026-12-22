@@ -1160,7 +1160,8 @@ const OperationFormFields = memo(({
           onAdd={onAdd}
           containerBackground={containerBackground}
           compact={compact}
-          currencyCode={compact && values.type !== 'transfer' && onOperationCurrencyChange ? getCurrencySymbol(values.operationCurrency) : undefined}
+          currencyCode={values.operationCurrency || sourceAccount?.currency}
+          currencyLabel={getCurrencySymbol(values.operationCurrency || sourceAccount?.currency)}
           onCurrencyPress={compact && values.type !== 'transfer' && onOperationCurrencyChange ? openCurrencyPicker : undefined}
           flashError={flashingField === 'amount'}
           addDisabled={addDisabled}
@@ -1210,7 +1211,7 @@ const OperationFormFields = memo(({
         visible={showCurrencyPicker}
         onClose={closeCurrencyPicker}
         onSelect={handleCurrencySelect}
-        selectedCurrency={values.operationCurrency}
+        selectedCurrency={values.operationCurrency || sourceAccount?.currency}
         colors={colors}
         t={t}
       />

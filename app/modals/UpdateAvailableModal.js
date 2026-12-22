@@ -20,7 +20,7 @@ const findLeadRelease = (releaseNotes, latestVersion) => {
 
 export default function UpdateAvailableModal({ visible, onDismiss, onUpdate, updateData }) {
   const { colors } = useThemeColors();
-  const { t } = useLocalization();
+  const { t, language } = useLocalization();
   const { height: windowHeight } = useWindowDimensions();
 
   // The release notes can span several skipped versions; the notes region scrolls within a
@@ -40,7 +40,7 @@ export default function UpdateAvailableModal({ visible, onDismiss, onUpdate, upd
   const { latestVersion, currentVersion, downloadUrl } = updateData;
   const lead = findLeadRelease(updateData.releaseNotes, latestVersion);
   const leadParsed = lead ? parseReleaseNotes(lead.notes, lead.version) : null;
-  const dateLabel = leadParsed ? formatReleaseDateTime(lead.publishedAt, leadParsed.date) : null;
+  const dateLabel = leadParsed ? formatReleaseDateTime(lead.publishedAt, leadParsed.date, language) : null;
   const hasNotes = parsedReleases.length > 0;
   const showVersionLabels = parsedReleases.length > 1;
 
@@ -151,16 +151,16 @@ export default function UpdateAvailableModal({ visible, onDismiss, onUpdate, upd
               </TouchableOpacity>
               <TouchableOpacity
                 onPress={() => onUpdate(downloadUrl)}
-                style={[styles.button, styles.updateButton, { backgroundColor: colors.primary }]}
+                style={[styles.button, styles.updateButton, { backgroundColor: colors.primaryFill }]}
                 accessibilityRole="button"
                 accessibilityLabel={`${t('update_now') || 'Update now'} v${latestVersion}`}
               >
                 <Ionicons
                   name={supportsInAppUpdates() ? 'cloud-download-outline' : 'logo-google-playstore'}
                   size={18}
-                  color="#fff"
+                  color={colors.onPrimaryFill}
                 />
-                <Text style={styles.updateText}>
+                <Text style={[styles.updateText, { color: colors.onPrimaryFill }]}>
                   {/* On Play the button leaves the app rather than starting a download, so it
                       says where it goes instead of promising an install we cannot perform. */}
                   {supportsInAppUpdates()
@@ -308,7 +308,6 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   updateText: {
-    color: '#fff',
     fontSize: 15,
     fontWeight: '600',
   },

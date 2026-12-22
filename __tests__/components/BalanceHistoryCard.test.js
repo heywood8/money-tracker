@@ -3035,6 +3035,7 @@ describe('BalanceHistoryCard', () => {
     it('labels half-unit gridlines distinctly', () => {
       // A 1.5M step used to render "2M" on both the 1.5M and 2M gridlines.
       expect(formatYAxisLabel('1500000', false)).toBe('1.5M');
+      expect(formatYAxisLabel('1500000', false, 'ru')).toBe('1,5M');
       expect(formatYAxisLabel('2000000', false)).toBe('2M');
       expect(formatYAxisLabel('150000', false)).toBe('150K');
       expect(formatYAxisLabel('2500', false)).toBe('2.5K');

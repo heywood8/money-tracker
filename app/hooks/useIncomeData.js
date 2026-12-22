@@ -6,7 +6,7 @@ import { useTabFocusedEvent } from '../contexts/TabFocusContext';
 import * as Currency from '../services/currency';
 import { seriesColorForSlot } from '../styles/chartPalette';
 import { getCategoryColorSlot } from '../utils/categoryUtils';
-import { foldSliceTail } from '../utils/chartSlices';
+import { foldSliceTail, separateSliceColors } from '../utils/chartSlices';
 
 /**
  * Custom hook for loading and managing income data for GraphsScreen.
@@ -131,7 +131,7 @@ const useIncomeData = (selectedYear, selectedMonth, selectedCurrency, selectedIn
 
     data.sort((a, b) => b.amount - a.amount);
 
-    return foldSliceTail(data, colors, t('other_categories'));
+    return separateSliceColors(foldSliceTail(data, colors, t('other_categories')), colors);
   }, [rawIncome, selectedIncomeCategory, categories, colors, t, selectedCurrency]);
 
   const totalIncome = useMemo(

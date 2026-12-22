@@ -13,8 +13,8 @@ import { EMPTY_CONTAINER, FLEX_LIST } from './settingsPanelStyles';
 // `weekly_2026-31`, `manual_2026-08-01_10-30` — and the filename is not what a
 // person wants to read. Turn it into a date they recognise, falling back to the
 // raw name for anything that does not match a known shape.
-export function formatBackupLabel(filename, t = (k) => k) {
-  const asDate = (y, m, d) => new Date(y, m - 1, d).toLocaleDateString(undefined, {
+export function formatBackupLabel(filename, t = (k) => k, language = undefined) {
+  const asDate = (y, m, d) => new Date(y, m - 1, d).toLocaleDateString(language || undefined, {
     month: 'short', day: 'numeric', year: 'numeric',
   });
 
@@ -46,14 +46,14 @@ export function formatBackupLabel(filename, t = (k) => k) {
 // rather than opening a dialog over a list the user is scanning.
 export default function LocalBackupList({ backups, loading, onRestore, onDelete, bottomInset }) {
   const { colors } = useThemeColors();
-  const { t } = useLocalization();
+  const { t, language } = useLocalization();
   const [pendingDeleteUri, setPendingDeleteUri] = useState(null);
 
   const renderItem = useCallback(({ item }) => {
     const isDaily = item.filename.startsWith('daily_');
     const isManual = item.filename.startsWith('manual_');
-    const label = formatBackupLabel(item.filename, t);
-    const typeLabel = isDaily ? 'Daily' : isManual ? 'Manual' : (t('weekly') || 'Weekly');
+    const label = formatBackupLabel(item.filename, t, language);
+    const typeLabel = isDaily ? t('daily') : isManual ? t('manual') : (t('weekly') || 'Weekly');
     const sizeKB = item.size ? `${(item.size / 1024).toFixed(1)} KB` : '';
     const isPending = pendingDeleteUri === item.uri;
     return (

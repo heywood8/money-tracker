@@ -213,6 +213,8 @@ const TabButton = memo(({ tab, isActive = false, colors, onPress = () => {}, onL
         <Text
           variant="labelSmall"
           style={labelStyle}
+          // Five labels share the bar's width; past this they truncate and touch.
+          maxFontSizeMultiplier={1.15}
           numberOfLines={1}
         >
           {tab.label}
