@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.15](https://github.com/heywood8/money-tracker/compare/penny-v0.333.14...penny-v0.333.15) (2026-12-22)
+
+
+### Bug Fixes
+
+* **search:** keep the resting search bar at its own width and theme ([#2016](https://github.com/heywood8/money-tracker/issues/2016)) ([78063a5](https://github.com/heywood8/money-tracker/commit/78063a5094d65c474e0200a5f189aef96c009055))
+
 ## [0.333.14](https://github.com/heywood8/money-tracker/compare/penny-v0.333.13...penny-v0.333.14) (2026-12-22)
 
 
