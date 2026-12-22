@@ -35,8 +35,26 @@ import { formatMonthLabel } from '../../utils/monthUtils';
 import * as Currency from '../../services/currency';
 import EmptyState from '../EmptyState';
 import { SECTION_LABEL } from '../../styles/componentStyles';
+import useDiscardDialog from '../../hooks/useDiscardDialog';
+import { hasFieldChanges } from '../../utils/formChanges';
 
 const KINDS = ['income', 'expense', 'transfer'];
+
+// What the user can change in the editor, for telling whether closing it loses anything.
+const LINE_FORM_FIELDS = [
+  'kind', 'amount', 'label', 'comment', 'categoryIds', 'sourceAccountIds',
+  'trackedLabelsText', 'toAccountId', 'isRecurring', 'lineCurrency', 'groupId',
+];
+
+// The pickers toggle, so taking a category off and putting it back reorders the
+// set without changing it.
+const sortedIds = (ids) => ids.map(String).sort();
+const comparableForm = (form) => ({
+  ...form,
+  categoryIds: sortedIds(form.categoryIds),
+  sourceAccountIds: sortedIds(form.sourceAccountIds),
+  trackedLabelsText: serializeLabels(parseLabels(form.trackedLabelsText)),
+});
 
 // Accent tint, as a hex alpha suffix on `colors.primary` (a real hex in both
 // themes — see ThemeColorsContext). A tinted accent reads as "selected" in light
@@ -249,6 +267,7 @@ export default function BudgetPlanLineModal({
   const { colors } = useThemeColors();
   const { t, language } = useLocalization();
   const { showDialog } = useDialog();
+  const askToDiscard = useDiscardDialog();
   // A subpanel covers the sheet edge to edge, including the strip ModalShell
   // reserves for the system navigation bar — so it pads that back in itself.
   const insets = useSafeAreaInsets();
@@ -351,38 +370,52 @@ export default function BudgetPlanLineModal({
   const mainAnim = useRef(new Animated.Value(0)).current;
   const subPanelAnim = useRef(new Animated.Value(0)).current;
 
+  // What the editor opened with, in `comparableForm`'s shape.
+  const initialFormRef = useRef(null);
   // Initialize form each time the modal opens.
   useEffect(() => {
     if (!visible) return;
     setError(null);
     setAmountDirty(false);
-    if (line) {
-      setKind(line.kind || 'expense');
-      setAmount(line.amount != null ? String(line.amount) : '');
-      setLabel(line.label || '');
-      setComment(line.comment || '');
+    const initial = line ? {
+      kind: line.kind || 'expense',
+      amount: line.amount != null ? String(line.amount) : '',
+      label: line.label || '',
+      comment: line.comment || '',
       // Older callers (and stored lines read before 0021) only carry categoryId.
-      setCategoryIds(line.categoryIds ?? (line.categoryId != null ? [line.categoryId] : []));
-      setSourceAccountIds(line.sourceAccountIds ?? []);
-      setTrackedLabelsText(serializeLabels(line.trackedLabels ?? []));
-      setToAccountId(line.toAccountId ?? null);
-      setIsRecurring(!!line.isRecurring);
+      categoryIds: line.categoryIds ?? (line.categoryId != null ? [line.categoryId] : []),
+      sourceAccountIds: line.sourceAccountIds ?? [],
+      trackedLabelsText: serializeLabels(line.trackedLabels ?? []),
+      toAccountId: line.toAccountId ?? null,
+      isRecurring: !!line.isRecurring,
       // A stored null is the plan's own currency, not whatever the screen shows.
-      setLineCurrency(line.currency || inheritedCurrency || currency);
-      setGroupId(line.groupId ?? null);
-    } else {
-      setKind(initialKind);
-      setAmount('');
-      setLabel('');
-      setComment('');
-      setCategoryIds([]);
-      setSourceAccountIds([]);
-      setTrackedLabelsText('');
-      setToAccountId(null);
-      setIsRecurring(false);
-      setLineCurrency(currency);
-      setGroupId(null);
-    }
+      lineCurrency: line.currency || inheritedCurrency || currency,
+      groupId: line.groupId ?? null,
+    } : {
+      kind: initialKind,
+      amount: '',
+      label: '',
+      comment: '',
+      categoryIds: [],
+      sourceAccountIds: [],
+      trackedLabelsText: '',
+      toAccountId: null,
+      isRecurring: false,
+      lineCurrency: currency,
+      groupId: null,
+    };
+    initialFormRef.current = comparableForm(initial);
+    setKind(initial.kind);
+    setAmount(initial.amount);
+    setLabel(initial.label);
+    setComment(initial.comment);
+    setCategoryIds(initial.categoryIds);
+    setSourceAccountIds(initial.sourceAccountIds);
+    setTrackedLabelsText(initial.trackedLabelsText);
+    setToAccountId(initial.toAccountId);
+    setIsRecurring(initial.isRecurring);
+    setLineCurrency(initial.lineCurrency);
+    setGroupId(initial.groupId);
     setNewGroupName('');
   }, [visible, line, initialKind, currency, inheritedCurrency]);
 
@@ -676,6 +709,22 @@ export default function BudgetPlanLineModal({
     closeSubPanel();
     return true;
   }, [activeSubPanel, closeSubPanel]);
+
+  // Closing the sheet asks first when the user has changed something. A label
+  // still being typed counts: it is committed here, as leaving the field would.
+  const confirmDismiss = useCallback((leave) => {
+    // The save already under way carries these values.
+    if (saving) return false;
+    const current = comparableForm({
+      kind, amount, label, comment, categoryIds, sourceAccountIds, toAccountId,
+      isRecurring, lineCurrency, groupId,
+      trackedLabelsText: labelInputRef.current?.flush() ?? trackedLabelsText,
+    });
+    if (!hasFieldChanges(initialFormRef.current, current, LINE_FORM_FIELDS)) return false;
+    askToDiscard(leave);
+    return true;
+  }, [saving, kind, amount, label, comment, categoryIds, sourceAccountIds, toAccountId,
+    isRecurring, lineCurrency, groupId, trackedLabelsText, askToDiscard]);
 
   // Selected-target summary for the picker row on the main form. With several
   // categories the row names the first and counts the rest ("Groceries +2") —
@@ -983,6 +1032,7 @@ export default function BudgetPlanLineModal({
       showBlurOverlay
       overlayPanel={subPanel}
       onBackIntercept={handleBackIntercept}
+      confirmDismiss={confirmDismiss}
     >
       <Animated.View
         testID="plan-line-modal"
