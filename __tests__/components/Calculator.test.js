@@ -5,7 +5,8 @@
 
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { render, fireEvent, waitFor, within } from '@testing-library/react-native';
+import { AndroidHaptics, performAndroidHapticsAsync } from 'expo-haptics';
+import { render, fireEvent, waitFor, within, act } from '@testing-library/react-native';
 import Calculator from '../../app/components/Calculator';
 
 // Mock the calculator utilities
@@ -201,6 +202,29 @@ describe('Calculator', () => {
       );
 
       expect(queryByTestId('calculator-placeholder')).toBeNull();
+    });
+  });
+
+  describe('Key press feedback', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    it('gives one keyboard tap per press, not one per repeat while held', async () => {
+      const onValueChange = jest.fn();
+      const { getByLabelText } = await render(
+        <Calculator value="12345" onValueChange={onValueChange} colors={mockColors} />,
+      );
+      const key = getByLabelText('backspace');
+
+      await fireEvent(key, 'pressIn');
+      await fireEvent(key, 'longPress');
+      await act(async () => { jest.advanceTimersByTime(1000); });
+      await fireEvent(key, 'pressOut');
+
+      // It did repeat, otherwise the single tap would prove nothing.
+      expect(onValueChange.mock.calls.length).toBeGreaterThan(1);
+      expect(performAndroidHapticsAsync).toHaveBeenCalledTimes(1);
+      expect(performAndroidHapticsAsync).toHaveBeenCalledWith(AndroidHaptics.Keyboard_Tap);
     });
   });
 

@@ -29,8 +29,8 @@ const HintChip = memo(({ operationId, categoryId, name, icon, colors, t, onApply
       accessibilityLabel={t('category_hint_apply').replace('{name}', name)}
       testID={`category-hint-apply-${categoryId}`}
     >
-      <Icon name={icon} size={ICON_SIZE.xs} color={colors.primary} />
-      <Text style={[styles.chipText, { color: colors.primary }]} numberOfLines={1}>
+      <Icon name={icon} size={ICON_SIZE.xs} color={colors.primaryStrong} />
+      <Text style={[styles.chipText, { color: colors.primaryStrong }]} numberOfLines={1}>
         {name}
       </Text>
     </TouchableOpacity>
@@ -62,8 +62,8 @@ const MakeDefaultChip = memo(({ operationId, name, colors, t, onMakeDefault }) =
       accessibilityLabel={t('category_default_offer_apply').replace('{name}', name)}
       testID={`category-default-offer-accept-${operationId}`}
     >
-      <Icon name="check" size={ICON_SIZE.xs} color={colors.primary} />
-      <Text style={[styles.chipText, { color: colors.primary }]} numberOfLines={1}>
+      <Icon name="check" size={ICON_SIZE.xs} color={colors.primaryStrong} />
+      <Text style={[styles.chipText, { color: colors.primaryStrong }]} numberOfLines={1}>
         {t('category_default_offer_accept')}
       </Text>
     </TouchableOpacity>

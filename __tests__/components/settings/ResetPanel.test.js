@@ -136,7 +136,7 @@ describe('ResetPanel', () => {
     // A failed wipe must not leave the host locked out of its own back button.
     expect(onBusyChange).toHaveBeenLastCalledWith(false);
     expect(onDone).not.toHaveBeenCalled();
-    expect(mockShowDialog.mock.calls[0][1]).toBe('disk on fire');
+    expect(mockShowDialog.mock.calls[0][1]).toBe('failed_to_reset_database');
 
     consoleError.mockRestore();
   });

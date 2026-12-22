@@ -2066,6 +2066,29 @@ describe('AccountsScreen — tab bar while the form is open', () => {
     await waitFor(() => expect(requestHide).toHaveBeenCalledWith('Settings'));
   });
 
+  it('keeps the form when its closing animation was interrupted by opening it again', async () => {
+    const { getByLabelText, getByText, queryByTestId, getByTestId } = await renderInSlot('Accounts');
+    await fireEvent.press(getByLabelText('edit_account'));
+    await waitFor(() => expect(getByTestId('account-name-input')).toBeTruthy());
+
+    let onClosed;
+    const timingSpy = jest.spyOn(Animated, 'timing').mockImplementation(() => ({
+      start: (callback) => { onClosed = callback; },
+      stop: jest.fn(),
+    }));
+    try {
+      await fireEvent.press(getByText('cancel'));
+
+      await act(async () => { onClosed({ finished: false }); });
+      expect(getByTestId('account-name-input').props.value).toBe('Cash');
+
+      await act(async () => { onClosed({ finished: true }); });
+      expect(queryByTestId('account-name-input')).toBeNull();
+    } finally {
+      timingSpy.mockRestore();
+    }
+  });
+
   it('gives the bar back when it goes away with the form still open', async () => {
     const { getByTestId, requestHide, release, unmount } = await renderInSlot('Accounts');
 

@@ -236,8 +236,8 @@ const LabelInput = forwardRef(({
                 accessibilityLabel={`${t ? t('label') : 'label'}: ${displayLabel(label)}`}
                 testID={`label-suggestion-${label}`}
               >
-                <Icon name="plus" size={12} color={colors.primary} />
-                <Text style={[styles.suggestionText, { color: colors.primary }]} numberOfLines={1}>{displayLabel(label)}</Text>
+                <Icon name="plus" size={12} color={colors.primaryStrong} />
+                <Text style={[styles.suggestionText, { color: colors.primaryStrong }]} numberOfLines={1}>{displayLabel(label)}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>

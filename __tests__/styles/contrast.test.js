@@ -129,6 +129,15 @@ describe('palette contrast (#1710)', () => {
       }
     });
 
+    // Links, text buttons and the active tab's label are the accent as text.
+    it('accent text clears AA on the page, on cards and on the active tab', () => {
+      for (const surface of [colors.surface, colors.background, colors.card]) {
+        expect(contrast(colors.primaryStrong, surface)).toBeGreaterThanOrEqual(AA_NORMAL);
+        // SimpleTabs' pill: the accent at 10% over the bar.
+        expect(contrast(colors.primaryStrong, over(`${colors.primary}1A`, surface))).toBeGreaterThanOrEqual(AA_NORMAL);
+      }
+    });
+
     // `selected` is the flat fill behind a pressed or active row, under ordinary
     // body text.
     it('body text clears AA against the selected-row fill', () => {

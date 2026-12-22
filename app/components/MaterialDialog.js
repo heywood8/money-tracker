@@ -109,7 +109,7 @@ export default function MaterialDialog({
 
   const destructiveColor = colors.destructive;
 
-  /** The accent a button speaks in — its label colour, and the base of its fill. */
+  /** The accent a button speaks in: the base of its fill and ripple. */
   const accentFor = (style) => {
     switch (style) {
     case 'destructive':
@@ -120,6 +120,11 @@ export default function MaterialDialog({
       return colors.primary;
     }
   };
+
+  /** Its label: the same accent, except that `primary` is too pale for text. */
+  const labelColorFor = (style) => (
+    style === 'destructive' || style === 'cancel' ? accentFor(style) : colors.primaryStrong
+  );
 
   // The last action is the one the dialog is asking for, so it gets the fill —
   // unless it is a cancel, in which case the dialog is not asking for anything.
@@ -218,7 +223,7 @@ export default function MaterialDialog({
                     ]}
                     onPress={() => handleButtonPress(button)}
                   >
-                    <Text style={[styles.actionLabel, { color: accent }]}>
+                    <Text style={[styles.actionLabel, { color: labelColorFor(button.style) }]}>
                       {button.text}
                     </Text>
                   </Pressable>

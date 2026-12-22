@@ -24,18 +24,22 @@ const AddFAB = ({ onPress, testID, accessibilityLabel, accessibilityHint, icon =
     onPress(event);
   }, [onPress]);
 
+  // Filled with the accent while it adds: on the card colour it read as one more
+  // card. Closing is not the screen's main action, so 'close' stays neutral. The
+  // border is there in both states, so the button does not change size.
+  const isAdd = icon !== 'close';
+
   return (
     <FAB
       testID={testID}
       icon={icon}
       style={[
         styles.fab,
-        {
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
-        },
+        isAdd
+          ? { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }
+          : { backgroundColor: colors.surface, borderColor: colors.border },
       ]}
-      color={colors.text}
+      color={isAdd ? colors.onPrimaryFill : colors.text}
       onPress={handlePress}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}

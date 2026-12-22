@@ -28,6 +28,10 @@ jest.mock('../../app/contexts/DialogContext', () => ({
   }),
 }));
 
+jest.mock('../../app/contexts/LocalizationContext', () => ({
+  useLocalization: () => ({ t: (key) => key }),
+}));
+
 // Mock uuid to return predictable IDs
 let mockUuidCounter = 0;
 jest.mock('react-native-uuid', () => ({
@@ -101,9 +105,9 @@ describe('AccountsContext', () => {
 
       expect(result.current.error).toBe('Load failed');
       expect(mockShowDialog).toHaveBeenCalledWith(
-        'Load Error',
-        'Failed to load accounts from database.',
-        [{ text: 'OK' }],
+        'error',
+        'failed_to_load_accounts',
+        [{ text: 'ok' }],
       );
     });
   });

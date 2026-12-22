@@ -63,7 +63,7 @@ const CurrencyPickerModal = memo(({ visible, onClose, onSelect, selectedCurrency
         onPress={() => handleSelect(item.code)}
       >
         <View style={styles.rowLeft}>
-          <Text style={[styles.symbol, { color: colors.primary }]}>{item.symbol}</Text>
+          <Text style={[styles.symbol, { color: colors.primaryStrong }]}>{item.symbol}</Text>
           <Text style={[styles.code, { color: colors.text }]}>{item.code}</Text>
           <Text style={[styles.name, { color: colors.mutedText }]}>{item.name}</Text>
         </View>

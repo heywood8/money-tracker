@@ -34,6 +34,8 @@ const resolveHaptic = {
   selection: () => (atLeast(API_SEGMENT_TICK) ? AndroidHaptics.Segment_Tick : AndroidHaptics.Clock_Tick),
   // A plain button press (add button, opening quick add).
   tapLight: () => AndroidHaptics.Virtual_Key,
+  // A key of the app's own keypad, like the system keyboard's.
+  keyPress: () => AndroidHaptics.Keyboard_Tap,
   // Something was saved.
   success: () => (atLeast(API_CONFIRM_REJECT) ? AndroidHaptics.Confirm : AndroidHaptics.Context_Click),
   // Something was removed; the undo bar is on screen.
@@ -59,6 +61,9 @@ export const selection = () => perform('selection');
 
 /** A button was pressed: the add button, opening quick add. */
 export const tapLight = () => perform('tapLight');
+
+/** A key of the amount keypad went down. Not for its repeats while held. */
+export const keyPress = () => perform('keyPress');
 
 /** A save went through. Call after the save resolves, never before. */
 export const success = () => perform('success');

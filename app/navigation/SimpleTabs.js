@@ -175,15 +175,16 @@ const TabButton = memo(({ tab, isActive = false, colors, onPress = () => {}, onL
     onLongPress(tab.key);
   }, [onLongPress, tab.key]);
 
-  const iconColor = isActive ? colors.primary : colors.mutedText;
+  // The accent as text: `primary` itself is too pale for an 11sp label.
+  const tone = isActive ? colors.primaryStrong : colors.mutedText;
 
   const labelStyle = useMemo(() => [
     styles.tabLabel,
     {
-      color: isActive ? colors.primary : colors.mutedText,
+      color: tone,
       fontWeight: isActive ? '700' : '500',
     },
-  ], [isActive, colors.primary, colors.mutedText]);
+  ], [isActive, tone]);
 
   // A plain Pressable, not a ripple. The ripple filled the tab's whole
   // rectangle and kept fading out while the rounded pill slid in, so every
@@ -203,12 +204,12 @@ const TabButton = memo(({ tab, isActive = false, colors, onPress = () => {}, onL
     >
       <View style={styles.tabContent}>
         {isUpdating ? (
-          <UpdateProgressIcon phase={updatePhase} progress={updateProgress} color={iconColor} />
+          <UpdateProgressIcon phase={updatePhase} progress={updateProgress} color={tone} />
         ) : (
           <MaterialCommunityIcons
             name={TAB_ICONS[tab.key] || 'circle-outline'}
             size={22}
-            color={iconColor}
+            color={tone}
           />
         )}
         <Text
@@ -236,7 +237,7 @@ TabButton.propTypes = {
   isActive: PropTypes.bool,
   colors: PropTypes.shape({
     mutedText: PropTypes.string,
-    primary: PropTypes.string,
+    primaryStrong: PropTypes.string,
   }).isRequired,
   onPress: PropTypes.func,
   onLongPress: PropTypes.func,

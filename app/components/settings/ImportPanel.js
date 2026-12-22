@@ -18,6 +18,7 @@ import {
 import { getStoredBackups } from '../../services/DailyBackupService';
 import { getValidAccessToken, signIn as googleSignIn, importFromSheets } from '../../services/GoogleSheetsService';
 import { getPreference, PREF_KEYS } from '../../services/PreferencesDB';
+import { restoreErrorText } from '../../utils/restoreErrorText';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 import SheetsProgressList, { sheetsErrorTextStyle } from './SheetsProgressList';
 import LocalBackupList, { formatBackupLabel } from './LocalBackupList';
@@ -173,7 +174,7 @@ export default function ImportPanel({
         return;
       }
       console.error('Import file pick error:', error);
-      showDialog(t('error') || 'Error', error.message || t('restore_error') || 'Failed to restore backup', [{ text: 'OK' }]);
+      showDialog(t('error'), restoreErrorText(error, t), [{ text: t('ok') }]);
       return;
     }
 
@@ -188,7 +189,7 @@ export default function ImportPanel({
       cancelImport();
       if (error instanceof CancelledImportError) return;
       console.error('Import backup error:', error);
-      showDialog(t('error') || 'Error', error.message || t('restore_error') || 'Failed to restore backup', [{ text: 'OK' }]);
+      showDialog(t('error'), restoreErrorText(error, t), [{ text: t('ok') }]);
     }
   }, [onDone, onPopToRoot, startImport, completeImport, cancelImport, getCancelToken, t, showDialog]);
 
@@ -248,7 +249,7 @@ export default function ImportPanel({
       cancelImport();
       if (!(restoreError instanceof CancelledImportError)) {
         console.error('[SheetsImport] restore error:', restoreError);
-        showDialog(t('error') || 'Error', restoreError.message || t('restore_error') || 'Failed to restore backup', [{ text: 'OK' }]);
+        showDialog(t('error'), restoreErrorText(restoreError, t), [{ text: t('ok') }]);
       }
     }
   }, [t, onDone, onPushStep, onPopToRoot, startImport, completeImport, cancelImport, getCancelToken, showDialog]);
@@ -277,11 +278,7 @@ export default function ImportPanel({
       cancelImport();
       if (error instanceof CancelledImportError) return;
       console.error('Local backup restore error:', error);
-      showDialog(
-        t('error') || 'Error',
-        error.message || t('restore_error') || 'Failed to restore backup',
-        [{ text: 'OK' }],
-      );
+      showDialog(t('error'), restoreErrorText(error, t), [{ text: t('ok') }]);
     }
   }, [selectedBackup, onDone, startImport, completeImport, cancelImport, getCancelToken, t, showDialog]);
 
@@ -381,8 +378,8 @@ export default function ImportPanel({
             style={[styles.sheetsSetupCtaButton, { borderColor: colors.primary }]}
           >
             <View style={styles.sheetsSetupCtaRow}>
-              <Ionicons name="cloud-upload-outline" size={18} color={colors.primary} />
-              <Text style={[styles.sheetsSetupCtaText, { color: colors.primary }]}>
+              <Ionicons name="cloud-upload-outline" size={18} color={colors.primaryStrong} />
+              <Text style={[styles.sheetsSetupCtaText, { color: colors.primaryStrong }]}>
                 {t('google_sheets_setup_export_now') || 'Export now to set up'}
               </Text>
             </View>

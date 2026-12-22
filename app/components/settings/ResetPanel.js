@@ -50,7 +50,7 @@ export default function ResetPanel({ onDone, onBusyChange }) {
     } catch (error) {
       setResetInProgress(false);
       console.error('[Settings] Database reset failed:', error);
-      showDialog(t('error') || 'Error', error.message || 'Database reset failed', [{ text: 'OK' }]);
+      showDialog(t('error'), t('failed_to_reset_database'), [{ text: t('ok') }]);
     }
   }, [resetInProgress, onDone, resetDatabase, showDialog, t]);
 

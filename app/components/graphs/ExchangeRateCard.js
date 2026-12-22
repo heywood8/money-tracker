@@ -338,7 +338,7 @@ const ExchangeRateCard = ({ chart, colors, t, language }) => {
               accessibilityRole="button"
               testID="exchange-rate-retry"
             >
-              <Text style={[styles.retryText, { color: colors.primary }]}>{t('retry')}</Text>
+              <Text style={[styles.retryText, { color: colors.primaryStrong }]}>{t('retry')}</Text>
             </Pressable>
           </View>
         ) : (

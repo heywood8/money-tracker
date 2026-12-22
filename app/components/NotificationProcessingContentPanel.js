@@ -898,7 +898,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   style={styles.actionButton}
                   accessibilityRole="button"
                 >
-                  <Text style={[styles.actionLabel, { color: colors.primary }]}>
+                  <Text style={[styles.actionLabel, { color: colors.primaryStrong }]}>
                     {t('dismiss') || 'Dismiss'}
                   </Text>
                 </TouchableOpacity>

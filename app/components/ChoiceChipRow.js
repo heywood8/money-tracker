@@ -52,8 +52,8 @@ const ChoiceChipRow = memo(({
             accessibilityLabel={accessibilityLabel ?? label}
             testID={`${testIDPrefix}-${value}`}
           >
-            {isSelected && <Icon name="check" size={16} color={colors.primary} />}
-            <Text style={[styles.chipText, { color: isSelected ? colors.primary : colors.mutedText }]}>
+            {isSelected && <Icon name="check" size={16} color={colors.primaryStrong} />}
+            <Text style={[styles.chipText, { color: isSelected ? colors.primaryStrong : colors.mutedText }]}>
               {label}
             </Text>
           </Pressable>
