@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.13](https://github.com/heywood8/money-tracker/compare/penny-v0.333.12...penny-v0.333.13) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** make accent text readable and fill the add button ([#2015](https://github.com/heywood8/money-tracker/issues/2015)) ([40c9d3b](https://github.com/heywood8/money-tracker/commit/40c9d3b4531fe017d40cf8faee63cd48104e45aa))
+
 ## [0.333.12](https://github.com/heywood8/money-tracker/compare/penny-v0.333.11...penny-v0.333.12) (2026-12-22)
 
 
