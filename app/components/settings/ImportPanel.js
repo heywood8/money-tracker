@@ -378,8 +378,8 @@ export default function ImportPanel({
             style={[styles.sheetsSetupCtaButton, { borderColor: colors.primary }]}
           >
             <View style={styles.sheetsSetupCtaRow}>
-              <Ionicons name="cloud-upload-outline" size={18} color={colors.primary} />
-              <Text style={[styles.sheetsSetupCtaText, { color: colors.primary }]}>
+              <Ionicons name="cloud-upload-outline" size={18} color={colors.primaryStrong} />
+              <Text style={[styles.sheetsSetupCtaText, { color: colors.primaryStrong }]}>
                 {t('google_sheets_setup_export_now') || 'Export now to set up'}
               </Text>
             </View>

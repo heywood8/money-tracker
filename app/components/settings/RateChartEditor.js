@@ -117,8 +117,8 @@ export default function RateChartEditor({
         accessibilityLabel={t('rate_chart_reverse')}
         testID="rate-editor-reverse"
       >
-        <Icon name="swap-vertical" size={20} color={colors.primary} />
-        <Text style={[styles.reverseText, { color: colors.primary }]}>{t('rate_chart_reverse')}</Text>
+        <Icon name="swap-vertical" size={20} color={colors.primaryStrong} />
+        <Text style={[styles.reverseText, { color: colors.primaryStrong }]}>{t('rate_chart_reverse')}</Text>
       </Pressable>
 
       <Text style={[styles.sectionLabel, { color: colors.mutedText }]}>{t('rate_chart_to')}</Text>

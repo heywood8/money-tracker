@@ -172,7 +172,7 @@ const MonthPickerSheet = memo(({
                   >
                     <Text
                       style={[styles.cellText, {
-                        color: selected || isToday ? colors.primary : colors.text,
+                        color: selected || isToday ? colors.primaryStrong : colors.text,
                         fontWeight: selected ? FONT_WEIGHT.bold : FONT_WEIGHT.medium,
                       }]}
                       numberOfLines={1}
@@ -199,11 +199,11 @@ const MonthPickerSheet = memo(({
                   <Icon
                     name="calendar-expand-horizontal"
                     size={18}
-                    color={selectedIsFullYear && year === selectedYear ? colors.primary : colors.mutedText}
+                    color={selectedIsFullYear && year === selectedYear ? colors.primaryStrong : colors.mutedText}
                   />
                   <Text
                     style={[styles.cellText, {
-                      color: selectedIsFullYear && year === selectedYear ? colors.primary : colors.text,
+                      color: selectedIsFullYear && year === selectedYear ? colors.primaryStrong : colors.text,
                       fontWeight: selectedIsFullYear && year === selectedYear ? FONT_WEIGHT.bold : FONT_WEIGHT.medium,
                     }]}
                     numberOfLines={1}

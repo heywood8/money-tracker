@@ -289,7 +289,7 @@ export default function NotificationFiltersContentPanel({ active = true, process
             <Text
               style={[
                 styles.pillButtonText,
-                { color: accessEnabled ? colors.primary : (colors.onPrimaryFill || '#ffffff') },
+                { color: accessEnabled ? colors.primaryStrong : (colors.onPrimaryFill || '#ffffff') },
               ]}
             >
               {accessEnabled ? (t('manage') || 'Manage') : (t('grant_access') || 'Grant')}
@@ -366,12 +366,12 @@ export default function NotificationFiltersContentPanel({ active = true, process
                     accessibilityState={{ expanded: showAllOthers }}
                     testID="app-filter-show-all"
                   >
-                    <Text style={[styles.moreText, { color: colors.primary }]}>
+                    <Text style={[styles.moreText, { color: colors.primaryStrong }]}>
                       {showAllOthers
                         ? (t('notification_filter_show_less') || 'Show fewer')
                         : (t('notification_filter_show_all') || 'Show all {count}').replace('{count}', String(otherApps.length))}
                     </Text>
-                    <Ionicons name={showAllOthers ? 'chevron-up' : 'chevron-down'} size={18} color={colors.primary} />
+                    <Ionicons name={showAllOthers ? 'chevron-up' : 'chevron-down'} size={18} color={colors.primaryStrong} />
                   </TouchableOpacity>
                 )}
               </View>

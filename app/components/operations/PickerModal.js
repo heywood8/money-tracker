@@ -108,7 +108,7 @@ const PickerModal = ({
                   />
                 </ScrollView>
                 <Pressable style={styles.closeButton} onPress={onClose}>
-                  <Text style={[styles.closeButtonText, { color: colors.primary }]}>{t('close')}</Text>
+                  <Text style={[styles.closeButtonText, { color: colors.primaryStrong }]}>{t('close')}</Text>
                 </Pressable>
               </>
             )}

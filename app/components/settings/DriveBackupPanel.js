@@ -140,7 +140,7 @@ export default function DriveBackupPanel({ bottomInset }) {
   );
 
   const statusColor = isRunning
-    ? colors.primary
+    ? colors.primaryStrong
     : lastResult?.status === 'success' && !keptLargerRemote
       ? SUCCESS_GREEN
       : lastResult?.status === 'error'

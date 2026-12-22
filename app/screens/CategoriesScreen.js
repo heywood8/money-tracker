@@ -415,8 +415,8 @@ const CategoriesScreen = ({ onBackStateChange }) => {
               accessibilityRole="button"
               accessibilityLabel={t('back_to_all_categories')}
             >
-              <Icon name="chevron-left" size={18} color={colors.primary} />
-              <Text style={[styles.backLabel, { color: colors.primary }]}>
+              <Icon name="chevron-left" size={18} color={colors.primaryStrong} />
+              <Text style={[styles.backLabel, { color: colors.primaryStrong }]}>
                 {gridParentCategory?.nameKey ? t(gridParentCategory.nameKey) : gridParentCategory?.name}
               </Text>
             </TouchableOpacity>

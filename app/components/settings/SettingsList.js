@@ -34,7 +34,7 @@ export default function SettingsList({ onOpenPanel }) {
   // an update is being fetched — the one row whose trailing slot is not a chevron.
   const updateRight = isDownloading ? (
     <View style={styles.updateRowRight}>
-      <Text style={[styles.versionLabel, { color: colors.primary }]}>
+      <Text style={[styles.versionLabel, { color: colors.primaryStrong }]}>
         {downloadPhase === 'verifying'
           ? (t('update_phase_verifying') || 'Verifying APK…')
           : downloadPhase === 'backing_up'

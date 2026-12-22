@@ -45,8 +45,8 @@ const StatusSnackbar = ({ message, cancelLabel, colors, onCancel = undefined }) 
           accessibilityLabel={cancelLabel}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Icon name="close" size={ICON_SIZE.sm} color={colors.primary} />
-          <Text style={[styles.actionText, { color: colors.primary }]}>{cancelLabel}</Text>
+          <Icon name="close" size={ICON_SIZE.sm} color={colors.primaryStrong} />
+          <Text style={[styles.actionText, { color: colors.primaryStrong }]}>{cancelLabel}</Text>
         </TouchableOpacity>
       )}
     </View>
@@ -97,6 +97,7 @@ StatusSnackbar.propTypes = {
     surface: PropTypes.string.isRequired,
     border: PropTypes.string.isRequired,
     primary: PropTypes.string.isRequired,
+    primaryStrong: PropTypes.string,
     text: PropTypes.string.isRequired,
     altRow: PropTypes.string,
   }).isRequired,

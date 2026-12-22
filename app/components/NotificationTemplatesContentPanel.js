@@ -235,7 +235,7 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
             accessibilityRole="button"
             accessibilityLabel={t('cancel') || 'Cancel'}
           >
-            <Text style={[styles.pillButtonText, { color: colors.primary }]}>{t('cancel') || 'Cancel'}</Text>
+            <Text style={[styles.pillButtonText, { color: colors.primaryStrong }]}>{t('cancel') || 'Cancel'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => handleDelete(template)}

@@ -170,8 +170,8 @@ export default function LogsPanel({ bottomInset = 0 }) {
 
       <View style={[styles.logsActionBar, { paddingBottom: bottomInset + TAB_BAR_FADE_CLEARANCE }]}>
         <TouchableOpacity onPress={handleShareLogs} style={styles.logsActionButton}>
-          <Ionicons name="share-outline" size={20} color={colors.primary} />
-          <Text style={[styles.logsActionText, { color: colors.primary }]}>
+          <Ionicons name="share-outline" size={20} color={colors.primaryStrong} />
+          <Text style={[styles.logsActionText, { color: colors.primaryStrong }]}>
             {t('share_logs') || 'Share Logs'}
           </Text>
         </TouchableOpacity>

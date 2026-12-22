@@ -170,7 +170,7 @@ function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProg
   const canAct = !isInstalled && (isCached || !!downloadUrl)
     && (supportsInAppUpdates() || isUpdateCandidate);
   const actionFilled = isUpdateCandidate; // the recommended update gets the prominent filled button
-  const actionColor = actionFilled ? colors.onPrimaryFill : colors.primary;
+  const actionColor = actionFilled ? colors.onPrimaryFill : colors.primaryStrong;
   const handleActionPress = () => {
     if (isCached) {
       onInstallApk(matchedApk.uri);
@@ -223,9 +223,9 @@ function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProg
               accessibilityLabel={(t('build_in_progress') || 'Building {percent}%').replace('{percent}', String(buildProgress.percent))}
             >
               <Animated.View style={{ transform: [{ rotate: spinAnim.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
-                <Ionicons name="sync-outline" size={13} color={colors.primary} />
+                <Ionicons name="sync-outline" size={13} color={colors.primaryStrong} />
               </Animated.View>
-              <Text style={[styles.buildProgressText, { color: colors.primary }]}>
+              <Text style={[styles.buildProgressText, { color: colors.primaryStrong }]}>
                 {(t('build_in_progress') || 'Building {percent}%').replace('{percent}', String(buildProgress.percent))}
               </Text>
             </View>
@@ -252,8 +252,8 @@ function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProg
               accessibilityRole="text"
               accessibilityLabel={t('update_candidate') || 'Available to install'}
             >
-              <Ionicons name="arrow-up-circle" size={13} color={colors.primary} />
-              <Text style={[styles.installedChipText, { color: colors.primary }]}>
+              <Ionicons name="arrow-up-circle" size={13} color={colors.primaryStrong} />
+              <Text style={[styles.installedChipText, { color: colors.primaryStrong }]}>
                 {t('update_candidate') || 'Available'}
               </Text>
             </View>
@@ -335,7 +335,7 @@ function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProg
       ) : null}
       {body ? (
         <Text style={[styles.releaseBody, { color: colors.text }]}>
-          {renderNotesWithLinks(body, repoBase, colors.primary)}
+          {renderNotesWithLinks(body, repoBase, colors.primaryStrong)}
         </Text>
       ) : null}
     </View>
@@ -372,10 +372,10 @@ ReleaseCard.propTypes = {
 function MoreReleasesLink({ url, colors, t }) {
   return (
     <TouchableOpacity onPress={() => Linking.openURL(url)} style={styles.moreReleasesLink}>
-      <Text style={[styles.moreReleasesLinkText, { color: colors.primary }]}>
+      <Text style={[styles.moreReleasesLinkText, { color: colors.primaryStrong }]}>
         {t('more_releases') || 'More on GitHub'}
       </Text>
-      <Ionicons name="open-outline" size={14} color={colors.primary} />
+      <Ionicons name="open-outline" size={14} color={colors.primaryStrong} />
     </TouchableOpacity>
   );
 }

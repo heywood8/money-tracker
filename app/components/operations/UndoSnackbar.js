@@ -148,8 +148,8 @@ const UndoSnackbar = ({
           accessibilityLabel={actionLabel}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Icon name="undo-variant" size={ICON_SIZE.sm} color={colors.primary} />
-          <Text style={[styles.actionText, { color: colors.primary }]}>
+          <Icon name="undo-variant" size={ICON_SIZE.sm} color={colors.primaryStrong} />
+          <Text style={[styles.actionText, { color: colors.primaryStrong }]}>
             {actionLabel}
           </Text>
         </TouchableOpacity>
@@ -227,6 +227,7 @@ UndoSnackbar.propTypes = {
     surface: PropTypes.string.isRequired,
     border: PropTypes.string.isRequired,
     primary: PropTypes.string.isRequired,
+    primaryStrong: PropTypes.string,
     text: PropTypes.string.isRequired,
     altRow: PropTypes.string,
   }).isRequired,
