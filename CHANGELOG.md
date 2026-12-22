@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.9](https://github.com/heywood8/money-tracker/compare/penny-v0.333.8...penny-v0.333.9) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** name what the search, transfer, folder and forecast show ([#2008](https://github.com/heywood8/money-tracker/issues/2008)) ([7cf2f12](https://github.com/heywood8/money-tracker/commit/7cf2f12baec960331c704a7f8a9225b7b186d19d))
+
 ## [0.333.8](https://github.com/heywood8/money-tracker/compare/penny-v0.333.7...penny-v0.333.8) (2026-12-22)
 
 
