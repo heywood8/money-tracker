@@ -174,9 +174,12 @@ export default PlanProgressBar;
  */
 const PAIR_COLUMN_WIDTH = 96;
 
+/** The pair's text and its column stop growing together, so the text always fits. */
+export const PAIR_MAX_FONT_SCALE = 1.6;
+
 /** The column's width at the current system font size, so a large font does not cut the target. */
 export const pairColumnWidth = () => (
-  PAIR_COLUMN_WIDTH * Math.min(1.6, Math.max(1, PixelRatio.getFontScale()))
+  PAIR_COLUMN_WIDTH * Math.min(PAIR_MAX_FONT_SCALE, Math.max(1, PixelRatio.getFontScale()))
 );
 
 const styles = StyleSheet.create({

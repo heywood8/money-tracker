@@ -631,7 +631,7 @@ export default function NotificationTemplateEditorPanel({
                   onPress={() => setDateOrder(order)}
                   style={[styles.typeButton, {
                     backgroundColor: active ? colors.primaryFill : colors.surface,
-                    borderColor: active ? colors.primary : colors.border,
+                    borderColor: active ? colors.primaryFill : colors.border,
                   }]}
                   testID={`template-date-order-${order}`}
                   accessibilityRole="button"

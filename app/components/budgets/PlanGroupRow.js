@@ -4,7 +4,7 @@ import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import * as Currency from '../../services/currency';
 import { useLocalization } from '../../contexts/LocalizationContext';
-import PlanProgressBar, { pairColumnWidth } from './PlanProgressBar';
+import PlanProgressBar, { PAIR_MAX_FONT_SCALE, pairColumnWidth } from './PlanProgressBar';
 import useAnchoredLongPress from '../../hooks/useAnchoredLongPress';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 
@@ -202,6 +202,7 @@ const PlanGroupRow = memo(function PlanGroupRow({
             {pairText && (
               <Text
                 style={[styles.groupPair, { color: colors.mutedText, width: pairColumnWidth() }]}
+                maxFontSizeMultiplier={PAIR_MAX_FONT_SCALE}
                 numberOfLines={1}
                 testID={`${testIDPrefix}-pair-${group.id}`}
               >
