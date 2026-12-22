@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.14](https://github.com/heywood8/money-tracker/compare/penny-v0.333.13...penny-v0.333.14) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** show one card with one main action in a month without a plan ([#2017](https://github.com/heywood8/money-tracker/issues/2017)) ([35bc56b](https://github.com/heywood8/money-tracker/commit/35bc56b3cfb5c2fd8fc80e7d36990d9e472684c4))
+
 ## [0.333.13](https://github.com/heywood8/money-tracker/compare/penny-v0.333.12...penny-v0.333.13) (2026-12-22)
 
 
