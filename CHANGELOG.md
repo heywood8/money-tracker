@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.8](https://github.com/heywood8/money-tracker/compare/penny-v0.333.7...penny-v0.333.8) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** draw the tab bar fade under the add button and the undo bar ([#2006](https://github.com/heywood8/money-tracker/issues/2006)) ([6356152](https://github.com/heywood8/money-tracker/commit/635615218ba893dcd964f38983596fe2d8cf6ce7))
+
 ## [0.333.7](https://github.com/heywood8/money-tracker/compare/penny-v0.333.6...penny-v0.333.7) (2026-12-22)
 
 
