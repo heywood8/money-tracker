@@ -28,7 +28,7 @@ const SegmentedControl = ({ colors, options, value, onChange, role = 'radio', st
           ]}
           onPress={() => onChange(option.key)}
           accessibilityRole={role}
-          accessibilityState={{ selected: active }}
+          accessibilityState={role === 'radio' ? { selected: active, checked: active } : { selected: active }}
           accessibilityLabel={option.label}
           testID={option.testID}
         >

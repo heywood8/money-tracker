@@ -183,8 +183,8 @@ describe('AppearancePanel', () => {
 
     it('marks the chosen theme, not the scheme it resolves to', async () => {
       const { getByTestId } = await setup();
-      expect(getByTestId('settings-theme-system').props.accessibilityState).toEqual({ selected: true });
-      expect(getByTestId('settings-theme-light').props.accessibilityState).toEqual({ selected: false });
+      expect(getByTestId('settings-theme-system').props.accessibilityState).toEqual({ selected: true, checked: true });
+      expect(getByTestId('settings-theme-light').props.accessibilityState).toEqual({ selected: false, checked: false });
     });
   });
 
