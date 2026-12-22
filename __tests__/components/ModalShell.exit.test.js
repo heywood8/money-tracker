@@ -152,4 +152,54 @@ describe('ModalShell exit animation', () => {
 
     await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
   });
+
+  // Regression: the card's Pressable took the touch first, and the header drag
+  // was never asked, so no sheet could be swiped away.
+  it('claims a touch on the header, so the sheet can be dragged', async () => {
+    const { getByText } = await setup();
+    let zone = getByText('Title');
+    while (zone && !zone.props.onStartShouldSetResponder) zone = zone.parent;
+
+    expect(zone.props.testID).not.toBe('modal-shell-card');
+    expect(zone.props.onStartShouldSetResponder({
+      nativeEvent: { touches: [{}] },
+      touchHistory: {
+        touchBank: [], numberActiveTouches: 1, indexOfSingleActiveTouch: 0, mostRecentTimeStamp: 0,
+      },
+    })).toBe(true);
+  });
+
+  describe('confirmDismiss', () => {
+    it('holds the sheet where it is until the host lets it go', async () => {
+      const onCancel = jest.fn();
+      const confirmDismiss = jest.fn(() => true);
+      const { getByText, getByTestId } = await setup({ onCancel, confirmDismiss });
+      await layoutCard(getByTestId);
+
+      await act(async () => { fireEvent.press(getByText('cancel')); });
+      expect(confirmDismiss).toHaveBeenCalledTimes(1);
+      expect(lastExitSpringConfig(springSpy)).toBeUndefined();
+
+      const [leave] = confirmDismiss.mock.calls[0];
+      await act(async () => { leave(); });
+      await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
+    });
+
+    it('is asked on the system back', async () => {
+      const onDismiss = jest.fn();
+      const confirmDismiss = jest.fn(() => true);
+      const { getByTestId } = await setup({ onDismiss, confirmDismiss });
+
+      await act(async () => { fireEvent(getByTestId('modal-shell-card'), 'requestClose'); });
+      expect(confirmDismiss).toHaveBeenCalledTimes(1);
+      expect(onDismiss).not.toHaveBeenCalled();
+    });
+
+    it('lets the sheet go when the host has nothing to ask', async () => {
+      const onCancel = jest.fn();
+      const { getByText } = await setup({ onCancel, confirmDismiss: () => false });
+      await act(async () => { fireEvent.press(getByText('cancel')); });
+      await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1));
+    });
+  });
 });

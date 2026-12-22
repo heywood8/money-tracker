@@ -3,10 +3,18 @@ import { Keyboard } from 'react-native';
 import { formatDate } from '../services/BalanceHistoryDB';
 import { getLastAccessedAccount, setLastAccessedAccount } from '../services/LastAccount';
 import { getCategoryDisplayName } from '../utils/categoryUtils';
-import { isProtectedOperation } from '../utils/labelUtils';
+import { isProtectedOperation, parseLabels, serializeLabels } from '../utils/labelUtils';
+import { hasFieldChanges } from '../utils/formChanges';
 import { hasOperation, evaluateExpression } from '../utils/calculatorUtils';
 import * as Currency from '../services/currency';
 import * as haptics from '../services/haptics';
+
+// What the user can edit in the form, but for the rate and the converted amount,
+// which the form also fills in itself (see hasUnsavedChanges).
+const EDITABLE_FIELDS = [
+  'type', 'amount', 'operationCurrency', 'accountId', 'toAccountId', 'categoryId',
+  'date', 'description', 'excludeFromAvg', 'excludeFromCharts',
+];
 
 /**
  * Whether a foreign-currency expense/income row holds its rate the wrong way
@@ -81,6 +89,9 @@ const useOperationForm = ({
   // see moneyUntouched in prepareOperationData.
   const loadedMoneyRef = useRef(null);
   const moneyEditedRef = useRef(false);
+  // What the form opened with, a new operation's defaults included; null until it
+  // has loaded. See hasUnsavedChanges.
+  const initialValuesRef = useRef(null);
   // The setter handed to the form: every call comes from the user typing a money
   // field. The hook's own effects use setLastEditedFieldState.
   const setLastEditedField = useCallback((field) => {
@@ -292,6 +303,7 @@ const useOperationForm = ({
     if (!visible) {
       // Reset the guard when modal closes so next open will initialize properly
       formModifiedRef.current = false;
+      initialValuesRef.current = null;
       return;
     }
 
@@ -355,6 +367,7 @@ const useOperationForm = ({
             excludeFromCharts: !!operation.excludeFromCharts,
           };
           loadedMoneyRef.current = loadedValues;
+          initialValuesRef.current = loadedValues;
           moneyEditedRef.current = false;
           // A field left "last edited" by the previous operation would make the
           // auto-calc re-derive this one's figures on open.
@@ -378,7 +391,7 @@ const useOperationForm = ({
           }
         }
         if (!cancelled) {
-          setValues({
+          const defaultValues = {
             type: 'expense',
             amount: '',
             accountId: defaultAccountId,
@@ -390,7 +403,10 @@ const useOperationForm = ({
             destinationAmount: '',
             excludeFromAvg: false,
             excludeFromCharts: false,
-          });
+          };
+          initialValuesRef.current = defaultValues;
+          moneyEditedRef.current = false;
+          setValues(defaultValues);
         }
       }
       if (!cancelled) {
@@ -673,6 +689,25 @@ const useOperationForm = ({
     }
   }, [values, validateFields, prepareOperationData, isNew, addOperation, updateOperation, operation, onClose, validateOperation, showDialog, t, isForeignCurrencyOp, sourceAccount]);
 
+  // Whether closing the form would lose something the user entered. The rate and
+  // the converted amount count only once the user has typed a money field: until
+  // then the form fills them in by itself. `overrides` as in handleSave. Not while
+  // a save is in flight: those changes are being written.
+  const hasUnsavedChanges = useCallback((overrides = {}) => {
+    const initial = initialValuesRef.current;
+    if (!initial || savingRef.current) return false;
+    // Labels are compared as labels: reading and writing them back may change
+    // the text they are stored as.
+    const withLabels = (form) => ({
+      ...form,
+      description: serializeLabels(parseLabels(form.description || '')),
+    });
+    const fields = moneyEditedRef.current
+      ? [...EDITABLE_FIELDS, 'exchangeRate', 'destinationAmount']
+      : EDITABLE_FIELDS;
+    return hasFieldChanges(withLabels(initial), withLabels({ ...values, ...overrides }), fields);
+  }, [values]);
+
   // Close modal
   const handleClose = useCallback(() => {
     Keyboard.dismiss();
@@ -793,6 +828,8 @@ const useOperationForm = ({
 
       // Update local form state only after the atomic DB operation succeeds
       setValues(v => ({ ...v, amount: formattedNew }));
+      // The split wrote the whole form, so nothing in it is unsaved any more.
+      initialValuesRef.current = updates;
 
       return { success: true, newAmount: formattedNew };
     } catch (error) {
@@ -827,6 +864,7 @@ const useOperationForm = ({
     // Handlers
     isSaving,
     handleSave,
+    hasUnsavedChanges,
     handleClose,
     handleDelete,
     handleSplit,

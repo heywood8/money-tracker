@@ -114,6 +114,11 @@ jest.mock('../../app/contexts/LocalizationContext', () => ({
   })),
 }));
 
+const mockShowDialog = jest.fn();
+jest.mock('../../app/contexts/DialogContext', () => ({
+  useDialog: () => ({ showDialog: mockShowDialog }),
+}));
+
 jest.mock('../../app/contexts/DisplaySettingsContext', () => ({
   useDisplaySettings: jest.fn(() => ({
     hideBalances: false,
@@ -1226,6 +1231,74 @@ describe('AccountsScreen', () => {
       expect(addAccount).toHaveBeenCalledTimes(1);
       // The panel is still there with the typed name intact.
       expect(getByDisplayValue('My Wallet')).toBeTruthy();
+    });
+  });
+
+  describe('closing the form with unsaved changes', () => {
+    const openForm = async (account = { id: 'acc-1', name: 'Cash', balance: '10.00', currency: 'USD', hidden: 0 }) => {
+      const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+      const { useAccountsData } = require('../../app/contexts/AccountsDataContext');
+      const { useLocalization } = require('../../app/contexts/LocalizationContext');
+      useAccountsData.mockReturnValue(createAccountsDataMock({
+        accounts: [account],
+        displayedAccounts: [account],
+      }));
+      useLocalization.mockReturnValue({ t: jest.fn((key) => key), language: 'en' });
+      const utils = await render(<AccountsScreen />);
+      await fireEvent.press(utils.getByLabelText('edit_account'));
+      return utils;
+    };
+    const cancel = (utils) => fireEvent.press(utils.getByText('cancel'));
+
+    it('closes at once when nothing was changed', async () => {
+      const utils = await openForm();
+      await cancel(utils);
+
+      expect(mockShowDialog).not.toHaveBeenCalled();
+      await waitFor(() => expect(utils.queryByTestId('account-name-input')).toBeNull());
+    });
+
+    it('closes at once when a change was typed back', async () => {
+      const utils = await openForm();
+      await fireEvent.changeText(utils.getByTestId('account-name-input'), 'Cas');
+      await fireEvent.changeText(utils.getByTestId('account-name-input'), 'Cash');
+      await cancel(utils);
+
+      expect(mockShowDialog).not.toHaveBeenCalled();
+    });
+
+    it('asks, and keeps the form until the changes are given up', async () => {
+      const utils = await openForm();
+      await fireEvent.changeText(utils.getByTestId('account-name-input'), 'Wallet');
+      await cancel(utils);
+
+      expect(mockShowDialog).toHaveBeenCalledTimes(1);
+      const [title, , buttons] = mockShowDialog.mock.calls[0];
+      expect(title).toBe('discard_changes_title');
+      expect(buttons.map((b) => b.text)).toEqual(['keep_editing', 'discard_changes']);
+      expect(utils.getByDisplayValue('Wallet')).toBeTruthy();
+
+      await waitFor(() => buttons[1].onPress());
+      await waitFor(() => expect(utils.queryByTestId('account-name-input')).toBeNull());
+    });
+
+    it('asks on the system back too', async () => {
+      const { BackHandler } = require('react-native');
+      const handlers = [];
+      const backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((name, handler) => {
+        if (name === 'hardwareBackPress') handlers.push(handler);
+        return { remove: jest.fn() };
+      });
+      try {
+        const utils = await openForm();
+        await fireEvent.changeText(utils.getByTestId('account-name-input'), 'Wallet');
+        await waitFor(() => expect(handlers.length).toBeGreaterThan(1));
+        handlers[handlers.length - 1]();
+
+        expect(mockShowDialog).toHaveBeenCalledTimes(1);
+      } finally {
+        backSpy.mockRestore();
+      }
     });
   });
 

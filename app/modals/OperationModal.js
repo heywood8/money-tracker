@@ -34,6 +34,7 @@ import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
 import { motionDuration } from '../utils/reducedMotion';
 import currencies from '../../assets/currencies.json';
 import { hasOperation, evaluateExpression } from '../utils/calculatorUtils';
+import useDiscardDialog from '../hooks/useDiscardDialog';
 import useOperationForm from '../hooks/useOperationForm';
 import ModalShell from '../components/ModalShell';
 import CategoryGridSelector from '../components/CategoryGridSelector';
@@ -78,6 +79,7 @@ export default function OperationModal({
   const { colors } = useThemeColors();
   const { t, language } = useLocalization();
   const { showDialog } = useDialog();
+  const askToDiscard = useDiscardDialog();
   // A subpanel covers the sheet edge to edge, including the strip ModalShell
   // reserves for the system navigation bar — so it pads that back in itself.
   const insets = useSafeAreaInsets();
@@ -109,6 +111,7 @@ export default function OperationModal({
     setRateSource,
     isSaving,
     handleSave,
+    hasUnsavedChanges,
     handleClose,
     handleDelete,
     handleSplit,
@@ -290,6 +293,16 @@ export default function OperationModal({
     if (flushed != null) overrides.description = flushed || null;
     return handleSave(Object.keys(overrides).length > 0 ? overrides : undefined);
   }, [handleSave]);
+
+  // Closing the sheet asks first when the user has changed something. A label
+  // still being typed counts: it is committed here, as leaving the field would.
+  const confirmDismiss = useCallback((leave) => {
+    if (isShadowOperation) return false;
+    const description = labelInputRef.current?.flush();
+    if (!hasUnsavedChanges(description != null ? { description } : undefined)) return false;
+    askToDiscard(leave);
+    return true;
+  }, [isShadowOperation, hasUnsavedChanges, askToDiscard]);
 
   // Keyed only on visibility/category. On a transient DB error we keep the
   // previous list (no setState in catch) rather than clearing the strip.
@@ -643,6 +656,7 @@ export default function OperationModal({
         showBlurOverlay
         overlayPanel={pickerPanel}
         onBackIntercept={handleBackIntercept}
+        confirmDismiss={confirmDismiss}
       >
         <Animated.View style={{ opacity: mainOpacity, transform: [{ translateX: mainTranslateX }] }}>
           {/* Shared Form Fields: type selector, amount, account(s), category, multi-currency */}

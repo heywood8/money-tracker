@@ -94,6 +94,7 @@ export default function ModalShell({
   showBlurOverlay = false,
   overlayPanel = null,
   onBackIntercept = null,
+  confirmDismiss = null,
   footer = null,
   footerDivider = true,
   children,
@@ -191,6 +192,18 @@ export default function ModalShell({
   // Use a ref so the PanResponder closure always calls the latest onDismiss
   const onDismissRef = useRef(onDismiss);
   useEffect(() => { onDismissRef.current = onDismiss; }, [onDismiss]);
+  // Every way out of the sheet (backdrop, drag, back, Cancel) goes through here,
+  // before it moves: a host with unsaved input may hold it (see `confirmDismiss`)
+  // and call `leave` later, which plays the exit the user asked for. Read through
+  // a ref for the PanResponder's sake, like onDismiss.
+  const confirmDismissRef = useRef(confirmDismiss);
+  useEffect(() => { confirmDismissRef.current = confirmDismiss; }, [confirmDismiss]);
+  // Returns whether the sheet is leaving now.
+  const requestLeave = useCallback((leave) => {
+    if (confirmDismissRef.current?.(leave)) return false;
+    leave();
+    return true;
+  }, []);
   // Same reason: the PanResponder is built once, so it must not close over a
   // screen height captured at mount (it would go stale on rotation).
   const screenHeightRef = useRef(screenHeight);
@@ -254,8 +267,8 @@ export default function ModalShell({
   // take the half-filled form with it.
   const handleBackDismiss = useCallback(() => {
     if (onBackIntercept?.()) return;
-    commitShrink(() => onDismissRef.current?.());
-  }, [commitShrink, onBackIntercept]);
+    requestLeave(() => commitShrink(() => onDismissRef.current?.()));
+  }, [commitShrink, onBackIntercept, requestLeave]);
 
   // The card's own height, from its layout. Together with the keyboard offset it
   // says how far the sheet has to travel before it is out of sight.
@@ -336,6 +349,11 @@ export default function ModalShell({
 
   const panResponder = useRef(
     PanResponder.create({
+      // Claimed on touch, not only on move: the card around the drag zone is a
+      // Pressable, and once it holds the touch React Native asks only its
+      // ancestors about a move, so the drag would never start. Nothing in the
+      // zone is tappable.
+      onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: (_, gs) =>
         Math.abs(gs.dy) > 8 && Math.abs(gs.dy) > Math.abs(gs.dx),
       onPanResponderGrant: () => {
@@ -361,7 +379,7 @@ export default function ModalShell({
         // up has changed their mind, and dismissing there fights the finger.
         const pullingBack = gs.vy < -0.3;
         if (!pullingBack && (offset > 80 || gs.vy > 0.3)) {
-          Animated.spring(translateY, {
+          const leaving = requestLeave(() => Animated.spring(translateY, {
             ...ANIMATED_SPRING_SETTLE,
             toValue: screenHeightRef.current,
             // Carry the throw through: a hard flick now leaves fast and a gentle
@@ -373,7 +391,14 @@ export default function ModalShell({
           }).start(({ finished }) => {
             // Leave translateY at screen height — no reset to avoid close flicker
             if (finished) onDismissRef.current?.();
-          });
+          }));
+          if (!leaving) {
+            // Held for an answer: back to rest under the question.
+            Animated.spring(translateY, {
+              ...ANIMATED_SPRING_SETTLE,
+              toValue: 0,
+            }).start();
+          }
         } else {
           Animated.spring(translateY, {
             ...ANIMATED_SPRING_SETTLE,
@@ -402,7 +427,7 @@ export default function ModalShell({
       >
         <AnimatedPressable
           style={[styles.overlay, { paddingBottom: keyboardOffset }]}
-          onPress={() => animateOut(onDismiss)}
+          onPress={() => requestLeave(() => animateOut(onDismiss))}
         >
           <Animated.View style={{ transform: [{ translateY }] }}>
             <Reanimated.View style={[originStyle, shrinkStyle]}>
@@ -486,13 +511,13 @@ export default function ModalShell({
                       { borderTopColor: footerLineColor, paddingBottom: SPACING.md + insets.bottom },
                     ]}
                   >
-                    {typeof footer === 'function' ? footer(() => animateOut(onCancel)) : footer}
+                    {typeof footer === 'function' ? footer(() => requestLeave(() => animateOut(onCancel))) : footer}
                   </View>
                 ) : (
                   // Cancel / Save (or full-width Cancel when onSave is absent)
                   <View testID="modal-shell-actions" style={[styles.actions, { borderTopColor: colors.border, paddingBottom: SPACING.md + insets.bottom }]}>
                     <TouchableRipple
-                      onPress={() => animateOut(onCancel)}
+                      onPress={() => requestLeave(() => animateOut(onCancel))}
                       style={[
                         styles.btn,
                         styles.cancelBtn,
@@ -565,6 +590,10 @@ ModalShell.propTypes = {
   showBlurOverlay: PropTypes.bool,
   overlayPanel: PropTypes.node,
   onBackIntercept: PropTypes.func,
+  // Called with `leave` before the sheet closes any way but by saving or deleting.
+  // Return true to hold the sheet (to ask about unsaved input, say) and call
+  // `leave` if it should close after all.
+  confirmDismiss: PropTypes.func,
   footer: PropTypes.oneOfType([PropTypes.node, PropTypes.func]),
   // The line above a custom `footer`: `true` always (the default, as above
   // Cancel / Save), `false` never, `'auto'` only while the body overflows and

@@ -36,6 +36,8 @@ import { useHideTabBar } from '../contexts/TabBarContext';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { parseCardMasks, serializeCardMasks, cardMaskLast4 } from '../utils/cardMask';
 import { normalizeDecimalComma } from '../utils/amountInput';
+import { hasFieldChanges } from '../utils/formChanges';
+import useDiscardDialog from '../hooks/useDiscardDialog';
 import currencies from '../../assets/currencies.json';
 import { CARD_SURFACE } from '../styles/componentStyles';
 import { authenticateWithBiometrics, BiometricResult } from '../services/BiometricService';
@@ -43,6 +45,12 @@ import { authenticateWithBiometrics, BiometricResult } from '../services/Biometr
 // Alias for use as a prop default: a `currencies = currencies` destructuring
 // default would shadow the import and throw (TDZ), so default to this instead.
 const DEFAULT_CURRENCIES = currencies;
+
+// What Save writes from the account form. The default-account switch is not here:
+// it is stored as soon as it is flipped.
+const ACCOUNT_FORM_FIELDS = [
+  'name', 'balance', 'currency', 'cardMask', 'autoTxnRounding', 'autoTxnRoundingMode', 'hidden',
+];
 
 // Rounding steps offered for operations auto-created from bank notifications.
 // `null` means no rounding (the default). Labels are static; the "Off" option is
@@ -533,6 +541,8 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
   // Whether the user typed in the balance field since the form opened. Saving
   // sends a balance only then — see saveEdit.
   const balanceTypedRef = useRef(false);
+  // What the form opened with, to tell whether closing it would lose anything.
+  const initialValuesRef = useRef(null);
   // Pinned default account for QuickAdd. A single stored id (or null = "latest
   // used"), so making one account the default inherently clears any previous one.
   const [defaultAccountId, setDefaultAccountIdState] = useState(null);
@@ -562,6 +572,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
   const { t, language } = useLocalization();
   const { hideBalances } = useDisplaySettings();
 
+  const askToDiscard = useDiscardDialog();
   const balanceInputRef = useRef(null);
 
   // With "Hide balances" on, the list masks every balance and turning the mask
@@ -598,6 +609,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
     currencySlideAnim.setValue(Dimensions.get('window').width);
     setBalanceRevealed(false);
     setEditingId(id);
+    initialValuesRef.current = values;
     setEditValues(values);
     setNewCardMask('');
     Animated.timing(formPanelAnim, {
@@ -730,13 +742,23 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
     }
   }, [t, getOperationCount, accounts]);
 
+  // Every way out of the form but Save and Delete: asks first when the user has
+  // changed something. A card number typed but not added yet counts.
+  const requestCloseForm = useCallback(() => {
+    Keyboard.dismiss();
+    if (newCardMask.trim() || hasFieldChanges(initialValuesRef.current, editValues, ACCOUNT_FORM_FIELDS)) {
+      askToDiscard(closeFormPanel);
+      return;
+    }
+    closeFormPanel();
+  }, [newCardMask, editValues, askToDiscard, closeFormPanel]);
+
   const handleCloseModal = useCallback(() => {
     // Dismissing mid-save would let the resolving write close whatever panel is open
     // by then — possibly a different account the user has since opened.
     if (savingRef.current) return;
-    Keyboard.dismiss();
-    closeFormPanel();
-  }, [closeFormPanel]);
+    requestCloseForm();
+  }, [requestCloseForm]);
 
   const handleOpenPicker = useCallback(() => {
     currencySlideAnim.setValue(Dimensions.get('window').width);
@@ -1061,8 +1083,8 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
     if (currencyPanelVisible) { handleClosePicker(); return; }
     // Same reason as handleCloseModal: the panel stays put until the write lands.
     if (savingRef.current) return;
-    if (editingId !== null) { closeFormPanel(); return; }
-  }, [currencyPanelVisible, editingId, handleClosePicker, closeFormPanel]);
+    if (editingId !== null) { requestCloseForm(); return; }
+  }, [currencyPanelVisible, editingId, handleClosePicker, requestCloseForm]);
 
   // Load the pinned default account once so the list star and the edit-form
   // toggle reflect the stored preference.
