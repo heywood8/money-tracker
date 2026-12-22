@@ -529,6 +529,26 @@ describe('SearchBar', () => {
       expect(pillWidth(getByTestId)).toBe(restingWidth);
     });
 
+    // Reanimated lays the last animated values over a component's styles for as
+    // long as it is mounted, so a pill that stayed the same view kept a half-way
+    // width and the old theme's colours. Jest's mock does not do that: what can
+    // be checked here is that the resting pill is a new view.
+    it('mounts the pill anew once it is back at rest, but not while the field is open', async () => {
+      const { rerender, getByTestId, getByPlaceholderText } = await render(<SearchBar {...defaultProps} collapsed />);
+      const first = getByTestId('search-pill');
+
+      await rerender(<SearchBar {...defaultProps} collapsed={false} />);
+      const input = getByPlaceholderText('search_operations_placeholder');
+      await settle();
+      expect(getByTestId('search-pill')).toBe(first);
+      expect(getByPlaceholderText('search_operations_placeholder')).toBe(input);
+
+      await rerender(<SearchBar {...defaultProps} collapsed />);
+      expect(getByTestId('search-pill')).toBe(first);
+      await settle();
+      expect(getByTestId('search-pill')).not.toBe(first);
+    });
+
     it('skips the crossfade when the system asks for reduced motion', async () => {
       __setReduceMotionForTests(true);
       const { rerender, queryByText, getByTestId, getByPlaceholderText } = await render(
