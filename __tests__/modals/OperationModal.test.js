@@ -46,9 +46,10 @@ jest.mock('../../app/contexts/LocalizationContext', () => ({
   }),
 }));
 
+const mockShowDialog = jest.fn();
 jest.mock('../../app/contexts/DialogContext', () => ({
   useDialog: () => ({
-    showDialog: jest.fn(),
+    showDialog: mockShowDialog,
   }),
 }));
 
@@ -147,6 +148,7 @@ const makeDefaultFormValues = () => ({
   destinationAccount: null,
   isMultiCurrencyTransfer: false,
   handleSave: jest.fn(),
+  hasUnsavedChanges: jest.fn(() => false),
   handleClose: jest.fn(),
   handleDelete: jest.fn(),
   getAccountName: (id) => id === 'acc1' ? 'Checking' : 'Savings',
@@ -227,6 +229,57 @@ describe('OperationModal', () => {
 
     const { getDistinctLabels } = require('../../app/services/OperationsDB');
     getDistinctLabels.mockResolvedValue([]);
+  });
+
+  describe('closing with unsaved changes', () => {
+    const renderForm = async (form) => {
+      const useOperationForm = require('../../app/hooks/useOperationForm');
+      const mocked = { ...makeDefaultFormValues(), ...form };
+      useOperationForm.mockImplementation(() => mocked);
+      const utils = await render(<OperationModal visible={true} onClose={mockOnClose} isNew={true} />);
+      return { ...utils, form: mocked };
+    };
+
+    it('closes at once when nothing was changed', async () => {
+      const { getByText, form } = await renderForm();
+      await fireEvent.press(getByText('cancel'));
+
+      await waitFor(() => expect(form.handleClose).toHaveBeenCalledTimes(1));
+      expect(mockShowDialog).not.toHaveBeenCalled();
+    });
+
+    it('asks first, and closes only when the changes are given up', async () => {
+      const { getByText, form } = await renderForm({ hasUnsavedChanges: jest.fn(() => true) });
+      await fireEvent.press(getByText('cancel'));
+
+      expect(mockShowDialog).toHaveBeenCalledTimes(1);
+      const [title, , buttons] = mockShowDialog.mock.calls[0];
+      expect(title).toBe('discard_changes_title');
+      expect(buttons[0]).toEqual({ text: 'keep_editing', style: 'cancel' });
+      expect(form.handleClose).not.toHaveBeenCalled();
+
+      buttons[1].onPress();
+      await waitFor(() => expect(form.handleClose).toHaveBeenCalledTimes(1));
+    });
+
+    it('counts a label still being typed', async () => {
+      const hasUnsavedChanges = jest.fn(() => true);
+      const { getByText, getByTestId } = await renderForm({ hasUnsavedChanges });
+      await fireEvent.changeText(getByTestId('label-input-field'), 'lunch');
+      await fireEvent.press(getByText('cancel'));
+
+      expect(hasUnsavedChanges).toHaveBeenCalledWith({ description: 'lunch' });
+    });
+
+    it('never asks on a read-only operation', async () => {
+      const { getByText, form } = await renderForm({
+        isShadowOperation: true, hasUnsavedChanges: jest.fn(() => true),
+      });
+      await fireEvent.press(getByText('close'));
+
+      await waitFor(() => expect(form.handleClose).toHaveBeenCalledTimes(1));
+      expect(mockShowDialog).not.toHaveBeenCalled();
+    });
   });
 
   describe('Rendering', () => {

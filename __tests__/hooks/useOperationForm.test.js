@@ -118,6 +118,71 @@ describe('useOperationForm', () => {
     Currency.fetchLiveExchangeRate.mockResolvedValue({ rate: '0.85', source: 'live' });
   });
 
+  describe('hasUnsavedChanges', () => {
+    const operation = {
+      id: 'op-1', type: 'expense', amount: '100', accountId: 'acc-1', categoryId: 'cat-1',
+      date: '2024-01-15', description: 'lunch, work',
+    };
+    const edit = { ...defaultProps, isNew: false, operation };
+    const open = async (props) => {
+      const { result } = await renderHook(() => useOperationForm(props));
+      await waitFor(() => expect(result.current.values.accountId).toBe('acc-1'));
+      return result;
+    };
+    const change = (result, values) => act(async () => {
+      result.current.setValues((v) => ({ ...v, ...values }));
+    });
+
+    it('is false for a form just opened', async () => {
+      expect((await open(edit)).current.hasUnsavedChanges()).toBe(false);
+
+      LastAccount.getLastAccessedAccount.mockResolvedValue('acc-1');
+      expect((await open(defaultProps)).current.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('is true after an edit, and false again once it is undone', async () => {
+      const result = await open(edit);
+
+      await change(result, { categoryId: '', date: '2024-01-16' });
+      expect(result.current.hasUnsavedChanges()).toBe(true);
+
+      await change(result, { categoryId: 'cat-1', date: '2024-01-15' });
+      expect(result.current.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('compares labels, not the text they are stored as', async () => {
+      const { parseLabels, serializeLabels } = jest.requireActual('../../app/utils/labelUtils');
+      const result = await open(edit);
+      const rewritten = serializeLabels(parseLabels(operation.description));
+
+      expect(result.current.hasUnsavedChanges({ description: rewritten })).toBe(false);
+      expect(result.current.hasUnsavedChanges({ description: 'dinner' })).toBe(true);
+    });
+
+    it('ignores a rate the form filled in by itself, but not one the user typed', async () => {
+      const transfer = {
+        ...operation, type: 'transfer', categoryId: '', toAccountId: 'acc-2', exchangeRate: '0.9', destinationAmount: '90',
+      };
+      const result = await open({ ...edit, operation: transfer });
+
+      await change(result, { exchangeRate: '0.95' });
+      expect(result.current.hasUnsavedChanges()).toBe(false);
+
+      await act(async () => { result.current.setLastEditedField('exchangeRate'); });
+      expect(result.current.hasUnsavedChanges()).toBe(true);
+    });
+
+    it('is false right after a split, which writes the whole form', async () => {
+      const result = await open(edit);
+      await change(result, { date: '2024-01-16' });
+      expect(result.current.hasUnsavedChanges()).toBe(true);
+
+      await act(async () => { await result.current.handleSplit('30', 'cat-1'); });
+      expect(result.current.values.amount).toBe('70');
+      expect(result.current.hasUnsavedChanges()).toBe(false);
+    });
+  });
+
   describe('Initialization', () => {
     it('should initialize with default values for new operation', async () => {
       const { result } = await renderHook(() => useOperationForm(defaultProps));
