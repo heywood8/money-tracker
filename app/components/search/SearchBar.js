@@ -25,21 +25,26 @@ const CONTENT_SLIDE = 12;
 // pattern). `reduceMotion: 'system'` rides along in the shared timing configs.
 const ENTER_TIMING = { ...TIMING_ENTER, duration: DURATION_ENTER };
 const EXIT_TIMING = { ...TIMING_EXIT, duration: DURATION_EXIT };
-// A ghost outlives its fade by a little, so it is never cut off on a late frame.
-const GHOST_LINGER = DURATION_ENTER + 40;
-// How long after a tween's nominal end the pill hands its resting look back to
-// React. Same slack as the ghost, so a late frame still lands first.
-const SETTLE_SLACK = 40;
-// An arriving layer once its fade is over, as plain React props.
-const SETTLED_LAYER = { opacity: 1, transform: [{ translateX: 0 }] };
+// When a change of state counts as over: a little after its longest tween, so
+// neither the tween nor the ghost is cut off on a late frame.
+const SETTLE_DELAY = DURATION_ENTER + 40;
+// A layer that does not fade, as plain React props.
+const STILL_LAYER = { opacity: 1, transform: [{ translateX: 0 }] };
 
-// Why the resting pill is drawn from static styles: it must not depend on a
-// UI-thread tween having been applied. The first Drive backup of the day flips
+// Why the resting pill is a fresh view with static styles: it must not depend on
+// a UI-thread tween having been applied. The first Drive backup of the day flips
 // the pill to its status line (and back) right at launch, under the cold-start
 // screen, and there the tween's last frame could be lost, leaving the pill blank
-// (content at opacity 0) and at full width until the user opened and left
-// search. So the animated styles carry only the transition; once it is over,
-// the end state comes from static styles that every React commit sets.
+// (content at opacity 0) and at full width until the user opened and left search.
+//
+// Taking the animated styles off the same view is not enough. Reanimated copies
+// the values an animation last had into the component and lays them over its
+// styles for as long as it is mounted, even after the animated style is gone
+// (`settledProps` in its AnimatedComponent). The pill then kept a half-way width,
+// and the colours of the theme it was animated in after a switch to another one.
+// So once a change is over the resting pill is mounted anew. The open field is
+// not, as that would drop its focus and the keyboard: it stays on the animated
+// styles, which follow the theme and the width themselves.
 
 // The four things the pill can say. `open` is the field itself; the other three
 // are the resting pill's `pillContent` (see PILL_CONTENT).
@@ -75,19 +80,9 @@ const FadeLayer = ({ out = false, animate = false, dir = 0, timing = ENTER_TIMIN
     opacity: progress.value,
     transform: [{ translateX: (out ? -dir : dir) * CONTENT_SLIDE * (1 - progress.value) }],
   }), [out, dir]);
-  // An arriving layer drops its animated style once the fade is over (or never
-  // takes it, when it does not fade), so its content cannot be left at the
-  // fade's starting opacity. A ghost is removed by its host instead.
-  const [faded, setFaded] = useState(!animate);
-  useEffect(() => {
-    if (!animate || out) return undefined;
-    const timer = setTimeout(() => setFaded(true), (timing.duration ?? DURATION_ENTER) + SETTLE_SLACK);
-    return () => clearTimeout(timer);
-  }, [animate, out, timing]);
-  const settled = !out && faded;
   return (
     <Animated.View
-      style={settled ? [style, SETTLED_LAYER] : [style, layerStyle]}
+      style={[style, animate ? layerStyle : STILL_LAYER]}
       pointerEvents={out ? 'none' : undefined}
       importantForAccessibility={out ? 'no-hide-descendants' : undefined}
       accessibilityElementsHidden={out || undefined}
@@ -293,23 +288,6 @@ const SearchBar = forwardRef(({
     tint.value = withTiming(showApplied ? 1 : 0, timing);
   }, [expanded, showApplied, morph, tint]);
 
-  // The pill's width and colours rest on static styles; the animated ones are
-  // attached only while the morph or the tint is under way (see SETTLE_SLACK).
-  // Read while rendering, so the frame that starts a transition already has them.
-  const pillKey = `${expanded}|${showApplied}`;
-  const [restingKey, setRestingKey] = useState(pillKey);
-  const pillSettled = restingKey === pillKey;
-  useEffect(() => {
-    if (pillSettled) return undefined;
-    if (isReduceMotionEnabled()) {
-      setRestingKey(pillKey);
-      return undefined;
-    }
-    const duration = expanded ? DURATION_ENTER : DURATION_EXIT;
-    const timer = setTimeout(() => setRestingKey(pillKey), duration + SETTLE_SLACK);
-    return () => clearTimeout(timer);
-  }, [pillSettled, pillKey, expanded]);
-
   // ---- crossfade between what the pill says ----
   // The pill's content changes with its state (the field, the status line, the
   // applied list, the Search affordance). The new content is mounted at once, at
@@ -320,6 +298,10 @@ const SearchBar = forwardRef(({
   const [prevMode, setPrevMode] = useState(mode);
   const [motion, setMotion] = useState({ animate: false, dir: 0, timing: ENTER_TIMING });
   const [ghost, setGhost] = useState(null);
+  // Whether the last change of state is over, and how many have been: the count
+  // keys the pill, so each time it comes to rest it is a fresh view (see above).
+  const [settled, setSettled] = useState(true);
+  const [restCount, setRestCount] = useState(0);
   // The last state that was on screen, for the ghost to draw. Written in an effect
   // so it is only ever a committed render.
   const shownRef = useRef({ mode });
@@ -329,6 +311,7 @@ const SearchBar = forwardRef(({
   });
   if (mode !== prevMode) {
     setPrevMode(mode);
+    setSettled(false);
     const animate = !isReduceMotionEnabled();
     setMotion({
       animate,
@@ -339,12 +322,23 @@ const SearchBar = forwardRef(({
     });
     setGhost(animate ? { ...shownRef.current, id: (ghost?.id || 0) + 1 } : null);
   }
-  const ghostId = ghost?.id;
   useEffect(() => {
-    if (ghostId === undefined) return undefined;
-    const timer = setTimeout(() => setGhost(null), GHOST_LINGER);
+    if (settled) return undefined;
+    const settle = () => {
+      setSettled(true);
+      setGhost(null);
+      if (mode === MODE.open) return;
+      setMotion((m) => ({ ...m, animate: false }));
+      setRestCount((n) => n + 1);
+    };
+    if (isReduceMotionEnabled()) {
+      settle();
+      return undefined;
+    }
+    const timer = setTimeout(settle, SETTLE_DELAY);
     return () => clearTimeout(timer);
-  }, [ghostId]);
+  }, [settled, mode]);
+  const atRest = settled && mode !== MODE.open;
 
   const handleContainerLayout = useCallback((e) => {
     setAvailable(Math.max(0, e.nativeEvent.layout.width - 2 * HORIZONTAL_PADDING));
@@ -405,6 +399,7 @@ const SearchBar = forwardRef(({
       pointerEvents="box-none"
     >
       <Animated.View
+        key={restCount}
         testID="search-pill"
         style={[
           styles.pill,
@@ -414,8 +409,8 @@ const SearchBar = forwardRef(({
             ? { backgroundColor: appliedBackground, borderColor: colors.primary }
             : { backgroundColor: plainBackground, borderColor: plainBorder },
           // At rest the width is static too; the animated styles ride along only
-          // while the pill changes (see pillSettled).
-          ...(pillSettled
+          // while the pill changes and while the field is open (see atRest).
+          ...(atRest
             ? [{ width: expanded ? available : available * COLLAPSED_WIDTH_RATIO }]
             : [pillAnimatedStyle, tintAnimatedStyle]),
         ]}
