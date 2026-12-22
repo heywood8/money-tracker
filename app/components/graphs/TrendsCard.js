@@ -79,7 +79,7 @@ const YEAR_SAMPLE = "'00";
 // readable however far back the user has scrolled.
 const Y_AXIS_WIDTH = 40;
 // Keeps the axis labels off the plot's rounded edge.
-const Y_AXIS_PADDING = { left: SPACING.sm - 2 };
+const Y_AXIS_PADDING = { left: SPACING.xs };
 // The axis canvas draws no series — it exists only to place the y labels, and
 // borrows the plot geometry from the same Victory layout code as the real chart.
 const AXIS_GUIDE_DATA = [{ x: 0, amount: 0 }];

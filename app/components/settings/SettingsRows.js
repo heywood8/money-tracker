@@ -25,7 +25,7 @@ export const SettingToggleRow = ({ icon, label, hint, value, onToggle, hintError
       style={styles.settingsRow}
       accessibilityRole="switch"
       accessibilityState={{ checked: !!value }}
-      accessibilityLabel={label}
+      accessibilityLabel={hint ? `${label}, ${hint}` : label}
       testID={testID}
     >
       <View style={styles.settingsRowContent}>

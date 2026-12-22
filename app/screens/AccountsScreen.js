@@ -1313,6 +1313,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
             </Text>
             <SegmentedControl
               colors={colors}
+              style={styles.roundingSegments}
               value={String(editValues.autoTxnRounding || null)}
               onChange={(key) => handleRoundingSelect(ROUNDING_OPTIONS.find((opt) => String(opt.value) === key).value)}
               options={ROUNDING_OPTIONS.map((opt) => ({
@@ -1332,6 +1333,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
                 </Text>
                 <SegmentedControl
                   colors={colors}
+                  style={styles.roundingSegments}
                   value={editValues.autoTxnRoundingMode || 'nearest'}
                   onChange={handleRoundingModeSelect}
                   options={ROUNDING_MODE_OPTIONS.map((opt) => ({
@@ -1832,6 +1834,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: SPACING.xs,
+  },
+  roundingSegments: {
+    marginTop: SPACING.xs,
   },
   showHiddenButton: {
     borderRadius: BORDER_RADIUS.lg,

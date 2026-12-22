@@ -2724,8 +2724,8 @@ const calculateStatusForPlan = async (plan, displayCurrency = null, convertAll =
  * @param {string} month - YYYY-MM.
  * @param {boolean} [convertAll=false]
  * @param {?string} [displayCurrency=null] - see calculateAllPlanStatuses.
- * @returns {Promise<Map<string, Object>>} `month` -> status. Empty when the month
- *   has neither a plan nor a recurring line, or has no plan and no display currency.
+ * @returns {Promise<Map<string, Object>>} `month` -> status. A month with no plan and
+ *   no lines still reports its income. Empty when it has no plan and no display currency.
  */
 export const calculatePlanStatusesForMonth = async (month, convertAll = false, displayCurrency = null) => {
   const statusMap = new Map();
