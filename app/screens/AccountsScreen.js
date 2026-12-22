@@ -626,7 +626,9 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
       duration: motionDuration(DURATION_EXIT),
       easing: Easing.in(Easing.quad),
       useNativeDriver: true,
-    }).start(() => {
+    }).start(({ finished }) => {
+      // Interrupted: a form opened meanwhile, and its values must not be wiped.
+      if (!finished) return;
       setEditingId(null);
       setEditValues({});
       setErrors({});
@@ -781,7 +783,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
       duration: motionDuration(DURATION_EXIT),
       easing: Easing.in(Easing.quad),
       useNativeDriver: true,
-    }).start(() => setCurrencyPanelVisible(false));
+    }).start(({ finished }) => { if (finished) setCurrencyPanelVisible(false); });
   }, [currencySlideAnim]);
 
   const handleNameChange = useCallback((text) => {

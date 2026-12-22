@@ -459,6 +459,13 @@ describe('BackupRestore', () => {
       );
     });
 
+    it('names the reason by code, for the text the user sees', async () => {
+      await expect(BackupRestore.restoreBackup({ ...validBackup, version: 999 }))
+        .rejects.toMatchObject({ code: 'BACKUP_TOO_NEW' });
+      await expect(BackupRestore.restoreBackup({ ...validBackup, data: undefined }))
+        .rejects.toMatchObject({ code: 'BACKUP_INVALID' });
+    });
+
     it('rejects backup without data object', async () => {
       const invalidBackup = { ...validBackup, data: undefined };
 

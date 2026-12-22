@@ -39,6 +39,7 @@ describe('haptics service', () => {
     it.each([
       ['selection', AndroidHaptics.Segment_Tick],
       ['tapLight', AndroidHaptics.Virtual_Key],
+      ['keyPress', AndroidHaptics.Keyboard_Tap],
       ['success', AndroidHaptics.Confirm],
       ['warning', AndroidHaptics.Context_Click],
       ['error', AndroidHaptics.Reject],

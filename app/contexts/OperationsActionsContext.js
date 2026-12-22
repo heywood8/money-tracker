@@ -6,6 +6,7 @@ import * as Currency from '../services/currency';
 import { useAccountsActions } from './AccountsActionsContext';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { useDialog } from './DialogContext';
+import { useLocalization } from './LocalizationContext';
 import { useOperationsData } from './OperationsDataContext';
 import { formatDate as formatLocalDate } from '../services/BalanceHistoryDB';
 
@@ -38,6 +39,7 @@ export { useOperationsData } from './OperationsDataContext';
 
 export const OperationsActionsProvider = ({ children }) => {
   const { showDialog } = useDialog();
+  const { t } = useLocalization();
   const { reloadAccounts } = useAccountsActions();
   const {
     operations,
@@ -513,13 +515,13 @@ export const OperationsActionsProvider = ({ children }) => {
       console.error('Failed to add operation:', error);
       _setSaveError(error.message);
       showDialog(
-        'Error',
-        'Failed to create operation. Please try again.',
-        [{ text: 'OK' }],
+        t('error'),
+        t('failed_to_create_operation'),
+        [{ text: t('ok') }],
       );
       throw error;
     }
-  }, [reloadAccounts, showDialog, loadInitialOperations, _setSaveError, _setOperations, insertInOrder, _setNewestLoadedDate]);
+  }, [t, reloadAccounts, showDialog, loadInitialOperations, _setSaveError, _setOperations, insertInOrder, _setNewestLoadedDate]);
 
   // Insert a placeholder operation into the list immediately, before its DB write
   // completes. Used by the notification-suggestion flow so the binding card can
@@ -572,13 +574,13 @@ export const OperationsActionsProvider = ({ children }) => {
       console.error('Failed to split operation:', error);
       _setSaveError(error.message);
       showDialog(
-        'Error',
-        'Failed to split operation. Please try again.',
-        [{ text: 'OK' }],
+        t('error'),
+        t('failed_to_split_operation'),
+        [{ text: t('ok') }],
       );
       throw error;
     }
-  }, [reloadAccounts, showDialog, loadInitialOperations, _setSaveError]);
+  }, [t, reloadAccounts, showDialog, loadInitialOperations, _setSaveError]);
 
   const updateOperation = useCallback(async (id, updates) => {
     try {
@@ -609,13 +611,13 @@ export const OperationsActionsProvider = ({ children }) => {
       console.error('Failed to update operation:', error);
       _setSaveError(error.message);
       showDialog(
-        'Error',
-        'Failed to update operation. Please try again.',
-        [{ text: 'OK' }],
+        t('error'),
+        t('failed_to_update_operation'),
+        [{ text: t('ok') }],
       );
       throw error;
     }
-  }, [reloadAccounts, showDialog, _setOperations, _setSaveError]);
+  }, [t, reloadAccounts, showDialog, _setOperations, _setSaveError]);
 
   const deleteOperation = useCallback(async (id) => {
     try {
@@ -635,13 +637,13 @@ export const OperationsActionsProvider = ({ children }) => {
       console.error('Failed to delete operation:', error);
       _setSaveError(error.message);
       showDialog(
-        'Error',
-        'Failed to delete operation. Please try again.',
-        [{ text: 'OK' }],
+        t('error'),
+        t('failed_to_delete_operation'),
+        [{ text: t('ok') }],
       );
       throw error;
     }
-  }, [reloadAccounts, showDialog, _setOperations, _setSaveError]);
+  }, [t, reloadAccounts, showDialog, _setOperations, _setSaveError]);
 
   // Update filters and reload operations
   const updateFilters = useCallback(async (newFilters) => {

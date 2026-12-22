@@ -485,6 +485,32 @@ describe('OperationsList', () => {
 
   // ── ListFooterComponent (renderFooter) ────────────────────────────────────
 
+  // Every save reloads the accounts, so the list gets a new array each time.
+  describe('accounts reloaded after a save', () => {
+    const rerenderWith = async (nextAccounts) => {
+      const { sp: before, rerender } = await getSectionListProps();
+      await rerender(<OperationsList {...defaultProps} accounts={nextAccounts} />);
+      return { before, after: _capturedSLProps };
+    };
+
+    it('leaves the rows alone when only balances changed', async () => {
+      const { before, after } = await rerenderWith(accounts.map((a) => ({ ...a, balance: '42' })));
+
+      expect(after).not.toBe(before);
+      expect(after.renderItem).toBe(before.renderItem);
+      expect(after.extraData).toBe(before.extraData);
+    });
+
+    it('redraws the rows when an account is renamed or changes currency', async () => {
+      const renamed = await rerenderWith(accounts.map((a) => ({ ...a, name: `${a.name}!` })));
+      expect(renamed.after.renderItem).not.toBe(renamed.before.renderItem);
+      expect(renamed.after.extraData).not.toBe(renamed.before.extraData);
+
+      const recoined = await rerenderWith(accounts.map((a) => ({ ...a, currency: 'EUR' })));
+      expect(recoined.after.renderItem).not.toBe(recoined.before.renderItem);
+    });
+  });
+
   describe('ListFooterComponent', () => {
     it('shows ActivityIndicator when loadingMore=true', async () => {
       const { sp } = await getSectionListProps({ loadingMore: true });

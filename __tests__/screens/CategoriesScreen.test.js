@@ -116,6 +116,34 @@ describe('CategoriesScreen', () => {
     jest.clearAllMocks();
   });
 
+  describe('Closing the form', () => {
+    it('keeps the form when its closing animation was interrupted by opening it again', async () => {
+      const { act } = require('@testing-library/react-native');
+      const { Animated } = require('react-native');
+      const CategoriesScreen = require('../../app/screens/CategoriesScreen').default;
+      const { getByTestId, getByText, queryByTestId } = await render(<CategoriesScreen />);
+      await fireEvent.press(getByTestId('categories-add-fab'));
+      await waitFor(() => expect(getByTestId('category-icon-picker')).toBeTruthy());
+
+      let onClosed;
+      const parallelSpy = jest.spyOn(Animated, 'parallel').mockImplementation(() => ({
+        start: (callback) => { onClosed = callback; },
+        stop: jest.fn(),
+      }));
+      try {
+        await fireEvent.press(getByText('cancel'));
+
+        await act(async () => { onClosed({ finished: false }); });
+        expect(getByTestId('category-icon-picker')).toBeTruthy();
+
+        await act(async () => { onClosed({ finished: true }); });
+        expect(queryByTestId('category-icon-picker')).toBeNull();
+      } finally {
+        parallelSpy.mockRestore();
+      }
+    });
+  });
+
   describe('Component Structure', () => {
     it('renders without crashing', async () => {
       const CategoriesScreen = require('../../app/screens/CategoriesScreen').default;

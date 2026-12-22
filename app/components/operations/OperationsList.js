@@ -122,14 +122,24 @@ const OperationsList = forwardRef(({
     [t, language],
   );
 
+  // What the rows read of an account: its name and currency. Every save reloads
+  // the accounts for their balances, which no row shows, so going by the array
+  // itself would re-render every row on screen after each save. The text key
+  // changes only when a name, a currency or the set of accounts does.
+  const accountsKey = JSON.stringify(accounts.map(({ id, name, currency }) => [id, name, currency]));
+  const accountsById = useMemo(
+    () => new Map(JSON.parse(accountsKey).map(([id, name, currency]) => [id, { name, currency }])),
+    [accountsKey],
+  );
+
   // Format amount with currency symbol
   const formatCurrency = useCallback((accountId, amount) => {
-    const account = accounts.find(acc => acc.id === accountId);
+    const account = accountsById.get(accountId);
     if (!account) return amount;
     if (isNaN(parseFloat(amount))) return amount;
 
     return Currency.formatMoney(amount, account.currency || 'USD', { language });
-  }, [accounts, language]);
+  }, [accountsById, language]);
 
   // Get category info (icon + name)
   const getCategoryInfo = useCallback((categoryId) => {
@@ -165,9 +175,9 @@ const OperationsList = forwardRef(({
   // that cannot resolve its account should read as "nothing here yet", not as a
   // label the user might mistake for an account actually called "Unknown".
   const getAccountName = useCallback((accountId) => {
-    const account = accounts.find(acc => acc.id === accountId);
+    const account = accountsById.get(accountId);
     return account ? account.name : UNRESOLVED_PLACEHOLDER;
-  }, [accounts]);
+  }, [accountsById]);
 
   // The list has nothing trustworthy to paint: either the operations query is
   // still running with no rows yet, or the reference data has not arrived (see
@@ -463,8 +473,8 @@ const OperationsList = forwardRef(({
   // allocates anew every render, so the list's shallow-compare bailout never
   // holds and rows re-render even when nothing they depend on changed.
   const listExtraData = useMemo(
-    () => [accounts, categories, pendingSuggestionId, hintRows, offerRows],
-    [accounts, categories, pendingSuggestionId, hintRows, offerRows],
+    () => [accountsById, categories, pendingSuggestionId, hintRows, offerRows],
+    [accountsById, categories, pendingSuggestionId, hintRows, offerRows],
   );
 
   const sectionListRef = useRef(null);

@@ -5,11 +5,17 @@ import * as AccountsDB from '../services/AccountsDB';
 import * as OperationsDB from '../services/OperationsDB';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { useDialog } from './DialogContext';
+import { useLocalization } from './LocalizationContext';
 
 const AccountsDataContext = createContext();
 
 export const AccountsDataProvider = ({ children }) => {
   const { showDialog } = useDialog();
+  const { t } = useLocalization();
+  // Read through a ref: `loadAccounts` runs again whenever its identity changes,
+  // and a language switch must not reload the accounts.
+  const tRef = useRef(t);
+  tRef.current = t;
 
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -109,9 +115,9 @@ export const AccountsDataProvider = ({ children }) => {
       console.error('Failed to load accounts:', err);
       setError(err.message);
       showDialog(
-        'Load Error',
-        'Failed to load accounts from database.',
-        [{ text: 'OK' }],
+        tRef.current('error'),
+        tRef.current('failed_to_load_accounts'),
+        [{ text: tRef.current('ok') }],
       );
     } finally {
       setLoading(false);
