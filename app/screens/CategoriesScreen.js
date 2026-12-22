@@ -31,6 +31,8 @@ import { useCategories } from '../contexts/CategoriesContext';
 import { countCategoryUsage } from '../services/CategoriesDB';
 import IconPicker from '../components/IconPicker';
 import { makeModalStyles, modalSharedStyles } from '../styles/modalStyles';
+import useDiscardDialog from '../hooks/useDiscardDialog';
+import { hasFieldChanges } from '../utils/formChanges';
 
 const DEFAULT_FORM_VALUES = {
   name: '',
@@ -39,6 +41,9 @@ const DEFAULT_FORM_VALUES = {
   icon: 'folder',
   category_type: 'expense',
 };
+
+// What the user can change in the form, for telling whether closing it loses anything.
+const CATEGORY_FORM_FIELDS = ['name', 'type', 'parentId', 'icon', 'category_type'];
 
 const CategoriesScreen = ({ onBackStateChange }) => {
   const { colors } = useThemeColors();
@@ -52,6 +57,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
   }), [colors]);
   const { t } = useLocalization();
   const { showDialog } = useDialog();
+  const askToDiscard = useDiscardDialog();
   const { categories, loading, getChildren, addCategory, updateCategory, deleteCategory, validateCategory } = useCategories();
 
   // Grid navigation state
@@ -60,6 +66,8 @@ const CategoriesScreen = ({ onBackStateChange }) => {
   // Form panel state
   const [activePanel, setActivePanel] = useState(null); // null | 'form'
   const [formValues, setFormValues] = useState(DEFAULT_FORM_VALUES);
+  // What the form opened with.
+  const initialFormValuesRef = useRef(DEFAULT_FORM_VALUES);
   const [formErrors, setFormErrors] = useState({});
   // True while a category save is in flight — guards against a double submit and
   // keeps the form open until the write actually succeeds.
@@ -90,11 +98,12 @@ const CategoriesScreen = ({ onBackStateChange }) => {
   const formOpacity = formAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
 
   const openForm = useCallback((category) => {
+    let initialValues;
     if (category) {
-      setFormValues({
+      initialValues = {
         ...category,
         category_type: category.category_type || category.categoryType || 'expense',
-      });
+      };
       setFormIsNew(false);
       setFormEditingCategory(category);
     } else {
@@ -105,16 +114,18 @@ const CategoriesScreen = ({ onBackStateChange }) => {
       const parentFolder = gridParentId
         ? categories.find(c => c.id === gridParentId)
         : null;
-      setFormValues({
+      initialValues = {
         ...DEFAULT_FORM_VALUES,
         parentId: gridParentId,
         category_type: parentFolder
           ? (parentFolder.category_type || parentFolder.categoryType || DEFAULT_FORM_VALUES.category_type)
           : DEFAULT_FORM_VALUES.category_type,
-      });
+      };
       setFormIsNew(true);
       setFormEditingCategory(null);
     }
+    initialFormValuesRef.current = initialValues;
+    setFormValues(initialValues);
     setFormErrors({});
     setActivePanel('form');
     Animated.parallel([
@@ -144,8 +155,12 @@ const CategoriesScreen = ({ onBackStateChange }) => {
   // cancel route goes through here; the save path calls closeForm directly.
   const handleCancelForm = useCallback(() => {
     if (savingRef.current) return;
+    if (hasFieldChanges(initialFormValuesRef.current, formValues, CATEGORY_FORM_FIELDS)) {
+      askToDiscard(closeForm);
+      return;
+    }
     closeForm();
-  }, [closeForm]);
+  }, [closeForm, formValues, askToDiscard]);
 
   const handleSave = useCallback(async () => {
     const error = validateCategory(formValues, t);

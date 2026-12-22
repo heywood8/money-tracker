@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import PropTypes from 'prop-types';
 
 // Mock all dependencies
@@ -482,6 +482,72 @@ describe('CategoriesScreen', () => {
 
       expect(updateCategory).toHaveBeenCalled();
       expect(getByText('save')).toBeTruthy();
+    });
+  });
+
+  describe('closing the form with unsaved changes', () => {
+    const leaf = { id: 'c1', name: 'Groceries', type: 'entry', category_type: 'expense', icon: 'cart' };
+
+    const openForm = async () => {
+      const CategoriesScreen = require('../../app/screens/CategoriesScreen').default;
+      const { useCategories } = require('../../app/contexts/CategoriesContext');
+      const { useDialog } = require('../../app/contexts/DialogContext');
+      const showDialog = jest.fn();
+      useDialog.mockReturnValue({ showDialog });
+      useCategories.mockReturnValue({
+        categories: [leaf],
+        loading: false,
+        getChildren: jest.fn(() => []),
+        addCategory: jest.fn(),
+        updateCategory: jest.fn(),
+        deleteCategory: jest.fn(),
+        validateCategory: jest.fn(() => null),
+      });
+      const onBackStateChange = jest.fn();
+      const screen = await render(<CategoriesScreen onBackStateChange={onBackStateChange} />);
+      await fireEvent.press(screen.getByLabelText('Groceries category'));
+      await waitFor(() => screen.getByText('save'));
+      return { ...screen, showDialog, onBackStateChange };
+    };
+
+    it('closes an untouched form without asking', async () => {
+      const { getByText, queryByText, showDialog } = await openForm();
+      await fireEvent.press(getByText('cancel'));
+
+      expect(showDialog).not.toHaveBeenCalled();
+      await waitFor(() => expect(queryByText('save')).toBeNull());
+    });
+
+    it('asks on Cancel, and closes only when the changes are discarded', async () => {
+      const { getByText, getByDisplayValue, queryByText, showDialog } = await openForm();
+      await fireEvent.changeText(getByDisplayValue('Groceries'), 'Food');
+      await fireEvent.press(getByText('cancel'));
+
+      expect(showDialog).toHaveBeenCalledTimes(1);
+      const [title, , buttons] = showDialog.mock.calls[0];
+      expect(title).toBe('discard_changes_title');
+      expect(getByDisplayValue('Food')).toBeTruthy();
+
+      await act(async () => { buttons.find(b => b.style === 'destructive').onPress(); });
+      await waitFor(() => expect(queryByText('save')).toBeNull());
+    });
+
+    it('asks when Settings takes the form back', async () => {
+      const { getByText, getByDisplayValue, showDialog, onBackStateChange } = await openForm();
+      await fireEvent.changeText(getByDisplayValue('Groceries'), 'Food');
+      await act(async () => { onBackStateChange.mock.calls.at(-1)[0](); });
+
+      expect(showDialog).toHaveBeenCalledTimes(1);
+      expect(getByText('save')).toBeTruthy();
+    });
+
+    it('does not ask once the name is typed back', async () => {
+      const { getByText, getByDisplayValue, showDialog } = await openForm();
+      await fireEvent.changeText(getByDisplayValue('Groceries'), 'Food');
+      await fireEvent.changeText(getByDisplayValue('Food'), 'Groceries');
+      await fireEvent.press(getByText('cancel'));
+
+      expect(showDialog).not.toHaveBeenCalled();
     });
   });
 

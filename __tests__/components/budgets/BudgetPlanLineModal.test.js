@@ -1,6 +1,6 @@
 // __tests__/components/budgets/BudgetPlanLineModal.test.js
 import React from 'react';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import BudgetPlanLineModal from '../../../app/components/budgets/BudgetPlanLineModal';
 
 const COLORS = {
@@ -31,8 +31,9 @@ jest.mock('../../../app/contexts/LocalizationContext', () => ({
     language: 'en',
   }),
 }));
+const mockShowDialog = jest.fn();
 jest.mock('../../../app/contexts/DialogContext', () => ({
-  useDialog: () => ({ showDialog: jest.fn() }),
+  useDialog: () => ({ showDialog: mockShowDialog }),
 }));
 jest.mock('../../../app/components/ModalBlurOverlay', () => () => null);
 // The income line's label filter offers the labels already in use on real
@@ -68,6 +69,80 @@ const baseProps = () => ({
 });
 
 describe('BudgetPlanLineModal', () => {
+  describe('closing with unsaved changes', () => {
+    const twoCategories = [
+      { id: 'cat1', name: 'Food', categoryType: 'expense' },
+      { id: 'cat2', name: 'Cafes', categoryType: 'expense' },
+    ];
+    const line = {
+      id: 'l1', kind: 'expense', amount: '100', categoryIds: ['cat1', 'cat2'], isRecurring: 1,
+    };
+
+    beforeEach(() => mockShowDialog.mockClear());
+
+    it('closes an untouched line without asking, new or existing', async () => {
+      const fresh = baseProps();
+      const first = await render(<BudgetPlanLineModal {...fresh} />);
+      await fireEvent.press(first.getByText('cancel'));
+      await waitFor(() => expect(fresh.onClose).toHaveBeenCalled());
+      await first.unmount();
+
+      const existing = { ...baseProps(), expenseCategories: twoCategories, line };
+      const second = await render(<BudgetPlanLineModal {...existing} />);
+      await fireEvent.press(second.getByText('cancel'));
+      await waitFor(() => expect(existing.onClose).toHaveBeenCalled());
+      expect(mockShowDialog).not.toHaveBeenCalled();
+    });
+
+    it('asks after an edit, and closes only when the changes are discarded', async () => {
+      const props = { ...baseProps(), expenseCategories: twoCategories, line };
+      const { getByTestId, getByText } = await render(<BudgetPlanLineModal {...props} />);
+      await fireEvent.changeText(getByTestId('plan-line-amount'), '150');
+      await fireEvent.press(getByText('cancel'));
+
+      expect(mockShowDialog).toHaveBeenCalledTimes(1);
+      const [title, , buttons] = mockShowDialog.mock.calls[0];
+      expect(title).toBe('discard_changes_title');
+      expect(props.onClose).not.toHaveBeenCalled();
+
+      await act(async () => { buttons.find(b => b.style === 'destructive').onPress(); });
+      await waitFor(() => expect(props.onClose).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not count a category taken off and put back', async () => {
+      const props = { ...baseProps(), expenseCategories: twoCategories, line };
+      const { getByTestId, getByText } = await render(<BudgetPlanLineModal {...props} />);
+      await fireEvent.press(getByTestId('plan-target-picker'));
+      await waitFor(() => getByTestId('plan-target-option-cat-cat1'));
+      await fireEvent.press(getByTestId('plan-target-option-cat-cat1'));
+      await fireEvent.press(getByTestId('plan-target-option-cat-cat1'));
+      await fireEvent.press(getByTestId('plan-target-done'));
+      await fireEvent.press(getByText('cancel'));
+
+      expect(mockShowDialog).not.toHaveBeenCalled();
+    });
+
+    it('asks about a label still being typed', async () => {
+      const props = { ...baseProps(), initialKind: 'income' };
+      const { getByTestId, getByText } = await render(<BudgetPlanLineModal {...props} />);
+      await waitFor(() => getByTestId('label-input-field'));
+      await fireEvent.changeText(getByTestId('label-input-field'), 'Аванс');
+      await fireEvent.press(getByText('cancel'));
+
+      expect(mockShowDialog).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not ask while the save is under way', async () => {
+      const props = baseProps();
+      const { getByTestId, getByText, rerender } = await render(<BudgetPlanLineModal {...props} />);
+      await fireEvent.changeText(getByTestId('plan-line-amount'), '150');
+      await rerender(<BudgetPlanLineModal {...props} saving />);
+      await fireEvent.press(getByText('cancel'));
+
+      expect(mockShowDialog).not.toHaveBeenCalled();
+    });
+  });
+
   // Regression: selectTextOnFocus on Android left the first typed digit
   // selected, so the second digit replaced it ("1000" became "000").
   it('does not select the amount on focus, so typing never overwrites a digit', async () => {
