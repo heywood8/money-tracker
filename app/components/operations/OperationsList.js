@@ -111,6 +111,7 @@ const OperationsList = forwardRef(({
   onDeclineDefaultOffer = NOOP,
   firstRun = false,
   onAddFirstOperation = null,
+  searchActive = false,
 }, ref) => {
 
   // Format date label for the separator header. Shared with the quick-add date
@@ -527,11 +528,16 @@ const OperationsList = forwardRef(({
             } : undefined}
           />
         ) : (
+          // The way out of a search that found nothing is the Reset on the card
+          // above it (SearchInsightCard), so the message needs no button.
           <EmptyState
-            icon="cash-multiple"
+            icon={searchActive ? 'magnify-close' : 'cash-multiple'}
             iconSize={64}
-            message={t('no_operations')}
-            style={styles.emptyContainer}
+            message={searchActive ? t('no_results') : t('no_operations')}
+            // Under the card rather than centred: the search keyboard is usually up,
+            // and the middle of the list is behind it.
+            fill={!searchActive}
+            style={searchActive ? styles.noResults : styles.emptyContainer}
           />
         )
       }
@@ -622,6 +628,9 @@ OperationsList.propTypes = {
   firstRun: PropTypes.bool,
   // Present only while the welcome should offer a button; absent, it is text only.
   onAddFirstOperation: PropTypes.func,
+  // A search or filter is active, so an empty list means "nothing matches", not
+  // "no operations yet".
+  searchActive: PropTypes.bool,
 };
 
 // Wrapped in memo so a parent re-render with unchanged props skips re-rendering
@@ -652,10 +661,12 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingTop: 80,
   },
+  // flexGrow, never `flex: 1`: that kept the height of the rows a search had just
+  // replaced, thousands of pixels, and centred the message far below the screen.
   emptyList: {
-    flex: 1,
+    flexGrow: 1,
   },
-  // Not `flex: 1` like emptyList: the welcome is taller than the plain message,
+  // The welcome is taller than the plain message,
   // and beside the pinned quick-add form it can be taller than what the form
   // leaves, so the content has to be able to grow past the viewport and scroll.
   // The bottom padding keeps the button clear of the floating tab bar.
@@ -676,6 +687,9 @@ const styles = StyleSheet.create({
   loadingMoreText: {
     fontSize: FONT_SIZE.md,
     marginTop: SPACING.sm,
+  },
+  noResults: {
+    paddingTop: SPACING.xxl * 2,
   },
 });
 

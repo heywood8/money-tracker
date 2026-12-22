@@ -27,6 +27,7 @@ import { isNetWorthSelection } from '../../services/BalanceHistorySource';
 import { balanceLineColors, primarySeriesColor } from '../../styles/chartPalette';
 import { forecastMonthEndBalance } from '../../utils/spendingPrediction';
 import BalanceHistoryCalendarView from './BalanceHistoryCalendarView';
+import ForecastLabel from './ForecastLabel';
 import {
   getMonthAbbreviations,
   measureWidestLabel,
@@ -782,6 +783,7 @@ DeviationBand.propTypes = {
  */
 const BalanceChart = ({
   language,
+  forecastLabel,
   chartData,
   chartYKeys,
   chartSeries,
@@ -930,6 +932,17 @@ const BalanceChart = ({
               ) : null}
             </Line>
           ))}
+          {chartSeries.some((s) => s.yKey === 'forecast') && (
+            <ForecastLabel
+              text={forecastLabel}
+              color={seriesColor}
+              forecast={points.forecast}
+              others={chartSeries
+                .filter((s) => s.yKey !== 'forecast' && s.yKey !== 'zero')
+                .map((s) => points[s.yKey])}
+              bounds={chartBounds}
+            />
+          )}
           {isActive && (
             <ChartCursor
               x={pressState.x.position}
@@ -953,6 +966,7 @@ BalanceChart.propTypes = {
   chartSeries: PropTypes.array.isRequired,
   chartYKeys: PropTypes.arrayOf(PropTypes.string).isRequired,
   colors: PropTypes.object.isRequired,
+  forecastLabel: PropTypes.string.isRequired,
   hideBalances: PropTypes.bool,
   lastDay: PropTypes.number,
   monthAbbreviations: PropTypes.arrayOf(PropTypes.string).isRequired,
@@ -1353,6 +1367,7 @@ const BalanceHistoryCard = ({
                       axisFont={axisFont}
                       hideBalances={hideBalances}
                       language={language}
+                      forecastLabel={t('forecast')}
                       lastDay={chartComputed.lastDay}
                       onScrub={handleScrub}
                       xTickValues={isYearView ? chartComputed.monthTicks : undefined}
