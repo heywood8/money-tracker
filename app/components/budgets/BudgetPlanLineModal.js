@@ -21,6 +21,8 @@ import { DURATION_ENTER, DURATION_EXIT } from '../../utils/motion';
 import { motionDuration } from '../../utils/reducedMotion';
 import { useDialog } from '../../contexts/DialogContext';
 import FormInput from '../FormInput';
+import RowSwitch from '../RowSwitch';
+import SegmentedControl from '../SegmentedControl';
 import ModalShell from '../ModalShell';
 import CategoryGridSelector from '../CategoryGridSelector';
 import AccountGridSelector from '../AccountGridSelector';
@@ -45,10 +47,6 @@ const TINT = '1F';
 // A picker gets a search field once its list stops fitting on one screenful.
 // Below that, the field is one more thing to look past.
 const SEARCH_THRESHOLD = 8;
-
-// Track width − thumb − 2×inset. Kept as a constant because the thumb travels it
-// on the native driver, where the value has to be known up front.
-const SWITCH_TRAVEL = 20;
 
 /**
  * One row of the sheet's grouped settings card: tinted leading glyph, the field
@@ -113,52 +111,6 @@ SheetRow.propTypes = {
   accessibilityRole: PropTypes.string,
   accessibilityState: PropTypes.object,
   trailing: PropTypes.node,
-};
-
-/**
- * Inset segmented control — a recessed track with the selected option raised out
- * of it, marked by the accent rather than filled with it.
- */
-function Segments({ colors, options, value, onChange }) {
-  return (
-    <View style={[styles.segment, { backgroundColor: colors.background }]}>
-      {options.map((option) => {
-        const active = option.key === value;
-        return (
-          <Pressable
-            key={option.key}
-            style={[
-              styles.segmentButton,
-              active && { backgroundColor: colors.card, borderColor: colors.border },
-            ]}
-            onPress={() => onChange(option.key)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: active }}
-            accessibilityLabel={option.label}
-            testID={option.testID}
-          >
-            <Text
-              style={[styles.segmentText, { color: active ? colors.primary : colors.mutedText }]}
-              numberOfLines={1}
-            >
-              {option.label}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
-Segments.propTypes = {
-  colors: PropTypes.object.isRequired,
-  options: PropTypes.arrayOf(PropTypes.shape({
-    key: PropTypes.string.isRequired,
-    label: PropTypes.string.isRequired,
-    testID: PropTypes.string,
-  })).isRequired,
-  value: PropTypes.string,
-  onChange: PropTypes.func.isRequired,
 };
 
 /** One tappable row inside a picker subpanel. */
@@ -466,18 +418,6 @@ export default function BudgetPlanLineModal({
     }
   }, [visible, mainAnim, subPanelAnim]);
 
-  // The scope switch animates rather than snapping: it is the one control here
-  // whose state is not spelled out by a value that changes next to it.
-  const recurringAnim = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    Animated.timing(recurringAnim, {
-      toValue: isRecurring ? 1 : 0,
-      duration: motionDuration(180),
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [isRecurring, recurringAnim]);
-
   // Guards the close animation's completion callback against a panel opened in
   // the meantime: closing runs for 180ms, and a tap on the OTHER picker inside
   // that window would otherwise be undone when the stale callback fires and
@@ -775,7 +715,6 @@ export default function BudgetPlanLineModal({
   const subPanelTranslateX = subPanelAnim.interpolate({ inputRange: [0, 1], outputRange: [panelWidth, 0] });
   const mainTranslateX = mainAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -40] });
   const mainOpacity = mainAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-  const switchTranslateX = recurringAnim.interpolate({ inputRange: [0, 1], outputRange: [0, SWITCH_TRAVEL] });
 
   // Which of the two lists the target picker is showing. An income line tracks no
   // transfer target, so for one of those it is always the categories.
@@ -822,7 +761,8 @@ export default function BudgetPlanLineModal({
           {/* Two-mode toggle: category OR destination account. An income line
               tracks no transfer target, so it skips the toggle. */}
           {kind !== 'income' && (
-            <Segments
+            <SegmentedControl
+              style={styles.segments}
               colors={colors}
               value={pickerKind}
               onChange={handleSelectPickerKind}
@@ -1051,7 +991,8 @@ export default function BudgetPlanLineModal({
         {/* What this line is: income declares expected income, expense and
             transfer allocate it. First, because it decides what everything
             below it means. */}
-        <Segments
+        <SegmentedControl
+          style={styles.segments}
           colors={colors}
           value={kind}
           onChange={handleSelectKind}
@@ -1168,19 +1109,7 @@ export default function BudgetPlanLineModal({
             accessibilityState={{ checked: isRecurring }}
             accessibilityLabel={t('recurring_allocation')}
             testID="plan-line-recurring-toggle"
-            trailing={(
-              <View style={[styles.switchTrack, { backgroundColor: colors.border }]}>
-                <Animated.View
-                  style={[
-                    styles.switchTrackFill,
-                    { backgroundColor: colors.primary, opacity: recurringAnim },
-                  ]}
-                />
-                <Animated.View
-                  style={[styles.switchThumb, { transform: [{ translateX: switchTranslateX }] }]}
-                />
-              </View>
-            )}
+            trailing={<RowSwitch value={isRecurring} />}
           />
         </View>
 
@@ -1459,41 +1388,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginTop: 1,
   },
-  segment: {
-    borderRadius: BORDER_RADIUS.lg,
-    flexDirection: 'row',
-    gap: SPACING.xs,
+  segments: {
     marginBottom: SPACING.md,
-    padding: SPACING.xs,
-  },
-  segmentButton: {
-    alignItems: 'center',
-    borderColor: 'transparent',
-    borderRadius: BORDER_RADIUS.md,
-    borderWidth: 1,
-    flex: 1,
-    paddingHorizontal: SPACING.xs,
-    paddingVertical: SPACING.sm,
-  },
-  segmentText: {
-    fontSize: FONT_SIZE.md,
-    fontWeight: '600',
-  },
-  switchThumb: {
-    backgroundColor: '#fff',
-    borderRadius: BORDER_RADIUS.pill,
-    height: 22,
-    margin: 2,
-    width: 22,
-  },
-  switchTrack: {
-    borderRadius: BORDER_RADIUS.pill,
-    height: 26,
-    justifyContent: 'center',
-    overflow: 'hidden',
-    width: 46,
-  },
-  switchTrackFill: {
-    ...StyleSheet.absoluteFill,
   },
 });

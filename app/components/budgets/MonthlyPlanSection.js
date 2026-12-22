@@ -1101,9 +1101,9 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
               plus a currency code did not fit beside the section title. The
               exact income is one tap away on the lines themselves. */}
           <Text style={[styles.sectionAmount, { color: colors.text }]} testID="plan-income-total">
-            {planStatus
+            {planStatus && hasIncomeBasis
               ? `${Currency.formatCompact(planStatus.totals.actualIncome, language)} / ${Currency.formatCompact(displayExpectedIncome, language)}${currencySuffix}`
-              : `${Currency.formatCompact(displayExpectedIncome, language)}${currencySuffix}`}
+              : `${Currency.formatCompact(planStatus ? planStatus.totals.actualIncome : displayExpectedIncome, language)}${currencySuffix}`}
           </Text>
         </View>
 

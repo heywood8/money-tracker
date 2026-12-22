@@ -29,13 +29,13 @@ import {
 // The ids are the contract with exportToSheets, which reports progress against
 // them; the labels are what the user reads while it runs.
 const SHEETS_STEPS = [
-  { id: 'auth', label: 'Signing in to Google' },
-  { id: 'backup', label: 'Preparing data' },
-  { id: 'connect', label: 'Connecting to spreadsheet' },
+  { id: 'auth', labelKey: 'sheets_step_auth', fallback: 'Signing in to Google' },
+  { id: 'backup', labelKey: 'sheets_step_prepare', fallback: 'Preparing data' },
+  { id: 'connect', labelKey: 'sheets_step_connect', fallback: 'Connecting to spreadsheet' },
   // No separate clear step: the export overwrites the previous one in place, and
   // blanks what the new data does not reach in the same request.
-  { id: 'write', label: 'Uploading data' },
-  { id: 'complete', label: 'Export complete' },
+  { id: 'write', labelKey: 'sheets_step_upload', fallback: 'Uploading data' },
+  { id: 'complete', labelKey: 'export_success', fallback: 'Export complete' },
 ];
 
 const pendingSteps = () => SHEETS_STEPS.map(s => ({ ...s, status: 'pending' }));

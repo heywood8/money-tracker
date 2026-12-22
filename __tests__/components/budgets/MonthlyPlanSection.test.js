@@ -634,6 +634,17 @@ describe('MonthlyPlanSection', () => {
       expect(getByTestId('plan-income-total')).toHaveTextContent(/800 \/ 1K USD/);
     });
 
+    it('shows only the income received when none was expected', async () => {
+      // A month with no plan: "800 / 0" would state a target nobody set.
+      setPlans({
+        planStatuses: new Map([[THIS_MONTH, {
+          ...STATUS, planId: null, lines: [], totals: { ...STATUS.totals, expectedIncome: '0' },
+        }]]),
+      });
+      const { getByTestId } = await renderSection();
+      expect(getByTestId('plan-income-total')).toHaveTextContent('800 USD');
+    });
+
     it('renders the totals row with allocated, actual, and planned remainder', async () => {
       setPlanWithStatus();
       const { getByTestId } = await renderSection();

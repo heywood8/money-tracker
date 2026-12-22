@@ -14,7 +14,7 @@ import CurrencySheet from '../components/CurrencySheet';
 import PeriodHeader from '../components/PeriodHeader';
 import AddFAB from '../components/AddFAB';
 import LoadingView from '../components/LoadingView';
-import { SPACING, scrollClearanceWithFab } from '../styles/designTokens';
+import { HORIZONTAL_PADDING, SPACING, scrollClearanceWithFab } from '../styles/designTokens';
 import { currentMonthKey, addMonths, formatMonthLabel } from '../utils/monthUtils';
 import { TIMING_ENTER } from '../utils/motion';
 
@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
     // It was once 260 to also clear the floating currency wheel, which left
     // roughly a quarter of the screen as dead space at the end of the list; the
     // wheel moved into the header.
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: HORIZONTAL_PADDING,
   },
   // The animated wrapper sits between the screen's column and the FlatList, so
   // it has to pass the remaining height through or the list collapses to nothing.

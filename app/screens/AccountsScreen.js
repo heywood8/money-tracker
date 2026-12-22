@@ -11,6 +11,7 @@ import AccountGridSelector from '../components/AccountGridSelector';
 import LoadingView from '../components/LoadingView';
 import EmptyState from '../components/EmptyState';
 import { SwitchCard, SwitchCardRow } from '../components/SwitchCard';
+import SegmentedControl from '../components/SegmentedControl';
 import DraggableFlatList from 'react-native-draggable-flatlist';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 
@@ -1310,30 +1311,15 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
             <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
               {(t('auto_txn_rounding') || 'Round automatic transactions').toUpperCase()}
             </Text>
-            <View style={[styles.roundingRow, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-              {ROUNDING_OPTIONS.map((opt) => {
-                const selected = (editValues.autoTxnRounding || null) === opt.value;
-                return (
-                  <TouchableRipple
-                    key={opt.label}
-                    onPress={() => handleRoundingSelect(opt.value)}
-                    style={[
-                      styles.roundingOption,
-                      selected && { backgroundColor: colors.primaryFill },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.roundingOptionText,
-                        { color: selected ? colors.onPrimaryFill : colors.text },
-                      ]}
-                    >
-                      {opt.value === null ? (t('rounding_off') || 'Off') : opt.label}
-                    </Text>
-                  </TouchableRipple>
-                );
-              })}
-            </View>
+            <SegmentedControl
+              colors={colors}
+              value={String(editValues.autoTxnRounding || null)}
+              onChange={(key) => handleRoundingSelect(ROUNDING_OPTIONS.find((opt) => String(opt.value) === key).value)}
+              options={ROUNDING_OPTIONS.map((opt) => ({
+                key: String(opt.value),
+                label: opt.value === null ? (t('rounding_off') || 'Off') : opt.label,
+              }))}
+            />
             <Text style={[styles.cardMaskHint, { color: colors.mutedText }]}>
               {t('auto_txn_rounding_hint') || 'Round amounts from bank notifications to 10/100/1000'}
             </Text>
@@ -1344,30 +1330,15 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
                 <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
                   {(t('auto_txn_rounding_mode') || 'Rounding method').toUpperCase()}
                 </Text>
-                <View style={[styles.roundingRow, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-                  {ROUNDING_MODE_OPTIONS.map((opt) => {
-                    const selected = (editValues.autoTxnRoundingMode || 'nearest') === opt.value;
-                    return (
-                      <TouchableRipple
-                        key={opt.value}
-                        onPress={() => handleRoundingModeSelect(opt.value)}
-                        style={[
-                          styles.roundingOption,
-                          selected && { backgroundColor: colors.primaryFill },
-                        ]}
-                      >
-                        <Text
-                          style={[
-                            styles.roundingOptionText,
-                            { color: selected ? colors.onPrimaryFill : colors.text },
-                          ]}
-                        >
-                          {t(opt.labelKey) || opt.fallback}
-                        </Text>
-                      </TouchableRipple>
-                    );
-                  })}
-                </View>
+                <SegmentedControl
+                  colors={colors}
+                  value={editValues.autoTxnRoundingMode || 'nearest'}
+                  onChange={handleRoundingModeSelect}
+                  options={ROUNDING_MODE_OPTIONS.map((opt) => ({
+                    key: opt.value,
+                    label: t(opt.labelKey) || opt.fallback,
+                  }))}
+                />
               </>
             ) : null}
 
@@ -1861,24 +1832,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: SPACING.xs,
-  },
-  roundingOption: {
-    alignItems: 'center',
-    borderRadius: BORDER_RADIUS.md,
-    flex: 1,
-    paddingVertical: 10,
-  },
-  roundingOptionText: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  roundingRow: {
-    borderRadius: 10,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: SPACING.xs,
-    marginTop: 4,
-    padding: 4,
   },
   showHiddenButton: {
     borderRadius: BORDER_RADIUS.lg,

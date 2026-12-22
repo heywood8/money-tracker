@@ -26,6 +26,7 @@ import {
 import { googleRateSearchUrl, rateChartTitle } from '../../services/ExchangeRateCharts';
 import { useTabFocused } from '../../contexts/TabFocusContext';
 import useOnForeground from '../../hooks/useOnForeground';
+import SegmentedControl from '../SegmentedControl';
 import { withAlpha } from '../../utils/colorUtils';
 import { primarySeriesColor } from '../../styles/chartPalette';
 import { BUTTON_COMPACT, BUTTON_TEXT, CARD_SURFACE, SECTION_LABEL } from '../../styles/componentStyles';
@@ -33,6 +34,8 @@ import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, HEIGHTS, ICON_SIZE, SPACING } fr
 
 const CHART_HEIGHT = 160;
 const AXIS_FONT_SIZE = FONT_SIZE.xs;
+// Keeps the axis labels and the line off the card's edges, which the plot runs to.
+const CHART_SIDE_PADDING = { left: SPACING.sm, right: SPACING.sm };
 // The balance card's headline size, so the two figures on one screen match.
 const VALUE_FONT_SIZE = 22;
 const CHART_ANIMATION = { type: 'timing', duration: 300 };
@@ -112,6 +115,7 @@ const RateChart = ({ data, axisLabels, colors, axisFont, language, yDecimals, on
       data={data}
       xKey="x"
       yKeys={['value']}
+      padding={CHART_SIDE_PADDING}
       domainPadding={{ top: 12, bottom: 12 }}
       chartPressState={pressState}
       xAxis={xAxis}
@@ -350,32 +354,18 @@ const ExchangeRateCard = ({ chart, colors, t, language }) => {
         )}
       </View>
 
-      <View style={[styles.rangeRow, { backgroundColor: colors.altRow, borderColor: colors.border }]} accessibilityRole="tablist">
-        {RATE_RANGES.map((key) => {
-          const selected = key === range;
-          return (
-            <Pressable
-              key={key}
-              onPress={() => setRange(key)}
-              style={[styles.rangeSegment, selected && { backgroundColor: colors.surface }]}
-              accessibilityRole="tab"
-              accessibilityState={{ selected }}
-              testID={`exchange-rate-range-${key}`}
-            >
-              <Text
-                style={[
-                  styles.rangeText,
-                  { color: selected ? colors.primaryStrong : colors.mutedText },
-                  selected && styles.rangeTextSelected,
-                ]}
-                numberOfLines={1}
-              >
-                {t(RANGE_LABEL_KEYS[key])}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <SegmentedControl
+        colors={colors}
+        role="tab"
+        value={range}
+        onChange={setRange}
+        style={styles.rangeRow}
+        options={RATE_RANGES.map((key) => ({
+          key,
+          label: t(RANGE_LABEL_KEYS[key]),
+          testID: `exchange-rate-range-${key}`,
+        }))}
+      />
     </View>
   );
 };
@@ -430,26 +420,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   rangeRow: {
-    borderRadius: BORDER_RADIUS.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
     marginTop: SPACING.md,
-    padding: SPACING.xs,
-  },
-  // The segment and the row's padding together reach the compact touch floor.
-  rangeSegment: {
-    alignItems: 'center',
-    borderRadius: BORDER_RADIUS.pill,
-    flex: 1,
-    justifyContent: 'center',
-    minHeight: HEIGHTS.buttonCompact - SPACING.xs * 2,
-    paddingHorizontal: SPACING.xs,
-  },
-  rangeText: {
-    fontSize: FONT_SIZE.sm,
-  },
-  rangeTextSelected: {
-    fontWeight: FONT_WEIGHT.semibold,
   },
   retryButton: {
     ...BUTTON_COMPACT,

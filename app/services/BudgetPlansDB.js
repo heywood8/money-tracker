@@ -2405,7 +2405,7 @@ const planlessMonth = (month) => ({ id: null, month, currency: null, expectedInc
  * @param {?string} [displayCurrency]
  * @param {boolean} [convertAll=false]
  * @returns {Promise<Object|null>} as calculatePlanStatus, with `planId` null for
- *   a planless month; null when a planless month has no line to report on
+ *   a planless month, whose income is reported even with no line at all
  */
 const calculateStatusForPlan = async (plan, displayCurrency = null, convertAll = false) => {
   try {
@@ -2420,7 +2420,6 @@ const calculateStatusForPlan = async (plan, displayCurrency = null, convertAll =
       plan.id != null ? getPlanLines(plan.id) : [], getRecurringLinesForMonth(plan.month), getLineGroups(),
     ]);
     const lines = [...recurringLines, ...oneOffLines];
-    if (plan.id == null && lines.length === 0) return null;
     // The stored expected income is the basis only for a plan with no income
     // lines; only then does its currency need a rate.
     const usesStoredExpectedIncome = hasStoredExpectedIncome && !lines.some(line => line.kind === 'income');

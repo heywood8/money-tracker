@@ -22,7 +22,7 @@ const display = {
   showBudgetTab: true,
   showQuickAddPanel: true,
 };
-const themeState = { colorScheme: 'light', accent: 'blue' };
+const themeState = { theme: 'system', colorScheme: 'light', accent: 'blue' };
 
 jest.mock('../../../app/contexts/ThemeColorsContext', () => ({
   useThemeColors: () => ({
@@ -34,6 +34,7 @@ jest.mock('../../../app/contexts/ThemeColorsContext', () => ({
 }));
 jest.mock('../../../app/contexts/ThemeConfigContext', () => ({
   useThemeConfig: () => ({
+    theme: themeState.theme,
     colorScheme: themeState.colorScheme,
     setTheme: mockSetTheme,
     accent: themeState.accent,
@@ -68,6 +69,7 @@ describe('AppearancePanel', () => {
     display.showAccountsTab = false;
     display.showBudgetTab = true;
     display.showQuickAddPanel = true;
+    themeState.theme = 'system';
     themeState.colorScheme = 'light';
     themeState.accent = 'blue';
   });
@@ -173,17 +175,16 @@ describe('AppearancePanel', () => {
   });
 
   describe('theme', () => {
-    it('switches to dark from light', async () => {
+    it.each(['system', 'light', 'dark'])('sets the %s theme', async (theme) => {
       const { getByTestId } = await setup();
-      await act(async () => { fireEvent.press(getByTestId('settings-theme-row')); });
-      expect(mockSetTheme).toHaveBeenCalledWith('dark');
+      await act(async () => { fireEvent.press(getByTestId(`settings-theme-${theme}`)); });
+      expect(mockSetTheme).toHaveBeenCalledWith(theme);
     });
 
-    it('switches back to light from dark', async () => {
-      themeState.colorScheme = 'dark';
+    it('marks the chosen theme, not the scheme it resolves to', async () => {
       const { getByTestId } = await setup();
-      await act(async () => { fireEvent.press(getByTestId('settings-theme-row')); });
-      expect(mockSetTheme).toHaveBeenCalledWith('light');
+      expect(getByTestId('settings-theme-system').props.accessibilityState).toEqual({ selected: true });
+      expect(getByTestId('settings-theme-light').props.accessibilityState).toEqual({ selected: false });
     });
   });
 

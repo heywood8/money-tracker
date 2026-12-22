@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import {
-  View, StyleSheet, ScrollView, ActivityIndicator, RefreshControl, TouchableOpacity, Switch, Pressable,
+  View, StyleSheet, ScrollView, ActivityIndicator, RefreshControl, TouchableOpacity, Pressable,
 } from 'react-native';
-import { Text } from 'react-native-paper';
+import { Text, Switch } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Swipeable } from 'react-native-gesture-handler';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
@@ -287,7 +287,7 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
           <Switch
             value={template.enabled}
             onValueChange={(value) => handleToggle(template, value)}
-            trackColor={{ false: colors.border, true: colors.primary }}
+            color={colors.primary}
             testID={`template-toggle-${template.id}`}
             accessibilityLabel={t('notification_templates_enabled') || 'Enabled'}
           />

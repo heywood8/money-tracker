@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, TextInput } from 'react-nativ
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import currencies from '../../../assets/currencies.json';
-import { localizeDecimalPoint } from '../../services/currency';
+import { formatCompact } from '../../services/currency';
 import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, ICON_SIZE, SPACING } from '../../styles/designTokens';
 import { withAlpha } from '../../utils/colorUtils';
 
@@ -52,11 +52,7 @@ const getDateStr = (year, month, day) =>
 const formatBalanceCompact = (balance, language) => {
   const num = parseFloat(balance);
   if (isNaN(num)) return balance;
-  const abs = Math.abs(num);
-  if (abs >= 1_000_000_000) return localizeDecimalPoint(`${(num / 1_000_000_000).toFixed(1)}B`, language);
-  if (abs >= 1_000_000) return localizeDecimalPoint(`${(num / 1_000_000).toFixed(1)}M`, language);
-  if (abs >= 1_000) return localizeDecimalPoint(`${(num / 1_000).toFixed(1)}K`, language);
-  return Math.round(num).toString();
+  return formatCompact(balance, language);
 };
 
 const BalanceHistoryCalendarView = ({

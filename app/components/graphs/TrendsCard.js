@@ -77,7 +77,9 @@ const AXIS_FONT_SIZE = 9;
 const YEAR_SAMPLE = "'00";
 // Gutter for the pinned y-axis. It sits outside the scroller, so the scale stays
 // readable however far back the user has scrolled.
-const Y_AXIS_WIDTH = 34;
+const Y_AXIS_WIDTH = 40;
+// Keeps the axis labels off the plot's rounded edge.
+const Y_AXIS_PADDING = { left: SPACING.sm - 2 };
 // The axis canvas draws no series — it exists only to place the y labels, and
 // borrows the plot geometry from the same Victory layout code as the real chart.
 const AXIS_GUIDE_DATA = [{ x: 0, amount: 0 }];
@@ -136,7 +138,8 @@ export const canLabelYear = (slot, yearWidth, monthWidth, fontSize) => (
 
 export const formatYTick = (value, language) => {
   const num = Number(value);
-  if (num >= 1000000) return Currency.localizeDecimalPoint(`${(num / 1000000).toFixed(1)}M`, language);
+  // From where rounding to whole thousands would print "1000K".
+  if (num >= 999500) return Currency.localizeDecimalPoint(`${(num / 1000000).toFixed(1)}M`, language);
   if (num >= 1000) return `${(num / 1000).toFixed(0)}K`;
   return num.toFixed(0);
 };
@@ -592,6 +595,7 @@ const TrendAxisColumn = React.memo(function TrendAxisColumn({ domain, axisFont, 
         xKey="x"
         yKeys={AXIS_GUIDE_KEYS}
         domain={domain}
+        padding={Y_AXIS_PADDING}
         domainPadding={AXIS_GUIDE_PADDING}
         xAxis={{
           font: axisFont,
