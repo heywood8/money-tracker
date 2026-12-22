@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.333.5](https://github.com/heywood8/money-tracker/compare/penny-v0.333.4...penny-v0.333.5) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** fix contrast, localized amounts and dates, and large-font layout ([#1999](https://github.com/heywood8/money-tracker/issues/1999)) ([f208f62](https://github.com/heywood8/money-tracker/commit/f208f629d6399e44297cdddad65552301707f32c))
+
 ## [0.333.4](https://github.com/heywood8/money-tracker/compare/penny-v0.333.3...penny-v0.333.4) (2026-12-13)
 
 
