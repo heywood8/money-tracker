@@ -78,6 +78,6 @@ const styles = StyleSheet.create({
   },
   stepLabel: {
     flex: 1,
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
   },
 });

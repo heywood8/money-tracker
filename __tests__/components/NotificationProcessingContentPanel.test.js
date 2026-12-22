@@ -129,7 +129,7 @@ describe('NotificationProcessingContentPanel', () => {
       'feed-row-com.chat', 'feed-row-am.bank', 'feed-row-com.chat', 'feed-row-com.sys',
     ]);
     // The undated one gets a group of its own, under the generic heading, once.
-    expect(getAllByText('NOTIFICATIONS_RECENT')).toHaveLength(1);
+    expect(getAllByText('notifications_recent')).toHaveLength(1);
   });
 
   it('names the account a card is bound to on its feed row', async () => {
@@ -181,7 +181,7 @@ describe('NotificationProcessingContentPanel', () => {
 
     await fireEvent.press(getByText('save'));
     expect(pipeline.resolvePendingNotification).not.toHaveBeenCalled();
-    expect(getByText('CATEGORY *')).toBeTruthy();
+    expect(getByText('category *')).toBeTruthy();
     expect(borderOf(getByTestId('category-grid-c1'))).toBe('#c00');
     expect(borderOf(getByTestId('pending-account-p1'))).toBe('#ddd');
 
@@ -454,7 +454,7 @@ describe('NotificationProcessingContentPanel', () => {
       const { getByText, queryByTestId, getByTestId } = await render(<NotificationProcessingContentPanel />);
       await waitFor(() => expect(getByText('ATM 100 EXAMPLES 10/1')).toBeTruthy());
       // The "To account" field is present and the category grid is not.
-      expect(getByText('BANK_NOTIFICATIONS_TRANSFER_TO *')).toBeTruthy();
+      expect(getByText('bank_notifications_transfer_to *')).toBeTruthy();
       expect(queryByTestId('category-grid-c1')).toBeNull();
     });
 
@@ -504,7 +504,7 @@ describe('NotificationProcessingContentPanel', () => {
 
       // The captured notifications are on screen before the pass resolves.
       await waitFor(() => expect(getByText('New message')).toBeTruthy());
-      expect(queryByText('BANK_NOTIFICATIONS_REVIEW')).toBeTruthy();
+      expect(queryByText('bank_notifications_review')).toBeTruthy();
       expect(pipeline.processBankNotifications).toHaveBeenCalled();
 
       await act(async () => { finishPipeline(); });

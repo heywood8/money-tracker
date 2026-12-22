@@ -418,7 +418,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
   const renderSectionHeader = (title, count, action = null) => (
     <View style={styles.sectionHeaderRow}>
       <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-        {`${title.toUpperCase()} · ${count}`}
+        {`${title} · ${count}`}
       </Text>
       {action}
     </View>

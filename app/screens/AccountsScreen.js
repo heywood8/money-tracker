@@ -397,7 +397,7 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
         </TouchableOpacity>
       )}
       <Text style={[styles.netWorthLabel, { color: colors.mutedText }]}>
-        {(t('net_worth') || 'NET WORTH').toUpperCase()}
+        {t('net_worth') || 'Net worth'}
       </Text>
       {hideBalances ? (
         <View style={[styles.hiddenBalance, styles.hiddenBalanceLarge]} />
@@ -1208,7 +1208,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
           <ScrollView style={styles.formPanelScroll} contentContainerStyle={styles.formPanelScrollContent} keyboardShouldPersistTaps="handled">
             {/* Account name */}
             <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-              {(t('account_name') || 'Account name').toUpperCase()}
+              {t('account_name') || 'Account name'}
             </Text>
             <PaperTextInput
               testID="account-name-input"
@@ -1227,7 +1227,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
 
             {/* Balance */}
             <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-              {(t('balance') || 'Balance').toUpperCase()}
+              {t('balance') || 'Balance'}
             </Text>
             {balanceMasked ? (
               <TouchableRipple
@@ -1271,7 +1271,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
 
             {/* Currency selector */}
             <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-              {(t('currency') || 'Currency').toUpperCase()}
+              {t('currency') || 'Currency'}
             </Text>
             <TouchableRipple onPress={handleOpenPicker} style={[modalSharedStyles.pickerRow, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               <View style={modalSharedStyles.pickerRowInner}>
@@ -1288,7 +1288,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
             {/* Card masks (for bank-notification matching) — an account can hold
                 several cards, so they are managed as a list. */}
             <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-              {(t('card_mask') || 'Card number').toUpperCase()}
+              {t('card_mask') || 'Card number'}
             </Text>
             {parseCardMasks(editValues.cardMask).map((mask) => (
               <View
@@ -1336,7 +1336,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
 
             {/* Automatic-transaction rounding (for bank-notification operations) */}
             <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-              {(t('auto_txn_rounding') || 'Round automatic transactions').toUpperCase()}
+              {t('auto_txn_rounding') || 'Round automatic transactions'}
             </Text>
             <SegmentedControl
               colors={colors}
@@ -1356,7 +1356,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
             {editValues.autoTxnRounding ? (
               <>
                 <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-                  {(t('auto_txn_rounding_mode') || 'Rounding method').toUpperCase()}
+                  {t('auto_txn_rounding_mode') || 'Rounding method'}
                 </Text>
                 <SegmentedControl
                   colors={colors}
@@ -1519,7 +1519,7 @@ AccountsScreen.propTypes = {
 const styles = StyleSheet.create({
   accountBalance: {
     flexShrink: 1,
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontVariant: ['tabular-nums'],
     fontWeight: '600',
     letterSpacing: -0.2,
@@ -1537,7 +1537,7 @@ const styles = StyleSheet.create({
   },
   accountName: {
     flexShrink: 1,
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: '600',
     letterSpacing: -0.1,
   },
@@ -1825,9 +1825,8 @@ const styles = StyleSheet.create({
     zIndex: Z_INDEX.dropdown,
   },
   netWorthLabel: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     fontWeight: '600',
-    letterSpacing: 0.8,
   },
   netWorthWarningRow: {
     alignItems: 'center',

@@ -100,7 +100,7 @@ const styles = StyleSheet.create({
     marginRight: SPACING.lg,
   },
   title: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: FONT_WEIGHT.medium,
   },
 });

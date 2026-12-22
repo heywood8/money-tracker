@@ -869,7 +869,7 @@ const TrendsCard = ({
               a name that wraps at a large OS font scale would grow the header on
               the label side — the opposite of what this layout is for. */}
           <Text style={[styles.sectionLabel, { color: colors.mutedText }]} numberOfLines={1}>
-            {t('trends').toUpperCase()}
+            {t('trends')}
           </Text>
           {/* The period sits under the card's name rather than beside a figure:
               it labels both of them, and it costs no row of its own here. */}

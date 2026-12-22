@@ -28,6 +28,7 @@ import {
   Z_INDEX,
   COLD_START,
 } from '../../app/styles/designTokens';
+import { SECTION_HEADING, SECTION_LABEL } from '../../app/styles/componentStyles';
 
 describe('Layout Constants', () => {
   describe('Re-exports from designTokens', () => {
@@ -153,26 +154,23 @@ describe('Layout Constants', () => {
   });
 });
 
+describe('Section labels and headings', () => {
+  it.each([['SECTION_LABEL', SECTION_LABEL], ['SECTION_HEADING', SECTION_HEADING]])(
+    '%s stays in sentence case, without the tracking capitals need', async (name, style) => {
+      expect(style).not.toHaveProperty('textTransform');
+      expect(style).not.toHaveProperty('letterSpacing');
+    },
+  );
+});
+
 describe('Design Tokens', () => {
   describe('FONT_SIZE', () => {
-    it('has all expected size keys', async () => {
-      expect(FONT_SIZE).toHaveProperty('xs');
-      expect(FONT_SIZE).toHaveProperty('sm');
-      expect(FONT_SIZE).toHaveProperty('md');
-      expect(FONT_SIZE).toHaveProperty('base');
-      expect(FONT_SIZE).toHaveProperty('lg');
-      expect(FONT_SIZE).toHaveProperty('xl');
-      expect(FONT_SIZE).toHaveProperty('xxl');
-    });
-
-    it('has correct values', async () => {
-      expect(FONT_SIZE.xs).toBe(10);
-      expect(FONT_SIZE.sm).toBe(12);
-      expect(FONT_SIZE.md).toBe(14);
-      expect(FONT_SIZE.base).toBe(16);
-      expect(FONT_SIZE.lg).toBe(18);
-      expect(FONT_SIZE.xl).toBe(20);
-      expect(FONT_SIZE.xxl).toBe(24);
+    // Enumerated for the same reason as BORDER_RADIUS above: a new step costs a
+    // deliberate edit here.
+    it('is exactly the enumerated scale', async () => {
+      expect(FONT_SIZE).toEqual({
+        xs: 10, caption: 11, sm: 12, md: 14, row: 15, base: 16, lg: 18, xl: 20, xxl: 24,
+      });
     });
 
     it('all values are positive numbers', async () => {

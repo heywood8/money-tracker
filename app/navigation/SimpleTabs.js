@@ -60,7 +60,7 @@ import SettingsScreen from '../screens/SettingsScreen';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { recordNav, reportNavAnomaly } from '../services/navDiagnostics';
 import * as haptics from '../services/haptics';
-import { BORDER_RADIUS } from '../styles/designTokens';
+import { BORDER_RADIUS, FONT_SIZE } from '../styles/designTokens';
 import { withAlpha } from '../utils/colorUtils';
 
 const TAB_ICONS = {
@@ -1220,7 +1220,7 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   tabLabel: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     letterSpacing: 0.2,
   },
   tabsRow: {

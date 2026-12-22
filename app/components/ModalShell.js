@@ -641,7 +641,7 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
   deleteRowText: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: '500',
   },
   deleteWrapper: {

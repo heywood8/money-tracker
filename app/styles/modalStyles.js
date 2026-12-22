@@ -9,7 +9,7 @@ import { FONT_SIZE } from '../styles/designTokens';
  * Colors are applied inline since they depend on the active theme.
  */
 export const modalSharedStyles = StyleSheet.create({
-  // Small-caps label rendered above each input or picker row
+  // Small label rendered above each input or picker row
   fieldLabel: {
     ...SECTION_LABEL,
     marginBottom: 2,

@@ -131,8 +131,8 @@ describe('NotificationFiltersContentPanel', () => {
     notificationFilters.getHiddenPackages.mockResolvedValue([]);
     const { getByText, getByTestId } = await render(<NotificationFiltersContentPanel />);
     await waitFor(() => expect(getByTestId('app-filter-com.banqr.ameriabank')).toBeTruthy());
-    expect(getByText('NOTIFICATION_FILTER_BANKS · 1')).toBeTruthy();
-    expect(getByText('NOTIFICATION_FILTER_OTHER_APPS · 1')).toBeTruthy();
+    expect(getByText('notification_filter_banks · 1')).toBeTruthy();
+    expect(getByText('notification_filter_other_apps · 1')).toBeTruthy();
     // A bank by its name, its package underneath.
     expect(getByText('Ameriabank')).toBeTruthy();
     expect(getByText('com.banqr.ameriabank')).toBeTruthy();
@@ -160,7 +160,7 @@ describe('NotificationFiltersContentPanel', () => {
     notificationFilters.getHiddenPackages.mockResolvedValue([]);
     customTemplates.ensureCustomTemplatesLoaded.mockResolvedValue([{ id: 't1', packageName: 'com.acba.mobile' }]);
     const { getByText } = await render(<NotificationFiltersContentPanel />);
-    await waitFor(() => expect(getByText('NOTIFICATION_FILTER_BANKS · 1')).toBeTruthy());
+    await waitFor(() => expect(getByText('notification_filter_banks · 1')).toBeTruthy());
     expect(getByText('com.acba.mobile')).toBeTruthy();
   });
 });

@@ -68,24 +68,25 @@ export const AMOUNT_TEXT = {
 };
 
 /**
- * Eyebrow / overline label — the small uppercase text that names a group of
+ * Eyebrow / overline label — the small text that names a field, a group of
  * fields or a section of a panel.
+ *
+ * Sentence case, and untracked because of it: capitals cost the reader the shape
+ * of the word, and a long Russian or German label in them ran to a second line.
+ * Do not put `.toUpperCase()` back at a call site.
  */
 export const SECTION_LABEL = {
   fontSize: FONT_SIZE.xs,
   fontWeight: FONT_WEIGHT.semibold,
-  letterSpacing: 0.8,
-  textTransform: 'uppercase',
 };
 
 /**
  * Section heading — a real heading that titles a block of content, as opposed
- * to the eyebrow above. Bigger and sentence-weight rather than tracked-out.
+ * to the eyebrow above. Bigger and bolder, in sentence case like it.
  */
 export const SECTION_HEADING = {
   fontSize: FONT_SIZE.md,
   fontWeight: FONT_WEIGHT.bold,
-  textTransform: 'uppercase',
 };
 
 /**

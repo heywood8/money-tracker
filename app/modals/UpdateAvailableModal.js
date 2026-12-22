@@ -260,7 +260,7 @@ const styles = StyleSheet.create({
     flex: 0.55,
   },
   laterText: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: '600',
   },
   meta: {
@@ -277,11 +277,9 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.sm,
   },
   notesLabel: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     fontWeight: '700',
-    letterSpacing: 0.8,
     marginBottom: SPACING.sm,
-    textTransform: 'uppercase',
   },
   releaseBlock: {
     marginBottom: SPACING.sm,
@@ -308,7 +306,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   updateText: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: '600',
   },
 });

@@ -74,13 +74,15 @@ export const HEIGHTS = {
  * Prefer using React Native Paper's Text variants when possible
  */
 export const FONT_SIZE = {
-  xs: 10,    // Very small labels, metadata
-  sm: 12,    // Small labels, secondary text
-  md: 14,    // Body text, form labels
-  base: 16,  // Default body text
-  lg: 18,    // Section headers, prominent text
-  xl: 20,    // Screen titles, large headers
-  xxl: 24,   // Display text, major headers
+  xs: 10,      // Very small labels, metadata
+  caption: 11, // Second line of a dense row, tab bar labels
+  sm: 12,      // Small labels, secondary text
+  md: 14,      // Body text, form labels
+  row: 15,     // Title of a list row, text of a button
+  base: 16,    // Default body text
+  lg: 18,      // Section headers, prominent text
+  xl: 20,      // Screen titles, large headers
+  xxl: 24,     // Display text, major headers
 };
 
 /**

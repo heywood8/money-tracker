@@ -190,9 +190,9 @@ describe('NotificationBindingStack', () => {
     expect(getByPlaceholderText('Sas Supermarket')).toBeTruthy();
     expect(getByText('Checking')).toBeTruthy();
     expect(getByTestId('category-grid-c1')).toBeTruthy();
-    expect(queryByText('BANK_NOTIFICATIONS_CUSTOM_LABEL')).toBeNull();
-    expect(queryByText('ACCOUNT')).toBeNull();
-    expect(queryByText('BANK_NOTIFICATIONS_TRANSFER_TO *')).toBeNull();
+    expect(queryByText('bank_notifications_custom_label')).toBeNull();
+    expect(queryByText('account')).toBeNull();
+    expect(queryByText('bank_notifications_transfer_to *')).toBeNull();
   });
 
   it('renders a transfer as from/to account pickers without a category grid', async () => {
@@ -200,8 +200,8 @@ describe('NotificationBindingStack', () => {
       suggestions: [TRANSFER],
       choices: { p2: { accountId: 1, categoryId: null, toAccountId: 2, labelOverride: '' } },
     });
-    expect(getByText('BANK_NOTIFICATIONS_TRANSFER_FROM')).toBeTruthy();
-    expect(getByText('BANK_NOTIFICATIONS_TRANSFER_TO *')).toBeTruthy();
+    expect(getByText('bank_notifications_transfer_from')).toBeTruthy();
+    expect(getByText('bank_notifications_transfer_to *')).toBeTruthy();
     expect(queryByTestId('category-grid-c1')).toBeNull();
   });
 
