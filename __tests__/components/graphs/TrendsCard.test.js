@@ -752,7 +752,7 @@ describe('TrendsCard', () => {
       // 12 months at the default 36px pitch, or the viewport when that is wider
       // — a phone gets the scrolling layout, a tablet-width card still fills.
       const { width: screenWidth } = require('react-native').Dimensions.get('window');
-      const viewport = screenWidth - 64 - 34;
+      const viewport = screenWidth - 64 - 40;
       expect(style.width).toBeCloseTo(Math.max(12 * 36, viewport), 5);
     });
   });
@@ -789,6 +789,7 @@ describe('TrendsCard', () => {
         expect(formatYTick(15400)).toBe('15K');
         expect(formatYTick(1000000)).toBe('1.0M');
         expect(formatYTick(2500000)).toBe('2.5M');
+        expect(formatYTick(999600)).toBe('1.0M');
       });
 
       it('accepts the string values Victory may hand back', () => {

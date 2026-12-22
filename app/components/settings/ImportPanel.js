@@ -37,8 +37,8 @@ import {
 } from './settingsPanelStyles';
 
 const SHEETS_IMPORT_STEPS = [
-  { id: 'connect', label: 'Connecting to spreadsheet' },
-  { id: 'parse', label: 'Reading sheet data' },
+  { id: 'connect', labelKey: 'sheets_step_connect', fallback: 'Connecting to spreadsheet' },
+  { id: 'parse', labelKey: 'sheets_step_read', fallback: 'Reading sheet data' },
 ];
 
 const pendingSteps = () => SHEETS_IMPORT_STEPS.map(s => ({ ...s, status: 'pending' }));

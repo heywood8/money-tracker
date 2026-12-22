@@ -177,7 +177,7 @@ appId: com.heywood8.monkeep
 # SWITCH TO DARK MODE
 # ============================================
 
-# The sun/moon button in the header is gone — the theme is a toggle row under
+# The sun/moon button in the header is gone — the theme is a choice under
 # Settings -> Appearance now. The light half ends on the Budget tab, so the flow
 # goes back through Settings to flip it.
 - tapOn: "Settings"
@@ -188,7 +188,7 @@ appId: com.heywood8.monkeep
 - waitForAnimationToEnd:
     timeout: 2000
 - tapOn:
-    id: "settings-theme-row"
+    id: "settings-theme-dark"
 - waitForAnimationToEnd:
     timeout: 2000
 - tapOn:

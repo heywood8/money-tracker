@@ -269,8 +269,8 @@ describe('ImportPanel', () => {
 
     it('lists the stages on the progress step', async () => {
       const { getByText } = await setup({ step: 'sheets-progress' });
-      expect(getByText('Connecting to spreadsheet')).toBeTruthy();
-      expect(getByText('Reading sheet data')).toBeTruthy();
+      expect(getByText('sheets_step_connect')).toBeTruthy();
+      expect(getByText('sheets_step_read')).toBeTruthy();
     });
 
     it.each([

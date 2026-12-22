@@ -4,6 +4,7 @@ import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import { Text } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
+import { useLocalization } from '../../contexts/LocalizationContext';
 import { FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
 
 // The step-by-step readout both Google Sheets flows show while they run: one row
@@ -14,6 +15,7 @@ import { FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designToken
 // `children` renders under the steps, inside the same padded container.
 export default function SheetsProgressList({ steps, children }) {
   const { colors } = useThemeColors();
+  const { t } = useLocalization();
 
   return (
     <View style={styles.content}>
@@ -30,7 +32,7 @@ export default function SheetsProgressList({ steps, children }) {
             step.status === 'error' ? { color: colors.destructive } :
               { color: step.status === 'pending' ? colors.mutedText : colors.text },
           ]}>
-            {step.label}
+            {t(step.labelKey) || step.fallback}
           </Text>
         </View>
       ))}
@@ -42,7 +44,8 @@ export default function SheetsProgressList({ steps, children }) {
 SheetsProgressList.propTypes = {
   steps: PropTypes.arrayOf(PropTypes.shape({
     id: PropTypes.string.isRequired,
-    label: PropTypes.string,
+    labelKey: PropTypes.string.isRequired,
+    fallback: PropTypes.string,
     status: PropTypes.oneOf(['pending', 'in_progress', 'completed', 'error']),
   })).isRequired,
   children: PropTypes.node,

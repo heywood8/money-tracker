@@ -673,10 +673,12 @@ describe('BudgetPlansDB plan-vs-actual', () => {
         expect(parseFloat(line.amount)).toBeCloseTo(110);
       });
 
-      it('returns nothing for a planless month without recurring lines', async () => {
-        setupDb({});
-        const statuses = await BudgetPlansDB.calculatePlanStatusesForMonth('2026-07', false, 'USD');
-        expect(statuses.size).toBe(0);
+      it('reports the income of a planless month without any line', async () => {
+        setupDb({ incomeTotal: 500 });
+        const status = (await BudgetPlansDB.calculatePlanStatusesForMonth('2026-07', false, 'USD')).get('2026-07');
+        expect(status.lines).toEqual([]);
+        expect(parseFloat(status.totals.actualIncome)).toBe(500);
+        expect(parseFloat(status.totals.allocated)).toBe(0);
       });
 
       it('returns nothing for a planless month with no display currency to read it in', async () => {

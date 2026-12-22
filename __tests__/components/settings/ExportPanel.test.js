@@ -186,9 +186,9 @@ describe('ExportPanel', () => {
       const { getByText } = await setup({ step: 'sheets-progress' });
 
       // Every stage is listed up front so the user can see what is coming.
-      expect(getByText('Signing in to Google')).toBeTruthy();
-      expect(getByText('Uploading data')).toBeTruthy();
-      expect(getByText('Export complete')).toBeTruthy();
+      expect(getByText('sheets_step_auth')).toBeTruthy();
+      expect(getByText('sheets_step_upload')).toBeTruthy();
+      expect(getByText('export_success')).toBeTruthy();
     });
   });
 

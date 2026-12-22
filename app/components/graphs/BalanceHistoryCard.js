@@ -51,6 +51,8 @@ const ACCOUNT_PICKER_HIT_SLOP = { bottom: 22, left: 8 };
 // itself starts. The month pitch is derived from what is left, so the year
 // view's labels are thinned against the width they actually have.
 const Y_AXIS_ALLOWANCE = 44;
+// Keeps the axis labels and the line off the card's edges, which the plot runs to.
+const CHART_SIDE_PADDING = { left: SPACING.sm, right: SPACING.sm };
 
 // Compact, no symbol: these sit in a table whose column header already names
 // the currency. The '-' for a missing figure is this card's own, formatMoney
@@ -843,7 +845,7 @@ const BalanceChart = ({
       // shared value the axis never sees, so zooming in does not bring the
       // skipped labels back.
       const stride = resolveLabelStride(
-        Math.max(chartWidth - Y_AXIS_ALLOWANCE, 0) / xTickValues.length,
+        Math.max(chartWidth - Y_AXIS_ALLOWANCE - SPACING.sm * 2, 0) / xTickValues.length,
         measureWidestLabel(monthAbbreviations, axisFont, AXIS_FONT_SIZE),
         AXIS_FONT_SIZE,
       );
@@ -879,6 +881,7 @@ const BalanceChart = ({
       xKey="day"
       yKeys={chartYKeys}
       domain={yDomain}
+      padding={CHART_SIDE_PADDING}
       domainPadding={{ top: 16, bottom: 16 }}
       chartPressState={pressState}
       transformState={transformState}

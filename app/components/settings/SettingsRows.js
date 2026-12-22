@@ -1,39 +1,33 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import PropTypes from 'prop-types';
 import { View, StyleSheet } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import Animated, {
-  useSharedValue,
-  useAnimatedStyle,
-  withSpring,
-} from 'react-native-reanimated';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
-import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
+import RowSwitch from '../RowSwitch';
+import { FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
 
 // The two row shapes the settings root and its preference panels are built from.
 // They live here rather than in the settings list because the list no longer
 // holds every preference: the toggles moved into the Appearance and Privacy
 // panels, and a row copied into each would be three definitions of the same row.
 
-const SPRING_CONFIG = { mass: 1, damping: 20, stiffness: 200 };
-
 /**
- * A settings row with an animated on/off switch. `hintError` renders the hint in
+ * A settings row with an on/off switch. `hintError` renders the hint in
  * the error colour (used for the location "permission denied" state).
  */
 export const SettingToggleRow = ({ icon, label, hint, value, onToggle, hintError = false, testID }) => {
   const { colors } = useThemeColors();
-  const progress = useSharedValue(value ? 1 : 0);
-  useEffect(() => {
-    progress.value = withSpring(value ? 1 : 0, SPRING_CONFIG);
-  }, [value, progress]);
-  const thumbStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: 2 + progress.value * 20 }],
-  }));
 
   return (
-    <TouchableRipple onPress={onToggle} style={styles.settingsRow} testID={testID}>
+    <TouchableRipple
+      onPress={onToggle}
+      style={styles.settingsRow}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: !!value }}
+      accessibilityLabel={label}
+      testID={testID}
+    >
       <View style={styles.settingsRowContent}>
         <View style={styles.settingsRowLeft}>
           <Ionicons name={icon} size={22} color={colors.text} />
@@ -44,9 +38,7 @@ export const SettingToggleRow = ({ icon, label, hint, value, onToggle, hintError
             </Text>
           </View>
         </View>
-        <View style={[styles.switchTrack, { backgroundColor: value ? colors.primary : colors.border }]}>
-          <Animated.View style={[styles.switchThumb, thumbStyle]} />
-        </View>
+        <RowSwitch value={value} />
       </View>
     </TouchableRipple>
   );
@@ -140,20 +132,6 @@ const styles = StyleSheet.create({
   settingsRowValue: {
     fontSize: 13,
     marginTop: 2,
-  },
-  switchThumb: {
-    backgroundColor: '#fff',
-    borderRadius: BORDER_RADIUS.pill,
-    elevation: 2,
-    height: 20,
-    position: 'absolute',
-    width: 20,
-  },
-  switchTrack: {
-    borderRadius: BORDER_RADIUS.pill,
-    height: 24,
-    justifyContent: 'center',
-    width: 44,
   },
 });
 

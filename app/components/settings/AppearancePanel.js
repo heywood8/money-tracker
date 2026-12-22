@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { Pressable, StyleSheet, ScrollView, View } from 'react-native';
 import { Text } from 'react-native-paper';
@@ -8,6 +8,7 @@ import { useThemeConfig } from '../../contexts/ThemeConfigContext';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { SettingToggleRow, SETTINGS_LIST_CONTENT } from './SettingsRows';
+import SegmentedControl from '../SegmentedControl';
 import { ACCENT_IDS, ACCENT_PRESETS, accentColors, resolveAccentId } from '../../styles/accentPresets';
 import { CARD_SURFACE, SECTION_LABEL } from '../../styles/componentStyles';
 import {
@@ -23,6 +24,12 @@ import {
 // hairline. The tile's padding gives the difference back, so choosing one does
 // not nudge its contents (or the row beneath) by the border it just grew.
 const SELECTED_BORDER = 2;
+
+const THEME_OPTIONS = [
+  { key: 'system', labelKey: 'theme_system', fallback: 'System' },
+  { key: 'light', labelKey: 'theme_light', fallback: 'Light' },
+  { key: 'dark', labelKey: 'theme_dark', fallback: 'Dark' },
+];
 
 // One swatch: a filled circle in the preset's own fill colour for the scheme in
 // use, so the circle is the colour the accent will actually be on screen, and
@@ -70,7 +77,7 @@ AccentTile.propTypes = {
 // belongs one tap in rather than in the way.
 export default function AppearancePanel({ bottomInset }) {
   const { colors } = useThemeColors();
-  const { colorScheme, setTheme, accent, setAccent } = useThemeConfig();
+  const { theme, colorScheme, setTheme, accent, setAccent } = useThemeConfig();
   const { t } = useLocalization();
   const selectedAccent = resolveAccentId(accent);
   const {
@@ -79,9 +86,16 @@ export default function AppearancePanel({ bottomInset }) {
     showQuickAddPanel, setShowQuickAddPanel,
   } = useDisplaySettings();
 
-  const handleToggleDarkMode = useCallback(() => {
-    setTheme(colorScheme === 'dark' ? 'light' : 'dark');
-  }, [colorScheme, setTheme]);
+  const themeOptions = useMemo(() => THEME_OPTIONS.map(({ key, labelKey, fallback }) => ({
+    key,
+    label: t(labelKey) || fallback,
+    testID: `settings-theme-${key}`,
+  })), [t]);
+
+  const handleSelectTheme = useCallback((next) => {
+    // As with the accent: a failed write is logged and the theme stays applied.
+    Promise.resolve(setTheme(next)).catch(() => {});
+  }, [setTheme]);
 
   const handleSelectAccent = useCallback((id) => {
     // PreferencesDB has already logged a failed write; the colour stays applied
@@ -103,12 +117,15 @@ export default function AppearancePanel({ bottomInset }) {
 
   return (
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}>
-      <SettingToggleRow
-        icon={colorScheme === 'dark' ? 'moon-outline' : 'sunny-outline'}
-        label={t('theme') || 'Theme'}
-        hint={colorScheme === 'dark' ? t('theme_dark') : t('theme_light')}
-        value={colorScheme === 'dark'}
-        onToggle={handleToggleDarkMode}
+      <Text variant="labelLarge" style={[styles.sectionLabel, { color: colors.mutedText }]}>
+        {t('theme') || 'Theme'}
+      </Text>
+      <SegmentedControl
+        colors={colors}
+        value={theme}
+        onChange={handleSelectTheme}
+        options={themeOptions}
+        style={styles.themeSegments}
         testID="settings-theme-row"
       />
 
@@ -200,6 +217,10 @@ const styles = StyleSheet.create({
     height: ICON_SIZE.lg + SPACING.xs,
     justifyContent: 'center',
     width: ICON_SIZE.lg + SPACING.xs,
+  },
+  themeSegments: {
+    marginBottom: SPACING.sm,
+    marginHorizontal: HORIZONTAL_PADDING,
   },
   // `flex: 1` so a tile whose name wraps to a second line (Armenian "violet" is
   // the long one) does not leave its neighbours in the row shorter than it.

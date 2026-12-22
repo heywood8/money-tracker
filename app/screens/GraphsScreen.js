@@ -8,7 +8,7 @@ import { useLocalization } from '../contexts/LocalizationContext';
 import { useAccountsData } from '../contexts/AccountsDataContext';
 import { useCategories } from '../contexts/CategoriesContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
-import { BORDER_RADIUS, FONT_SIZE, SPACING, TAB_BAR_CLEARANCE, TOP_CONTENT_SPACING } from '../styles/designTokens';
+import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING, TAB_BAR_CLEARANCE, TOP_CONTENT_SPACING } from '../styles/designTokens';
 import { getUnconvertibleCurrencies } from '../services/OperationsDB';
 import { formatMoney } from '../services/currency';
 import EmptyState from '../components/EmptyState';
@@ -958,7 +958,8 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    padding: TOP_CONTENT_SPACING,
+    paddingHorizontal: HORIZONTAL_PADDING,
+    paddingVertical: TOP_CONTENT_SPACING,
   },
   // The animated wrapper sits between the screen's column and the ScrollView, so
   // it has to pass the remaining height through or the list collapses to nothing.
