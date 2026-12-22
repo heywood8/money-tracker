@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.334.0](https://github.com/heywood8/money-tracker/compare/penny-v0.333.15...penny-v0.334.0) (2026-12-22)
+
+
+### Features
+
+* **accounts:** drop the drag handle and the repeated currency code from rows ([#2019](https://github.com/heywood8/money-tracker/issues/2019)) ([0363666](https://github.com/heywood8/money-tracker/commit/0363666187a3384e7f57d3871e2e4af0859e1ede))
+
+
+### Styles
+
+* **ui:** replace coloured side rails with a group background and drop the rest ([#2020](https://github.com/heywood8/money-tracker/issues/2020)) ([76b7640](https://github.com/heywood8/money-tracker/commit/76b76402339309aee984c90414ce543411d0d18e))
+
 ## [0.333.15](https://github.com/heywood8/money-tracker/compare/penny-v0.333.14...penny-v0.333.15) (2026-12-22)
 
 
