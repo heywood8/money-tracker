@@ -2291,6 +2291,7 @@ const OperationsScreen = () => {
         onDeclineDefaultOffer={declineDefaultOffer}
         firstRun={ledgerEmpty}
         onAddFirstOperation={welcomeButtonVisible ? handleAddFirstOperation : undefined}
+        searchActive={hasActiveSearch}
       />
 
       <TabBarFade />

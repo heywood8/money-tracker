@@ -677,6 +677,7 @@ const OperationFormFields = memo(({
     style = styles.formInput,
     testID,
     borderStyle = groupBorderStyle,
+    caption = null,
   ) => (
     <Pressable
       style={[style, compact && styles.formInputCompact, inputStyle, borderStyle, disabledStyle]}
@@ -686,6 +687,11 @@ const OperationFormFields = memo(({
     >
       {showFieldIcons && (
         <Icon name={iconName} size={18} color={disabled ? colors.mutedText : colors.mutedText} />
+      )}
+      {caption && (
+        <Text style={[styles.transferCaption, { color: colors.mutedText }]} numberOfLines={1}>
+          {caption}
+        </Text>
       )}
       <Text
         style={[styles.formInputText, showAccountBalance && styles.flex1, { color: disabled ? colors.mutedText : colors.text }]}
@@ -708,7 +714,11 @@ const OperationFormFields = memo(({
   // Render account pickers based on transfer layout
   const renderAccountPickers = () => {
     if (values.type === 'transfer' && transferLayout === 'sideBySide') {
-      // QuickAdd transfer: only source account on top, target is below calculator
+      // Only the source account on top; the target is below the calculator (or,
+      // in the full form, in a field of its own). Two account names with nothing
+      // saying which one pays are easy to read backwards, so this one is captioned.
+      // The target grid is not: a line over it would make the panel taller than the
+      // expense and income ones, and the list below would jump on every switch.
       return renderAccountPicker(
         values.accountId,
         () => !disabled && openPicker('account', accounts),
@@ -717,6 +727,7 @@ const OperationFormFields = memo(({
         styles.formInput,
         undefined,
         accountBorderStyle,
+        t('bank_notifications_transfer_from'),
       );
     } else if (values.type === 'transfer' && transferLayout === 'stacked') {
       // Stacked layout for OperationModal
@@ -922,6 +933,10 @@ const OperationFormFields = memo(({
   // drill in; leaf entries select. Chips reuse the shortcut styling so the
   // suggested → all transition feels like one continuous list.
   const renderCategoryBrowseRows = () => {
+    // Inside a folder the back chip carries its name. In the chip, not on a line
+    // over the grid: that would push the chips down on the way in.
+    const { breadcrumb } = categoryBrowse;
+    const folderName = breadcrumb.length > 0 ? breadcrumb[breadcrumb.length - 1].name : null;
     const renderBackChip = () => (
       <Pressable
         key="category-browse-back"
@@ -930,14 +945,14 @@ const OperationFormFields = memo(({
         onPress={handleBrowseBack}
         disabled={disabled}
         accessibilityRole="button"
-        accessibilityLabel={t('back')}
+        accessibilityLabel={folderName ? `${t('back')}, ${folderName}` : t('back')}
       >
         <Icon name="arrow-left" size={16} color={disabled ? colors.mutedText : colors.text} />
         <Text
           style={[styles.categoryPickerText, { color: disabled ? colors.mutedText : colors.text }]}
-          numberOfLines={2}
+          numberOfLines={folderName ? 1 : 2}
         >
-          {t('back')}
+          {folderName || t('back')}
         </Text>
       </Pressable>
     );
@@ -1138,11 +1153,12 @@ const OperationFormFields = memo(({
     return renderAccountPicker(
       values.toAccountId,
       () => !disabled && openPicker('toAccount', accounts.filter(acc => acc.id !== values.accountId)),
-      t('to_account'),
+      t('select_account'),
       'swap-horizontal',
       styles.formInput,
       'to-account-picker',
       toAccountBorderStyle,
+      t('to_account'),
     );
   };
 
@@ -1433,6 +1449,9 @@ const styles = StyleSheet.create({
   ratePreviewText: {
     fontSize: FONT_SIZE.sm,
     textAlign: 'center',
+  },
+  transferCaption: {
+    fontSize: FONT_SIZE.sm,
   },
   typeButton: {
     alignItems: 'center',

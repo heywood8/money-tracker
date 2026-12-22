@@ -183,6 +183,15 @@ describe('OperationsList', () => {
       const { getByText } = await render(sp.ListEmptyComponent);
       expect(getByText('no_operations')).toBeTruthy();
     });
+
+    // Regression: a search that matched nothing claimed there were no operations.
+    it('says nothing was found while a search is active', async () => {
+      const { sp } = await getSectionListProps({ searchActive: true });
+      const { getByText, queryByText } = await render(sp.ListEmptyComponent);
+
+      expect(getByText('no_results')).toBeTruthy();
+      expect(queryByText('no_operations')).toBeNull();
+    });
   });
 
   // ── firstRun: the user has no operations at all ─────────────────────────────

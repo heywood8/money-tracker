@@ -491,6 +491,18 @@ describe('OperationFormFields', () => {
       getAccountBalance: () => '',
     });
 
+    // Two account names alone do not say which one pays.
+    it('captions the source account, and adds no line over the target grid', async () => {
+      const accounts = makeAccounts(3);
+      const { getByText, queryByText } = await render(
+        <OperationFormFields {...transferProps(accounts, accounts)} />,
+      );
+
+      expect(getByText('bank_notifications_transfer_from')).toBeTruthy();
+      // It would make the panel taller than for an expense, so switching would jump.
+      expect(queryByText('to_account')).toBeNull();
+    });
+
     it('should not show the all-accounts entry when the shortcuts reach every target', async () => {
       const accounts = makeAccounts(3);
       const { queryByTestId, getByText } = await render(
@@ -710,10 +722,17 @@ describe('OperationFormFields', () => {
       const { getByText, queryByText, getByTestId, findByTestId } = await render(<OperationFormFields {...props} />);
 
       fireEvent.press(getByTestId('all-categories-button'));
-      fireEvent.press(await findByTestId('category-browse-folder-food'));
+      const folder = await findByTestId('category-browse-folder-food');
+      // At the root there is no folder to name.
+      expect(getByTestId('category-browse-back')).toHaveTextContent(/back$/);
+      fireEvent.press(folder);
 
       // Children of the folder are now visible
       expect(await findByTestId('category-browse-cat-groceries')).toBeTruthy();
+      // The back chip names the folder; a line over the grid would push it down.
+      const back = getByTestId('category-browse-back');
+      expect(back).toHaveTextContent(/Food$/);
+      expect(back.props.accessibilityLabel).toBe('back, Food');
       expect(getByText('Groceries')).toBeTruthy();
       expect(getByText('Restaurant')).toBeTruthy();
       // Root sibling no longer shown at this level
