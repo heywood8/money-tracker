@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.333.11](https://github.com/heywood8/money-tracker/compare/penny-v0.333.10...penny-v0.333.11) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ui:** ask before closing a category or budget line with unsaved changes ([#2012](https://github.com/heywood8/money-tracker/issues/2012)) ([f5a0af3](https://github.com/heywood8/money-tracker/commit/f5a0af353d390be5a598cc5121a214d1d3905b6c))
+
+
+### Miscellaneous Chores
+
+* **deps:** bump marocchino/sticky-pull-request-comment from 3.0.5 to 4.0.2 ([#1998](https://github.com/heywood8/money-tracker/issues/1998)) ([fe83213](https://github.com/heywood8/money-tracker/commit/fe8321341358a9f198925c694461b4dee0c6d335))
+
 ## [0.333.10](https://github.com/heywood8/money-tracker/compare/penny-v0.333.9...penny-v0.333.10) (2026-12-22)
 
 
