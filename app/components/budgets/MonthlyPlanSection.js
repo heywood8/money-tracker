@@ -19,7 +19,7 @@ import PlanLineRow from './PlanLineRow';
 import PlanGroupRow from './PlanGroupRow';
 import RowActionMenu, { NO_ACTIONS } from '../RowActionMenu';
 import { currentMonthKey, addMonths, formatMonthLabel } from '../../utils/monthUtils';
-import { CARD_SURFACE, SECTION_HEADING } from '../../styles/componentStyles';
+import { BUTTON, BUTTON_TEXT, CARD_SURFACE, SECTION_HEADING } from '../../styles/componentStyles';
 import EmptyState from '../EmptyState';
 
 const CLOSED_MODAL = { visible: false, line: null, kind: 'expense' };
@@ -101,6 +101,11 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
     setStatusMonth?.(month);
   }, [month, setStatusMonth]);
   const [lines, setLines] = useState([]);
+  // Until the first read lands, "no lines" is not yet a fact about the month.
+  // Not reset on month changes: the lines on screen stay the previous month's
+  // until the next read, so paging between two blank months does not flash the
+  // headings in between.
+  const [linesLoaded, setLinesLoaded] = useState(false);
   // Groups are global (not month-scoped), but they are loaded alongside the
   // month's lines: the two are read together on every render below, and fetching
   // them from separate effects would let the list render a group's children under
@@ -258,6 +263,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
           setGroups([]);
         }
       }
+      if (!cancelled) setLinesLoaded(true);
     })();
     return () => { cancelled = true; };
   }, [month, getLinesForMonth, getLineGroups]);
@@ -441,6 +447,13 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
   // reporting from different sources (a fresh status, a stale-gated estimate),
   // which is exactly how the two ended up disagreeing before.
   const displayActual = freshPlanStatus ? freshPlanStatus.totals.totalActual : null;
+
+  // A month with neither a plan nor a single line, recurring ones included.
+  // There is nothing to head, total or draw as a bar, so the section shows its
+  // empty state alone and the host leaves its summary card out.
+  const hasAnyLines = lines.length > 0;
+  const isBlank = !plan && !hasAnyLines && linesLoaded;
+
   useEffect(() => {
     onTotalsChange?.({
       remainder: displayRemainder,
@@ -449,9 +462,10 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
       allocated: displayAllocated,
       actual: displayActual,
       expectedIncome: displayExpectedIncome,
+      isBlank,
     });
   }, [onTotalsChange, displayRemainder, hasIncomeBasis, planCurrency, displayAllocated,
-    displayActual, displayExpectedIncome]);
+    displayActual, displayExpectedIncome, isBlank]);
 
   // Only invoked from the section's own header, which renders in uncontrolled
   // mode only; in controlled mode the host header drives month navigation.
@@ -953,7 +967,17 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
   ), [groupViews.length, groupStatusById, converting, planCurrency, colors, t,
     expandedGroupIds, moveGroup, toggleGroup, handleLongPressGroup]);
 
-  const hasAnyLines = lines.length > 0;
+  // The way into a month without a plan. Copying last month is the main action
+  // wherever there is one to copy; starting from nothing is the main action only
+  // when it is the only one.
+  const emptyActions = [
+    prevPlanExists && {
+      key: 'copy', icon: 'content-copy', label: t('copy_from_last_month'), onPress: handleCopyLast, testID: 'plan-copy-last',
+    },
+    {
+      key: 'create', icon: 'plus', label: t('create_empty_plan'), onPress: handleCreateEmpty, testID: 'plan-create-empty',
+    },
+  ].filter(Boolean);
 
   /* ── Long-press action menu ──────────────────────────────────────────────── */
 
@@ -1091,32 +1115,36 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
 
         {/* Income: the month's expected income is the sum of these lines, shown
             against the income actually received. */}
-        <View style={styles.sectionHeader} testID="plan-income-header">
-          <View style={styles.sectionTitleGroup}>
-            <Icon name="cash-plus" size={20} color={colors.text} />
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('income')}</Text>
+        {!isBlank && (
+          <View style={styles.sectionHeader} testID="plan-income-header">
+            <View style={styles.sectionTitleGroup}>
+              <Icon name="cash-plus" size={20} color={colors.text} />
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('income')}</Text>
+            </View>
+            {/* Compact magnitudes, not exact figures: this is a context number
+                ("am I roughly on track for the month"), and two 6-digit amounts
+                plus a currency code did not fit beside the section title. The
+                exact income is one tap away on the lines themselves. */}
+            <Text style={[styles.sectionAmount, { color: colors.text }]} testID="plan-income-total">
+              {planStatus && hasIncomeBasis
+                ? `${Currency.formatCompact(planStatus.totals.actualIncome, language)} / ${Currency.formatCompact(displayExpectedIncome, language)}${currencySuffix}`
+                : `${Currency.formatCompact(planStatus ? planStatus.totals.actualIncome : displayExpectedIncome, language)}${currencySuffix}`}
+            </Text>
           </View>
-          {/* Compact magnitudes, not exact figures: this is a context number
-              ("am I roughly on track for the month"), and two 6-digit amounts
-              plus a currency code did not fit beside the section title. The
-              exact income is one tap away on the lines themselves. */}
-          <Text style={[styles.sectionAmount, { color: colors.text }]} testID="plan-income-total">
-            {planStatus && hasIncomeBasis
-              ? `${Currency.formatCompact(planStatus.totals.actualIncome, language)} / ${Currency.formatCompact(displayExpectedIncome, language)}${currencySuffix}`
-              : `${Currency.formatCompact(planStatus ? planStatus.totals.actualIncome : displayExpectedIncome, language)}${currencySuffix}`}
-          </Text>
-        </View>
+        )}
 
         {incomeLines.map((line, index) => renderLine(line, index, incomeLines, null))}
 
         {/* Allocations: recurring (global) ones apply to every month, one-off ones
             belong to this month's plan. */}
-        <View style={[styles.sectionHeader, styles.sectionHeaderSpaced]} testID="plan-allocations-header">
-          <View style={styles.sectionTitleGroup}>
-            <Icon name="chart-donut" size={20} color={colors.text} />
-            <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('allocations')}</Text>
+        {!isBlank && (
+          <View style={[styles.sectionHeader, styles.sectionHeaderSpaced]} testID="plan-allocations-header">
+            <View style={styles.sectionTitleGroup}>
+              <Icon name="chart-donut" size={20} color={colors.text} />
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('allocations')}</Text>
+            </View>
           </View>
-        </View>
+        )}
 
         {/* Groups first, each followed by its own lines one indent deeper. A
             group is an envelope over allocations that need share nothing
@@ -1153,14 +1181,14 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
             a recurring one needs no plan, a one-off one lazily creates the
             month's plan on save. */}
 
-        {!plan && (
+        {!plan && (hasAnyLines || isBlank) && (
           <View style={styles.emptyPlan} testID="plan-empty-state">
             {/* "No plan yet" is only true when the month is genuinely blank.
                 Recurring lines render even without a plan row, so with lines
                 already on screen (and a totals row below them) the message
                 contradicted everything around it — keep just the bootstrap
                 actions in that case. */}
-            {!hasAnyLines && (
+            {isBlank && (
               <EmptyState
                 icon="clipboard-text-outline"
                 iconSize={40}
@@ -1169,30 +1197,29 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
               />
             )}
             <View style={styles.emptyActions}>
-              <Pressable
-                style={[styles.primaryAction, { backgroundColor: colors.primaryFill }]}
-                onPress={handleCreateEmpty}
-                disabled={busy}
-                accessibilityRole="button"
-                accessibilityLabel={t('create_empty_plan')}
-                testID="plan-create-empty"
-              >
-                <Icon name="plus" size={18} color={colors.onPrimaryFill} />
-                <Text style={[styles.primaryActionText, { color: colors.onPrimaryFill }]}>{t('create_empty_plan')}</Text>
-              </Pressable>
-              {prevPlanExists && (
-                <Pressable
-                  style={[styles.secondaryAction, { borderColor: colors.border }]}
-                  onPress={handleCopyLast}
-                  disabled={busy}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('copy_from_last_month')}
-                  testID="plan-copy-last"
-                >
-                  <Icon name="content-copy" size={18} color={colors.text} />
-                  <Text style={[styles.secondaryActionText, { color: colors.text }]}>{t('copy_from_last_month')}</Text>
-                </Pressable>
-              )}
+              {emptyActions.map(({ key, icon, label, onPress, testID }, index) => {
+                const isMain = index === 0;
+                const color = isMain ? colors.onPrimaryFill : colors.text;
+                return (
+                  <Pressable
+                    key={key}
+                    style={[
+                      styles.emptyAction,
+                      isMain
+                        ? { backgroundColor: colors.primaryFill, borderColor: colors.primaryFill }
+                        : { borderColor: colors.border },
+                    ]}
+                    onPress={onPress}
+                    disabled={busy}
+                    accessibilityRole="button"
+                    accessibilityLabel={label}
+                    testID={testID}
+                  >
+                    <Icon name={icon} size={18} color={color} />
+                    <Text style={[styles.emptyActionText, { color }]}>{label}</Text>
+                  </Pressable>
+                );
+              })}
             </View>
           </View>
         )}
@@ -1326,6 +1353,13 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: FONT_SIZE.sm,
   },
+  emptyAction: {
+    ...BUTTON,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: SPACING.sm,
+  },
+  emptyActionText: BUTTON_TEXT,
   emptyActions: {
     gap: SPACING.sm,
     marginTop: SPACING.md,
@@ -1348,35 +1382,10 @@ const styles = StyleSheet.create({
   navButton: {
     padding: 4,
   },
-  primaryAction: {
-    alignItems: 'center',
-    borderRadius: 10,
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    justifyContent: 'center',
-    paddingVertical: SPACING.sm,
-  },
-  primaryActionText: {
-    fontSize: 15,
-    fontWeight: '600',
-  },
   remainderRow: {
     flexDirection: 'row',
     justifyContent: 'flex-end',
     marginTop: 2,
-  },
-  secondaryAction: {
-    alignItems: 'center',
-    borderRadius: 10,
-    borderWidth: 1,
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    justifyContent: 'center',
-    paddingVertical: SPACING.sm,
-  },
-  secondaryActionText: {
-    fontSize: 15,
-    fontWeight: '600',
   },
   sectionAmount: {
     fontSize: FONT_SIZE.base,

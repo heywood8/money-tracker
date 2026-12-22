@@ -229,6 +229,22 @@ describe('BudgetScreen', () => {
         .toBeNull();
     });
 
+    it('leaves the summary card out while the month is blank', async () => {
+      const { getByTestId, queryByTestId } = await render(<BudgetScreen />);
+      await waitFor(() => expect(getByTestId('budget-summary-card')).toBeTruthy());
+
+      const blank = {
+        remainder: '0', hasIncomeBasis: false, currency: 'AMD',
+        expectedIncome: '0', allocated: '0', actual: null, isBlank: true,
+      };
+      await act(async () => { capturedSectionProps.onTotalsChange(blank); });
+      expect(queryByTestId('budget-summary-card')).toBeNull();
+
+      // The same figures with a plan behind them: only `isBlank` differs.
+      await act(async () => { capturedSectionProps.onTotalsChange({ ...blank, isBlank: false }); });
+      expect(getByTestId('budget-summary-card')).toBeTruthy();
+    });
+
     // The header floats over the list, so nothing but this padding keeps the
     // first row out from under the glass — and the header's height is not a
     // constant (a large font scale makes its one line taller).

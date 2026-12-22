@@ -99,6 +99,7 @@ const BudgetScreen = () => {
         && prev.allocated === next.allocated
         && prev.actual === next.actual
         && prev.expectedIncome === next.expectedIncome
+        && prev.isBlank === next.isBlank
         ? prev
         : next
     ));
@@ -252,7 +253,10 @@ const BudgetScreen = () => {
   // holding the plan's fill. That remainder is the free entry of its own legend
   // to the digit, so the card opened by printing its last column twice at four
   // times the size. See MonthSummaryCard.
-  const summaryCard = useMemo(() => (
+  //
+  // Left out for a month with no plan and no lines: an empty bar over an empty
+  // state says "nothing here" twice.
+  const summaryCard = useMemo(() => !planTotals?.isBlank && (
     <MonthSummaryCard
       totals={planTotals}
       month={month}

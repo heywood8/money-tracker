@@ -312,6 +312,34 @@ describe('MonthlyPlanSection', () => {
       await fireEvent.press(getByTestId('plan-copy-last'));
       expect(mockPlans.copyPlan).toHaveBeenCalledWith(PREV_MONTH, THIS_MONTH);
     });
+
+    // The first of the actions is the filled one.
+    it('puts copying last month before starting from nothing', async () => {
+      setPlans({ plans: [{ id: 'p0', month: PREV_MONTH, currency: 'USD', expectedIncome: '5000' }] });
+      const { getAllByTestId } = await renderSection();
+      expect(getAllByTestId(/^plan-(copy-last|create-empty)$/).map(node => node.props.testID))
+        .toEqual(['plan-copy-last', 'plan-create-empty']);
+    });
+
+    it('drops the headings of a blank month and reports it as blank', async () => {
+      setPlans({ plans: [] });
+      const onTotalsChange = jest.fn();
+      const { getByTestId, queryByTestId } = await renderSection(undefined, { onTotalsChange });
+      expect(getByTestId('plan-empty-state')).toBeTruthy();
+      expect(queryByTestId('plan-income-header')).toBeNull();
+      expect(queryByTestId('plan-allocations-header')).toBeNull();
+      expect(onTotalsChange).toHaveBeenLastCalledWith(expect.objectContaining({ isBlank: true }));
+    });
+
+    it('keeps the headings of a month whose plan has no lines yet', async () => {
+      setPlans({ plans: [{ id: 'p1', month: THIS_MONTH, currency: 'USD', expectedIncome: '0' }] });
+      const onTotalsChange = jest.fn();
+      const { getByTestId, queryByTestId } = await renderSection(undefined, { onTotalsChange });
+      expect(getByTestId('plan-income-header')).toBeTruthy();
+      expect(getByTestId('plan-allocations-header')).toBeTruthy();
+      expect(queryByTestId('plan-empty-state')).toBeNull();
+      expect(onTotalsChange).toHaveBeenLastCalledWith(expect.objectContaining({ isBlank: false }));
+    });
   });
 
   describe('Plan rendering', () => {
@@ -635,8 +663,14 @@ describe('MonthlyPlanSection', () => {
     });
 
     it('shows only the income received when none was expected', async () => {
-      // A month with no plan: "800 / 0" would state a target nobody set.
+      // A month with no plan, only a recurring allocation: "800 / 0" would state
+      // a target nobody set.
       setPlans({
+        lines: [{
+          id: 'l-rec', planId: null, amount: '100', label: 'Rent', comment: null,
+          categoryId: 'cat1', toAccountId: null, sortOrder: 0, isBroken: false,
+          isRecurring: true, currency: 'USD',
+        }],
         planStatuses: new Map([[THIS_MONTH, {
           ...STATUS, planId: null, lines: [], totals: { ...STATUS.totals, expectedIncome: '0' },
         }]]),
