@@ -15,11 +15,13 @@ import { useThemeColors } from '../../contexts/ThemeColorsContext';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useDialog } from '../../contexts/DialogContext';
 import useKeyboardOffset from '../../hooks/useKeyboardOffset';
+import AmountInput from '../AmountInput';
 import FormInput from '../FormInput';
 import ModalBlurOverlay from '../ModalBlurOverlay';
 import ModalHeader from '../ModalHeader';
 import CurrencyChipRow from '../CurrencyChipRow';
 import * as Currency from '../../services/currency';
+import { groupAmountText } from '../../utils/groupedAmount';
 import { BUTTON, BUTTON_TEXT, SECTION_LABEL } from '../../styles/componentStyles';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 
@@ -52,7 +54,7 @@ export default function BudgetLineGroupModal({
   onClose = () => {},
 }) {
   const { colors } = useThemeColors();
-  const { t } = useLocalization();
+  const { t, language } = useLocalization();
   const { showDialog } = useDialog();
   // Lifts the card above the keyboard. NOT a KeyboardAvoidingView — see the
   // hook's own note for what that one does inside a Modal under edge-to-edge.
@@ -214,10 +216,11 @@ export default function BudgetLineGroupModal({
                     <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
                       {t('amount')}{groupCurrency ? ` · ${groupCurrency}` : ''}
                     </Text>
-                    <FormInput
+                    <AmountInput
+                      component={FormInput}
                       value={amount}
                       onChangeText={handleAmountChange}
-                      placeholder={derivedTotal != null ? String(derivedTotal) : '0'}
+                      placeholder={derivedTotal != null ? groupAmountText(derivedTotal, language) : '0'}
                       keyboardType="decimal-pad"
                       testID="plan-group-amount"
                     />

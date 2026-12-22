@@ -98,6 +98,7 @@ react-native-debugger.json
 # must be committed: prebuild links them, it does not generate them.
 android/
 !modules/*/android/
+modules/*/android/build/
 
 # Local files
 local/

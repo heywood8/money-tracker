@@ -993,7 +993,9 @@ jest.mock('react-native-reanimated', () => {
       ScrollView,
       createAnimatedComponent: (Component) => Component,
     },
-    useSharedValue: jest.fn((value) => ({ value })),
+    // One box for the component's life, as in the library: a new one per render
+    // re-runs every effect that depends on it.
+    useSharedValue: jest.fn((value) => React.useState(() => ({ value }))[0]),
     useAnimatedStyle: jest.fn((fn) => ({})),
     useDerivedValue: jest.fn((fn) => ({ value: fn() })),
     useAnimatedProps: jest.fn(() => ({})),

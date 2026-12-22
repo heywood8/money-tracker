@@ -1,7 +1,6 @@
 import React from 'react';
 import { render, fireEvent, waitFor } from '@testing-library/react-native';
 import NotificationFiltersContentPanel from '../../app/components/NotificationFiltersContentPanel';
-import * as pipeline from '../../app/services/notifications/processBankNotifications';
 import * as NotificationAccess from '../../app/services/NotificationAccess';
 import * as notificationFilters from '../../app/services/notifications/notificationFilters';
 import * as backgroundBankTask from '../../app/services/notifications/backgroundBankTask';
@@ -20,7 +19,6 @@ jest.mock('../../app/contexts/ThemeColorsContext', () => ({
   }),
 }));
 
-jest.mock('../../app/services/notifications/processBankNotifications');
 jest.mock('../../app/services/NotificationAccess');
 jest.mock('../../app/services/notifications/notificationFilters');
 jest.mock('../../app/services/notifications/backgroundBankTask');
@@ -36,9 +34,6 @@ describe('NotificationFiltersContentPanel', () => {
     NotificationAccess.isNotificationAccessEnabled.mockResolvedValue(true);
     NotificationAccess.openNotificationAccessSettings.mockResolvedValue();
     NotificationAccess.getRecentNotifications.mockResolvedValue([]);
-    pipeline.isBankNotificationsEnabled.mockResolvedValue(false);
-    pipeline.setBankNotificationsEnabled.mockResolvedValue();
-    pipeline.processBankNotifications.mockResolvedValue({ created: 0, pending: 0, skipped: 0 });
     notificationFilters.registerSeenPackages.mockResolvedValue(KNOWN);
     notificationFilters.getHiddenPackages.mockResolvedValue(['com.android.systemui']);
     notificationFilters.togglePackageVisibility.mockResolvedValue([]);
@@ -50,7 +45,6 @@ describe('NotificationFiltersContentPanel', () => {
   });
 
   it('renders the background-alerts toggle, disabled while processing is off', async () => {
-    pipeline.isBankNotificationsEnabled.mockResolvedValue(false);
     const { getByTestId, getByText } = await render(<NotificationFiltersContentPanel />);
     await waitFor(() =>
       expect(getByTestId('bank-notifications-background-alerts-toggle')).toBeTruthy(),
@@ -61,21 +55,20 @@ describe('NotificationFiltersContentPanel', () => {
   });
 
   it('enables the background-alerts toggle once processing is on', async () => {
-    pipeline.isBankNotificationsEnabled.mockResolvedValue(true);
     backgroundBankTask.isBackgroundAlertsEnabled.mockResolvedValue(true);
-    const { getByTestId } = await render(<NotificationFiltersContentPanel />);
+    const { getByTestId } = await render(<NotificationFiltersContentPanel processingEnabled />);
     await waitFor(() =>
       expect(getByTestId('bank-notifications-background-alerts-toggle').props.disabled).toBe(false),
     );
   });
 
-  it('shows the notification-access control and the bank toggle', async () => {
-    const { getByText, getByTestId } = await render(<NotificationFiltersContentPanel />);
+  it('shows the notification-access control', async () => {
+    const { getByText, queryByTestId } = await render(<NotificationFiltersContentPanel />);
     await waitFor(() => expect(getByText('notification_access')).toBeTruthy());
     // Access already granted → "Manage" affordance.
     expect(getByText('manage')).toBeTruthy();
-    expect(getByTestId('bank-notifications-toggle')).toBeTruthy();
-    expect(getByText('bank_notifications_enable')).toBeTruthy();
+    // The processing switch belongs to the panel, above the tabs.
+    expect(queryByTestId('bank-notifications-toggle')).toBeNull();
   });
 
   it('offers a Grant action and opens settings when access is missing', async () => {

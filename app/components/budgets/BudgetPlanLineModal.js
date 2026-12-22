@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import {
   View,
   Text,
-  TextInput,
   Pressable,
   StyleSheet,
   FlatList,
@@ -20,6 +19,7 @@ import { useLocalization } from '../../contexts/LocalizationContext';
 import { DURATION_ENTER, DURATION_EXIT } from '../../utils/motion';
 import { motionDuration } from '../../utils/reducedMotion';
 import { useDialog } from '../../contexts/DialogContext';
+import AmountInput from '../AmountInput';
 import FormInput from '../FormInput';
 import RowSwitch from '../RowSwitch';
 import SegmentedControl from '../SegmentedControl';
@@ -1010,7 +1010,7 @@ export default function BudgetPlanLineModal({
           <Text style={[styles.amountLabel, { color: colors.mutedText }]}>
             {t('amount')}{displayCurrency ? ` · ${displayCurrency}` : ''}
           </Text>
-          <TextInput
+          <AmountInput
             value={amount}
             onChangeText={handleAmountChange}
             placeholder="0"

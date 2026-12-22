@@ -442,7 +442,7 @@ describe('MultiCurrencyFields', () => {
         />,
       );
 
-      expect(getByDisplayValue('9999999999.99')).toBeTruthy();
+      expect(getByDisplayValue('9,999,999,999.99')).toBeTruthy();
     });
 
     it('handles same source and destination currency', async () => {

@@ -196,6 +196,7 @@ jest.mock('../../app/services/currency', () => ({
   formatMoney: (amount, currency) => `${amount} ${currency}`,
   getDecimalPlaces: jest.requireActual('../../app/services/currency').getDecimalPlaces,
   isPositiveAmount: jest.requireActual('../../app/services/currency').isPositiveAmount,
+  compare: jest.requireActual('../../app/services/currency').compare,
 }));
 
 jest.mock('../../app/services/BalanceHistoryDB', () => ({
@@ -1689,6 +1690,81 @@ describe('OperationModal', () => {
       );
 
       expect(getByTestId('split-button')).toBeTruthy();
+    });
+
+    it('opens the split as a panel of the sheet, with its category grid a step inside', async () => {
+      const useOperationForm = require('../../app/hooks/useOperationForm');
+      require('../../app/hooks/useOperationPicker').mockImplementation(
+        jest.requireActual('../../app/hooks/useOperationPicker').default,
+      );
+      const handleSplit = jest.fn(() => Promise.resolve({ success: true }));
+      const categoriesSpy = jest.spyOn(require('../../app/contexts/CategoriesContext'), 'useCategories').mockReturnValue({
+        categories: [
+          { id: 'cat1', name: 'Food', type: 'folder', categoryType: 'expense', icon: 'food', parentId: null },
+          { id: 'cat2', name: 'Groceries', type: 'entry', categoryType: 'expense', icon: 'cart', parentId: 'cat1' },
+        ],
+      });
+      useOperationForm.mockReturnValue({
+        ...useOperationForm(),
+        isShadowOperation: false,
+        handleSplit,
+        values: {
+          type: 'expense',
+          amount: '50.00',
+          accountId: 'acc1',
+          categoryId: 'cat2',
+          date: '2024-01-15',
+        },
+      });
+
+      const { getByTestId, queryByTestId } = await render(
+        <OperationModal
+          visible={true}
+          onClose={mockOnClose}
+          operation={{ id: 'op1', type: 'expense', amount: '50', accountId: 'acc1', categoryId: 'cat2', date: '2024-01-15' }}
+          isNew={false}
+          onDelete={mockOnDelete}
+        />,
+      );
+
+      await fireEvent.press(getByTestId('split-button'));
+      const panel = within(getByTestId('operation-picker-panel'));
+      expect(panel.getByText('split_transaction')).toBeTruthy();
+      await fireEvent.changeText(getByTestId('split-amount-input'), '20');
+
+      // The back arrow leaves the grid first, and the typed amount is still there.
+      await fireEvent.press(getByTestId('category-picker-button'));
+      expect(queryByTestId('split-form')).toBeNull();
+      await fireEvent.press(getByTestId('operation-picker-back'));
+      expect(getByTestId('split-amount-input').props.value).toBe('20');
+      expect(getByTestId('operation-picker-panel').props.pointerEvents).toBe('auto');
+
+      // The system back does the same.
+      await fireEvent.press(getByTestId('category-picker-button'));
+      await fireEvent(getByTestId('modal-shell-card'), 'requestClose');
+      expect(getByTestId('split-amount-input').props.value).toBe('20');
+
+      // Then the split itself. Reopened while it is still sliding out, it is empty.
+      await fireEvent.press(getByTestId('operation-picker-back'));
+      await fireEvent.press(getByTestId('split-button'));
+      expect(getByTestId('split-amount-input').props.value).toBe('');
+
+      await fireEvent.press(getByTestId('operation-picker-back'));
+      await waitFor(() => expect(queryByTestId('operation-picker-panel')).toBeNull());
+      expect(handleSplit).not.toHaveBeenCalled();
+
+      // A split that went through closes the panel and leaves the sheet open.
+      await fireEvent.press(getByTestId('split-button'));
+      await fireEvent.changeText(getByTestId('split-amount-input'), '20');
+      await fireEvent.press(getByTestId('category-picker-button'));
+      await fireEvent.press(getByTestId('category-option-cat1'));
+      await fireEvent.press(getByTestId('category-option-cat2'));
+      await fireEvent.press(getByTestId('confirm-button'));
+      expect(handleSplit).toHaveBeenCalledWith('20', 'cat2');
+      await waitFor(() => expect(queryByTestId('operation-picker-panel')).toBeNull());
+      expect(getByTestId('split-button')).toBeTruthy();
+      expect(mockOnClose).not.toHaveBeenCalled();
+      categoriesSpy.mockRestore();
     });
 
     it('shows split button when editing income operation', async () => {

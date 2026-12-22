@@ -137,12 +137,22 @@ export default function ModalShell({
     const id = keyboardOffset.addListener(({ value }) => { keyboardHeightRef.current = value; });
     return () => keyboardOffset.removeListener(id);
   }, [keyboardOffset]);
+  // The same height as state, for the card's own limit while a subpanel is up. A
+  // tall sheet lifted by the keyboard runs off the top of the screen, and a
+  // subpanel keeps its header and its first field exactly there.
+  const [keyboardHeight, setKeyboardHeight] = useState(0);
+  const cardMaxHeight = overlayPanel && keyboardHeight > 0
+    ? Math.min(screenHeight * 0.88, screenHeight - keyboardHeight - insets.top)
+    : screenHeight * 0.88;
   useEffect(() => {
     // ModalShell instances stay permanently mounted (e.g. OperationModal, and all
     // tab screens mount eagerly), so without this gate every closed modal would run
     // a JS-driven paddingBottom animation on every keyboard show/hide app-wide.
     // Only the visible modal needs keyboard avoidance.
-    if (!visible) return undefined;
+    if (!visible) {
+      setKeyboardHeight(0);
+      return undefined;
+    }
 
     // If a keyboard is already open when this modal becomes visible (e.g. focus
     // retained from a prior field / quick-add flow), keyboardDidShow has already
@@ -152,9 +162,11 @@ export default function ModalShell({
     const currentMetrics = Keyboard.metrics?.();
     if (currentMetrics?.height) {
       keyboardOffset.setValue(currentMetrics.height);
+      setKeyboardHeight(currentMetrics.height);
     }
 
     const onShow = (e) => {
+      setKeyboardHeight(e?.endCoordinates?.height ?? 0);
       Animated.timing(keyboardOffset, {
         toValue: e?.endCoordinates?.height ?? 0,
         duration: e?.duration || 220,
@@ -162,6 +174,7 @@ export default function ModalShell({
       }).start();
     };
     const onHide = (e) => {
+      setKeyboardHeight(0);
       Animated.timing(keyboardOffset, {
         toValue: 0,
         duration: e?.duration || 180,
@@ -394,7 +407,7 @@ export default function ModalShell({
           <Animated.View style={{ transform: [{ translateY }] }}>
             <Reanimated.View style={[originStyle, shrinkStyle]}>
               <Pressable
-                style={[styles.card, { backgroundColor: colors.card, maxHeight: Dimensions.get('window').height * 0.88 }]}
+                style={[styles.card, { backgroundColor: colors.card, maxHeight: cardMaxHeight }]}
                 onPress={() => {}}
                 onLayout={handleCardLayout}
                 testID="modal-shell-card"

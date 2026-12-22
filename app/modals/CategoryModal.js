@@ -111,7 +111,7 @@ export default function CategoryModal({ visible, onClose, category, isNew }) {
   // Both directions state their easing. An `Animated.timing` without one gets
   // React Native's `Easing.inOut(Easing.ease)` default — symmetric, slow off the
   // mark in both directions — which is why this picker used to feel heavier than
-  // the identical picker in SplitOperationModal. Decelerate in, accelerate out,
+  // the identical picker in SplitOperationForm. Decelerate in, accelerate out,
   // per the subpanel convention in CLAUDE.md.
   const handleOpenPicker = useCallback((pickerKey) => {
     pickerSlideAnim.setValue(Dimensions.get('window').width);

@@ -14,6 +14,13 @@ import NotificationBindingsContentPanel from '../NotificationBindingsContentPane
 import NotificationTemplatesContentPanel from '../NotificationTemplatesContentPanel';
 import NotificationTemplateEditorPanel from '../NotificationTemplateEditorPanel';
 import NotificationTabBar from './NotificationTabBar';
+import { SettingToggleRow } from './SettingsRows';
+import {
+  isBankNotificationsEnabled,
+  setBankNotificationsEnabled,
+  processBankNotifications,
+} from '../../services/notifications/processBankNotifications';
+import { syncBackgroundBankTaskRegistrationAsync } from '../../services/notifications/backgroundBankTask';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
 import { SPRING_SETTLE, clampWithRubberband } from '../../utils/motion';
@@ -106,6 +113,41 @@ export default function NotificationPanel({
     const handle = requestIdleCallback(() => setAllMounted(true));
     return () => cancelIdleCallback(handle);
   }, [step]);
+
+  // The switch the whole panel depends on. It sits above the tabs: on the last
+  // of them it was out of sight of the feed it fills. `null` until it is read,
+  // so a tap before that cannot write the opposite of an unknown state.
+  const [processingEnabled, setProcessingEnabled] = useState(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    isBankNotificationsEnabled()
+      .then((isOn) => { if (mountedRef.current) setProcessingEnabled(isOn); })
+      .catch(() => { if (mountedRef.current) setProcessingEnabled(false); });
+    return () => { mountedRef.current = false; };
+  }, []);
+
+  const handleToggleProcessing = useCallback(async () => {
+    if (processingEnabled === null) return;
+    const next = !processingEnabled;
+    setProcessingEnabled(next);
+    try {
+      await setBankNotificationsEnabled(next);
+      // Background alerts require processing to be on, so reconcile the OS task
+      // registration whenever this switch changes. Before the run below, which
+      // can fail on its own and must not leave the task unregistered.
+      await syncBackgroundBankTaskRegistrationAsync();
+      if (next) {
+        // Enabling should act immediately on whatever is already captured.
+        await processBankNotifications();
+      }
+    } catch (error) {
+      // Show what is actually stored: the write may have landed before the
+      // failure, or not at all.
+      const stored = await isBankNotificationsEnabled().catch(() => !next);
+      if (mountedRef.current) setProcessingEnabled(stored);
+    }
+  }, [processingEnabled]);
 
   const tabs = useMemo(
     () => TABS.map((item) => ({ key: item.key, label: t(item.labelKey) || item.fallback })),
@@ -294,7 +336,15 @@ export default function NotificationPanel({
         />
       );
     }
-    if (key === 'filters') return <NotificationFiltersContentPanel active={active} bottomInset={bottomInset} />;
+    if (key === 'filters') {
+      return (
+        <NotificationFiltersContentPanel
+          active={active}
+          processingEnabled={!!processingEnabled}
+          bottomInset={bottomInset}
+        />
+      );
+    }
     return (
       <NotificationProcessingContentPanel
         active={active}
@@ -306,6 +356,14 @@ export default function NotificationPanel({
 
   return (
     <View style={styles.fill}>
+      <SettingToggleRow
+        icon="notifications-outline"
+        label={t('bank_notifications_enable') || 'Process bank notifications'}
+        hint={t('bank_notifications_enable_hint') || 'Turn purchase notifications into operations automatically'}
+        value={!!processingEnabled}
+        onToggle={handleToggleProcessing}
+        testID="bank-notifications-toggle"
+      />
       <NotificationTabBar
         colors={colors}
         index={tab}

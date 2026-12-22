@@ -23,7 +23,7 @@ import { useCategories } from '../contexts/CategoriesContext';
 import { setLastAccessedAccount } from '../services/LastAccount';
 import LabelInput from '../components/operations/LabelInput';
 import OperationFormFields from '../components/operations/OperationFormFields';
-import SplitOperationModal from '../components/operations/SplitOperationModal';
+import SplitOperationForm from '../components/operations/SplitOperationForm';
 import { getDistinctLabels } from '../services/OperationsDB';
 import * as Currency from '../services/currency';
 import { formatDate } from '../services/BalanceHistoryDB';
@@ -217,11 +217,35 @@ export default function OperationModal({
   // dismissed (ModalShell plays its own exit for that). Keyed on the hook rather
   // than on `panel`, which outlives it by the length of the exit animation — a
   // back press in that window belongs to the sheet, not to a panel already gone.
+  //
+  // The split form has a step of its own, its category grid: back leaves the
+  // grid first and the split after it. The panel's back arrow does the same.
+  const [splitPickingCategory, setSplitPickingCategory] = useState(false);
+  const handlePanelBack = useCallback(() => {
+    if (pickerState.type === 'split' && splitPickingCategory) {
+      setSplitPickingCategory(false);
+      return;
+    }
+    closePicker();
+  }, [pickerState.type, splitPickingCategory, closePicker]);
   const handleBackIntercept = useCallback(() => {
     if (!pickerState.visible) return false;
-    closePicker();
+    handlePanelBack();
     return true;
-  }, [pickerState.visible, closePicker]);
+  }, [pickerState.visible, handlePanelBack]);
+
+  const handleSplitPickingChange = useCallback((picking) => {
+    if (picking) Keyboard.dismiss();
+    setSplitPickingCategory(picking);
+  }, []);
+  // A new form per opening: the panel outlives its closing by the exit animation,
+  // and a split reopened within it would come back with the old amount.
+  const [splitKey, setSplitKey] = useState(0);
+  const openSplit = useCallback(() => {
+    setSplitKey((key) => key + 1);
+    setSplitPickingCategory(false);
+    openPicker('split', []);
+  }, [openPicker]);
 
   // A host can ask for the form to come up on its category picker — the "Change
   // category" button on the auto-added receipt does, because correcting the
@@ -250,9 +274,6 @@ export default function OperationModal({
     visible, openCategoryPicker, isNew, operation, isShadowOperation,
     values.type, filteredCategories, openPicker,
   ]);
-
-  // State for split modal
-  const [showSplitModal, setShowSplitModal] = useState(false);
 
   // Scroll ref for auto-scrolling to description field on keyboard focus
   const scrollViewRef = useRef(null);
@@ -299,15 +320,15 @@ export default function OperationModal({
     && !isForeignCurrencyOp && Currency.isPositiveAmount(splitBaseAmount);
 
   // Handle split confirmation
-  // The result goes back to the split sheet, which shows a refusal (e.g. a
+  // The result goes back to the split form, which shows a refusal (e.g. a
   // remainder that rounds to nothing) instead of staying open silently.
   const handleSplitConfirm = useCallback(async (splitAmount, categoryId) => {
     const result = await handleSplit(splitAmount, categoryId);
     if (result.success) {
-      setShowSplitModal(false);
+      closePicker();
     }
     return result;
-  }, [handleSplit]);
+  }, [handleSplit, closePicker]);
 
   // Memoize calculator amount change handler for performance
   const handleAmountChange = useCallback((text) => {
@@ -486,7 +507,7 @@ export default function OperationModal({
   const splitExtraActions = canSplit ? (
     <Pressable
       style={[styles.splitButtonContainer, { backgroundColor: colors.card }]}
-      onPress={() => setShowSplitModal(true)}
+      onPress={openSplit}
       testID="split-button"
     >
       <Icon name="call-split" size={18} color={colors.primary} />
@@ -503,9 +524,12 @@ export default function OperationModal({
 
   const isCategoryPanel = panel?.type === 'category';
   const isAccountPanel = panel?.type === 'account' || panel?.type === 'toAccount';
-  const panelTitle = isCategoryPanel
-    ? t('select_category')
-    : (panel?.type === 'toAccount' ? t('to_account') : t('select_account'));
+  const isSplitPanel = panel?.type === 'split';
+  const panelTitle = isSplitPanel && !splitPickingCategory
+    ? t('split_transaction')
+    : isCategoryPanel || isSplitPanel
+      ? t('select_category')
+      : (panel?.type === 'toAccount' ? t('to_account') : t('select_account'));
   // Categories are counted whole — the grid searches the entire tree, not the
   // folder level it happens to be showing.
   const panelOptionCount = panel ? panel.data.length : 0;
@@ -525,7 +549,7 @@ export default function OperationModal({
     >
       <View style={styles.panelHeader}>
         <Pressable
-          onPress={closePicker}
+          onPress={handlePanelBack}
           style={styles.panelBack}
           hitSlop={8}
           accessibilityRole="button"
@@ -580,6 +604,21 @@ export default function OperationModal({
             colors={colors}
             t={t}
             query={pickerQuery}
+          />
+        )}
+        {isSplitPanel && (
+          <SplitOperationForm
+            key={splitKey}
+            onConfirm={handleSplitConfirm}
+            originalAmount={splitBaseAmount ?? values.amount}
+            currency={sourceAccount?.currency}
+            language={language}
+            operationType={values.type}
+            categories={categories}
+            pickingCategory={splitPickingCategory}
+            onPickingCategoryChange={handleSplitPickingChange}
+            colors={colors}
+            t={t}
           />
         )}
       </ScrollView>
@@ -771,18 +810,6 @@ export default function OperationModal({
           {errors.general && <Text style={[styles.error, { color: colors.destructive }]}>{errors.general}</Text>}
         </Animated.View>
       </ModalShell>
-
-      {/* Split Operation Modal */}
-      <SplitOperationModal
-        visible={showSplitModal}
-        onClose={() => setShowSplitModal(false)}
-        onConfirm={handleSplitConfirm}
-        originalAmount={splitBaseAmount ?? values.amount}
-        operationType={values.type}
-        categories={categories}
-        colors={colors}
-        t={t}
-      />
 
       {/* Date Picker — anchor the bare YYYY-MM-DD date to local midnight; parsing
           it bare (UTC) pre-selects the previous day west of Greenwich, and

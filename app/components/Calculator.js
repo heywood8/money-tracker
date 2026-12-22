@@ -5,7 +5,9 @@ import PropTypes from 'prop-types';
 import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, SPACING } from '../styles/designTokens';
 import { AMOUNT_TEXT } from '../styles/componentStyles';
 import { hasOperation as checkHasOperation, evaluateExpression as evalExpr } from '../utils/calculatorUtils';
+import { groupAmountText } from '../utils/groupedAmount';
 import { getDecimalPlaces } from '../services/currency';
+import { useLocalization } from '../contexts/LocalizationContext';
 
 /**
  * Calculator button component - Memoized for performance
@@ -168,6 +170,7 @@ CalcButton.propTypes = {
  *   (display only: it never becomes the value)
  */
 export default function Calculator({ t = (key) => key, value = '', onValueChange = () => {}, colors, placeholder = '', onAdd = null, addDisabled = false, containerBackground = null, compact = false, currencyCode, currencyLabel = currencyCode, onCurrencyPress, flashError = false }) {
+  const { language } = useLocalization();
   const [expression, setExpression] = useState(value || '');
   const syncedFromPropRef = useRef(false);
 
@@ -325,7 +328,7 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
           </Text>
         ) : (
           <Text style={displayTextStyle} numberOfLines={1}>
-            {expression}
+            {groupAmountText(expression, language)}
           </Text>
         )}
         <View style={styles.displayButtonsContainer}>
