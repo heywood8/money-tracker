@@ -6,8 +6,7 @@ import * as Currency from '../../services/currency';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import PlanProgressBar, { PAIR_MAX_FONT_SCALE, pairColumnWidth } from './PlanProgressBar';
 import useAnchoredLongPress from '../../hooks/useAnchoredLongPress';
-import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
-import { ENVELOPE_RAIL_CHILD_ALPHA } from '../../styles/envelopePalette';
+import { FONT_SIZE, SPACING } from '../../styles/designTokens';
 
 const NOOP = () => {};
 
@@ -56,7 +55,6 @@ const PlanLineRow = memo(function PlanLineRow({
   showProgress = true,
   overflowIsPositive = false,
   indented = false,
-  envelopeColor = null,
   listLength,
   onMove = null,
   onPress = NOOP,
@@ -183,19 +181,6 @@ const PlanLineRow = memo(function PlanLineRow({
       accessibilityLabel={`${t('edit_allocation')}: ${name}, ${primaryText}, ${stateWords}`}
       testID={`${testIDPrefix}-${line.id}`}
     >
-      {/* The envelope's rail, continued down past its header through every one
-          of its children — one bracket down the side of the group rather than a
-          colour restated per row. This is also the only thing that says a row is
-          inside an envelope: the indent alone was a 24dp difference that read as
-          a typo next to a full-width sibling. Loose rows get no rail, so
-          "belongs to something" and "belongs to nothing" look different rather
-          than merely offset. */}
-      {indented && envelopeColor && (
-        <View
-          style={[styles.rail, { backgroundColor: `${envelopeColor}${ENVELOPE_RAIL_CHILD_ALPHA}` }]}
-          testID={`${testIDPrefix}-rail-${line.id}`}
-        />
-      )}
       <View style={[styles.lineInner, indented && styles.lineInnerIndented]}>
         <View style={styles.lineTop}>
           <Icon name={icon} size={20} color={colors.text} />
@@ -317,7 +302,6 @@ PlanLineRow.propTypes = {
   // Income rows: past the target is a win, not an overspend — see `overflowColor`.
   overflowIsPositive: PropTypes.bool,
   indented: PropTypes.bool,
-  envelopeColor: PropTypes.string,
   onMove: PropTypes.func,
   onPress: PropTypes.func,
   onLongPress: PropTypes.func,
@@ -360,9 +344,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.sm,
   },
   lineInnerIndented: {
-    // Clears the rail and then some — deep enough to read as a level of nesting
-    // at a glance, shallow enough that the child's own icon still lines up under
-    // the envelope's text rather than drifting into the middle of the row.
+    // Deep enough to read as a level of nesting at a glance, shallow enough that
+    // the child's own icon still lines up under the envelope's text rather than
+    // drifting into the middle of the row.
     paddingLeft: SPACING.md + SPACING.sm,
   },
   lineName: {
@@ -382,9 +366,6 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   lineRow: {
-    borderRadius: BORDER_RADIUS.md,
-    // Clips the rail to the row's rounded corners.
-    overflow: 'hidden',
     paddingVertical: 7,
   },
   lineTop: {
@@ -398,13 +379,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     marginTop: 6,
-  },
-  rail: {
-    borderRadius: BORDER_RADIUS.pill,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-    top: 0,
-    width: 2,
   },
 });

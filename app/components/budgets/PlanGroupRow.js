@@ -6,7 +6,7 @@ import * as Currency from '../../services/currency';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import PlanProgressBar, { PAIR_MAX_FONT_SCALE, pairColumnWidth } from './PlanProgressBar';
 import useAnchoredLongPress from '../../hooks/useAnchoredLongPress';
-import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
+import { FONT_SIZE, SPACING } from '../../styles/designTokens';
 
 const NOOP = () => {};
 
@@ -32,7 +32,7 @@ const FILL_ALPHA = '99'; // ~60%
  * section title: it carries the same figures, the same bar and the same rules,
  * because it IS a budget — the thing the person actually tracks when they say
  * "we spend 50k on the car". Its children sit beneath it, joined to it by the
- * rail that starts here and continues down their left edge.
+ * tinted background the host draws behind them all.
  *
  * And because the header IS the budget, it is also what the person usually
  * wants to read: a tap folds the children away, and the envelopes stay folded
@@ -115,10 +115,7 @@ const PlanGroupRow = memo(function PlanGroupRow({
   return (
     <Pressable
       ref={rowRef}
-      // The row's top margin is what separates one envelope from whatever is
-      // above it in the list; the lifted copy has nothing to separate from, and
-      // the margin would push it that far below the row it covers.
-      style={[styles.groupRow, lifted && styles.groupRowLifted]}
+      style={styles.groupRow}
       onPress={() => onToggle(group)}
       onLongPress={handleLongPress}
       accessibilityRole="button"
@@ -130,17 +127,10 @@ const PlanGroupRow = memo(function PlanGroupRow({
       accessibilityState={{ expanded: !collapsed }}
       testID={`${testIDPrefix}-${group.id}`}
     >
-      {/* The head of the rail that runs down this envelope's children. At full
-          strength here and dimmed on them: the header is the thing being
-          identified, the rows below it are its parts. */}
-      <View
-        style={[styles.rail, { backgroundColor: envelopeColor }]}
-        testID={`${testIDPrefix}-rail-${group.id}`}
-      />
       <View style={styles.groupInner}>
         <View style={styles.groupTop}>
           {/* The envelope's colour, on the one glyph that means "envelope". Two
-              places carry it and no more — this and the rail — so the palette
+              places carry it and no more — this and the tint — so the palette
               identifies without becoming decoration.
               It is also the disclosure state, open or shut. A separate chevron
               would have to go somewhere, and both places it could go are
@@ -292,16 +282,9 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   groupRow: {
-    // No hairline under the header any more: the rail down the left edge is what
-    // joins this row to its children now, and a rule plus an indent plus a rail
-    // would be three devices for one relationship.
-    borderRadius: BORDER_RADIUS.md,
-    marginTop: SPACING.sm,
-    overflow: 'hidden',
+    // No hairline under the header: the shared background already joins this row
+    // to its children.
     paddingVertical: 7,
-  },
-  groupRowLifted: {
-    marginTop: 0,
   },
   groupTop: {
     alignItems: 'center',
@@ -324,13 +307,5 @@ const styles = StyleSheet.create({
   noteText: {
     flex: 1,
     fontSize: FONT_SIZE.sm,
-  },
-  rail: {
-    borderRadius: BORDER_RADIUS.pill,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-    top: 0,
-    width: 2,
   },
 });

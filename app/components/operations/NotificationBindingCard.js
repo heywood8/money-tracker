@@ -176,7 +176,6 @@ const NotificationBindingCard = ({
   const frameStyle = {
     backgroundColor: colors.surface,
     borderColor: colors.border,
-    borderLeftColor: colors.primary,
     // Bounds, not a height. A frame pinned to the quick-add height clipped the
     // category chips whenever that form had not been measured yet (the deck
     // then fell back to its 260dp floor, shorter than this card's content).
@@ -456,7 +455,6 @@ const styles = StyleSheet.create({
     paddingTop: SPACING.md,
   },
   card: {
-    borderLeftWidth: 3,
     borderRadius: BORDER_RADIUS.md,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',

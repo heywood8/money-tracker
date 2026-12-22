@@ -84,7 +84,7 @@ export default function LogsPanel({ bottomInset = 0 }) {
         activeOpacity={0.7}
         style={[
           styles.logEntry,
-          { borderLeftColor: levelColor, borderBottomColor: colors.border, backgroundColor: rowBackground },
+          { borderBottomColor: colors.border, backgroundColor: rowBackground },
         ]}
       >
         <Text style={[styles.logTimestamp, { color: colors.mutedText }]}>
@@ -205,13 +205,11 @@ const styles = StyleSheet.create({
   flexList: FLEX_LIST,
   logEntry: {
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderLeftWidth: 3,
     flexDirection: 'row',
     // 6 sits between SPACING.xs and .sm on purpose: these are dense monospace
     // log rows, and either token reads wrong at this size.
     gap: 6,
     paddingHorizontal: HORIZONTAL_PADDING,
-    paddingLeft: HORIZONTAL_PADDING - 3,
     paddingVertical: 6,
   },
   logLevel: {

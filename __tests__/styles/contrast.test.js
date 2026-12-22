@@ -16,6 +16,7 @@ jest.unmock('../../app/contexts/ThemeColorsContext');
 
 import { paletteFor } from '../../app/contexts/ThemeColorsContext';
 import { ACCENT_IDS, accentPaperColors } from '../../app/styles/accentPresets';
+import { ENVELOPE_HUES, envelopeTint } from '../../app/styles/envelopePalette';
 import { selectionTint } from '../../app/utils/colorUtils';
 
 /** WCAG 2.1 minimum for normal-size text. */
@@ -101,6 +102,15 @@ describe('palette contrast (#1710)', () => {
         const fill = selectionTint(colors.primary, surface);
         if (name !== 'dark') continue;
         expect(luminance(parseHex(fill))).toBeGreaterThan(luminance(parseHex(surface)));
+      }
+    });
+
+    it('budget figures clear AA on every envelope tint', () => {
+      for (const hue of ENVELOPE_HUES) {
+        const tint = over(envelopeTint(hue), colors.surface);
+        for (const text of [colors.text, colors.mutedText, colors.overspend]) {
+          expect(contrast(text, tint)).toBeGreaterThanOrEqual(AA_NORMAL);
+        }
       }
     });
 

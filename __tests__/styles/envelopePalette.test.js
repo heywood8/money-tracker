@@ -1,4 +1,4 @@
-import { ENVELOPE_HUES, ENVELOPE_RAIL_CHILD_ALPHA, envelopeHue } from '../../app/styles/envelopePalette';
+import { ENVELOPE_HUES, ENVELOPE_TINT_ALPHA, envelopeHue } from '../../app/styles/envelopePalette';
 
 describe('envelopePalette', () => {
   describe('envelopeHue', () => {
@@ -24,12 +24,12 @@ describe('envelopePalette', () => {
 
   describe('Palette', () => {
     it('is all 6-digit hex, so an alpha channel can be appended', () => {
-      // The child rail is built as `${hue}${ENVELOPE_RAIL_CHILD_ALPHA}`, which
+      // The tint is built as `${hue}${ENVELOPE_TINT_ALPHA}`, which
       // only produces a valid colour if every hue is exactly six digits.
       for (const hue of ENVELOPE_HUES) {
         expect(hue).toMatch(/^#[0-9A-Fa-f]{6}$/);
       }
-      expect(ENVELOPE_RAIL_CHILD_ALPHA).toMatch(/^[0-9A-Fa-f]{2}$/);
+      expect(ENVELOPE_TINT_ALPHA).toMatch(/^[0-9A-Fa-f]{2}$/);
     });
 
     it('stays out of the red band, which belongs to the overspend colour', () => {

@@ -171,7 +171,6 @@ const NotificationBindingStack = memo(function NotificationBindingStack({
                     right: inset,
                     backgroundColor: colors.surface,
                     borderColor: colors.border,
-                    borderLeftColor: colors.primary,
                   },
                 ]}
                 pointerEvents="none"
@@ -249,7 +248,6 @@ const styles = StyleSheet.create({
     ...BADGE_TEXT,
   },
   peekCard: {
-    borderLeftWidth: 3,
     borderRadius: BORDER_RADIUS.md,
     borderWidth: StyleSheet.hairlineWidth,
     position: 'absolute',

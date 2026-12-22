@@ -1810,7 +1810,7 @@ const styles = StyleSheet.create({
     ...CARD_SURFACE,
     marginHorizontal: SPACING.lg,
     marginTop: SPACING.sm,
-    padding: SPACING.xl,
+    padding: SPACING.lg,
   },
   netWorthConvertToggle: {
     alignItems: 'center',
