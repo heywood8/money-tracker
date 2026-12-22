@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.333.7](https://github.com/heywood8/money-tracker/compare/penny-v0.333.6...penny-v0.333.7) (2026-12-22)
+
+
+### Bug Fixes
+
+* **a11y:** announce the chosen segment and the settings row hints ([#2003](https://github.com/heywood8/money-tracker/issues/2003)) ([afbf9cb](https://github.com/heywood8/money-tracker/commit/afbf9cb5e8c3bb0725308637535a89e210338ffe))
+* **ui:** group digits in amount fields and open the split inside the sheet ([#2005](https://github.com/heywood8/money-tracker/issues/2005)) ([f38d778](https://github.com/heywood8/money-tracker/commit/f38d778614b6bd4edd34e833aea2bd2dc9b03ba1))
+
 ## [0.333.6](https://github.com/heywood8/money-tracker/compare/penny-v0.333.5...penny-v0.333.6) (2026-12-22)
 
 
