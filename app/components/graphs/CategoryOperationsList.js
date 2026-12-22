@@ -360,7 +360,7 @@ const CategoryOperationsList = ({
           onPress={revealAll}
           accessibilityRole="button"
         >
-          <Text style={[styles.showAllText, { color: colors.primary }]}>
+          <Text style={[styles.showAllText, { color: colors.primaryStrong }]}>
             {t('show_all_operations').replace('{count}', String(operations.length))}
           </Text>
         </TouchableOpacity>

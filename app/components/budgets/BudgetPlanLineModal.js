@@ -753,7 +753,7 @@ export default function BudgetPlanLineModal({
                 accessibilityLabel={t('done')}
                 testID="plan-target-done"
               >
-                <Text style={[styles.panelDoneText, { color: colors.primary }]}>{t('done')}</Text>
+                <Text style={[styles.panelDoneText, { color: colors.primaryStrong }]}>{t('done')}</Text>
               </Pressable>
             )}
           </PanelHeader>
@@ -850,7 +850,7 @@ export default function BudgetPlanLineModal({
               accessibilityLabel={t('done')}
               testID="plan-sources-done"
             >
-              <Text style={[styles.panelDoneText, { color: colors.primary }]}>{t('done')}</Text>
+              <Text style={[styles.panelDoneText, { color: colors.primaryStrong }]}>{t('done')}</Text>
             </Pressable>
           </PanelHeader>
 

@@ -523,8 +523,8 @@ export default function OperationModal({
       onPress={openSplit}
       testID="split-button"
     >
-      <Icon name="call-split" size={18} color={colors.primary} />
-      <Text style={[styles.splitButtonText, { color: colors.primary }]}>
+      <Icon name="call-split" size={18} color={colors.primaryStrong} />
+      <Text style={[styles.splitButtonText, { color: colors.primaryStrong }]}>
         {t('split_transaction')}
       </Text>
     </Pressable>

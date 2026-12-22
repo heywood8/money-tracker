@@ -102,7 +102,7 @@ const ERROR_FALLBACKS = {
  * @returns {string}
  */
 const fieldColor = (field, colors) => {
-  if (field === 'amount') return colors.primary;
+  if (field === 'amount') return colors.primaryStrong;
   if (field === 'trigger') return colors.income;
   return colors.transfer;
 };

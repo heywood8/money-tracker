@@ -76,7 +76,7 @@ const DescriptionSuggestionRow = ({ chips, colors, t = (key) => key, onApply, on
                 accessibilityRole="button"
                 accessibilityLabel={`${t('label')}: ${displayLabel(chip)}`}
               >
-                <Text style={[styles.chipText, { color: colors.primary }]} numberOfLines={1}>{displayLabel(chip)}</Text>
+                <Text style={[styles.chipText, { color: colors.primaryStrong }]} numberOfLines={1}>{displayLabel(chip)}</Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
@@ -123,7 +123,7 @@ DescriptionSuggestionRow.propTypes = {
   chips: PropTypes.arrayOf(PropTypes.string).isRequired,
   colors: PropTypes.shape({
     border: PropTypes.string.isRequired,
-    primary: PropTypes.string.isRequired,
+    primaryStrong: PropTypes.string,
     mutedText: PropTypes.string.isRequired,
     surface: PropTypes.string.isRequired,
   }).isRequired,

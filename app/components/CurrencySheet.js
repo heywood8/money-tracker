@@ -111,7 +111,7 @@ const CurrencySheet = memo(({
                     >
                       {meta?.symbol && meta.symbol !== code ? (
                         <Text
-                          style={[styles.symbol, { color: selected ? colors.primary : colors.text }]}
+                          style={[styles.symbol, { color: selected ? colors.primaryStrong : colors.text }]}
                           numberOfLines={1}
                         >
                           {meta.symbol}
@@ -120,12 +120,12 @@ const CurrencySheet = memo(({
                         <Icon
                           name="currency-sign"
                           size={18}
-                          color={selected ? colors.primary : colors.mutedText}
+                          color={selected ? colors.primaryStrong : colors.mutedText}
                         />
                       )}
                     </View>
                     <View style={styles.rowText}>
-                      <Text style={[styles.code, { color: selected ? colors.primary : colors.text }]}>
+                      <Text style={[styles.code, { color: selected ? colors.primaryStrong : colors.text }]}>
                         {code}
                       </Text>
                       {!!meta?.name && (
@@ -134,7 +134,7 @@ const CurrencySheet = memo(({
                         </Text>
                       )}
                     </View>
-                    {selected && <Icon name="check" size={20} color={colors.primary} />}
+                    {selected && <Icon name="check" size={20} color={colors.primaryStrong} />}
                   </Pressable>
                 );
               })}

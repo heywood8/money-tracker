@@ -385,7 +385,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
             accessibilityLabel={t('cancel') || 'Cancel'}
             hitSlop={HIT_SLOP}
           >
-            <Text style={[styles.pillButtonText, { color: colors.primary }]}>{t('cancel') || 'Cancel'}</Text>
+            <Text style={[styles.pillButtonText, { color: colors.primaryStrong }]}>{t('cancel') || 'Cancel'}</Text>
           </TouchableOpacity>
           <TouchableOpacity
             onPress={() => { setPendingDelete(null); onConfirm(); }}
@@ -436,7 +436,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
   );
 
   // A chip that unfolds an editor under its row: a card, or the ATM account.
-  const renderChip = ({ key, label, open, onPress, testID, tone = colors.primary, a11yLabel }) => (
+  const renderChip = ({ key, label, open, onPress, testID, tone = colors.primaryStrong, a11yLabel }) => (
     <TouchableOpacity
       key={key}
       onPress={onPress}
@@ -597,7 +597,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
           accessibilityRole="button"
           accessibilityLabel={t('cancel') || 'Cancel'}
         >
-          <Text style={[styles.pillButtonText, { color: colors.primary }]}>{t('cancel') || 'Cancel'}</Text>
+          <Text style={[styles.pillButtonText, { color: colors.primaryStrong }]}>{t('cancel') || 'Cancel'}</Text>
         </TouchableOpacity>
         <TouchableOpacity
           onPress={handleAddCard}
@@ -666,7 +666,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
               ]}
             >
               <Text
-                style={[styles.categoryPillText, { color: rule.skipCategory ? colors.mutedText : colors.primary }]}
+                style={[styles.categoryPillText, { color: rule.skipCategory ? colors.mutedText : colors.primaryStrong }]}
                 numberOfLines={1}
               >
                 {category}
@@ -846,8 +846,8 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
                 accessibilityLabel={t('notification_bindings_add_card') || 'Add card'}
                 hitSlop={HIT_SLOP}
               >
-                <Ionicons name="add" size={16} color={colors.primary} />
-                <Text style={[styles.addButtonText, { color: colors.primary }]}>
+                <Ionicons name="add" size={16} color={colors.primaryStrong} />
+                <Text style={[styles.addButtonText, { color: colors.primaryStrong }]}>
                   {t('notification_bindings_add_card') || 'Add card'}
                 </Text>
               </TouchableOpacity>

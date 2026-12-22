@@ -24,6 +24,7 @@ const press = async (element) => {
 
 const colors = {
   background: '#ffffff', text: '#000', mutedText: '#888', border: '#ddd', primary: '#6200ee',
+  primaryStrong: '#3700b3',
 };
 
 const setup = async (props = {}) => render(
@@ -249,15 +250,15 @@ describe('PeriodHeader', () => {
       const code = StyleSheet.flatten(
         within(getByTestId('scope-currency-chip')).getByText('USD').props.style,
       );
-      expect(code.color).toBe(colors.primary);
-      expect(getByTestId('scope-currency-chevron').props.color).toBe(colors.primary);
+      expect(code.color).toBe(colors.primaryStrong);
+      expect(getByTestId('scope-currency-chevron').props.color).toBe(colors.primaryStrong);
     });
 
     it('takes the period name and its chevron into the accent while the picker is open', async () => {
       const { getByTestId } = await setup({ titleActive: true });
 
-      expect(StyleSheet.flatten(getByTestId('scope-label').props.style).color).toBe(colors.primary);
-      expect(getByTestId('scope-title-chevron').props.color).toBe(colors.primary);
+      expect(StyleSheet.flatten(getByTestId('scope-label').props.style).color).toBe(colors.primaryStrong);
+      expect(getByTestId('scope-title-chevron').props.color).toBe(colors.primaryStrong);
     });
 
     // A hairline, not a middot: it says "two facets of one scope", where a dot

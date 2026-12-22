@@ -331,8 +331,8 @@ export function NotificationFeedRow({
                   accessibilityRole="button"
                   accessibilityLabel={t('bank_notifications_readd') || 'Re-add operation'}
                 >
-                  <Ionicons name="add" size={16} color={colors.primary} />
-                  <Text style={[styles.actionText, { color: colors.primary }]}>
+                  <Ionicons name="add" size={16} color={colors.primaryStrong} />
+                  <Text style={[styles.actionText, { color: colors.primaryStrong }]}>
                     {t('bank_notifications_readd') || 'Re-add operation'}
                   </Text>
                 </TouchableOpacity>
@@ -351,8 +351,8 @@ export function NotificationFeedRow({
                 accessibilityLabel={t('notification_template_create') || 'Create parse template'}
                 testID="notification-create-template"
               >
-                <Ionicons name="create-outline" size={16} color={colors.primary} />
-                <Text style={[styles.actionText, { color: colors.primary }]}>
+                <Ionicons name="create-outline" size={16} color={colors.primaryStrong} />
+                <Text style={[styles.actionText, { color: colors.primaryStrong }]}>
                   {t('notification_template_create') || 'Create parse template'}
                 </Text>
               </TouchableOpacity>

@@ -30,7 +30,7 @@ import * as haptics from '../services/haptics';
  * `colors.mutedText` under a 14dp one — a qualifier on the period, not a
  * second subject. Neither carries a border, a fill or a ripple; the only thing
  * that changes when a sheet opens is that the half that opened it — text and
- * chevron both — goes to `colors.primary`.
+ * chevron both — goes to `colors.primaryStrong`.
  *
  * Width is the constraint the row is designed against, not one it is checked
  * for afterwards: 360dp at a 1.3× font scale with a long month name and the
@@ -173,8 +173,8 @@ const PeriodHeader = memo(({
     ? symbol
     : '';
 
-  const titleColor = titleActive ? colors.primary : colors.text;
-  const currencyColor = currencyActive ? colors.primary : colors.mutedText;
+  const titleColor = titleActive ? colors.primaryStrong : colors.text;
+  const currencyColor = currencyActive ? colors.primaryStrong : colors.mutedText;
 
   const fadeSteps = useMemo(() => buildFadeSteps(colors.background), [colors.background]);
 
