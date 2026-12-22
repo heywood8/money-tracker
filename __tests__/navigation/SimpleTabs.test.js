@@ -99,9 +99,12 @@ jest.mock('../../app/screens/GraphsScreen', () => {
 jest.mock('../../app/screens/BudgetScreen', () => {
   const React = require('react');
   const { View, Text } = require('react-native');
+  // Places the bar's fade itself, as every screen with an add button does.
+  const TabBarFade = require('../../app/components/TabBarFade').default;
   return function BudgetScreen() {
     return React.createElement(View, { testID: 'budget-screen' },
-      React.createElement(Text, {}, 'Budget Screen'));
+      React.createElement(Text, {}, 'Budget Screen'),
+      React.createElement(TabBarFade));
   };
 });
 
@@ -554,7 +557,19 @@ describe('SimpleTabs Component Rendering', () => {
     it('lets touches pass through the gradient above the bar', async () => {
       const { getByTestId } = await render(<SimpleTabs />);
 
-      expect(getByTestId('tab-gradient').props.pointerEvents).toBe('none');
+      expect(getByTestId('tab-gradient-Operations').props.pointerEvents).toBe('none');
+    });
+
+    // Regression: one fade over all pages dimmed the add button and the undo bar.
+    it('draws one fade per page, inside the screen when the screen places it', async () => {
+      const { getByTestId, getAllByTestId } = await render(<SimpleTabs />);
+      await waitFor(() => expect(getByTestId('budget-screen')).toBeTruthy());
+
+      ['Operations', 'Graphs', 'Budget', 'Settings'].forEach((key) => {
+        expect(getAllByTestId(`tab-gradient-${key}`)).toHaveLength(1);
+      });
+      expect(within(getByTestId('budget-screen')).getByTestId('tab-gradient-Budget')).toBeTruthy();
+      expect(within(getByTestId('operations-screen')).queryByTestId('tab-gradient-Operations')).toBeNull();
     });
 
     const layoutBar = (getByTestId, height) => act(() => {
@@ -565,7 +580,7 @@ describe('SimpleTabs Component Rendering', () => {
     // The fade is an SVG ramp of fixed height at the top of the overlay plus a
     // solid View from `solidTop` down to the overlay's bottom.
     const readFade = (getByTestId) => {
-      const overlay = getByTestId('tab-gradient');
+      const overlay = getByTestId('tab-gradient-Operations');
       const stops = within(overlay).getAllByTestId('svg-stop').map((stop) => ({
         offset: stop.props.offset,
         opacity: stop.props.stopOpacity,
@@ -620,7 +635,7 @@ describe('SimpleTabs Component Rendering', () => {
     it('draws the fade as one gradient, with no stacked bands to leave seams', async () => {
       const { getByTestId } = await render(<SimpleTabs />);
 
-      const overlay = getByTestId('tab-gradient');
+      const overlay = getByTestId('tab-gradient-Operations');
 
       expect(within(overlay).getAllByTestId('svg-linear-gradient')).toHaveLength(1);
       expect(within(overlay).getAllByTestId('svg-rect')).toHaveLength(1);
@@ -686,7 +701,7 @@ describe('SimpleTabs Component Rendering', () => {
         const { getByTestId } = await render(<SimpleTabs />);
         await layoutBar(getByTestId, 96);
 
-        const overlay = getByTestId('tab-gradient');
+        const overlay = getByTestId('tab-gradient-Operations');
         const fade = readFade(getByTestId);
 
         expect(StyleSheet.flatten(overlay.props.style).bottom).toBe(0);
@@ -712,10 +727,10 @@ describe('SimpleTabs Component Rendering', () => {
         expect(typeof measured.svgHeight).toBe('number');
         // A fixed viewBox stretched to the width, so no shape is sized in
         // percent of the view.
-        const svg = within(getByTestId('tab-gradient')).getByTestId('svg');
+        const svg = within(getByTestId('tab-gradient-Operations')).getByTestId('svg');
         expect(svg.props.viewBox).toBe(`0 0 1 ${measured.svgHeight}`);
         expect(svg.props.preserveAspectRatio).toBe('none');
-        const rect = within(getByTestId('tab-gradient')).getByTestId('svg-rect');
+        const rect = within(getByTestId('tab-gradient-Operations')).getByTestId('svg-rect');
         expect(rect.props.height).toBe(measured.svgHeight);
         expect(rect.props.width).toBe('1');
       });
@@ -2549,13 +2564,13 @@ describe('SimpleTabs tab bar under a full-screen form', () => {
     await openGraphsForm(utils);
 
     expect(utils.queryByTestId('tab-bar-wrapper')).toBeNull();
-    expect(utils.queryByTestId('tab-gradient')).toBeNull();
+    expect(utils.queryByTestId('tab-gradient-Graphs')).toBeNull();
     expect(Gesture.Pan().enabled).toHaveBeenLastCalledWith(false);
 
     await act(async () => { fireEvent.press(utils.getByTestId('mock-graphs-form-toggle')); });
 
     expect(utils.getByTestId('tab-bar-wrapper')).toBeTruthy();
-    expect(utils.getByTestId('tab-gradient')).toBeTruthy();
+    expect(utils.getByTestId('tab-gradient-Graphs')).toBeTruthy();
     expect(Gesture.Pan().enabled).toHaveBeenLastCalledWith(true);
   });
 

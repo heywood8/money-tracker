@@ -7,6 +7,7 @@ import { View, StyleSheet, Keyboard, FlatList, TouchableOpacity, Pressable, Anim
 import { makeModalStyles, modalSharedStyles } from '../styles/modalStyles';
 import { Text, TextInput as PaperTextInput, Button, Portal, Modal, TouchableRipple } from 'react-native-paper';
 import AddFAB from '../components/AddFAB';
+import TabBarFade from '../components/TabBarFade';
 import AmountInput from '../components/AmountInput';
 import AccountGridSelector from '../components/AccountGridSelector';
 import LoadingView from '../components/LoadingView';
@@ -1138,6 +1139,8 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
         ListFooterComponent={listFooter}
         ListEmptyComponent={listEmpty}
       />
+
+      <TabBarFade />
 
       {/* Goes with the tab bar while the form is open: the form covers it, but
           TalkBack would still reach an add button behind the form. */}

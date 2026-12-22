@@ -5,8 +5,11 @@ import { createContext, useContext, useEffect } from 'react';
  * open, the way Telegram drops its tab bar on a nested screen: the form's own
  * Cancel / Save then sit at the bottom edge instead of on top of the bar.
  *
- * Two contexts, both provided by SimpleTabs:
- *   - the control, `requestHide(tabKey)`, which returns its own release;
+ * Three contexts, all provided by SimpleTabs:
+ *   - the control, `requestHide(tabKey)` and `claimFade(tabKey)`, each of which
+ *     returns its own release;
+ *   - the state, the bar's measured height and the open requests per tab, read
+ *     by the fade behind the bar (see TabBarFade);
  *   - the slot, the key of the tab page a component is rendered in, so a screen
  *     that is reused in more than one place (Accounts is both a tab and a
  *     Settings sub-panel) asks for the right tab without being told.
@@ -15,13 +18,15 @@ import { createContext, useContext, useEffect } from 'react';
  * one on screen. A deep link that switches tabs under an open form brings the
  * bar back there, and it goes away again when the user returns to the form.
  *
- * Outside the navigator (an isolated render in a test) both are null and the
- * hook does nothing.
+ * Outside the navigator (an isolated render in a test) the control and the slot
+ * are null and the hook does nothing.
  */
-const TabBarControlContext = createContext(null);
-const TabSlotContext = createContext(null);
+export const TabBarControlContext = createContext(null);
+export const TabBarStateContext = createContext({ barHeight: 0, hideRequests: {}, fadeClaims: {} });
+export const TabSlotContext = createContext(null);
 
 export const TabBarControlProvider = TabBarControlContext.Provider;
+export const TabBarStateProvider = TabBarStateContext.Provider;
 export const TabSlotProvider = TabSlotContext.Provider;
 
 /**

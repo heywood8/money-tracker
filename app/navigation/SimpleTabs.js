@@ -17,7 +17,7 @@ import Animated, {
   Easing,
   runOnJS,
 } from 'react-native-reanimated';
-import { Svg, Circle, Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import { Svg, Circle } from 'react-native-svg';
 import { SPRING_SETTLE, clampWithRubberband } from '../utils/motion';
 
 // One physics for a tab change, whichever way it was asked for.
@@ -52,8 +52,9 @@ import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
 import { useSetActiveTab } from '../contexts/TabFocusContext';
 import { useUpdateDownload } from '../contexts/UpdateDownloadContext';
 import { SwipeNavigationGestureProvider } from '../contexts/SwipeNavigationContext';
-import { TabBarControlProvider, TabSlotProvider } from '../contexts/TabBarContext';
+import { TabBarControlProvider, TabBarStateProvider, TabSlotProvider } from '../contexts/TabBarContext';
 import Header from '../components/Header';
+import { TabPageFade } from '../components/TabBarFade';
 import UpdateReadyButton from '../components/UpdateReadyButton';
 import SettingsScreen from '../screens/SettingsScreen';
 import { appEvents, EVENTS } from '../services/eventEmitter';
@@ -244,107 +245,27 @@ TabButton.propTypes = {
   updateProgress: PropTypes.number,
 };
 
-// Fade geometry. The fade tints toward the theme background (not black), so
-// it dissolves the scrolling content into the surface behind the floating bar
-// the same way in both themes — a black fade looked like a dark smudge on the
-// light theme.
-//
-// The fade is anchored to the bar's top edge, not to the bottom of the screen:
-// it ramps over FADE_ABOVE_BAR dp ending at the bar's top, then closes to fully
-// opaque FADE_SOLID_BELOW_BAR_TOP dp lower and stays so down to the screen's
-// edge, so nothing reads through beside or below the pill.
-//
-// The ramp is ONE SVG linear gradient. It used to be a stack of solid Views,
-// one per step; Android lays each out on whole pixels, so at some densities two
-// steps left a one-pixel row between them uncovered and the content showed
-// through it at full brightness: a thin light line across the list just above
-// the bar. The steps were also visible as stripes on bright text.
-//
-// Below the ramp, the opaque part is a plain View pinned to the overlay's
-// bottom, not more SVG. react-native-svg on Android caches each shape's path
-// and recomputes it only when the shape's own props change, not when the Svg
-// view is resized. A gradient sized from the bar height therefore kept the
-// size of its first frame, drawn with the fallback bar height before the
-// bar reports its real one: it stopped a gesture-inset short of the screen's
-// edge and the list showed through below the bar. A numeric height that
-// changed with the bar cleared that cache, but its float height in pixels
-// still came out a pixel or two short of the overlay's pixel-snapped bottom.
-// So the SVG here never changes size with the bar (constant height, a viewBox
-// stretched to the width), and the View, which Android lays out to the
-// overlay's own edges, carries the fade to the bottom pixel.
-const FADE_ABOVE_BAR = 64;
-const FADE_SOLID_BELOW_BAR_TOP = 24;
-const FADE_BAR_TOP_OPACITY = 0.92;
-// Stops sampled along the smoothstep ramp; SVG interpolates linearly between
-// them, which is smooth enough at this size.
-const FADE_RAMP_STOPS = 8;
-// Where the fade is fully opaque, from its top, and where the solid View
-// starts. The SVG runs FADE_OVERLAP dp past it, opaque, so the two overlap
-// and no pixel row between them can be left uncovered by rounding.
-const FADE_SOLID_FROM = FADE_ABOVE_BAR + FADE_SOLID_BELOW_BAR_TOP;
-const FADE_OVERLAP = 8;
-const FADE_SVG_HEIGHT = FADE_SOLID_FROM + FADE_OVERLAP;
-// Used for the first frame, before the bar wrapper reports its height: the bar
-// (~62 dp) plus its 12 dp margin, without a gesture inset.
-const FALLBACK_BAR_HEIGHT = 74;
+const NO_REQUESTS = {};
 
-const smoothstep = (t) => t * t * (3 - 2 * t);
-
-// Gradient stops of the SVG part (offset 0..1 down its fixed height, opacity of
-// the theme background): the smoothstep ramp to the bar's top, then up to fully
-// opaque at FADE_SOLID_FROM, and opaque to the end of the overlap.
-const FADE_STOPS = [
-  ...Array.from({ length: FADE_RAMP_STOPS + 1 }, (_, i) => {
-    const t = i / FADE_RAMP_STOPS;
-    return { offset: (t * FADE_ABOVE_BAR) / FADE_SVG_HEIGHT, opacity: smoothstep(t) * FADE_BAR_TOP_OPACITY };
-  }),
-  { offset: FADE_SOLID_FROM / FADE_SVG_HEIGHT, opacity: 1 },
-  { offset: 1, opacity: 1 },
-];
-
-// The fade's total height for the measured height of the bar wrapper
-// (bar + margin + safe-area inset): the ramp above the bar plus the bar itself.
-const buildFade = (barHeight) => ({
-  height: FADE_ABOVE_BAR + (barHeight > 0 ? barHeight : FALLBACK_BAR_HEIGHT),
-});
-
-const FADE_GRADIENT_ID = 'tabBarFade';
-
-// Fade behind and above the tab bar. Purely visual: it must not swallow touches,
-// because it extends well above the bar and would make elements anchored just
-// above the bar (undo bar, FABs) untappable. Touch blocking around the pill
-// lives on floatingBarWrapper instead. `fade` is memoized by the parent on the
-// bar height so the memo() stays stable across unrelated re-renders.
-const TabGradient = memo(({ color, fade }) => (
-  <View style={[styles.tabGradientOverlay, { height: fade.height }]} pointerEvents="none" testID="tab-gradient">
-    <View style={[styles.tabGradientSolid, { backgroundColor: color }]} testID="tab-gradient-solid" />
-    {/* viewBox in fixed units, stretched to the view: the shape's cached path
-        never depends on the view's size, so a width change redraws it right. */}
-    <Svg
-      width="100%"
-      height={FADE_SVG_HEIGHT}
-      viewBox={`0 0 1 ${FADE_SVG_HEIGHT}`}
-      preserveAspectRatio="none"
-    >
-      <Defs>
-        <LinearGradient id={FADE_GRADIENT_ID} x1="0" y1="0" x2="0" y2="1">
-          {FADE_STOPS.map((stop, i) => (
-            <Stop key={i} offset={stop.offset} stopColor={color} stopOpacity={stop.opacity} />
-          ))}
-        </LinearGradient>
-      </Defs>
-      <Rect x="0" y="0" width="1" height={FADE_SVG_HEIGHT} fill={`url(#${FADE_GRADIENT_ID})`} />
-    </Svg>
-  </View>
-));
-
-TabGradient.displayName = 'TabGradient';
-
-TabGradient.propTypes = {
-  color: PropTypes.string.isRequired,
-  fade: PropTypes.shape({
-    height: PropTypes.number.isRequired,
-  }).isRequired,
+// Requests per tab, counted, so two forms on one tab cannot release each
+// other's request. `request(tabKey)` returns its own release.
+const useTabRequests = () => {
+  const [requests, setRequests] = React.useState(NO_REQUESTS);
+  const request = useCallback((tabKey) => {
+    setRequests((prev) => ({ ...prev, [tabKey]: (prev[tabKey] || 0) + 1 }));
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      setRequests((prev) => {
+        const next = { ...prev };
+        if ((prev[tabKey] || 0) > 1) next[tabKey] = prev[tabKey] - 1;
+        else delete next[tabKey];
+        return next;
+      });
+    };
+  }, []);
+  return [requests, request];
 };
 
 export default function SimpleTabs() {
@@ -354,24 +275,14 @@ export default function SimpleTabs() {
   const { isDownloading, downloadProgress, downloadPhase } = useUpdateDownload();
   const [active, setActive] = React.useState('Operations');
   const [subPanelActive, setSubPanelActive] = React.useState(false);
-  // Open hide requests per tab, from full-screen forms (see TabBarContext).
-  // Counted, so two forms on one tab cannot release each other's request.
-  const [tabBarHideRequests, setTabBarHideRequests] = React.useState({});
-  const requestTabBarHide = useCallback((tabKey) => {
-    setTabBarHideRequests((prev) => ({ ...prev, [tabKey]: (prev[tabKey] || 0) + 1 }));
-    let released = false;
-    return () => {
-      if (released) return;
-      released = true;
-      setTabBarHideRequests((prev) => {
-        const next = { ...prev };
-        if ((prev[tabKey] || 0) > 1) next[tabKey] = prev[tabKey] - 1;
-        else delete next[tabKey];
-        return next;
-      });
-    };
-  }, []);
-  const tabBarControl = useMemo(() => ({ requestHide: requestTabBarHide }), [requestTabBarHide]);
+  // Open hide requests per tab, from full-screen forms, and the tabs whose
+  // screen places the bar's fade itself (see TabBarContext).
+  const [tabBarHideRequests, requestTabBarHide] = useTabRequests();
+  const [fadeClaims, claimFade] = useTabRequests();
+  const tabBarControl = useMemo(
+    () => ({ requestHide: requestTabBarHide, claimFade }),
+    [requestTabBarHide, claimFade],
+  );
   // The width of one page of the strip: the viewport the screens slide through.
   // It is measured from that viewport, never read once at module load. The
   // bundle also loads headless (a widget update, the bank-notification task),
@@ -389,6 +300,10 @@ export default function SimpleTabs() {
   const handleTabBarWrapperLayout = useCallback((e) => {
     setTabBarHeight(e.nativeEvent.layout.height);
   }, []);
+  const tabBarState = useMemo(
+    () => ({ barHeight: tabBarHeight, hideRequests: tabBarHideRequests, fadeClaims }),
+    [tabBarHeight, tabBarHideRequests, fadeClaims],
+  );
   // A full-screen form on the tab on screen has the bar (and everything docked
   // to it) out of the way. Without the bar there is no way to another tab but
   // closing the form, so swiping between tabs is off as well, as it is over a
@@ -1136,6 +1051,7 @@ export default function SimpleTabs() {
           <Animated.View key={item.key} style={[styles.screen, { width: pageWidth }, positionStyles[i]]}>
             <TabSlotProvider value={item.key}>
               {item.el}
+              <TabPageFade />
             </TabSlotProvider>
           </Animated.View>
         ))}
@@ -1146,9 +1062,6 @@ export default function SimpleTabs() {
     screenAdjustedStyle3, screenAdjustedStyle4]);
 
   const displayedTab = active;
-
-  // Recomputed only when the bar's height changes, not on every tab switch.
-  const fade = useMemo(() => buildFade(tabBarHeight), [tabBarHeight]);
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]} edges={['top', 'left', 'right']}>
@@ -1166,7 +1079,9 @@ export default function SimpleTabs() {
                 swipes via blocksExternalGesture. */}
             <SwipeNavigationGestureProvider value={panGesture}>
               <TabBarControlProvider value={tabBarControl}>
-                {renderScreens()}
+                <TabBarStateProvider value={tabBarState}>
+                  {renderScreens()}
+                </TabBarStateProvider>
               </TabBarControlProvider>
             </SwipeNavigationGestureProvider>
           </Animated.View>
@@ -1176,9 +1091,6 @@ export default function SimpleTabs() {
           sits where the bar was, and the fade would dim it. */}
       {!tabBarHidden && (
         <>
-          {/* Visual gradient only — rendered before floatingBarWrapper so the tab
-              buttons stay on top */}
-          <TabGradient color={colors.background} fade={fade} />
           {/* Floating bar overlays content so screen shows through behind it.
               The wrapper is exactly as tall as the bar plus its bottom margin and
               safe-area inset, and it uses the default pointerEvents so the empty
@@ -1276,7 +1188,7 @@ const styles = StyleSheet.create({
   },
   floatingBarWrapper: {
     bottom: 0,
-    // Carries the same elevation the gradient overlay uses, so the empty space
+    // Carries the same elevation the pages' fade uses, so the empty space
     // beside the pill keeps absorbing taps even above an elevated subpanel
     // (e.g. the Settings sub-screens). No backgroundColor, so this only affects
     // z-ordering on Android and casts no shadow.
@@ -1306,28 +1218,6 @@ const styles = StyleSheet.create({
     gap: 3,
     justifyContent: 'center',
     paddingVertical: 8,
-  },
-  tabGradientOverlay: {
-    bottom: 0,
-    // Match the elevation of the floating bar and the Settings subpanel overlay
-    // so the gradient fade renders above an elevated subpanel (e.g. the Settings
-    // sub-screens) the same way it does over the operations list. With equal
-    // elevation, draw order falls back to document order: screen content <
-    // gradient < floating bar. The overlay has no backgroundColor, so this does
-    // not cast a shadow on Android — it only affects z-ordering.
-    elevation: 8,
-    left: 0,
-    position: 'absolute',
-    right: 0,
-  },
-  // The opaque part of the fade, from where the SVG ramp is already opaque
-  // down to the overlay's (and the screen's) bottom edge. See FADE_SOLID_FROM.
-  tabGradientSolid: {
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
-    right: 0,
-    top: FADE_SOLID_FROM,
   },
   tabLabel: {
     fontSize: 11,
