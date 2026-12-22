@@ -1809,10 +1809,8 @@ describe('AccountsScreen', () => {
       expect(reorderAccounts).toHaveBeenCalledWith(reordered);
     });
 
-    // The last row now scrolls up level with the FAB, which covers its drag
-    // handle. Dragging has to work from the row body or that account can never
-    // be reordered.
-    it('starts a reorder from a long press on the row body, not just the handle', async () => {
+    // The row has no drag handle: a long press on it is the only way to reorder.
+    it('starts a reorder from a long press on the row', async () => {
       await renderScreen();
 
       const props = mockDraggableProps[mockDraggableProps.length - 1];
@@ -1823,6 +1821,56 @@ describe('AccountsScreen', () => {
       fireEvent(row.getByTestId('account-row-second'), 'longPress');
 
       expect(drag).toHaveBeenCalled();
+    });
+
+    // A drag is out of reach with TalkBack, and there is no handle to find.
+    it('offers the reorder as screen-reader actions, only in the directions there are', async () => {
+      const { useAccountsActions } = require('../../app/contexts/AccountsActionsContext');
+      const reorderAccounts = jest.fn();
+      useAccountsActions.mockReturnValue(createAccountsActionsMock({ reorderAccounts }));
+      await renderScreen();
+      const props = mockDraggableProps[mockDraggableProps.length - 1];
+
+      const last = await render(props.renderItem({ item: mockAccounts[1], drag: jest.fn(), isActive: false }));
+      const row = last.getByTestId('account-row-second');
+      expect(row.props.accessibilityActions.map((a) => a.name)).toEqual(['moveUp']);
+
+      await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'moveUp' } });
+      expect(reorderAccounts).toHaveBeenCalledWith([mockAccounts[1], mockAccounts[0]]);
+
+      // Nowhere further down: a stale action writes nothing.
+      await fireEvent(row, 'accessibilityAction', { nativeEvent: { actionName: 'moveDown' } });
+      expect(reorderAccounts).toHaveBeenCalledTimes(1);
+    });
+
+    const renderRow = async (currency) => {
+      await renderScreen();
+      const props = mockDraggableProps[mockDraggableProps.length - 1];
+      const item = { ...mockAccounts[1], currency };
+      return render(props.renderItem({ item, drag: jest.fn(), isActive: false }));
+    };
+
+    it.each([['USD'], ['AMD']])('leaves the code of %s to the symbol on the balance', async (currency) => {
+      const row = await renderRow(currency);
+      expect(row.getByText('Second')).toBeTruthy();
+      expect(row.queryByText(currency)).toBeNull();
+    });
+
+    // ¥ and kr each stand for two currencies.
+    it.each([['JPY'], ['CNY'], ['SEK'], ['NOK']])('spells out %s, whose symbol is shared', async (currency) => {
+      const row = await renderRow(currency);
+      expect(row.getByText(currency)).toBeTruthy();
+    });
+
+    it('spells the code out while balances are hidden, symbol and all', async () => {
+      const { useDisplaySettings } = require('../../app/contexts/DisplaySettingsContext');
+      useDisplaySettings.mockReturnValue({ hideBalances: true });
+      try {
+        const row = await renderRow('USD');
+        expect(row.getByText('USD')).toBeTruthy();
+      } finally {
+        useDisplaySettings.mockReturnValue({ hideBalances: false });
+      }
     });
   });
 

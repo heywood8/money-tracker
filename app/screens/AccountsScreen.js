@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeConfig } from '../contexts/ThemeConfigContext';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
-import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING, TOP_CONTENT_SPACING, Z_INDEX, scrollClearanceWithFab } from '../styles/designTokens';
+import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, HORIZONTAL_PADDING, SPACING, TOP_CONTENT_SPACING, Z_INDEX, scrollClearanceWithFab } from '../styles/designTokens';
 import { useAccountsData } from '../contexts/AccountsDataContext';
 import { useAccountsActions } from '../contexts/AccountsActionsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
@@ -75,6 +75,17 @@ const ROUNDING_MODE_OPTIONS = [
 // Static currency list is a module-level JSON import that never changes, so its
 // Object.entries() can be computed once and shared as a stable FlatList `data`.
 const CURRENCY_ENTRIES = Object.entries(currencies);
+
+// Whether a symbol alone names the currency: ¥ is both yen and yuan, kr both
+// krona and krone. The balance carries the symbol, so an account row spells the
+// code out only where the symbol leaves a question.
+const SHARED_SYMBOL_CODES = new Set(
+  CURRENCY_ENTRIES
+    .filter(([code, { symbol }]) => CURRENCY_ENTRIES.some(
+      ([other, meta]) => other !== code && meta.symbol === symbol,
+    ))
+    .map(([code]) => code),
+);
 
 // ToastAndroid.LONG shows for ~3.5 s; a second long press inside that window
 // would only queue a duplicate behind the visible one.
@@ -443,28 +454,43 @@ NetWorthCard.propTypes = {
 };
 
 // Memoized account row component
-const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, language, drag = () => {}, isActive = false, isDefault = false }) => {
+const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, language, drag = () => {}, onMove = () => {}, isActive = false, isDefault = false, isFirst = false, isLast = false }) => {
   const { hideBalances } = useDisplaySettings();
   const isNegative = parseFloat(item.balance) < 0;
+  // A hidden balance takes its symbol with it, so the code stands in.
+  const showCurrencyCode = hideBalances || SHARED_SYMBOL_CODES.has(item.currency);
 
   const handlePress = useCallback(() => {
     onPress(item.id);
   }, [onPress, item.id]);
+
+  // Dragging is out of reach with a screen reader, so the row offers the same
+  // reorder one step at a time in TalkBack's actions menu.
+  const accessibilityActions = useMemo(() => [
+    !isFirst && { name: 'moveUp', label: t('move_up') },
+    !isLast && { name: 'moveDown', label: t('move_down') },
+  ].filter(Boolean), [isFirst, isLast, t]);
+
+  const handleAccessibilityAction = useCallback(({ nativeEvent: { actionName } }) => {
+    if (actionName === 'moveUp') onMove(item.id, -1);
+    if (actionName === 'moveDown') onMove(item.id, 1);
+  }, [onMove, item.id]);
 
   return (
     <View style={[styles.accountRow, isActive && { backgroundColor: colors.selected }]}>
       <TouchableOpacity
         testID={`account-row-${(item.name ?? '').toLowerCase().replace(/\s+/g, '-')}`}
         onPress={handlePress}
-        // The body starts a reorder too, not just the handle on the right: the
-        // FAB floats over the right edge of whichever row is passing under it,
-        // so that row's handle is the one thing down there a finger cannot
-        // reach. Long-pressing anywhere on the row drags it.
+        // Long-pressing anywhere on the row drags it. There is no handle: it
+        // repeated the same glyph on every row, and the FAB covered the one on
+        // whichever row was passing under it.
         onLongPress={drag}
         activeOpacity={0.7}
         style={styles.accountTouchableArea}
         accessibilityRole="button"
         accessibilityLabel={t('edit_account') || 'Edit Account'}
+        accessibilityActions={accessibilityActions}
+        onAccessibilityAction={handleAccessibilityAction}
       >
         <View style={styles.accountRowInner}>
           <View style={styles.accountInfo}>
@@ -482,9 +508,11 @@ const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, 
                 />
               )}
             </View>
-            <Text style={[styles.accountCurrencyLabel, { color: colors.mutedText }]}>
-              {item.currency}
-            </Text>
+            {showCurrencyCode && (
+              <Text style={[styles.accountCurrencyLabel, { color: colors.mutedText }]}>
+                {item.currency}
+              </Text>
+            )}
           </View>
           {hideBalances ? (
             <View style={styles.hiddenBalance} />
@@ -499,16 +527,6 @@ const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, 
           )}
         </View>
       </TouchableOpacity>
-      <TouchableOpacity
-        onLongPress={drag}
-        delayLongPress={0}
-        style={styles.dragHandle}
-        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-        accessibilityLabel={t('drag_to_reorder') || 'Drag to reorder'}
-        accessibilityRole="button"
-      >
-        <Icon name="drag-horizontal-variant" size={24} color={colors.mutedText} />
-      </TouchableOpacity>
     </View>
   );
 });
@@ -522,8 +540,11 @@ AccountRow.propTypes = {
   t: PropTypes.func,
   language: PropTypes.string,
   drag: PropTypes.func,
+  onMove: PropTypes.func,
   isActive: PropTypes.bool,
   isDefault: PropTypes.bool,
+  isFirst: PropTypes.bool,
+  isLast: PropTypes.bool,
 };
 
 export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' }) {
@@ -992,6 +1013,15 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
   const firstAccountId = displayedAccounts[0]?.id;
   const lastAccountId = displayedAccounts[displayedAccounts.length - 1]?.id;
 
+  const handleMove = useCallback((id, step) => {
+    const from = displayedAccounts.findIndex((account) => account.id === id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= displayedAccounts.length) return;
+    const data = [...displayedAccounts];
+    [data[from], data[to]] = [data[to], data[from]];
+    reorderAccounts(data);
+  }, [displayedAccounts, reorderAccounts]);
+
   const renderItem = useCallback(({ item, drag, isActive }) => {
     const isFirst = item.id === firstAccountId;
     const isLast = item.id === lastAccountId;
@@ -1011,13 +1041,16 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
           t={t}
           language={language}
           drag={drag}
+          onMove={handleMove}
           isActive={isActive}
           isDefault={item.id === defaultAccountId}
+          isFirst={isFirst}
+          isLast={isLast}
         />
         {!isLast && <View style={[styles.divider, { backgroundColor: colors.border }]} />}
       </View>
     );
-  }, [colors, startEdit, t, language, defaultAccountId, firstAccountId, lastAccountId]);
+  }, [colors, startEdit, t, language, handleMove, defaultAccountId, firstAccountId, lastAccountId]);
 
   const handleDragEnd = useCallback(({ data, from, to }) => {
     // A long press that never moved still ends a drag, and the row body is a
@@ -1145,7 +1178,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
           came from. Flattening to a single DraggableFlatList puts the Pan back
           ABOVE its own scroll view, the arrangement the library is built for,
           where scrolling wins and the Pan only matters once a long-press on a
-          drag handle has actually started a reorder. */}
+          row has actually started a reorder. */}
       <DraggableFlatList
         data={displayedAccounts}
         renderItem={renderItem}
@@ -1548,8 +1581,6 @@ const styles = StyleSheet.create({
   accountRow: {
     alignItems: 'center',
     flexDirection: 'row',
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: 14,
   },
   accountRowInner: {
     alignItems: 'center',
@@ -1560,6 +1591,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flex: 1,
     flexDirection: 'row',
+    minHeight: HEIGHTS.listItem,
+    // On the touchable, not the row around it: with one line of text, padding
+    // outside would leave a target 20dp tall.
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.lg,
   },
   accountsCard: {
     ...CARD_SURFACE,
@@ -1704,10 +1740,6 @@ const styles = StyleSheet.create({
   divider: {
     height: 1,
     marginHorizontal: SPACING.lg,
-  },
-  dragHandle: {
-    paddingLeft: SPACING.sm,
-    paddingVertical: SPACING.xs,
   },
   // Colour comes from the host (colors.destructive, the app's one red). The
   // bare CSS keyword `red` was #f00, a colour neither palette contains.
