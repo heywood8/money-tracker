@@ -181,7 +181,7 @@ export default function CategoryModal({ visible, onClose, category, isNew }) {
       >
         {/* Name */}
         <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-          {(t('category_name') || 'Name').toUpperCase()}
+          {t('category_name') || 'Name'}
         </Text>
         <PaperTextInput
           mode="outlined"
@@ -197,7 +197,7 @@ export default function CategoryModal({ visible, onClose, category, isNew }) {
 
         {/* Type (Folder / Entry) */}
         <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-          {(t('select_type') || 'Type').toUpperCase()}
+          {t('select_type') || 'Type'}
         </Text>
         <TouchableRipple
           style={[modalSharedStyles.pickerRow, { borderColor: colors.border, backgroundColor: colors.card }]}
@@ -215,7 +215,7 @@ export default function CategoryModal({ visible, onClose, category, isNew }) {
 
         {/* Category Type (Income / Expense) */}
         <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-          {(t('category_type') || 'Category Type').toUpperCase()}
+          {t('category_type') || 'Category Type'}
         </Text>
         <TouchableRipple
           style={[modalSharedStyles.pickerRow, { borderColor: colors.border, backgroundColor: colors.card }]}
@@ -233,7 +233,7 @@ export default function CategoryModal({ visible, onClose, category, isNew }) {
 
         {/* Parent Category */}
         <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-          {(t('parent_category') || 'Parent').toUpperCase()}
+          {t('parent_category') || 'Parent'}
         </Text>
         <TouchableRipple
           style={[modalSharedStyles.pickerRow, { borderColor: colors.border, backgroundColor: colors.card }]}

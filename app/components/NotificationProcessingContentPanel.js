@@ -621,7 +621,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
 
       {/* ── Review queue ── */}
       <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-        {(t('bank_notifications_review') || 'Review queue').toUpperCase()}
+        {t('bank_notifications_review') || 'Review queue'}
       </Text>
 
       {pending.length === 0 ? (
@@ -734,9 +734,9 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
               )}
 
               <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-                {(isTransfer
+                {isTransfer
                   ? (t('bank_notifications_transfer_from') || 'From account')
-                  : (t('account') || 'Account')).toUpperCase()}
+                  : (t('account') || 'Account')}
               </Text>
               <View
                 testID={`pending-account-${item.id}`}
@@ -756,7 +756,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   {/* ATM withdrawals move money from the card account into a cash
                       account. The chosen target is bound and reused next time. */}
                   <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-                    {(t('bank_notifications_transfer_to') || 'To account').toUpperCase()}
+                    {t('bank_notifications_transfer_to') || 'To account'}
                     {' *'}
                   </Text>
                   <View
@@ -776,7 +776,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                 <>
                   <View style={styles.categoryLabelRow}>
                     <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-                      {(t('category') || 'Category').toUpperCase()}
+                      {t('category') || 'Category'}
                       {' *'}
                     </Text>
                     {choice.categoryId ? (
@@ -839,7 +839,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
               {detailsOpen ? (
                 <>
                   <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-                    {(t('bank_notifications_custom_label') || 'Custom name').toUpperCase()}
+                    {t('bank_notifications_custom_label') || 'Custom name'}
                   </Text>
                   <FormInput
                     value={choice.labelOverride ?? ''}
@@ -864,7 +864,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
               {!isTransfer && (
                 <View style={detailsOpen ? null : styles.hidden}>
                   <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-                    {(t('bank_notifications_secondary_labels') || 'Secondary labels').toUpperCase()}
+                    {t('bank_notifications_secondary_labels') || 'Secondary labels'}
                   </Text>
                   <LabelInput
                     ref={(editor) => {
@@ -925,7 +925,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
       {visibleRecent.length === 0 ? (
         <>
           <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-            {(t('notifications_recent') || 'Recent notifications').toUpperCase()}
+            {t('notifications_recent') || 'Recent notifications'}
           </Text>
           {/* Distinguish "nothing captured" from "everything is hidden by the
               app filters" so an empty feed never looks like a broken listener. */}
@@ -946,7 +946,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
         dayGroups.map((group) => (
           <View key={group.day || 'undated'}>
             <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-              {(dayLabel(group.day) || t('notifications_recent') || 'Recent notifications').toUpperCase()}
+              {dayLabel(group.day) || t('notifications_recent') || 'Recent notifications'}
             </Text>
             <View style={[styles.group, { backgroundColor: colors.surface, borderColor: colors.border }]}>
               {group.entries.map(({ notification, key, descriptor }, index) => {
@@ -1105,7 +1105,7 @@ const styles = StyleSheet.create({
   },
   group: LIST_GROUP,
   helpText: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     lineHeight: 15,
     marginTop: 4,
   },
@@ -1138,7 +1138,7 @@ const styles = StyleSheet.create({
     gap: SPACING.md,
   },
   savingMerchant: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: '700',
   },
   savingStatus: {
@@ -1198,7 +1198,7 @@ const styles = StyleSheet.create({
   },
   swipeDeactivateText: {
     color: '#ffffff',
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     fontWeight: '600',
     marginTop: 2,
   },

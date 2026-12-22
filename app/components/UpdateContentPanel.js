@@ -795,7 +795,7 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.sm,
   },
   apkChipDate: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     textAlign: 'center',
   },
   apkChipVersion: {
@@ -829,11 +829,9 @@ const styles = StyleSheet.create({
     marginTop: SPACING.sm,
   },
   changelogTitle: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     fontWeight: '600',
-    letterSpacing: 0.8,
     marginTop: SPACING.md,
-    textTransform: 'uppercase',
   },
   checkingContainer: {
     alignItems: 'center',
@@ -843,7 +841,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: HORIZONTAL_PADDING * 2,
   },
   checkingText: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     lineHeight: 22,
     textAlign: 'center',
   },
@@ -866,20 +864,16 @@ const styles = StyleSheet.create({
     paddingBottom: SPACING.md,
   },
   downloadedApksTitle: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     fontWeight: '600',
-    letterSpacing: 0.5,
     paddingBottom: SPACING.sm,
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingTop: SPACING.md,
-    textTransform: 'uppercase',
   },
   downloadedApksTitleCompact: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     fontWeight: '600',
-    letterSpacing: 0.5,
     paddingBottom: SPACING.sm,
-    textTransform: 'uppercase',
   },
   errorContent: {
     alignItems: 'center',
@@ -1000,7 +994,7 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.xs,
   },
   releaseVersion: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: '700',
     letterSpacing: 0.3,
   },
@@ -1055,7 +1049,7 @@ const styles = StyleSheet.create({
     marginTop: SPACING.sm,
   },
   updateVersionText: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     lineHeight: 22,
     textAlign: 'center',
   },

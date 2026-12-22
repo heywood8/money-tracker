@@ -340,7 +340,7 @@ const styles = StyleSheet.create({
     fontSize: FONT_SIZE.sm,
   },
   lineAmount: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     // Lining, fixed-width digits: this column is read down, and proportional
     // figures make a stack of amounts ragged even when every one of them is
     // right-aligned.
@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
   },
   lineName: {
     flexShrink: 1,
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
   },
   lineNameRow: {
     alignItems: 'center',
@@ -375,7 +375,7 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   linePair: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     fontVariant: ['tabular-nums'],
     fontWeight: '500',
     marginLeft: SPACING.sm,

@@ -195,7 +195,7 @@ describe('TrendsCard', () => {
         />,
       );
 
-      expect(getByText('TRENDS')).toBeTruthy();
+      expect(getByText('trends')).toBeTruthy();
     });
   });
 
@@ -462,7 +462,7 @@ describe('TrendsCard', () => {
         <TrendsCard {...defaultProps} />,
       );
 
-      const labelColumn = getByText('TRENDS').parent;
+      const labelColumn = getByText('trends').parent;
 
       expect(within(labelColumn).getByText('this_month')).toBeTruthy();
       // The selectors sit next to that column, not under it — a selector inside
@@ -479,7 +479,7 @@ describe('TrendsCard', () => {
         <TrendsCard {...defaultProps} />,
       );
 
-      const style = Object.assign({}, ...[getByText('TRENDS').parent.props.style].flat());
+      const style = Object.assign({}, ...[getByText('trends').parent.props.style].flat());
 
       expect(typeof style.width === 'string' && style.width.endsWith('%')).toBe(true);
       expect(style.flexShrink).toBe(0);
@@ -695,12 +695,12 @@ describe('TrendsCard', () => {
   });
 
   describe('Title and Labels', () => {
-    it('displays the trends title uppercased', async () => {
+    it('displays the trends title as it is translated', async () => {
       const { getByText } = await render(
         <TrendsCard {...defaultProps} />,
       );
 
-      expect(getByText('TRENDS')).toBeTruthy();
+      expect(getByText('trends')).toBeTruthy();
     });
 
     it('displays this_month label for current month', async () => {

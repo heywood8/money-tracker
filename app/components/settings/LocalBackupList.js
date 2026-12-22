@@ -162,7 +162,7 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
   },
   backupItemLabel: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
   },
   backupItemLeft: {
     alignItems: 'center',

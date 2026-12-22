@@ -258,7 +258,7 @@ export default function NotificationFiltersContentPanel({ active = true, process
     >
       {/* ── Processing ── */}
       <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-        {(t('notification_filter_processing') || 'Processing').toUpperCase()}
+        {t('notification_filter_processing') || 'Processing'}
       </Text>
       <View style={[styles.group, { backgroundColor: colors.surface }]}>
         <View style={styles.row}>
@@ -327,7 +327,7 @@ export default function NotificationFiltersContentPanel({ active = true, process
       {known.length === 0 ? (
         <>
           <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-            {(t('notification_filter_apps') || 'Apps').toUpperCase()}
+            {t('notification_filter_apps') || 'Apps'}
           </Text>
           <EmptyState
             icon="apps-outline"
@@ -344,7 +344,7 @@ export default function NotificationFiltersContentPanel({ active = true, process
           {bankApps.length > 0 && (
             <>
               <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-                {`${(t('notification_filter_banks') || 'Banks').toUpperCase()} · ${bankApps.length}`}
+                {`${t('notification_filter_banks') || 'Banks'} · ${bankApps.length}`}
               </Text>
               <View style={[styles.group, { backgroundColor: colors.surface }]}>
                 {bankApps.map(renderAppRow)}
@@ -354,7 +354,7 @@ export default function NotificationFiltersContentPanel({ active = true, process
           {otherApps.length > 0 && (
             <>
               <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-                {`${(t('notification_filter_other_apps') || 'Other apps').toUpperCase()} · ${otherApps.length}`}
+                {`${t('notification_filter_other_apps') || 'Other apps'} · ${otherApps.length}`}
               </Text>
               <View style={[styles.group, { backgroundColor: colors.surface }]}>
                 {shownOthers.map(renderAppRow)}

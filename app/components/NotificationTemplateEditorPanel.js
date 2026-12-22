@@ -430,7 +430,7 @@ export default function NotificationTemplateEditorPanel({
     >
       {/* ── What to mark ── */}
       <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-        {label('notification_template_mark', 'Mark the fields').toUpperCase()}
+        {label('notification_template_mark', 'Mark the fields')}
       </Text>
       <Text style={[styles.hint, { color: colors.mutedText }]}>
         {label('notification_template_mark_hint',
@@ -474,7 +474,7 @@ export default function NotificationTemplateEditorPanel({
         {titleLines.length > 0 && (
           <>
             <Text style={[styles.sampleLabel, { color: colors.mutedText }]}>
-              {label('notification_template_source_title', 'Title').toUpperCase()}
+              {label('notification_template_source_title', 'Title')}
             </Text>
             {renderTokenGrid(titleLines, 'title')}
           </>
@@ -483,7 +483,7 @@ export default function NotificationTemplateEditorPanel({
           <>
             {titleLines.length > 0 && (
               <Text style={[styles.sampleLabel, styles.sampleLabelSpaced, { color: colors.mutedText }]}>
-                {label('notification_template_source_text', 'Text').toUpperCase()}
+                {label('notification_template_source_text', 'Text')}
               </Text>
             )}
             {renderTokenGrid(bodyLines, 'text')}
@@ -493,7 +493,7 @@ export default function NotificationTemplateEditorPanel({
 
       {/* ── Live preview: what the template makes of its own sample ── */}
       <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-        {label('notification_template_preview', 'Preview').toUpperCase()}
+        {label('notification_template_preview', 'Preview')}
       </Text>
       <View style={[styles.sampleCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
         {descriptor ? (
@@ -552,11 +552,11 @@ export default function NotificationTemplateEditorPanel({
 
       {/* ── Settings ── */}
       <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-        {label('notification_template_settings', 'Template').toUpperCase()}
+        {label('notification_template_settings', 'Template')}
       </Text>
 
       <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-        {label('notification_template_name', 'Name').toUpperCase()}
+        {label('notification_template_name', 'Name')}
       </Text>
       <FormInput
         value={name}
@@ -566,7 +566,7 @@ export default function NotificationTemplateEditorPanel({
       />
 
       <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-        {label('operation_type', 'Type').toUpperCase()}
+        {label('operation_type', 'Type')}
       </Text>
       <View style={styles.typeRow}>
         {['expense', 'income'].map((option) => {
@@ -596,7 +596,7 @@ export default function NotificationTemplateEditorPanel({
       {!fields.currency && (
         <>
           <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-            {label('currency', 'Currency').toUpperCase()}
+            {label('currency', 'Currency')}
             {' *'}
           </Text>
           <Text style={[styles.hint, { color: colors.mutedText }]}>
@@ -620,7 +620,7 @@ export default function NotificationTemplateEditorPanel({
       {fields.date && (
         <>
           <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-            {label('notification_template_date_order', 'Date order').toUpperCase()}
+            {label('notification_template_date_order', 'Date order')}
           </Text>
           <View style={styles.typeRow}>
             {DATE_ORDERS.map((order) => {
@@ -649,7 +649,7 @@ export default function NotificationTemplateEditorPanel({
 
       <View style={styles.categoryLabelRow}>
         <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-          {label('notification_template_category', 'Default category').toUpperCase()}
+          {label('notification_template_category', 'Default category')}
         </Text>
         {categoryId ? (
           <TouchableOpacity
@@ -813,7 +813,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
   },
   previewAmount: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: '700',
   },
   previewError: {
@@ -822,7 +822,7 @@ const styles = StyleSheet.create({
   },
   previewMerchant: {
     flex: 1,
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: '700',
     marginRight: SPACING.sm,
   },

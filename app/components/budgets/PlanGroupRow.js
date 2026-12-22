@@ -271,7 +271,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.sm,
   },
   groupMeta: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
   },
   groupMetaRow: {
     alignItems: 'center',
@@ -285,7 +285,7 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
   },
   groupPair: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     fontVariant: ['tabular-nums'],
     fontWeight: '500',
     marginLeft: SPACING.sm,

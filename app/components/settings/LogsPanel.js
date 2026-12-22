@@ -216,18 +216,18 @@ const styles = StyleSheet.create({
   },
   logLevel: {
     fontFamily: 'monospace',
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     fontWeight: '700',
     width: 42,
   },
   logMessage: {
     flex: 1,
     fontFamily: 'monospace',
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
   },
   logTimestamp: {
     fontFamily: 'monospace',
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
   },
   logsActionBar: {
     flexDirection: 'row',

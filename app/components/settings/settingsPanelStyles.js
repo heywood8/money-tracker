@@ -52,7 +52,7 @@ export const CONFIRM_CONTENT = {
 };
 
 export const CONFIRM_TEXT = {
-  fontSize: 15,
+  fontSize: FONT_SIZE.row,
   lineHeight: 22,
   textAlign: 'center',
 };

@@ -205,9 +205,7 @@ const NotificationBindingCard = ({
               numberOfLines={1}
             >
               {t('suggested_from_notification') || 'From notification'}
-              {/* Date + card mask ride on the same line but in normal case — the
-                  sourceLabel's textTransform:'uppercase' would otherwise shout the
-                  localized date (e.g. "15 ИЮЛ."). A nested Text resets the case. */}
+              {/* Date + card mask ride on the same line, in a lighter weight. */}
               <Text testID="binding-card-meta" style={styles.sourceMeta}>
                 {[formatSuggestionDate(item.date, language), item.cardMask]
                   .filter(Boolean)
@@ -288,7 +286,7 @@ const NotificationBindingCard = ({
 
         {isTransfer && (
           <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-            {(t('bank_notifications_transfer_from') || 'From account').toUpperCase()}
+            {t('bank_notifications_transfer_from') || 'From account'}
           </Text>
         )}
         <View
@@ -312,7 +310,7 @@ const NotificationBindingCard = ({
             {/* ATM withdrawals move money from the card account into a cash
                 account. The chosen target is bound and reused next time. */}
             <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-              {(t('bank_notifications_transfer_to') || 'To account').toUpperCase()}
+              {t('bank_notifications_transfer_to') || 'To account'}
               {' *'}
             </Text>
             <View
@@ -438,7 +436,7 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.sm,
   },
   amount: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: '700',
   },
   amountColumn: {
@@ -495,7 +493,7 @@ const styles = StyleSheet.create({
     marginTop: SPACING.sm,
   },
   merchant: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: '700',
   },
   nameInput: {
@@ -524,15 +522,11 @@ const styles = StyleSheet.create({
   },
   sourceLabel: {
     flex: 1,
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     fontWeight: '600',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
   },
   sourceMeta: {
     fontWeight: '400',
-    letterSpacing: 0,
-    textTransform: 'none',
   },
   typeChip: {
     ...CHIP,

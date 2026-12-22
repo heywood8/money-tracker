@@ -695,7 +695,7 @@ export default function OperationModal({
             {values.type === 'transfer' ? (
               <View style={styles.halfFieldWrapper}>
                 <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-                  {(t('to_account') || 'To').toUpperCase()}
+                  {t('to_account') || 'To'}
                 </Text>
                 <Pressable
                   style={[
@@ -725,7 +725,7 @@ export default function OperationModal({
                     picked. A label that keeps ordering you to select something
                     you have already selected is the part that read wrong. */}
                 <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-                  {(t('category') || 'Category').toUpperCase()}
+                  {t('category') || 'Category'}
                 </Text>
                 <Pressable
                   style={[
@@ -752,7 +752,7 @@ export default function OperationModal({
 
             <View style={styles.halfFieldWrapper}>
               <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-                {(t('date') || 'Date').toUpperCase()}
+                {t('date') || 'Date'}
               </Text>
               <Pressable
                 style={[
@@ -776,7 +776,7 @@ export default function OperationModal({
 
           {/* Labels editor (stored in the description field) */}
           <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
-            {(t('labels') || 'Labels').toUpperCase()}
+            {t('labels') || 'Labels'}
           </Text>
           <LabelInput
             ref={labelInputRef}

@@ -1546,10 +1546,8 @@ const styles = StyleSheet.create({
     width: 'auto',
   },
   accountPickerText: {
-    // Deliberately not SECTION_LABEL: that eyebrow is uppercase and tracked
-    // out, which suits a fixed word and not a name someone typed. Upper-casing
-    // "Ameria облигации" makes it both harder to read and *wider* — the very
-    // thing this layout exists to fix.
+    // Deliberately not SECTION_LABEL: this is the card's title, a name someone
+    // typed, not the small label over a field.
     //
     // SimplePicker's chip label is flex: 1 so it fills a full-width chip. Here
     // the chip is content-sized, and a flex-basis of 0 would collapse it to

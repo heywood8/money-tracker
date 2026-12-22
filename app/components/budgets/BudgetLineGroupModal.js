@@ -337,7 +337,7 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   fieldHint: {
-    fontSize: 11,
+    fontSize: FONT_SIZE.caption,
     marginBottom: 12,
     marginTop: 4,
   },

@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Pressable, PixelRatio } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import currencyMeta from '../../assets/currencies.json';
-import { SPACING } from '../styles/designTokens';
+import { FONT_SIZE, SPACING } from '../styles/designTokens';
 import { withAlpha } from '../utils/colorUtils';
 import * as haptics from '../services/haptics';
 
@@ -393,7 +393,7 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   currencyText: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     fontWeight: '600',
   },
   // Centred against the pair's own box rather than sat on its baseline, which

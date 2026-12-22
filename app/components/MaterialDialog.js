@@ -296,7 +296,7 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.lg,
   },
   message: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     lineHeight: 22,
     marginBottom: SPACING.xxl,
   },

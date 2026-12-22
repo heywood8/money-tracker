@@ -360,7 +360,7 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
     >
       {/* ── Custom templates ── */}
       <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-        {`${(t('notification_templates_custom') || 'Your templates').toUpperCase()} · ${templates.length}`}
+        {`${t('notification_templates_custom') || 'Your templates'} · ${templates.length}`}
       </Text>
 
       {templates.length === 0 ? (
@@ -386,7 +386,7 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
 
       {/* ── Built-in parsers ── */}
       <Text style={[styles.sectionTitle, { color: colors.mutedText }]}>
-        {`${(t('notification_templates_builtin') || 'Built in').toUpperCase()} · ${builtIns.length}`}
+        {`${t('notification_templates_builtin') || 'Built in'} · ${builtIns.length}`}
       </Text>
       <View style={[styles.group, { backgroundColor: colors.surface }]}>
         {builtIns.map(renderBuiltInRow)}

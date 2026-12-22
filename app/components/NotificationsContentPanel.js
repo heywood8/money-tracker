@@ -507,7 +507,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: HORIZONTAL_PADDING * 2,
   },
   centeredText: {
-    fontSize: 15,
+    fontSize: FONT_SIZE.row,
     lineHeight: 22,
     textAlign: 'center',
   },
