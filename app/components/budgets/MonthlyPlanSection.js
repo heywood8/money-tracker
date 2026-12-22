@@ -11,8 +11,8 @@ import { useBudgetPlans } from '../../contexts/BudgetPlansContext';
 import * as Currency from '../../services/currency';
 import { PREF_KEYS, getJsonPreference, setJsonPreference } from '../../services/PreferencesDB';
 import usePlanLineAmounts from '../../hooks/usePlanLineAmounts';
-import { FONT_SIZE, SPACING } from '../../styles/designTokens';
-import { envelopeHue } from '../../styles/envelopePalette';
+import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
+import { envelopeHue, envelopeTint } from '../../styles/envelopePalette';
 import BudgetPlanLineModal from './BudgetPlanLineModal';
 import BudgetLineGroupModal from './BudgetLineGroupModal';
 import PlanLineRow from './PlanLineRow';
@@ -760,8 +760,8 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
           oneOff: children.filter(l => !l.isRecurring),
           displayAmount: group.isDerived ? derived : (override ?? null),
           derived,
-          // Assigned by position, and carried on the view so the header, every
-          // child row and the copy the action menu lifts all read one value —
+          // Assigned by position, and carried on the view so the tint, the header
+          // and the copy the action menu lifts all read one value —
           // deriving it a second time at any of those sites is how one envelope
           // ends up rendering in two colours. See envelopePalette for why colour
           // identifies an envelope here rather than flagging a status.
@@ -913,14 +913,13 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
   // renderer rather than a second hand-written <PlanLineRow> so the copy cannot
   // drift from the row it covers.
   const renderLine = useCallback((line, index, list, onMove, {
-    indented = false, envelopeColor = null, lifted = false,
+    indented = false, lifted = false,
   } = {}) => (
     <PlanLineRow
       key={line.id}
       line={line}
       index={index}
       indented={indented}
-      envelopeColor={envelopeColor}
       name={lineDisplayName(line)}
       icon={lineIcon(line)}
       status={lineStatusById.get(line.id) || null}
@@ -988,17 +987,19 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
   // that lands while the menu is open shows in the copy too.
   const menuRow = useMemo(() => {
     if (!actionMenu) return null;
+    // The envelope's tint is drawn behind its rows, not by them, so a copy taken
+    // out of an envelope brings its own.
+    const tinted = (view, row) => (
+      <View style={{ backgroundColor: envelopeTint(view.hue) }} testID="plan-lifted-tint">{row}</View>
+    );
     if (actionMenu.type === 'group') {
       const index = groupViews.findIndex(v => v.group.id === actionMenu.group.id);
-      return index < 0 ? null : renderGroupRow(groupViews[index], index, true);
+      return index < 0 ? null : tinted(groupViews[index], renderGroupRow(groupViews[index], index, true));
     }
     const { line } = actionMenu;
-    // A child row keeps the rail that says which envelope it is in — without it
-    // the copy would read as a loose allocation the moment it is picked up.
-    const hue = groupViews.find(v => v.children.some(c => c.id === line.id))?.hue ?? null;
-    return renderLine(line, 0, SINGLE_ROW, null, {
-      indented: !!hue, envelopeColor: hue, lifted: true,
-    });
+    const view = groupViews.find(v => v.children.some(c => c.id === line.id));
+    const row = renderLine(line, 0, SINGLE_ROW, null, { indented: !!view, lifted: true });
+    return view ? tinted(view, row) : row;
   }, [actionMenu, groupViews, renderGroupRow, renderLine]);
 
   // Memoized because RowActionMenu is memoized: it draws through an overlay portal
@@ -1155,11 +1156,16 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
           // Folded is the default, so an envelope shows its children only once
           // the user has said to — see `expandedGroupIds`.
           const expanded = expandedGroupIds.has(view.group.id);
-          // The envelope's colour is carried on the view (see groupViews), so the
-          // header, its children and the lifted copy all read the same one.
-          const childOptions = { indented: true, envelopeColor: view.hue };
+          const childOptions = { indented: true };
           return (
-            <React.Fragment key={view.group.id}>
+            // One tinted block behind the header and its children: it is what
+            // says a row is inside an envelope. The indent alone was a small
+            // offset that read as a typo next to a full-width loose row.
+            <View
+              key={view.group.id}
+              style={[styles.envelope, { backgroundColor: envelopeTint(view.hue) }]}
+              testID={`plan-envelope-${view.group.id}`}
+            >
               {renderGroupRow(view, groupIndex)}
               {expanded && view.recurring.map((line, index) => renderLine(
                 line, index, view.recurring, groupMovers.get(`${view.group.id}|r`), childOptions,
@@ -1167,7 +1173,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
               {expanded && view.oneOff.map((line, index) => renderLine(
                 line, index, view.oneOff, groupMovers.get(`${view.group.id}|o`), childOptions,
               ))}
-            </React.Fragment>
+            </View>
           );
         })}
 
@@ -1368,6 +1374,10 @@ const styles = StyleSheet.create({
   emptyPlan: {
     alignItems: 'center',
     paddingVertical: SPACING.md,
+  },
+  envelope: {
+    borderRadius: BORDER_RADIUS.md,
+    marginTop: SPACING.sm,
   },
   monthHeader: {
     alignItems: 'center',

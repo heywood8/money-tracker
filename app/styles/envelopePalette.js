@@ -36,16 +36,21 @@ export const ENVELOPE_HUES = [
 ];
 
 /**
- * Alpha (as a hex channel appended to a 6-digit colour) for the rail drawn
- * beside an envelope's CHILDREN.
+ * Alpha (as a hex channel appended to a 6-digit colour) for the background an
+ * envelope's header and children share.
  *
- * The children's rail is the same line as the envelope header's, continued
- * downward — one bracket, not a colour repeated per row. It is dimmed because
- * the header is the thing being identified and the rows below it are its parts;
- * at full strength six rows of solid colour would out-shout the header they
- * belong to.
+ * One block per envelope, not a colour repeated per row. Faint enough that the
+ * figures on it read as they do on the plain card.
  */
-export const ENVELOPE_RAIL_CHILD_ALPHA = '73'; // ~45%
+export const ENVELOPE_TINT_ALPHA = '1F'; // ~12%
+
+/**
+ * The background for an envelope of the given hue.
+ *
+ * @param {string} hue - A 6-digit hex colour, see envelopeHue.
+ * @returns {string} The same colour with the tint's alpha.
+ */
+export const envelopeTint = (hue) => `${hue}${ENVELOPE_TINT_ALPHA}`;
 
 /**
  * The hue for the envelope at `index` in the screen's order.

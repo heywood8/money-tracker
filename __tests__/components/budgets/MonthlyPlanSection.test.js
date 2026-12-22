@@ -1,8 +1,10 @@
 // __tests__/components/budgets/MonthlyPlanSection.test.js
 /* eslint-disable react/prop-types */
 import React from 'react';
-import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
+import { render, fireEvent, waitFor, within, act } from '@testing-library/react-native';
 import { StyleSheet, View } from 'react-native';
+import { envelopeHue, envelopeTint } from '../../../app/styles/envelopePalette';
+import * as overlayGeometry from '../../../app/utils/overlayGeometry';
 import MonthlyPlanSection from '../../../app/components/budgets/MonthlyPlanSection';
 import { OverlayHostProvider, OverlayOutlet } from '../../../app/contexts/OverlayHostContext';
 
@@ -1809,32 +1811,56 @@ describe('MonthlyPlanSection', () => {
       },
     ]);
 
-    it('renders a group header with the sum of its lines and rails its children to it', async () => {
+    it('renders a group header with the sum of its lines on one tinted block with them', async () => {
       setPlans({
         plans: [{ id: 'p1', month: THIS_MONTH, currency: 'USD', expectedIncome: '0' }],
         lines: groupedLines(),
         groups: [GROUP],
       });
-      const { getByTestId, queryByTestId } = await renderSection();
+      const { getByTestId } = await renderSection();
       await waitFor(() => expect(getByTestId('plan-group-g1')).toBeTruthy());
       await expandGroup(getByTestId, 'g1');
 
       // Derived budget: 300 + 120, formatted compactly like every other figure.
       expect(getByTestId('plan-group-g1')).toHaveTextContent(/420/);
-      // Both children carry the envelope's rail — one bracket down the side of
-      // the group, in the envelope's own colour, continuing the header's. An
-      // indent alone was a 24dp offset that read as a typo beside a full-width
-      // sibling, so an ungrouped line now differs by having no rail at all.
-      const railColor = (id) =>
-        StyleSheet.flatten(getByTestId(id).props.style)?.backgroundColor;
-      const headColor = railColor('plan-group-rail-g1');
-      expect(headColor).toBeTruthy();
-      // The children's rail is the header's hue, dimmed: the header is the thing
-      // being identified and the rows below it are its parts.
-      expect(railColor('plan-line-rail-l-fuel')).toContain(headColor);
-      expect(railColor('plan-line-rail-l-fuel')).not.toBe(headColor);
-      expect(railColor('plan-line-rail-l-parking')).toBe(railColor('plan-line-rail-l-fuel'));
-      expect(queryByTestId('plan-line-rail-l-loose')).toBeNull();
+      // The header and both children sit on one tinted block. An indent alone was
+      // a small offset that read as a typo beside a full-width sibling; the
+      // ungrouped line is outside the block.
+      const envelope = getByTestId('plan-envelope-g1');
+      expect(StyleSheet.flatten(envelope.props.style).backgroundColor)
+        .toBe(envelopeTint(envelopeHue(0)));
+      const inside = within(envelope);
+      expect(inside.getByTestId('plan-group-g1')).toBeTruthy();
+      expect(inside.getByTestId('plan-line-l-fuel')).toBeTruthy();
+      expect(inside.getByTestId('plan-line-l-parking')).toBeTruthy();
+      expect(inside.queryByTestId('plan-line-l-loose')).toBeNull();
+      expect(getByTestId('plan-line-l-loose')).toBeTruthy();
+    });
+
+    // The tint is drawn behind the rows, so a row lifted out by a long press
+    // would otherwise lose it and read as a loose allocation.
+    it('keeps the tint under a row the action menu lifts out of the group', async () => {
+      setPlans({
+        plans: [{ id: 'p1', month: THIS_MONTH, currency: 'USD', expectedIncome: '0' }],
+        lines: groupedLines(),
+        groups: [GROUP],
+      });
+      const { getByTestId } = await renderSection();
+      await waitFor(() => expect(getByTestId('plan-group-g1')).toBeTruthy());
+      await expandGroup(getByTestId, 'g1');
+
+      // The test renderer measures nothing, and without a rect no copy is drawn.
+      const measure = jest.spyOn(overlayGeometry, 'measureAnchorRect')
+        .mockImplementation((row, host, onMeasured) => onMeasured({ x: 0, y: 100, width: 300, height: 50 }));
+      try {
+        await longPressLine(getByTestId, 'l-fuel');
+
+        const tint = getByTestId('plan-lifted-tint', { includeHiddenElements: true });
+        expect(StyleSheet.flatten(tint.props.style).backgroundColor).toBe(envelopeTint(envelopeHue(0)));
+        expect(within(tint).getByTestId('plan-line-lifted-l-fuel', { includeHiddenElements: true })).toBeTruthy();
+      } finally {
+        measure.mockRestore();
+      }
     });
 
     it('counts a custom group budget in the month total instead of its children', async () => {
