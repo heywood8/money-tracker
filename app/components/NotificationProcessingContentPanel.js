@@ -98,9 +98,8 @@ const CARD_COLLAPSE_ANIMATION = {
  *      filtered by the per-app filters the user manages from the "Filters" menu
  *      (the panel's Filters tab), so hidden apps don't clutter the list.
  *
- * The notification-access permission and the "process bank notifications" toggle
- * live on the Filters subpanel (NotificationFiltersContentPanel), reachable from
- * the Filters tab of the same panel (its last one).
+ * The "process bank notifications" switch sits above the tabs (NotificationPanel);
+ * the notification-access permission is on the Filters tab, the last one.
  *
  * The panel owns all of its async state so the host screen only has to mount it.
  */

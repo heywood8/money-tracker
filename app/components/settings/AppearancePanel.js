@@ -189,14 +189,15 @@ AppearancePanel.propTypes = {
 
 const styles = StyleSheet.create({
   accentCell: {
+    flexBasis: '33.3333%',
+    flexGrow: 1,
     padding: SPACING.xs,
-    width: '33.3333%',
   },
   // Three columns. Each tile sits in a cell a third of the row wide with a half
   // gutter all round, and the grid pulls that half gutter back out at the edges,
   // so the tiles line up with the rows above and below and the gap between two
-  // of them is one full gutter. A wrap, not a fixed row count: five presets
-  // leave the second row short and the tiles keep their width.
+  // of them is one full gutter. A short last row (five presets leave two) shares
+  // the full width between its tiles instead of ending in an empty cell.
   accentGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',

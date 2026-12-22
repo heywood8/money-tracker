@@ -7,6 +7,7 @@ import { View, StyleSheet, Keyboard, FlatList, TouchableOpacity, Pressable, Anim
 import { makeModalStyles, modalSharedStyles } from '../styles/modalStyles';
 import { Text, TextInput as PaperTextInput, Button, Portal, Modal, TouchableRipple } from 'react-native-paper';
 import AddFAB from '../components/AddFAB';
+import AmountInput from '../components/AmountInput';
 import AccountGridSelector from '../components/AccountGridSelector';
 import LoadingView from '../components/LoadingView';
 import EmptyState from '../components/EmptyState';
@@ -1222,7 +1223,8 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
                 </View>
               </TouchableRipple>
             ) : (
-              <PaperTextInput
+              <AmountInput
+                component={PaperTextInput}
                 ref={balanceInputRef}
                 testID="account-balance-input"
                 mode="outlined"

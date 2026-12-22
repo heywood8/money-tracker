@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, fireEvent, act, waitFor } from '@testing-library/react-native';
-import { Animated, Dimensions, Keyboard } from 'react-native';
+import { Animated, Dimensions, Keyboard, StyleSheet, View } from 'react-native';
 import ModalShell from '../../app/components/ModalShell';
 
 jest.mock('../../app/components/ModalBlurOverlay', () => () => null);
@@ -96,6 +96,37 @@ describe('ModalShell exit animation', () => {
 
       expect(lastExitSpringConfig(springSpy).restDisplacementThreshold)
         .toBe(SCREEN_HEIGHT - CARD_HEIGHT - 300 - 8);
+    } finally {
+      addListenerSpy.mockRestore();
+    }
+  });
+
+  // A subpanel's header and first field sit at the top of the card, which a tall
+  // sheet lifted by the keyboard pushes off the screen.
+  it('fits a card with a subpanel into the space above the keyboard', async () => {
+    const addListenerSpy = jest.spyOn(Keyboard, 'addListener');
+    const maxHeight = (getByTestId) => (
+      StyleSheet.flatten(getByTestId('modal-shell-card').props.style).maxHeight
+    );
+    const showKeyboard = async (height) => {
+      const onShow = addListenerSpy.mock.calls.find(([event]) => event === 'keyboardDidShow')[1];
+      await act(async () => { onShow({ endCoordinates: { height }, duration: 10 }); });
+    };
+    try {
+      const plain = await setup();
+      await showKeyboard(600);
+      expect(maxHeight(plain.getByTestId)).toBe(SCREEN_HEIGHT * 0.88);
+      await plain.unmount();
+      addListenerSpy.mockClear();
+
+      const { getByTestId } = await setup({ overlayPanel: <View /> });
+      expect(maxHeight(getByTestId)).toBe(SCREEN_HEIGHT * 0.88);
+      await showKeyboard(600);
+      expect(maxHeight(getByTestId)).toBeLessThanOrEqual(SCREEN_HEIGHT - 600);
+
+      const onHide = addListenerSpy.mock.calls.find(([event]) => event === 'keyboardDidHide')[1];
+      await act(async () => { onHide({ duration: 10 }); });
+      expect(maxHeight(getByTestId)).toBe(SCREEN_HEIGHT * 0.88);
     } finally {
       addListenerSpy.mockRestore();
     }

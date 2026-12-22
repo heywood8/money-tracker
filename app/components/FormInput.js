@@ -57,6 +57,8 @@ export default function FormInput({
   autoFocus = false,
   returnKeyType = 'done',
   onSubmitEditing,
+  onFocus,
+  onBlur,
   secureTextEntry = false,
   style,
   inputRef,
@@ -108,6 +110,8 @@ export default function FormInput({
           autoFocus={autoFocus}
           returnKeyType={returnKeyType}
           onSubmitEditing={onSubmitEditing}
+          onFocus={onFocus}
+          onBlur={onBlur}
           secureTextEntry={secureTextEntry}
           testID={testID}
         />
@@ -235,6 +239,12 @@ FormInput.propTypes = {
    * Callback when return key is pressed
    */
   onSubmitEditing: PropTypes.func,
+
+  /**
+   * Focus callbacks, forwarded to the underlying TextInput
+   */
+  onFocus: PropTypes.func,
+  onBlur: PropTypes.func,
 
   /**
    * Whether to obscure text entry (for passwords)

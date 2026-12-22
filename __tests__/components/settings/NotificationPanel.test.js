@@ -9,6 +9,11 @@
 import React from 'react';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import NotificationPanel from '../../../app/components/settings/NotificationPanel';
+import * as pipeline from '../../../app/services/notifications/processBankNotifications';
+import { syncBackgroundBankTaskRegistrationAsync } from '../../../app/services/notifications/backgroundBankTask';
+
+jest.mock('../../../app/services/notifications/processBankNotifications');
+jest.mock('../../../app/services/notifications/backgroundBankTask');
 
 jest.mock('../../../app/contexts/ThemeColorsContext', () => ({
   useThemeColors: () => ({
@@ -25,9 +30,9 @@ jest.mock('../../../app/contexts/LocalizationContext', () => ({
 const stubPanel = (name) => {
   const React = require('react');
   const { Text } = require('react-native');
-  return ({ active }) => React.createElement(
+  return ({ active, processingEnabled }) => React.createElement(
     Text,
-    { testID: `view-${name}` },
+    { testID: `view-${name}`, accessibilityHint: processingEnabled ? 'processing' : undefined },
     active ? 'active' : 'inactive',
   );
 };
@@ -83,7 +88,62 @@ const activeView = (queryByTestId) => ['feed', 'bindings', 'templates', 'filters
   .find((key) => queryByTestId(`view-${key}`)?.props.children === 'active') ?? null;
 
 describe('NotificationPanel', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => {
+    jest.clearAllMocks();
+    pipeline.isBankNotificationsEnabled.mockResolvedValue(false);
+    pipeline.setBankNotificationsEnabled.mockResolvedValue();
+    pipeline.processBankNotifications.mockResolvedValue({ created: 0, pending: 0, skipped: 0 });
+    syncBackgroundBankTaskRegistrationAsync.mockResolvedValue(true);
+  });
+
+  describe('processing switch', () => {
+    const isOn = (getByTestId) => getByTestId('bank-notifications-toggle').props.accessibilityState.checked;
+
+    it('is on the first tab and turns processing on', async () => {
+      const { getByTestId } = await setup();
+      expect(isOn(getByTestId)).toBe(false);
+
+      await act(async () => { fireEvent.press(getByTestId('bank-notifications-toggle')); });
+
+      expect(isOn(getByTestId)).toBe(true);
+      expect(pipeline.setBankNotificationsEnabled).toHaveBeenCalledWith(true);
+      expect(pipeline.processBankNotifications).toHaveBeenCalled();
+      expect(syncBackgroundBankTaskRegistrationAsync).toHaveBeenCalled();
+      expect(getByTestId('view-filters').props.accessibilityHint).toBe('processing');
+    });
+
+    it('turns processing off without running it', async () => {
+      pipeline.isBankNotificationsEnabled.mockResolvedValue(true);
+      const { getByTestId } = await setup();
+      expect(isOn(getByTestId)).toBe(true);
+
+      await act(async () => { fireEvent.press(getByTestId('bank-notifications-toggle')); });
+
+      expect(pipeline.setBankNotificationsEnabled).toHaveBeenCalledWith(false);
+      expect(pipeline.processBankNotifications).not.toHaveBeenCalled();
+      expect(syncBackgroundBankTaskRegistrationAsync).toHaveBeenCalled();
+    });
+
+    it('registers the background task even when the first run fails', async () => {
+      const { getByTestId } = await setup();
+      pipeline.processBankNotifications.mockRejectedValue(new Error('network'));
+      pipeline.isBankNotificationsEnabled.mockResolvedValue(true);
+
+      await act(async () => { fireEvent.press(getByTestId('bank-notifications-toggle')); });
+
+      expect(syncBackgroundBankTaskRegistrationAsync).toHaveBeenCalled();
+      expect(isOn(getByTestId)).toBe(true);
+    });
+
+    it('goes back to the stored state when the write fails', async () => {
+      pipeline.setBankNotificationsEnabled.mockRejectedValue(new Error('disk'));
+      const { getByTestId } = await setup();
+
+      await act(async () => { fireEvent.press(getByTestId('bank-notifications-toggle')); });
+
+      expect(isOn(getByTestId)).toBe(false);
+    });
+  });
 
   describe('tabs', () => {
     it('opens on the notification feed', async () => {

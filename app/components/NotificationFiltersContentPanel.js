@@ -10,11 +10,6 @@ import {
 } from '../styles/designTokens';
 import { withAlpha } from '../utils/colorUtils';
 import {
-  isBankNotificationsEnabled,
-  setBankNotificationsEnabled,
-  processBankNotifications,
-} from '../services/notifications/processBankNotifications';
-import {
   isBackgroundAlertsEnabled,
   setBackgroundAlertsEnabled,
   syncBackgroundBankTaskRegistrationAsync,
@@ -49,22 +44,21 @@ const ICON_TILE = 36;
  *
  * Groups the controls that govern what Penny does with notifications:
  *   1. Processing, one grouped list: notification access (grant/manage the OS
- *      notification-listener permission), the toggle that turns purchase
- *      notifications into operations, and background alerts.
+ *      notification-listener permission) and background alerts. The switch that
+ *      turns processing on at all is the panel's, above the tabs.
  *   2. App filters: every app Penny has seen (plus shipped defaults), each with a
  *      checkbox, split into the banks Penny can read (a built-in parser or one of
  *      the user's templates) and every other app. Apps are shown by default;
  *      unchecking one hides its notifications from the feed. The other apps fold
  *      to the first few behind "Show all".
  */
-export default function NotificationFiltersContentPanel({ active = true, bottomInset = 0 }) {
+export default function NotificationFiltersContentPanel({ active = true, processingEnabled = false, bottomInset = 0 }) {
   const { colors } = useThemeColors();
   const { t } = useLocalization();
 
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [accessEnabled, setAccessEnabled] = useState(false);
-  const [enabled, setEnabled] = useState(false);
   const [backgroundAlerts, setBackgroundAlerts] = useState(false);
   // Set when the user tried to enable background alerts but the OS notification
   // permission was denied — surfaces an inline hint under the toggle.
@@ -82,14 +76,12 @@ export default function NotificationFiltersContentPanel({ active = true, bottomI
   useEffect(() => () => { mountedRef.current = false; }, []);
 
   const reload = useCallback(async () => {
-    const [access, isOn, alertsOn] = await Promise.all([
+    const [access, alertsOn] = await Promise.all([
       isNotificationAccessEnabled(),
-      isBankNotificationsEnabled(),
       isBackgroundAlertsEnabled(),
     ]);
     if (!mountedRef.current) return;
     setAccessEnabled(access);
-    setEnabled(isOn);
     setBackgroundAlerts(alertsOn);
     // Fold any apps in the current feed into the persisted known list so the
     // filter list stays complete even after they age out of the native window.
@@ -140,24 +132,6 @@ export default function NotificationFiltersContentPanel({ active = true, bottomI
       if (mountedRef.current) setRefreshing(false);
     }
   }, [reload]);
-
-  const handleToggle = useCallback(async (value) => {
-    setEnabled(value);
-    try {
-      await setBankNotificationsEnabled(value);
-      if (value) {
-        // Enabling should act immediately on whatever is already captured.
-        await processBankNotifications();
-      }
-      // Background alerts require processing to be on, so reconcile the OS task
-      // registration whenever this master toggle changes.
-      await syncBackgroundBankTaskRegistrationAsync();
-    } catch (error) {
-      // Persisting/processing failed — revert the optimistic switch so the UI
-      // matches the still-unchanged stored state.
-      if (mountedRef.current) setEnabled(!value);
-    }
-  }, []);
 
   const handleToggleBackgroundAlerts = useCallback(async (value) => {
     if (value) {
@@ -323,25 +297,7 @@ export default function NotificationFiltersContentPanel({ active = true, bottomI
           </TouchableOpacity>
         </View>
 
-        <View style={[styles.row, divider(false)]}>
-          <View style={styles.rowText}>
-            <Text style={[styles.rowTitle, { color: colors.text }]}>
-              {t('bank_notifications_enable') || 'Process bank notifications'}
-            </Text>
-            <Text style={[styles.rowSubtitle, { color: colors.mutedText }]}>
-              {t('bank_notifications_enable_hint') ||
-                'Turn purchase notifications into operations automatically'}
-            </Text>
-          </View>
-          <Switch
-            value={enabled}
-            onValueChange={handleToggle}
-            color={colors.primary}
-            testID="bank-notifications-toggle"
-          />
-        </View>
-
-        <View style={[styles.row, divider(false), !enabled && styles.rowDisabled]}>
+        <View style={[styles.row, divider(false), !processingEnabled && styles.rowDisabled]}>
           <View style={styles.rowText}>
             <Text style={[styles.rowTitle, { color: colors.text }]}>
               {t('bank_notifications_background_alerts') || 'Background alerts'}
@@ -360,7 +316,7 @@ export default function NotificationFiltersContentPanel({ active = true, bottomI
           <Switch
             value={backgroundAlerts}
             onValueChange={handleToggleBackgroundAlerts}
-            disabled={!enabled}
+            disabled={!processingEnabled}
             color={colors.primary}
             testID="bank-notifications-background-alerts-toggle"
           />
@@ -435,6 +391,8 @@ NotificationFiltersContentPanel.propTypes = {
   // Whether this is the panel's showing tab. False keeps the page mounted (so a
   // swipe reveals it fully drawn) but tells it its data may have gone stale.
   active: PropTypes.bool,
+  // Whether bank notifications are processed at all; background alerts need it.
+  processingEnabled: PropTypes.bool,
   bottomInset: PropTypes.number,
 };
 

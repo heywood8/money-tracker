@@ -3,6 +3,7 @@ import { View, Text, TextInput, StyleSheet, Keyboard } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
+import AmountInput from '../AmountInput';
 import currencies from '../../../assets/currencies.json';
 import * as Currency from '../../services/currency';
 
@@ -66,7 +67,7 @@ const MultiCurrencyFields = ({
         <Text style={[styles.inputLabel, { color: colors.text }]}>
           {t('destination_amount')}:
         </Text>
-        <TextInput
+        <AmountInput
           style={[
             styles.smallInput,
             { color: colors.text, backgroundColor: colors.inputBackground, borderColor: colors.inputBorder },

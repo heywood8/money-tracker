@@ -1180,7 +1180,7 @@ describe('AccountsScreen', () => {
       });
 
       expect(authenticateWithBiometrics).toHaveBeenCalled();
-      expect(await findByDisplayValue('12345.67')).toBeTruthy();
+      expect(await findByDisplayValue('12,345.67')).toBeTruthy();
     });
 
     it('stays masked when authentication fails', async () => {
