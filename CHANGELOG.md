@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.336.0](https://github.com/heywood8/money-tracker/compare/penny-v0.335.0...penny-v0.336.0) (2026-12-23)
+
+
+### Features
+
+* **budget:** open a line's operations from its editor ([#2030](https://github.com/heywood8/money-tracker/issues/2030)) ([6241d03](https://github.com/heywood8/money-tracker/commit/6241d039b7fb5b996fe5a5f2eb8ba3ad17c6b9c8))
+
 ## [0.335.0](https://github.com/heywood8/money-tracker/compare/penny-v0.334.0...penny-v0.335.0) (2026-12-23)
 
 
