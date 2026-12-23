@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.337.0](https://github.com/heywood8/money-tracker/compare/penny-v0.336.0...penny-v0.337.0) (2026-12-23)
+
+
+### Features
+
+* **i18n:** show currency names in the app language ([#2034](https://github.com/heywood8/money-tracker/issues/2034)) ([eb61325](https://github.com/heywood8/money-tracker/commit/eb613258fc348ae06c02db931ee0585fa78184c3))
+
+
+### Bug Fixes
+
+* **i18n:** rewrite the garbled Armenian strings ([#2035](https://github.com/heywood8/money-tracker/issues/2035)) ([4a91060](https://github.com/heywood8/money-tracker/commit/4a9106031b3ccbc2ef4a487e7f785310671036ee))
+
+
+### Code Refactoring
+
+* remove unused category modal and currency picker ([#2033](https://github.com/heywood8/money-tracker/issues/2033)) ([3ef7607](https://github.com/heywood8/money-tracker/commit/3ef76076600064b953147c9372ab559c1d8419f7))
+
 ## [0.336.0](https://github.com/heywood8/money-tracker/compare/penny-v0.335.0...penny-v0.336.0) (2026-12-23)
 
 
