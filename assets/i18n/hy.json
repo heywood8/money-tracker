@@ -430,6 +430,7 @@
   "graphs_convert_currencies": "Փոխարկել այլ արժույթները",
   "net_worth_convert_hint_on": "Ընդհանուր՝ բոլոր հաշիվները, փոխարկված {currency}-ի ընթացիկ փոխարժեքով",
   "net_worth_convert_hint_off": "Ընդհանուր՝ միայն {currency} հաշիվները, առանց փոխարկման",
+  "net_worth_all_currencies": "Բոլոր արժույթները",
   "graphs_currencies_not_converted": "Որոշ արժույթներ չեն փոխարկվել",
   "no_trend_data": "Այս ընտրության համար տվյալներ չկան",
   "split": "Բաժանել",

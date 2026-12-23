@@ -334,6 +334,13 @@ describe('AccountsScreen', () => {
         ToastAndroid.LONG = savedDurations.LONG;
       });
 
+      it('names the toggle on the screen', async () => {
+        const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+        const { getByText } = await render(<AccountsScreen />);
+
+        expect(getByText('net_worth_all_currencies')).toBeTruthy();
+      });
+
       it('shows the hint for the current state on long press, as a long toast', async () => {
         const AccountsScreen = require('../../app/screens/AccountsScreen').default;
         const { getByLabelText } = await render(<AccountsScreen />);
