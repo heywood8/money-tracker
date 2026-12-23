@@ -1,8 +1,8 @@
 import React, { memo, useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, Modal, Pressable } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
-import ModalBlurOverlay from '../ModalBlurOverlay';
+import BottomSheet from '../BottomSheet';
 import { SPACING, BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, ICON_SIZE } from '../../styles/designTokens';
 import { MODAL_TITLE } from '../../styles/componentStyles';
 import { currentMonthKey, monthKeyOf, monthIndexOf, yearOf, monthShortLabels, fullYearKeyOf, isFullYearKey } from '../../utils/monthUtils';
@@ -90,133 +90,125 @@ const MonthPickerSheet = memo(({
   }, [year, onSelect, onClose]);
 
   return (
-    <>
-      {visible && <ModalBlurOverlay />}
-      <Modal
-        visible={visible}
-        animationType="slide"
-        transparent
-        onRequestClose={onClose}
-        testID={`${testIDPrefix}-modal`}
-      >
+    <BottomSheet
+      visible={visible}
+      onDismiss={onClose}
+      scrim={colors.scrim}
+      backdropLabel={t('cancel')}
+      testID={`${testIDPrefix}-modal`}
+      // Nothing in here scrolls, so it need not stop short, and any part of it
+      // may take the drag.
+      heightShare={1}
+      dragAnywhere
+      header={(
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+          {t(allowFullYear ? 'select_period' : 'select_month')}
+        </Text>
+      )}
+    >
+      {/* The year stepper mirrors the header's month stepper it was opened
+          from — same glyphs, same places — so the one control the grid
+          cannot express reads as the same gesture one level out. */}
+      <View style={styles.yearRow}>
         <Pressable
-          style={[styles.overlay, { backgroundColor: colors.scrim }]}
-          onPress={onClose}
-          accessibilityLabel={t('cancel')}
+          onPress={handlePrevYear}
+          hitSlop={8}
+          style={styles.yearButton}
+          android_ripple={{ color: colors.primary + '1F', borderless: true }}
+          accessibilityRole="button"
+          accessibilityLabel={t('previous_year')}
+          testID={`${testIDPrefix}-prev-year`}
         >
-          {/* Swallows the press so a tap inside the sheet does not dismiss it. */}
-          <Pressable style={[styles.sheet, { backgroundColor: colors.card }]} onPress={() => {}}>
-            <View style={[styles.handle, { backgroundColor: colors.border }]} />
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-              {t(allowFullYear ? 'select_period' : 'select_month')}
-            </Text>
-
-            {/* The year stepper mirrors the header's month stepper it was opened
-                from — same glyphs, same places — so the one control the grid
-                cannot express reads as the same gesture one level out. */}
-            <View style={styles.yearRow}>
-              <Pressable
-                onPress={handlePrevYear}
-                hitSlop={8}
-                style={styles.yearButton}
-                android_ripple={{ color: colors.primary + '1F', borderless: true }}
-                accessibilityRole="button"
-                accessibilityLabel={t('previous_year')}
-                testID={`${testIDPrefix}-prev-year`}
-              >
-                <Icon name="chevron-left" size={ICON_SIZE.base} color={colors.text} />
-              </Pressable>
-              <Text
-                style={[styles.yearLabel, { color: colors.text }]}
-                testID={`${testIDPrefix}-year`}
-              >
-                {String(year)}
-              </Text>
-              <Pressable
-                onPress={handleNextYear}
-                hitSlop={8}
-                style={styles.yearButton}
-                android_ripple={{ color: colors.primary + '1F', borderless: true }}
-                accessibilityRole="button"
-                accessibilityLabel={t('next_year')}
-                testID={`${testIDPrefix}-next-year`}
-              >
-                <Icon name="chevron-right" size={ICON_SIZE.base} color={colors.text} />
-              </Pressable>
-            </View>
-
-            <View style={styles.grid} accessibilityRole="radiogroup">
-              {labels.map((label, index) => {
-                const key = monthKeyOf(year, index);
-                const selected = year === selectedYear && index === selectedIndex;
-                const isToday = key === todayKey;
-                return (
-                  <Pressable
-                    key={key}
-                    onPress={() => handleSelect(index)}
-                    android_ripple={{ color: colors.primary + '1F' }}
-                    style={[
-                      styles.cell,
-                      selected && { backgroundColor: colors.primary + '29' },
-                      // Only when it is not already the selection: an outline
-                      // under a fill of the same hue reads as a second state.
-                      !selected && isToday && styles.cellToday,
-                      !selected && isToday && { borderColor: colors.primary },
-                    ]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    // The abbreviation is what fits in the cell; the reader gets
-                    // the month with the year it belongs to.
-                    accessibilityLabel={`${label} ${year}`}
-                    testID={`${testIDPrefix}-month-${key}`}
-                  >
-                    <Text
-                      style={[styles.cellText, {
-                        color: selected || isToday ? colors.primaryStrong : colors.text,
-                        fontWeight: selected ? FONT_WEIGHT.bold : FONT_WEIGHT.medium,
-                      }]}
-                      numberOfLines={1}
-                    >
-                      {label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-              {allowFullYear && (
-                <Pressable
-                  onPress={handleSelectFullYear}
-                  android_ripple={{ color: colors.primary + '1F' }}
-                  style={[
-                    styles.cell,
-                    styles.fullYearCell,
-                    selectedIsFullYear && year === selectedYear && { backgroundColor: colors.primary + '29' },
-                  ]}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: selectedIsFullYear && year === selectedYear }}
-                  accessibilityLabel={`${t('full_year')} ${year}`}
-                  testID={`${testIDPrefix}-full-year`}
-                >
-                  <Icon
-                    name="calendar-expand-horizontal"
-                    size={18}
-                    color={selectedIsFullYear && year === selectedYear ? colors.primaryStrong : colors.mutedText}
-                  />
-                  <Text
-                    style={[styles.cellText, {
-                      color: selectedIsFullYear && year === selectedYear ? colors.primaryStrong : colors.text,
-                      fontWeight: selectedIsFullYear && year === selectedYear ? FONT_WEIGHT.bold : FONT_WEIGHT.medium,
-                    }]}
-                    numberOfLines={1}
-                  >
-                    {`${t('full_year')} ${year}`}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-          </Pressable>
+          <Icon name="chevron-left" size={ICON_SIZE.base} color={colors.text} />
         </Pressable>
-      </Modal>
-    </>
+        <Text
+          style={[styles.yearLabel, { color: colors.text }]}
+          testID={`${testIDPrefix}-year`}
+        >
+          {String(year)}
+        </Text>
+        <Pressable
+          onPress={handleNextYear}
+          hitSlop={8}
+          style={styles.yearButton}
+          android_ripple={{ color: colors.primary + '1F', borderless: true }}
+          accessibilityRole="button"
+          accessibilityLabel={t('next_year')}
+          testID={`${testIDPrefix}-next-year`}
+        >
+          <Icon name="chevron-right" size={ICON_SIZE.base} color={colors.text} />
+        </Pressable>
+      </View>
+
+      <View style={styles.grid} accessibilityRole="radiogroup">
+        {labels.map((label, index) => {
+          const key = monthKeyOf(year, index);
+          const selected = year === selectedYear && index === selectedIndex;
+          const isToday = key === todayKey;
+          return (
+            <Pressable
+              key={key}
+              onPress={() => handleSelect(index)}
+              android_ripple={{ color: colors.primary + '1F' }}
+              style={[
+                styles.cell,
+                selected && { backgroundColor: colors.primary + '29' },
+                // Only when it is not already the selection: an outline
+                // under a fill of the same hue reads as a second state.
+                !selected && isToday && styles.cellToday,
+                !selected && isToday && { borderColor: colors.primary },
+              ]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              // The abbreviation is what fits in the cell; the reader gets
+              // the month with the year it belongs to.
+              accessibilityLabel={`${label} ${year}`}
+              testID={`${testIDPrefix}-month-${key}`}
+            >
+              <Text
+                style={[styles.cellText, {
+                  color: selected || isToday ? colors.primaryStrong : colors.text,
+                  fontWeight: selected ? FONT_WEIGHT.bold : FONT_WEIGHT.medium,
+                }]}
+                numberOfLines={1}
+              >
+                {label}
+              </Text>
+            </Pressable>
+          );
+        })}
+        {allowFullYear && (
+          <Pressable
+            onPress={handleSelectFullYear}
+            android_ripple={{ color: colors.primary + '1F' }}
+            style={[
+              styles.cell,
+              styles.fullYearCell,
+              selectedIsFullYear && year === selectedYear && { backgroundColor: colors.primary + '29' },
+            ]}
+            accessibilityRole="radio"
+            accessibilityState={{ selected: selectedIsFullYear && year === selectedYear }}
+            accessibilityLabel={`${t('full_year')} ${year}`}
+            testID={`${testIDPrefix}-full-year`}
+          >
+            <Icon
+              name="calendar-expand-horizontal"
+              size={18}
+              color={selectedIsFullYear && year === selectedYear ? colors.primaryStrong : colors.mutedText}
+            />
+            <Text
+              style={[styles.cellText, {
+                color: selectedIsFullYear && year === selectedYear ? colors.primaryStrong : colors.text,
+                fontWeight: selectedIsFullYear && year === selectedYear ? FONT_WEIGHT.bold : FONT_WEIGHT.medium,
+              }]}
+              numberOfLines={1}
+            >
+              {`${t('full_year')} ${year}`}
+            </Text>
+          </Pressable>
+        )}
+      </View>
+    </BottomSheet>
   );
 });
 
@@ -272,25 +264,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: SPACING.sm,
     paddingHorizontal: SPACING.lg,
-  },
-  // M3's bottom-sheet drag handle. The sheet is not draggable, but the handle
-  // is also what says "this came up from the bottom edge and goes back there".
-  handle: {
-    alignSelf: 'center',
-    borderRadius: BORDER_RADIUS.pill,
-    height: 4,
-    marginBottom: SPACING.md,
-    marginTop: SPACING.md,
-    width: 32,
-  },
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    borderTopLeftRadius: BORDER_RADIUS.xl,
-    borderTopRightRadius: BORDER_RADIUS.xl,
-    paddingBottom: SPACING.xl,
   },
   title: {
     ...MODAL_TITLE,

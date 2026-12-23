@@ -5,8 +5,6 @@ import {
   recommitSharedValue,
   RUBBERBAND_CONSTANT,
   SPRING_SETTLE,
-  ANIMATED_SPRING_SETTLE,
-  PAN_VELOCITY_TO_PER_SECOND,
 } from '../../app/utils/motion';
 
 const DIMENSION = 400;
@@ -125,7 +123,6 @@ describe('motion', () => {
       // layer that single crossing exposes empty background past the last tab /
       // below a sheet, so it has to be clamped rather than merely non-oscillating.
       expect(SPRING_SETTLE.overshootClamping).toBe(true);
-      expect(ANIMATED_SPRING_SETTLE.overshootClamping).toBe(true);
     });
 
     it('SPRING_SETTLE honours the OS reduce-motion setting', () => {
@@ -134,30 +131,6 @@ describe('motion', () => {
 
     it('SPRING_SETTLE carries no baked-in velocity — call sites supply it', () => {
       expect(SPRING_SETTLE.velocity).toBeUndefined();
-    });
-
-    it('ANIMATED_SPRING_SETTLE matches the critical-damping identity', () => {
-      const { stiffness, damping, mass } = ANIMATED_SPRING_SETTLE;
-      const critical = 2 * Math.sqrt(stiffness * mass);
-      // Within 5% of critical: no visible bounce, no sluggish overdamping.
-      expect(Math.abs(damping - critical) / critical).toBeLessThan(0.05);
-    });
-
-    it('ANIMATED_SPRING_SETTLE stays on the native driver', () => {
-      expect(ANIMATED_SPRING_SETTLE.useNativeDriver).toBe(true);
-    });
-
-    it('ANIMATED_SPRING_SETTLE mixes no legacy bounciness/speed config', () => {
-      // Animated.spring throws if bounciness/speed is combined with
-      // stiffness/damping.
-      expect(ANIMATED_SPRING_SETTLE.bounciness).toBeUndefined();
-      expect(ANIMATED_SPRING_SETTLE.speed).toBeUndefined();
-      expect(ANIMATED_SPRING_SETTLE.tension).toBeUndefined();
-      expect(ANIMATED_SPRING_SETTLE.friction).toBeUndefined();
-    });
-
-    it('converts PanResponder px/ms velocity to the px/s Animated.spring wants', () => {
-      expect(0.3 * PAN_VELOCITY_TO_PER_SECOND).toBe(300);
     });
   });
 

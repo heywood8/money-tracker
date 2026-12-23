@@ -1,9 +1,9 @@
 import React, { memo, useCallback } from 'react';
-import { View, Text, StyleSheet, Modal, Pressable, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import currencies from '../../assets/currencies.json';
-import ModalBlurOverlay from './ModalBlurOverlay';
+import BottomSheet from './BottomSheet';
 import { SPACING, BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT } from '../styles/designTokens';
 import { MODAL_TITLE } from '../styles/componentStyles';
 import { getCurrencyName } from '../utils/currencyName';
@@ -32,12 +32,6 @@ import { getCurrencyName } from '../utils/currencyName';
  * it would be furniture over a list you can already see.
  */
 
-// The sheet stops at 70% of the screen and the list inside it scrolls — the set
-// is short in practice but it is the user's account currencies, not a fixed
-// number, and a plain column would silently clip the last rows on a long one
-// (nine currencies already overrun a 640dp screen's 70%).
-const SHEET_MAX_HEIGHT = '70%';
-
 const CurrencySheet = memo(({
   visible,
   codes,
@@ -57,131 +51,123 @@ const CurrencySheet = memo(({
   }, [onSelect, onClose]);
 
   return (
-    <>
-      {visible && <ModalBlurOverlay />}
-      <Modal
-        visible={visible}
-        animationType="slide"
-        transparent
-        onRequestClose={onClose}
-        testID={`${testIDPrefix}-modal`}
+    <BottomSheet
+      visible={visible}
+      onDismiss={onClose}
+      scrim={colors.scrim}
+      backdropLabel={t('cancel')}
+      testID={`${testIDPrefix}-modal`}
+      header={(
+        <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+          {title || t('select_currency')}
+        </Text>
+      )}
+    >
+      {/* The set is short in practice but it is the user's account currencies, not
+          a fixed number, and a plain column would silently clip the last rows on a
+          long one (nine currencies already overrun a 640dp screen's 70%). */}
+      <ScrollView
+        style={styles.scrollBody}
+        contentContainerStyle={styles.list}
+        accessibilityRole="radiogroup"
       >
-        <Pressable
-          style={[styles.overlay, { backgroundColor: colors.scrim }]}
-          onPress={onClose}
-          accessibilityLabel={t('cancel')}
-        >
-          {/* Swallows the press so a tap inside the sheet does not dismiss it. */}
-          <Pressable style={[styles.sheet, { backgroundColor: colors.card }]} onPress={() => {}}>
-            <View style={[styles.handle, { backgroundColor: colors.border }]} />
-            <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-              {title || t('select_currency')}
-            </Text>
-            <ScrollView
-              style={styles.scrollBody}
-              contentContainerStyle={styles.list}
-              accessibilityRole="radiogroup"
+        {codes.map((code) => {
+          const meta = currencies[code];
+          const name = getCurrencyName(t, code);
+          const selected = code === selectedCurrency;
+          return (
+            <Pressable
+              key={code}
+              onPress={() => handleSelect(code)}
+              android_ripple={{ color: colors.primary + '1F' }}
+              style={[
+                styles.row,
+                selected && { backgroundColor: colors.primary + '1F' },
+              ]}
+              accessibilityRole="radio"
+              accessibilityState={{ selected }}
+              accessibilityLabel={name ? `${code} · ${name}` : code}
+              testID={`${testIDPrefix}-option-${code}`}
             >
-              {codes.map((code) => {
-                const meta = currencies[code];
-                const name = getCurrencyName(t, code);
-                const selected = code === selectedCurrency;
-                return (
-                  <Pressable
-                    key={code}
-                    onPress={() => handleSelect(code)}
-                    android_ripple={{ color: colors.primary + '1F' }}
-                    style={[
-                      styles.row,
-                      selected && { backgroundColor: colors.primary + '1F' },
-                    ]}
-                    accessibilityRole="radio"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={name ? `${code} · ${name}` : code}
-                    testID={`${testIDPrefix}-option-${code}`}
-                  >
-                    {/* The symbol, not an icon: it is the mark the amounts on the
-                        screen behind are printed in, so it identifies the row
-                        faster than the code does. Where the catalogue has no
-                        symbol — or lists the code as the symbol, which it does
-                        for CHF and others — the generic currency glyph stands in
-                        rather than the code, which the row already prints an inch
-                        to the right. */}
-                    <View style={[styles.symbolWrap, {
-                      backgroundColor: selected ? colors.primary + '29' : colors.glassSurfaceStrong,
-                    }]}
-                    >
-                      {meta?.symbol && meta.symbol !== code ? (
-                        <Text
-                          style={[styles.symbol, { color: selected ? colors.primaryStrong : colors.text }]}
-                          numberOfLines={1}
-                        >
-                          {meta.symbol}
-                        </Text>
-                      ) : (
-                        <Icon
-                          name="currency-sign"
-                          size={18}
-                          color={selected ? colors.primaryStrong : colors.mutedText}
-                        />
-                      )}
-                    </View>
-                    <View style={styles.rowText}>
-                      <Text style={[styles.code, { color: selected ? colors.primaryStrong : colors.text }]}>
-                        {code}
-                      </Text>
-                      {!!name && (
-                        <Text style={[styles.name, { color: colors.mutedText }]} numberOfLines={1}>
-                          {name}
-                        </Text>
-                      )}
-                    </View>
-                    {selected && <Icon name="check" size={20} color={colors.primaryStrong} />}
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
-            {/* "Convert the other currencies into this one" is a property of the
-                choice above, not a separate screen control: it only means
-                anything once there is more than one currency, and what it
-                converts *to* is whatever this sheet last picked. It used to be
-                an outlined disc in the header beside the chip, where nothing
-                said which of the two it belonged to. Outside the ScrollView, so
-                it stays put while a long list scrolls, and it deliberately does
-                not dismiss the sheet — it is a setting, not a choice. */}
-            {!!onToggleConvert && (
-              <Pressable
-                onPress={onToggleConvert}
-                android_ripple={{ color: colors.primary + '1F' }}
-                style={[styles.convertRow, { borderTopColor: colors.border }]}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: !!convertAll }}
-                accessibilityLabel={t('graphs_convert_currencies')}
-                testID={`${testIDPrefix}-convert`}
+              {/* The symbol, not an icon: it is the mark the amounts on the
+                  screen behind are printed in, so it identifies the row
+                  faster than the code does. Where the catalogue has no
+                  symbol — or lists the code as the symbol, which it does
+                  for CHF and others — the generic currency glyph stands in
+                  rather than the code, which the row already prints an inch
+                  to the right. */}
+              <View style={[styles.symbolWrap, {
+                backgroundColor: selected ? colors.primary + '29' : colors.glassSurfaceStrong,
+              }]}
               >
-                <Icon
-                  name="cash-sync"
-                  size={20}
-                  color={convertAll ? colors.primary : colors.mutedText}
-                />
-                <Text style={[styles.convertLabel, { color: colors.text }]}>
-                  {t('graphs_convert_currencies')}
-                </Text>
-                <View style={[styles.switchTrack, {
-                  backgroundColor: convertAll ? colors.primary : colors.border,
-                }]}
-                >
-                  <View style={[styles.switchThumb, {
-                    transform: [{ translateX: convertAll ? 18 : 2 }],
-                  }]}
+                {meta?.symbol && meta.symbol !== code ? (
+                  <Text
+                    style={[styles.symbol, { color: selected ? colors.primaryStrong : colors.text }]}
+                    numberOfLines={1}
+                  >
+                    {meta.symbol}
+                  </Text>
+                ) : (
+                  <Icon
+                    name="currency-sign"
+                    size={18}
+                    color={selected ? colors.primaryStrong : colors.mutedText}
                   />
-                </View>
-              </Pressable>
-            )}
-          </Pressable>
+                )}
+              </View>
+              <View style={styles.rowText}>
+                <Text style={[styles.code, { color: selected ? colors.primaryStrong : colors.text }]}>
+                  {code}
+                </Text>
+                {!!name && (
+                  <Text style={[styles.name, { color: colors.mutedText }]} numberOfLines={1}>
+                    {name}
+                  </Text>
+                )}
+              </View>
+              {selected && <Icon name="check" size={20} color={colors.primaryStrong} />}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      {/* "Convert the other currencies into this one" is a property of the
+          choice above, not a separate screen control: it only means
+          anything once there is more than one currency, and what it
+          converts *to* is whatever this sheet last picked. It used to be
+          an outlined disc in the header beside the chip, where nothing
+          said which of the two it belonged to. Outside the ScrollView, so
+          it stays put while a long list scrolls, and it deliberately does
+          not dismiss the sheet — it is a setting, not a choice. */}
+      {!!onToggleConvert && (
+        <Pressable
+          onPress={onToggleConvert}
+          android_ripple={{ color: colors.primary + '1F' }}
+          style={[styles.convertRow, { borderTopColor: colors.border }]}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: !!convertAll }}
+          accessibilityLabel={t('graphs_convert_currencies')}
+          testID={`${testIDPrefix}-convert`}
+        >
+          <Icon
+            name="cash-sync"
+            size={20}
+            color={convertAll ? colors.primary : colors.mutedText}
+          />
+          <Text style={[styles.convertLabel, { color: colors.text }]}>
+            {t('graphs_convert_currencies')}
+          </Text>
+          <View style={[styles.switchTrack, {
+            backgroundColor: convertAll ? colors.primary : colors.border,
+          }]}
+          >
+            <View style={[styles.switchThumb, {
+              transform: [{ translateX: convertAll ? 18 : 2 }],
+            }]}
+            />
+          </View>
         </Pressable>
-      </Modal>
-    </>
+      )}
+    </BottomSheet>
   );
 });
 
@@ -219,16 +205,6 @@ const styles = StyleSheet.create({
     minHeight: 56,
     paddingHorizontal: SPACING.lg,
   },
-  // M3's bottom-sheet drag handle. The sheet is not draggable, but the handle is
-  // also what says "this came up from the bottom edge and goes back down there".
-  handle: {
-    alignSelf: 'center',
-    borderRadius: BORDER_RADIUS.pill,
-    height: 4,
-    marginBottom: SPACING.md,
-    marginTop: SPACING.md,
-    width: 32,
-  },
   list: {
     gap: SPACING.xs,
     paddingBottom: SPACING.sm,
@@ -236,10 +212,6 @@ const styles = StyleSheet.create({
   },
   name: {
     fontSize: FONT_SIZE.sm,
-  },
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
   },
   // Height 56 with a pill radius: `pill` clamps to half the height, so the
   // selected row is a stadium rather than a rounded rectangle — the shape
@@ -262,12 +234,6 @@ const styles = StyleSheet.create({
   scrollBody: {
     flexGrow: 0,
     flexShrink: 1,
-  },
-  sheet: {
-    borderTopLeftRadius: BORDER_RADIUS.xl,
-    borderTopRightRadius: BORDER_RADIUS.xl,
-    maxHeight: SHEET_MAX_HEIGHT,
-    paddingBottom: SPACING.xl,
   },
   switchThumb: {
     backgroundColor: '#fff',

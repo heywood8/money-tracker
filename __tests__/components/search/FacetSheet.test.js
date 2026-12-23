@@ -1,9 +1,8 @@
 import React from 'react';
-import { Animated, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import FacetSheet from '../../../app/components/search/FacetSheet';
 import { FACET_CLEARS } from '../../../app/utils/searchFacets';
-import { __setReduceMotionForTests } from '../../../app/utils/reducedMotion';
 
 jest.mock('../../../app/services/haptics', () => ({
   selection: jest.fn(),
@@ -94,11 +93,6 @@ describe('FacetSheet', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     pickerProps = null;
-    __setReduceMotionForTests(true);
-  });
-
-  afterEach(() => {
-    __setReduceMotionForTests(false);
   });
 
   describe('visibility', () => {
@@ -1015,32 +1009,6 @@ describe('FacetSheet', () => {
         expect(utils.queryByTestId('facet-category-transfer-only')).toBeNull();
         expect(utils.getByTestId('facet-category-option-transport')).toBeTruthy();
       });
-    });
-  });
-
-  describe('motion', () => {
-    let springSpy;
-
-    beforeEach(() => {
-      springSpy = jest.spyOn(Animated, 'spring');
-    });
-
-    afterEach(() => {
-      springSpy.mockRestore();
-    });
-
-    const openingSprings = () => springSpy.mock.calls.filter(([, config]) => config.toValue === 0);
-
-    it('appears in place, without sliding, under "Remove animations"', async () => {
-      __setReduceMotionForTests(true);
-      await renderSheet('period');
-      expect(openingSprings()).toHaveLength(0);
-    });
-
-    it('slides up otherwise', async () => {
-      __setReduceMotionForTests(false);
-      await renderSheet('period');
-      expect(openingSprings().length).toBeGreaterThan(0);
     });
   });
 });

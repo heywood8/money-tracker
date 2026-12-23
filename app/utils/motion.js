@@ -121,27 +121,6 @@ export const SPRING_BADGE_POP = {
 };
 
 /**
- * The same spring expressed for the legacy `Animated` API (ModalShell), which
- * has no duration/dampingRatio form. `damping = 2 * sqrt(stiffness * mass)` is
- * the critical-damping identity, so this matches SPRING_SETTLE's character.
- *
- * NOTE: `Animated.spring` takes velocity in units **per second**, while
- * `PanResponder`'s `gestureState.vy/vx` is in units per **millisecond** — remember
- * to multiply by 1000. Reanimated's gesture `velocityY/velocityX` is already
- * per second and needs no conversion.
- */
-export const ANIMATED_SPRING_SETTLE = {
-  stiffness: 220,
-  damping: 30,
-  mass: 1,
-  overshootClamping: true,
-  useNativeDriver: true,
-};
-
-/** Milliseconds → seconds conversion for PanResponder velocities. */
-export const PAN_VELOCITY_TO_PER_SECOND = 1000;
-
-/**
  * iOS's resistance constant. It sets how closely the surface follows the finger
  * at the very start of the over-drag (movement/drag → `constant` as the
  * overshoot approaches zero); lower is stiffer. The travel is bounded by

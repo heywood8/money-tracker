@@ -1951,6 +1951,54 @@ describe('MonthlyPlanSection', () => {
       expect(getByTestId('plan-group-name').props.value).toBe('Car');
     });
 
+    describe('closing the group editor', () => {
+      const openEditor = async () => {
+        setPlans({
+          plans: [{ id: 'p1', month: THIS_MONTH, currency: 'USD', expectedIncome: '0' }],
+          lines: groupedLines(),
+          groups: [GROUP],
+        });
+        const view = await renderSection();
+        await waitFor(() => expect(view.getByTestId('plan-group-g1')).toBeTruthy());
+        await longPressGroup(view.getByTestId, 'g1');
+        await act(async () => { fireEvent.press(menuAction(view.getByTestId, 'edit')); });
+        await waitFor(() => expect(view.getByTestId('plan-group-modal')).toBeTruthy());
+        mockShowDialog.mockClear();
+        return view;
+      };
+
+      it('closes at once when nothing was changed', async () => {
+        const { getByText, queryByTestId } = await openEditor();
+        await act(async () => { fireEvent.press(getByText('cancel')); });
+        expect(mockShowDialog).not.toHaveBeenCalled();
+        expect(queryByTestId('plan-group-modal')).toBeNull();
+      });
+
+      it('asks before it loses a new name', async () => {
+        const { getByText, getByTestId, queryByTestId } = await openEditor();
+        await act(async () => { fireEvent.changeText(getByTestId('plan-group-name'), 'Garage'); });
+        await act(async () => { fireEvent.press(getByText('cancel')); });
+        expect(mockShowDialog.mock.calls.at(-1)[0]).toBe('discard_changes_title');
+        expect(getByTestId('plan-group-name').props.value).toBe('Garage');
+
+        const discard = mockShowDialog.mock.calls.at(-1)[2].find(b => b.style === 'destructive');
+        await act(async () => { discard.onPress(); });
+        expect(queryByTestId('plan-group-modal')).toBeNull();
+        expect(mockPlans.updateLineGroup).not.toHaveBeenCalled();
+      });
+
+      it('does not ask about an amount that is switched off again', async () => {
+        const { getByText, getByTestId, queryByTestId } = await openEditor();
+        const toggle = () => act(async () => { fireEvent.press(getByTestId('plan-group-custom-toggle')); });
+        await toggle();
+        await act(async () => { fireEvent.changeText(getByTestId('plan-group-amount'), '900'); });
+        await toggle();
+        await act(async () => { fireEvent.press(getByText('cancel')); });
+        expect(mockShowDialog).not.toHaveBeenCalled();
+        expect(queryByTestId('plan-group-modal')).toBeNull();
+      });
+    });
+
     it('confirms before deleting a group from the action menu', async () => {
       setPlans({
         plans: [{ id: 'p1', month: THIS_MONTH, currency: 'USD', expectedIncome: '0' }],

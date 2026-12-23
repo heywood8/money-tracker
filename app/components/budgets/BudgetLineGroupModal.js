@@ -1,33 +1,31 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import {
-  View,
-  Text,
-  Modal,
-  Pressable,
-  StyleSheet,
-  ScrollView,
-  Animated,
-  Keyboard,
-} from 'react-native';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { View, Text, StyleSheet, Keyboard } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useDialog } from '../../contexts/DialogContext';
-import useKeyboardOffset from '../../hooks/useKeyboardOffset';
+import useDiscardDialog from '../../hooks/useDiscardDialog';
 import AmountInput from '../AmountInput';
 import FormInput from '../FormInput';
-import ModalBlurOverlay from '../ModalBlurOverlay';
-import ModalHeader from '../ModalHeader';
+import ModalShell from '../ModalShell';
 import Tappable from '../Tappable';
 import CurrencyChipRow from '../CurrencyChipRow';
 import * as Currency from '../../services/currency';
+import { hasFieldChanges } from '../../utils/formChanges';
 import { groupAmountText } from '../../utils/groupedAmount';
-import { BUTTON, BUTTON_TEXT, SECTION_LABEL } from '../../styles/componentStyles';
+import { SECTION_LABEL } from '../../styles/componentStyles';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 
-// The overlay carries the keyboard inset, so it has to be animatable.
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+const GROUP_FORM_FIELDS = ['label', 'customBudget', 'amount', 'currency'];
+
+/** What a save would write: the figure and its currency count only when they are set by hand. */
+const groupForm = ({ label, customBudget, amount, currency }) => ({
+  label: label.trim(),
+  customBudget,
+  amount: customBudget ? amount : '',
+  currency: customBudget ? currency : '',
+});
 
 /**
  * BudgetLineGroupModal — editor for a GROUP of budget lines (migration 0022).
@@ -57,9 +55,9 @@ export default function BudgetLineGroupModal({
   const { colors } = useThemeColors();
   const { t, language } = useLocalization();
   const { showDialog } = useDialog();
-  // Lifts the card above the keyboard. NOT a KeyboardAvoidingView — see the
-  // hook's own note for what that one does inside a Modal under edge-to-edge.
-  const keyboardOffset = useKeyboardOffset(visible);
+  const askToDiscard = useDiscardDialog();
+  // The form as it was when the sheet opened, for `confirmDismiss`.
+  const initialFormRef = useRef(null);
 
   const isEditing = group != null;
 
@@ -71,18 +69,18 @@ export default function BudgetLineGroupModal({
 
   useEffect(() => {
     if (!visible) return;
+    const opened = {
+      label: group?.label || '',
+      customBudget: group ? !group.isDerived : false,
+      amount: group?.amount != null ? String(group.amount) : '',
+      currency: group?.currency || currency,
+    };
+    initialFormRef.current = groupForm(opened);
     setError(null);
-    if (group) {
-      setLabel(group.label || '');
-      setCustomBudget(!group.isDerived);
-      setAmount(group.amount != null ? String(group.amount) : '');
-      setGroupCurrency(group.currency || currency);
-    } else {
-      setLabel('');
-      setCustomBudget(false);
-      setAmount('');
-      setGroupCurrency(currency);
-    }
+    setLabel(opened.label);
+    setCustomBudget(opened.customBudget);
+    setAmount(opened.amount);
+    setGroupCurrency(opened.currency);
   }, [visible, group, currency]);
 
   // The plan's own currency is always offered even when no account uses it, and
@@ -140,148 +138,116 @@ export default function BudgetLineGroupModal({
     );
   }, [isEditing, showDialog, t, onDelete, group]);
 
-  return (
-    <>
-      {visible && <ModalBlurOverlay />}
-      <Modal
-        visible={visible}
-        animationType="slide"
-        transparent
-        onRequestClose={onClose}
-        testID="plan-group-modal"
-      >
-        <AnimatedPressable
-          style={[styles.modalOverlay, { paddingBottom: keyboardOffset }]}
-          onPress={onClose}
-        >
-          <Pressable style={[styles.modalContent, { backgroundColor: colors.card }]} onPress={() => {}}>
-            <ScrollView contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-              <ModalHeader title={isEditing ? t('edit_group') : t('new_group')} />
+  // Closing the sheet asks first when the user has changed something.
+  const confirmDismiss = useCallback((leave) => {
+    // The save already under way carries these values.
+    if (saving) return false;
+    const current = groupForm({ label, customBudget, amount, currency: groupCurrency });
+    if (!hasFieldChanges(initialFormRef.current, current, GROUP_FORM_FIELDS)) return false;
+    askToDiscard(leave);
+    return true;
+  }, [saving, label, customBudget, amount, groupCurrency, askToDiscard]);
 
+  return (
+    <ModalShell
+      visible={visible}
+      onDismiss={onClose}
+      onCancel={onClose}
+      onSave={handleSave}
+      saveDisabled={saving}
+      saveTestID="plan-group-save"
+      onDelete={isEditing ? handleDelete : null}
+      deleteLabel={t('delete_group')}
+      deleteTestID="plan-group-delete"
+      title={isEditing ? t('edit_group') : t('new_group')}
+      showBlurOverlay
+      confirmDismiss={confirmDismiss}
+    >
+      <View testID="plan-group-modal">
+        <View style={styles.field}>
+          <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
+            {t('group_name')}
+          </Text>
+          <FormInput
+            value={label}
+            onChangeText={(text) => { setLabel(text); setError(null); }}
+            placeholder={t('group_name')}
+            accessibilityLabel={t('group_name')}
+            testID="plan-group-name"
+          />
+        </View>
+
+        {/* Derived by default: the group is worth what its lines are
+            worth, and that figure keeps itself up to date. The toggle is
+            for the case where the envelope has a size of its own. */}
+        <Tappable
+          style={[styles.toggleRow, { borderColor: colors.border }]}
+          onPress={() => { setCustomBudget(v => !v); setError(null); }}
+          accessibilityRole="switch"
+          accessibilityState={{ checked: customBudget }}
+          accessibilityLabel={t('custom_group_budget')}
+          testID="plan-group-custom-toggle"
+        >
+          <View style={styles.toggleLabel}>
+            <Icon name="pencil-outline" size={20} color={colors.text} />
+            <Text style={[styles.text16, { color: colors.text }]}>
+              {t('custom_group_budget')}
+            </Text>
+          </View>
+          <View style={[styles.switchTrack, { backgroundColor: customBudget ? colors.primary : colors.border }]}>
+            <View style={[styles.switchThumb, { transform: [{ translateX: customBudget ? 18 : 2 }] }]} />
+          </View>
+        </Tappable>
+
+        {!customBudget && (
+          <Text style={[styles.fieldHint, { color: colors.mutedText }]} testID="plan-group-derived-hint">
+            {t('group_budget_derived_hint')}
+            {derivedTotal != null ? ` · ${Currency.formatAmount(derivedTotal, currency)} ${currency}` : ''}
+          </Text>
+        )}
+
+        {customBudget && (
+          <>
+            {currencies.length > 0 && (
               <View style={styles.field}>
-                <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-                  {t('group_name')}
-                </Text>
-                <FormInput
-                  value={label}
-                  onChangeText={(text) => { setLabel(text); setError(null); }}
-                  placeholder={t('group_name')}
-                  accessibilityLabel={t('group_name')}
-                  testID="plan-group-name"
+                <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>{t('currency')}</Text>
+                <CurrencyChipRow
+                  codes={currencies}
+                  selectedCode={groupCurrency}
+                  onSelect={setGroupCurrency}
+                  colors={colors}
+                  testIDPrefix="plan-group-currency"
                 />
               </View>
-
-              {/* Derived by default: the group is worth what its lines are
-                  worth, and that figure keeps itself up to date. The toggle is
-                  for the case where the envelope has a size of its own. */}
-              <Tappable
-                style={[styles.toggleRow, { borderColor: colors.border }]}
-                onPress={() => { setCustomBudget(v => !v); setError(null); }}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: customBudget }}
-                accessibilityLabel={t('custom_group_budget')}
-                testID="plan-group-custom-toggle"
-              >
-                <View style={styles.toggleLabel}>
-                  <Icon name="pencil-outline" size={20} color={colors.text} />
-                  <Text style={[styles.text16, { color: colors.text }]}>
-                    {t('custom_group_budget')}
-                  </Text>
-                </View>
-                <View style={[styles.switchTrack, { backgroundColor: customBudget ? colors.primary : colors.border }]}>
-                  <View style={[styles.switchThumb, { transform: [{ translateX: customBudget ? 18 : 2 }] }]} />
-                </View>
-              </Tappable>
-
-              {!customBudget && (
-                <Text style={[styles.fieldHint, { color: colors.mutedText }]} testID="plan-group-derived-hint">
-                  {t('group_budget_derived_hint')}
-                  {derivedTotal != null ? ` · ${Currency.formatAmount(derivedTotal, currency)} ${currency}` : ''}
-                </Text>
-              )}
-
-              {customBudget && (
-                <>
-                  {currencies.length > 0 && (
-                    <View style={styles.field}>
-                      <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>{t('currency')}</Text>
-                      <CurrencyChipRow
-                        codes={currencies}
-                        selectedCode={groupCurrency}
-                        onSelect={setGroupCurrency}
-                        colors={colors}
-                        testIDPrefix="plan-group-currency"
-                      />
-                    </View>
-                  )}
-                  <View style={styles.field}>
-                    <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-                      {t('amount')}{groupCurrency ? ` · ${groupCurrency}` : ''}
-                    </Text>
-                    <AmountInput
-                      component={FormInput}
-                      value={amount}
-                      onChangeText={handleAmountChange}
-                      placeholder={derivedTotal != null ? groupAmountText(derivedTotal, language) : '0'}
-                      keyboardType="decimal-pad"
-                      testID="plan-group-amount"
-                    />
-                    <Text style={[styles.fieldHint, { color: colors.mutedText }]}>
-                      {t('group_budget_override_hint')}
-                    </Text>
-                  </View>
-                </>
-              )}
-
-              <View accessibilityLiveRegion="polite">
-                {error && (
-                  <Text style={[styles.error, { color: colors.danger }]} testID="plan-group-error">
-                    {error}
-                  </Text>
-                )}
-              </View>
-
-              {isEditing && (
-                <Tappable
-                  style={[styles.deleteRow, { borderTopColor: colors.border }]}
-                  onPress={handleDelete}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('delete_group')}
-                  testID="plan-group-delete"
-                >
-                  <Icon name="delete-outline" size={20} color={colors.delete || colors.danger} />
-                  <Text style={[styles.deleteText, { color: colors.delete || colors.danger }]}>
-                    {t('delete_group')}
-                  </Text>
-                </Tappable>
-              )}
-            </ScrollView>
-
-            <View style={[styles.buttonRow, { backgroundColor: colors.card }]}>
-              <Tappable
-                style={[styles.button, { backgroundColor: colors.secondary }]}
-                onPress={onClose}
-                accessibilityRole="button"
-                accessibilityLabel={t('cancel')}
-              >
-                <Text style={[styles.buttonText, { color: colors.text }]}>{t('cancel')}</Text>
-              </Tappable>
-              <Tappable
-                style={[styles.button, { backgroundColor: colors.primaryFill }, saving && styles.buttonDisabled]}
-                onPress={handleSave}
-                disabled={saving}
-                accessibilityRole="button"
-                accessibilityLabel={t('save')}
-                accessibilityState={{ disabled: saving, busy: saving }}
-                testID="plan-group-save"
-              >
-                <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>{t('save')}</Text>
-              </Tappable>
+            )}
+            <View style={styles.field}>
+              <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
+                {t('amount')}{groupCurrency ? ` · ${groupCurrency}` : ''}
+              </Text>
+              <AmountInput
+                component={FormInput}
+                value={amount}
+                onChangeText={handleAmountChange}
+                placeholder={derivedTotal != null ? groupAmountText(derivedTotal, language) : '0'}
+                keyboardType="decimal-pad"
+                testID="plan-group-amount"
+              />
+              <Text style={[styles.fieldHint, { color: colors.mutedText }]}>
+                {t('group_budget_override_hint')}
+              </Text>
             </View>
-          </Pressable>
-        </AnimatedPressable>
-      </Modal>
-    </>
+          </>
+        )}
+
+        <View accessibilityLiveRegion="polite">
+          {error && (
+            <Text style={[styles.error, { color: colors.danger }]} testID="plan-group-error">
+              {error}
+            </Text>
+          )}
+        </View>
+      </View>
+    </ModalShell>
   );
 }
 
@@ -304,35 +270,6 @@ BudgetLineGroupModal.propTypes = {
 };
 
 const styles = StyleSheet.create({
-  button: {
-    ...BUTTON,
-    flex: 1,
-    marginHorizontal: SPACING.sm,
-  },
-  buttonDisabled: {
-    opacity: 0.5,
-  },
-  buttonRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingBottom: 20,
-    paddingHorizontal: 12,
-    paddingTop: 12,
-  },
-  buttonText: BUTTON_TEXT,
-  deleteRow: {
-    alignItems: 'center',
-    borderTopWidth: 1,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    marginTop: 16,
-    paddingVertical: 12,
-  },
-  deleteText: {
-    fontSize: FONT_SIZE.base,
-    fontWeight: '500',
-    marginLeft: 8,
-  },
   error: {
     fontSize: 13,
     marginTop: 8,
@@ -348,26 +285,6 @@ const styles = StyleSheet.create({
   fieldLabel: {
     ...SECTION_LABEL,
     marginBottom: SPACING.xs,
-  },
-  modalContent: {
-    borderRadius: BORDER_RADIUS.lg,
-    elevation: 5,
-    maxHeight: '85%',
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.2,
-    shadowRadius: 4,
-    width: '90%',
-  },
-  modalOverlay: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 12,
   },
   switchThumb: {
     backgroundColor: '#fff',

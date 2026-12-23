@@ -1,10 +1,10 @@
 import React, { useState, useMemo, useEffect, memo } from 'react';
-import { View, Text, StyleSheet, FlatList, Modal, Pressable, TextInput } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TextInput } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import currencies from '../../../assets/currencies.json';
+import BottomSheet from '../BottomSheet';
 import IconButton from '../IconButton';
-import ModalBlurOverlay from '../ModalBlurOverlay';
 import Tappable from '../Tappable';
 import { getTopSourceCurrencies } from '../../services/OperationsDB';
 import { getCurrencyName } from '../../utils/currencyName';
@@ -81,60 +81,56 @@ const CurrencyPickerModal = memo(({ visible, onClose, onSelect, selectedCurrency
   };
 
   return (
-    <>
-      {visible && <ModalBlurOverlay />}
-      <Modal
-        visible={visible}
-        animationType="slide"
-        transparent
-        onRequestClose={handleClose}
-      >
-        <Pressable style={styles.overlay} onPress={handleClose}>
-          <Pressable style={[styles.sheet, { backgroundColor: colors.card }]} onPress={() => {}}>
-            <View style={[styles.header, { borderBottomColor: colors.border }]}>
-              <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-                {t('select_currency')}
-              </Text>
-              <IconButton
-                name="close"
-                box={32}
-                label={t('close')}
-                color={colors.mutedText}
-                onPress={handleClose}
-              />
-            </View>
-            <View style={[styles.searchContainer, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
-              <Icon name="magnify" size={18} color={colors.mutedText} style={styles.searchIcon} />
-              <TextInput
-                style={[styles.searchInput, { color: colors.text }]}
-                value={query}
-                onChangeText={setQuery}
-                placeholder={t('search')}
-                placeholderTextColor={colors.mutedText}
-                autoCorrect={false}
-                autoCapitalize="none"
-              />
-              {query.length > 0 && (
-                <IconButton
-                  name="close-circle"
-                  size={16}
-                  box={24}
-                  label={t('clear_text')}
-                  color={colors.mutedText}
-                  onPress={() => setQuery('')}
-                />
-              )}
-            </View>
-            <FlatList
-              data={filtered}
-              keyExtractor={(item) => item.code}
-              renderItem={renderItem}
-              keyboardShouldPersistTaps="handled"
-            />
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </>
+    <BottomSheet
+      visible={visible}
+      onDismiss={handleClose}
+      heightShare={0.75}
+      // It opens over the operation form, which is a window the blur does not reach.
+      scrim={colors.scrim}
+      header={(
+        <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+            {t('select_currency')}
+          </Text>
+          <IconButton
+            name="close"
+            box={32}
+            label={t('close')}
+            color={colors.mutedText}
+            onPress={handleClose}
+          />
+        </View>
+      )}
+    >
+      <View style={[styles.searchContainer, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
+        <Icon name="magnify" size={18} color={colors.mutedText} style={styles.searchIcon} />
+        <TextInput
+          style={[styles.searchInput, { color: colors.text }]}
+          value={query}
+          onChangeText={setQuery}
+          placeholder={t('search')}
+          placeholderTextColor={colors.mutedText}
+          autoCorrect={false}
+          autoCapitalize="none"
+        />
+        {query.length > 0 && (
+          <IconButton
+            name="close-circle"
+            size={16}
+            box={24}
+            label={t('clear_text')}
+            color={colors.mutedText}
+            onPress={() => setQuery('')}
+          />
+        )}
+      </View>
+      <FlatList
+        data={filtered}
+        keyExtractor={(item) => item.code}
+        renderItem={renderItem}
+        keyboardShouldPersistTaps="handled"
+      />
+    </BottomSheet>
   );
 });
 
@@ -167,11 +163,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: FONT_SIZE.sm,
   },
-  overlay: {
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
   row: {
     alignItems: 'center',
     borderBottomWidth: StyleSheet.hairlineWidth,
@@ -202,11 +193,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: FONT_SIZE.md,
     paddingVertical: 4,
-  },
-  sheet: {
-    borderTopLeftRadius: BORDER_RADIUS.lg,
-    borderTopRightRadius: BORDER_RADIUS.lg,
-    maxHeight: '75%',
   },
   symbol: {
     fontSize: FONT_SIZE.md,

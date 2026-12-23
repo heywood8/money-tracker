@@ -1,14 +1,14 @@
 import React, { useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, Modal, StyleSheet, FlatList, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, FlatList, useWindowDimensions } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
+import BottomSheet from './BottomSheet';
 import IconButton from './IconButton';
-import ModalBlurOverlay from './ModalBlurOverlay';
 import Tappable from './Tappable';
 import { MODAL_TITLE } from '../styles/componentStyles';
-import { BORDER_RADIUS } from '../styles/designTokens';
+import { BORDER_RADIUS, SPACING } from '../styles/designTokens';
 
 export const COMMON_ICONS = [
   // Money & Finance
@@ -93,59 +93,48 @@ export default function IconPicker({ visible, onClose, onSelect, selectedIcon })
   }, [selectedIcon, colors, iconSize, handleSelect]);
 
   return (
-    <>
-      {visible && <ModalBlurOverlay />}
-      <Modal
-        visible={visible}
-        animationType="slide"
-        transparent={true}
-        onRequestClose={onClose}
-      >
-        <View style={styles.overlay}>
-          <View style={[styles.container, { backgroundColor: colors.surface }]}>
-            <View style={[styles.header, { borderBottomColor: colors.border }]}>
-              <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
-                {t('select_icon')}
-              </Text>
-              <IconButton
-                testID="close-button"
-                iconTestID="icon-close"
-                name="close"
-                size={24}
-                box={32}
-                label={t('close')}
-                color={colors.text}
-                onPress={onClose}
-              />
-            </View>
-
-            <FlatList
-              data={COMMON_ICONS}
-              keyExtractor={(item) => item}
-              numColumns={NUM_COLUMNS}
-              renderItem={renderItem}
-              contentContainerStyle={styles.listContent}
-              columnWrapperStyle={styles.row}
-            />
-          </View>
+    <BottomSheet
+      visible={visible}
+      onDismiss={onClose}
+      heightShare={0.8}
+      header={(
+        <View style={[styles.header, { borderBottomColor: colors.border }]}>
+          <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+            {t('select_icon')}
+          </Text>
+          <IconButton
+            testID="close-button"
+            iconTestID="icon-close"
+            name="close"
+            size={24}
+            box={32}
+            label={t('close')}
+            color={colors.text}
+            onPress={onClose}
+          />
         </View>
-      </Modal>
-    </>
+      )}
+    >
+      <FlatList
+        data={COMMON_ICONS}
+        keyExtractor={(item) => item}
+        numColumns={NUM_COLUMNS}
+        renderItem={renderItem}
+        contentContainerStyle={styles.listContent}
+        columnWrapperStyle={styles.row}
+      />
+    </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    borderTopLeftRadius: 16,
-    borderTopRightRadius: 16,
-    maxHeight: '80%',
-  },
   header: {
     alignItems: 'center',
     borderBottomWidth: 1,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    padding: 16,
+    paddingBottom: SPACING.md,
+    paddingHorizontal: SPACING.lg,
   },
   iconButton: {
     alignItems: 'center',
@@ -156,10 +145,6 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: 10,
-  },
-  overlay: {
-    flex: 1,
-    justifyContent: 'flex-end',
   },
   row: {
     justifyContent: 'flex-start',
