@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.337.3](https://github.com/heywood8/money-tracker/compare/penny-v0.337.2...penny-v0.337.3) (2026-12-23)
+
+
+### Code Refactoring
+
+* remove modules only their own tests used ([#2040](https://github.com/heywood8/money-tracker/issues/2040)) ([4766622](https://github.com/heywood8/money-tracker/commit/4766622ba672a8737cf45f473e765e8d73d9c5a4))
+
 ## [0.337.2](https://github.com/heywood8/money-tracker/compare/penny-v0.337.1...penny-v0.337.2) (2026-12-23)
 
 
