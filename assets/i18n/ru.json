@@ -491,6 +491,8 @@
   "split_amount": "Сумма разделения",
   "split_amount_error": "Сумма должна быть меньше исходной",
   "split_success": "Операция успешно разделена",
+  "balance_show_chart": "Показать график",
+  "balance_show_calendar": "Показать календарь",
   "plain_avg": "Средний",
   "max": "Макс.",
   "current": "Текущий",

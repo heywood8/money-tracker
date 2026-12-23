@@ -30,8 +30,8 @@ describe('DescriptionSuggestionRow', () => {
   });
 
   it('renders dismiss button', async () => {
-    const { getByText } = await render(<DescriptionSuggestionRow {...baseProps} />);
-    expect(getByText('✕')).toBeTruthy();
+    const { getByRole } = await render(<DescriptionSuggestionRow {...baseProps} />);
+    expect(getByRole('button', { name: 'dismiss_suggestion' })).toBeTruthy();
   });
 
   it('calls onApply with chip text when chip is pressed', async () => {

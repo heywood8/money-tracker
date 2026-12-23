@@ -380,18 +380,18 @@ describe('LanguageSelectionScreen', () => {
     });
 
     it('shows checkmark after selecting a language', async () => {
-      const { getByText, queryByText, getByLabelText } = await render(
+      const { getByTestId, queryByTestId, getByLabelText } = await render(
         <LanguageSelectionScreen onLanguageSelected={mockOnLanguageSelected} />,
       );
 
       // No checkmark initially
-      expect(queryByText('✓')).toBeNull();
+      expect(queryByTestId('language-checkmark')).toBeNull();
 
       // Select English
       await fireEvent.press(getByLabelText(/English$/));
 
       // Checkmark should appear
-      expect(getByText('✓')).toBeTruthy();
+      expect(getByTestId('language-checkmark')).toBeTruthy();
     });
 
     it('calls onLanguageSelected with Russian when Russian is selected', async () => {
@@ -406,17 +406,17 @@ describe('LanguageSelectionScreen', () => {
     });
 
     it('switches selection when another language is pressed', async () => {
-      const { getByText, getAllByText, getByLabelText } = await render(
+      const { getByText, getAllByTestId, getByLabelText } = await render(
         <LanguageSelectionScreen onLanguageSelected={mockOnLanguageSelected} />,
       );
 
       // Select English first
       await fireEvent.press(getByLabelText(/English$/));
-      expect(getAllByText('✓')).toHaveLength(1);
+      expect(getAllByTestId('language-checkmark')).toHaveLength(1);
 
       // Select Russian
       await fireEvent.press(getByLabelText(/Russian$/));
-      expect(getAllByText('✓')).toHaveLength(1);
+      expect(getAllByTestId('language-checkmark')).toHaveLength(1);
 
       // Continue uses the latest selection
       await fireEvent.press(getByText('Продолжить'));

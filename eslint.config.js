@@ -88,4 +88,22 @@ module.exports = [
       'object-curly-spacing': ['warn', 'always'],
     },
   },
+  {
+    // One press feedback across the app: see app/components/Tappable.js.
+    files: ['app/**/*.{js,jsx,ts,tsx}'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'react-native',
+              importNames: ['TouchableOpacity', 'TouchableHighlight', 'TouchableNativeFeedback'],
+              message: 'Use components/Tappable (or components/IconButton for an icon-only button).',
+            },
+          ],
+        },
+      ],
+    },
+  },
 ];

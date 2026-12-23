@@ -1,8 +1,9 @@
 import React, { memo, useCallback, useMemo } from 'react';
-import { View, Text, TouchableOpacity, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
+import Tappable from '../Tappable';
 import { useSwipeNavigationGesture } from '../../contexts/SwipeNavigationContext';
 import { getCategoryNames } from '../../utils/categoryUtils';
 import { SPACING, FONT_SIZE, ICON_SIZE } from '../../styles/designTokens';
@@ -22,7 +23,7 @@ export const CATEGORY_HINT_ROW_HEIGHT = 40;
 const HintChip = memo(({ operationId, categoryId, name, icon, colors, t, onApply }) => {
   const handlePress = useCallback(() => onApply(operationId, categoryId), [onApply, operationId, categoryId]);
   return (
-    <TouchableOpacity
+    <Tappable
       onPress={handlePress}
       style={[styles.chip, { borderColor: colors.border, backgroundColor: colors.surface }]}
       accessibilityRole="button"
@@ -33,7 +34,7 @@ const HintChip = memo(({ operationId, categoryId, name, icon, colors, t, onApply
       <Text style={[styles.chipText, { color: colors.primaryStrong }]} numberOfLines={1}>
         {name}
       </Text>
-    </TouchableOpacity>
+    </Tappable>
   );
 });
 
@@ -55,7 +56,7 @@ HintChip.propTypes = {
 const MakeDefaultChip = memo(({ operationId, name, colors, t, onMakeDefault }) => {
   const handlePress = useCallback(() => onMakeDefault(operationId), [onMakeDefault, operationId]);
   return (
-    <TouchableOpacity
+    <Tappable
       onPress={handlePress}
       style={[styles.chip, { borderColor: colors.border, backgroundColor: colors.surface }]}
       accessibilityRole="button"
@@ -66,7 +67,7 @@ const MakeDefaultChip = memo(({ operationId, name, colors, t, onMakeDefault }) =
       <Text style={[styles.chipText, { color: colors.primaryStrong }]} numberOfLines={1}>
         {t('category_default_offer_accept')}
       </Text>
-    </TouchableOpacity>
+    </Tappable>
   );
 });
 
@@ -139,15 +140,15 @@ const CategoryHintRow = ({
       testID={offering ? `category-default-offer-${operationId}` : `category-hint-${operationId}`}
     >
       <View style={styles.xSlot}>
-        <TouchableOpacity
+        <Tappable
           onPress={handleDismiss}
           style={[styles.chip, styles.dismissChip, { borderColor: colors.border, backgroundColor: colors.surface }]}
           accessibilityRole="button"
           accessibilityLabel={t(offering ? 'category_default_offer_keep' : 'category_hint_keep')}
           testID={offering ? `category-default-offer-dismiss-${operationId}` : `category-hint-dismiss-${operationId}`}
         >
-          <Text style={[styles.chipText, { color: colors.mutedText }]}>✕</Text>
-        </TouchableOpacity>
+          <Icon name="close" size={ICON_SIZE.xs} color={colors.mutedText} />
+        </Tappable>
       </View>
       <GestureDetector gesture={scrollGesture}>
         <ScrollView

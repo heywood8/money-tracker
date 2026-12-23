@@ -5,14 +5,15 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
 } from 'react-native';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import Animated, { FadeInDown, Easing, ReduceMotion } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { availableLanguages, loadTranslations } from '../contexts/LocalizationContext';
 import { NATIVE_LANGUAGE_NAMES, ENGLISH_LANGUAGE_NAMES, LANGUAGE_FLAGS } from '../utils/languages';
-import { BORDER_RADIUS, FONT_SIZE, TOP_CONTENT_SPACING } from '../styles/designTokens';
+import Tappable from '../components/Tappable';
+import { BORDER_RADIUS, FONT_SIZE, ICON_SIZE, TOP_CONTENT_SPACING } from '../styles/designTokens';
 import { selectionTint } from '../utils/colorUtils';
 
 // This is the only screen in the app a user sees exactly once, and it is where
@@ -91,13 +92,13 @@ const LanguageSelectionScreen = ({ onLanguageSelected }) => {
         >
           {/* Title and subtitle lead the stagger at slots 0 and 1, so the cards
               below them read as continuing a movement rather than starting one. */}
-          <Animated.Text entering={entry(0)} style={[styles.title, { color: colors.text }]}>{t('welcome_title')}</Animated.Text>
+          <Animated.Text accessibilityRole="header" entering={entry(0)} style={[styles.title, { color: colors.text }]}>{t('welcome_title')}</Animated.Text>
           <Animated.Text entering={entry(1)} style={[styles.subtitle, { color: colors.mutedText }]}>{t('welcome_subtitle')}</Animated.Text>
 
           <View style={styles.languagesContainer}>
             {LANGUAGES.map((language, index) => (
               <Animated.View key={language.code} entering={entry(index + 2)}>
-                <TouchableOpacity
+                <Tappable
                   style={[
                     styles.languageButton,
                     { backgroundColor: colors.surface, borderColor: colors.border },
@@ -136,17 +137,17 @@ const LanguageSelectionScreen = ({ onLanguageSelected }) => {
                   </View>
                   {selectedLanguage === language.code && (
                     <View style={[styles.checkmark, { backgroundColor: colors.primaryFill }]}>
-                      <Text style={[styles.checkmarkText, { color: colors.onPrimaryFill }]}>✓</Text>
+                      <Icon testID="language-checkmark" name="check" size={ICON_SIZE.sm} color={colors.onPrimaryFill} />
                     </View>
                   )}
-                </TouchableOpacity>
+                </Tappable>
               </Animated.View>
             ))}
           </View>
         </ScrollView>
 
         <View style={styles.footer}>
-          <TouchableOpacity
+          <Tappable
             style={[
               styles.continueButton,
               { backgroundColor: selectedLanguage ? colors.primaryFill : colors.secondary },
@@ -165,7 +166,7 @@ const LanguageSelectionScreen = ({ onLanguageSelected }) => {
             >
               {t('continue')}
             </Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       </View>
     </SafeAreaView>
@@ -179,10 +180,6 @@ const styles = StyleSheet.create({
     height: 28,
     justifyContent: 'center',
     width: 28,
-  },
-  checkmarkText: {
-    fontSize: FONT_SIZE.lg,
-    fontWeight: 'bold',
   },
   container: {
     flex: 1,

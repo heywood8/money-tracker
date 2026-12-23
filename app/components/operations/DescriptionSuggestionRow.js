@@ -1,8 +1,10 @@
 import React, { memo, useEffect, useMemo, useRef } from 'react';
-import { View, Text, TouchableOpacity, Animated, ScrollView, StyleSheet } from 'react-native';
+import { View, Text, Animated, ScrollView, StyleSheet } from 'react-native';
+import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import { GestureDetector, Gesture } from 'react-native-gesture-handler';
-import { SPACING, FONT_SIZE, BORDER_RADIUS, DURATION } from '../../styles/designTokens';
+import Tappable from '../Tappable';
+import { SPACING, DURATION, ICON_SIZE } from '../../styles/designTokens';
 import { useSwipeNavigationGesture } from '../../contexts/SwipeNavigationContext';
 import { displayLabel } from '../../utils/labelUtils';
 import { motionDuration } from '../../utils/reducedMotion';
@@ -51,14 +53,14 @@ const DescriptionSuggestionRow = ({ chips, colors, t = (key) => key, onApply, on
     >
       <View style={styles.row}>
         <View style={styles.xSlot}>
-          <TouchableOpacity
+          <Tappable
             onPress={onDismiss}
             style={[styles.chip, styles.dismissChip, { borderColor: colors.border, backgroundColor: colors.surface }]}
             accessibilityRole="button"
             accessibilityLabel={t('dismiss_suggestion')}
           >
-            <Text style={[styles.chipText, { color: colors.mutedText }]}>✕</Text>
-          </TouchableOpacity>
+            <Icon name="close" size={ICON_SIZE.xs} color={colors.mutedText} />
+          </Tappable>
         </View>
         <GestureDetector gesture={scrollGesture}>
           <ScrollView
@@ -69,7 +71,7 @@ const DescriptionSuggestionRow = ({ chips, colors, t = (key) => key, onApply, on
             style={styles.chipScroll}
           >
             {chips.map((chip) => (
-              <TouchableOpacity
+              <Tappable
                 key={chip}
                 onPress={() => onApply(chip)}
                 style={[styles.chip, { borderColor: colors.border, backgroundColor: colors.surface }]}
@@ -77,7 +79,7 @@ const DescriptionSuggestionRow = ({ chips, colors, t = (key) => key, onApply, on
                 accessibilityLabel={`${t('label')}: ${displayLabel(chip)}`}
               >
                 <Text style={[styles.chipText, { color: colors.primaryStrong }]} numberOfLines={1}>{displayLabel(chip)}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </ScrollView>
         </GestureDetector>

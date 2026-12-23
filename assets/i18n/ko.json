@@ -488,6 +488,8 @@
   "split_amount": "분할 금액",
   "split_amount_error": "금액은 원래 금액보다 작아야 합니다",
   "split_success": "거래가 성공적으로 분할되었습니다",
+  "balance_show_chart": "차트 보기",
+  "balance_show_calendar": "달력 보기",
   "plain_avg": "단순 평균",
   "max": "최대",
   "current": "현재",

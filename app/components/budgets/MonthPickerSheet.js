@@ -107,7 +107,7 @@ const MonthPickerSheet = memo(({
           {/* Swallows the press so a tap inside the sheet does not dismiss it. */}
           <Pressable style={[styles.sheet, { backgroundColor: colors.card }]} onPress={() => {}}>
             <View style={[styles.handle, { backgroundColor: colors.border }]} />
-            <Text style={[styles.title, { color: colors.text }]}>
+            <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
               {t(allowFullYear ? 'select_period' : 'select_month')}
             </Text>
 

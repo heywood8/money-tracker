@@ -1,8 +1,9 @@
 import React, { useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, TouchableOpacity, Animated, Easing, ScrollView, ActivityIndicator, Linking, RefreshControl } from 'react-native';
+import { View, StyleSheet, Animated, Easing, ScrollView, ActivityIndicator, Linking, RefreshControl } from 'react-native';
 import { Text, Divider } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Tappable from './Tappable';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING, TAB_BAR_FADE_CLEARANCE } from '../styles/designTokens';
@@ -231,7 +232,7 @@ function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProg
             </View>
           ) : null}
           {buildFailure ? (
-            <TouchableOpacity
+            <Tappable
               style={[styles.buildProgressChip, { borderColor: colors.destructive }]}
               onPress={buildFailure.htmlUrl ? () => Linking.openURL(buildFailure.htmlUrl) : undefined}
               disabled={!buildFailure.htmlUrl}
@@ -244,7 +245,7 @@ function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProg
               <Text style={[styles.buildProgressText, { color: colors.destructive }]}>
                 {t('build_failed') || 'Build failed'}
               </Text>
-            </TouchableOpacity>
+            </Tappable>
           ) : null}
           {isUpdateCandidate ? (
             <View
@@ -278,7 +279,7 @@ function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProg
         {canAct ? (
           <View style={styles.releaseActions}>
             {canRedownload ? (
-              <TouchableOpacity
+              <Tappable
                 onPress={handleRedownloadPress}
                 // The button is deliberately small so it cannot compete with the primary action,
                 // which leaves it under the 44dp touch target on its own. hitSlop restores that
@@ -291,9 +292,9 @@ function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProg
                 testID={`redownload-${version}`}
               >
                 <Ionicons name="refresh-outline" size={15} color={colors.mutedText} />
-              </TouchableOpacity>
+              </Tappable>
             ) : null}
-            <TouchableOpacity
+            <Tappable
               onPress={handleActionPress}
               style={[
                 styles.releaseActionButton,
@@ -321,7 +322,7 @@ function ReleaseCard({ version, notes, publishedAt, releaseUrl, badge, buildProg
                   ? (t('update_in_play') || 'Update in Google Play')
                   : (isCached ? (t('install') || 'Install') : (t('download') || 'Download'))}
               </Text>
-            </TouchableOpacity>
+            </Tappable>
           </View>
         ) : null}
       </View>
@@ -371,12 +372,12 @@ ReleaseCard.propTypes = {
 
 function MoreReleasesLink({ url, colors, t }) {
   return (
-    <TouchableOpacity onPress={() => Linking.openURL(url)} style={styles.moreReleasesLink}>
+    <Tappable onPress={() => Linking.openURL(url)} style={styles.moreReleasesLink} accessibilityRole="link">
       <Text style={[styles.moreReleasesLinkText, { color: colors.primaryStrong }]}>
         {t('more_releases') || 'More on GitHub'}
       </Text>
       <Ionicons name="open-outline" size={14} color={colors.primaryStrong} />
-    </TouchableOpacity>
+    </Tappable>
   );
 }
 
@@ -397,7 +398,7 @@ function UnmatchedApks({ apks, onInstallApk, colors, t, compact }) {
       </Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.apkListContent}>
         {apks.map((item) => (
-          <TouchableOpacity
+          <Tappable
             key={item.uri}
             onPress={() => onInstallApk(item.uri)}
             style={styles.apkChipCompact}
@@ -411,7 +412,7 @@ function UnmatchedApks({ apks, onInstallApk, colors, t, compact }) {
             <Text style={[styles.apkChipDate, { color: colors.mutedText }]}>
               {formatApkDate(item.modificationTime, language)}
             </Text>
-          </TouchableOpacity>
+          </Tappable>
         ))}
       </ScrollView>
     </View>
@@ -716,7 +717,7 @@ export default function UpdateContentPanel({ isChecking = false, updateResult = 
               : (t('update_check_failed') || 'Could not check updates right now. Please try again later.')}
           </Text>
           {onRefresh ? (
-            <TouchableOpacity
+            <Tappable
               onPress={() => onRefresh()}
               style={[styles.retryButton, { backgroundColor: colors.primaryFill }]}
               accessibilityRole="button"
@@ -727,7 +728,7 @@ export default function UpdateContentPanel({ isChecking = false, updateResult = 
               <Text style={[styles.retryButtonText, { color: colors.onPrimaryFill }]}>
                 {t('retry') || 'Retry'}
               </Text>
-            </TouchableOpacity>
+            </Tappable>
           ) : null}
         </View>
       )}
@@ -789,6 +790,7 @@ UpdateContentPanel.propTypes = {
 const styles = StyleSheet.create({
   apkChipCompact: {
     alignItems: 'center',
+    borderRadius: BORDER_RADIUS.md,
     gap: SPACING.xs,
     minWidth: 44,
     paddingHorizontal: SPACING.xs,

@@ -488,6 +488,8 @@
   "split_amount": "分割金額",
   "split_amount_error": "金額は元の金額より小さい必要があります",
   "split_success": "取引が正常に分割されました",
+  "balance_show_chart": "グラフを表示",
+  "balance_show_calendar": "カレンダーを表示",
   "plain_avg": "単純平均",
   "max": "最大",
   "current": "現在",

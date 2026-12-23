@@ -20,6 +20,11 @@ import * as haptics from '../../services/haptics';
 const CHIP_HEIGHT = 36;
 const TARGET = HEIGHTS.buttonCompact;
 
+// Dimmed when pressed rather than a Tappable's ripple: the touch box is taller
+// than the drawn pill, so a ripple would show outside the chip.
+const bodyStyle = ({ pressed }) => [styles.chipBody, pressed && styles.pressed];
+const clearStyle = ({ pressed }) => [styles.clear, pressed && styles.pressed];
+
 /**
  * The facet chips under the open search field. Pure: it renders the chips from
  * the search state and reports taps, it never writes the state itself.
@@ -114,7 +119,7 @@ const FacetStrip = ({
                   accessibilityState={{ selected: active }}
                   accessibilityLabel={active ? `${name}: ${value}` : name}
                   accessibilityHint={t('facet_open_hint').replace('{facet}', name)}
-                  style={styles.chipBody}
+                  style={bodyStyle}
                 >
                   {body}
                   {!active && <Icon name="chevron-down" size={ICON_SIZE.xs} color={colors.mutedText} />}
@@ -140,7 +145,7 @@ const FacetStrip = ({
                   }}
                   accessibilityRole="button"
                   accessibilityLabel={t('clear_facet').replace('{facet}', name)}
-                  style={styles.clear}
+                  style={clearStyle}
                 >
                   <Icon name="close" size={ICON_SIZE.xs} color={textColor} />
                 </Pressable>
@@ -240,6 +245,9 @@ const styles = StyleSheet.create({
     position: 'absolute',
     right: 0,
     top: (TARGET - CHIP_HEIGHT) / 2,
+  },
+  pressed: {
+    opacity: 0.5,
   },
   // The name and its "+N", side by side.
   valueRow: {

@@ -4,11 +4,9 @@ import {
   View,
   StyleSheet,
   FlatList,
-  TouchableOpacity,
   Dimensions,
   Animated,
   Easing,
-  Pressable,
   ScrollView,
   useWindowDimensions,
   Keyboard,
@@ -17,12 +15,14 @@ import { Text, TouchableRipple, TextInput as PaperTextInput } from 'react-native
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
-import { TOP_CONTENT_SPACING, SPACING, BORDER_RADIUS, FONT_SIZE, Z_INDEX } from '../styles/designTokens';
+import { TOP_CONTENT_SPACING, SPACING, BORDER_RADIUS, FONT_SIZE, HEIGHTS, Z_INDEX } from '../styles/designTokens';
 import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
 import { motionDuration } from '../utils/reducedMotion';
 import AddFAB from '../components/AddFAB';
 import TabBarFade from '../components/TabBarFade';
 import EmptyState from '../components/EmptyState';
+import IconButton from '../components/IconButton';
+import Tappable from '../components/Tappable';
 import LoadingView from '../components/LoadingView';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { useHideTabBar } from '../contexts/TabBarContext';
@@ -354,11 +354,10 @@ const CategoriesScreen = ({ onBackStateChange }) => {
     const hasChildItems = getChildren(category.id).filter(c => !c.isShadow).length > 0;
 
     return (
-      <TouchableOpacity
+      <Tappable
         style={[styles.gridCell, { width: gridCellWidth, backgroundColor: iconColor + '22', borderColor: colors.border }]}
         onPress={() => handleGridCellPress(category)}
         onLongPress={() => handleCategoryLongPress(category)}
-        activeOpacity={0.7}
         accessibilityRole="button"
         accessibilityLabel={`${name} ${t('category')}`}
       >
@@ -371,7 +370,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
             <Icon name="folder-outline" size={12} color={colors.mutedText} accessible={false} />
           </View>
         )}
-      </TouchableOpacity>
+      </Tappable>
     );
   }, [colors, t, getChildren, handleGridCellPress, handleCategoryLongPress, gridCellWidth]);
 
@@ -408,7 +407,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
       <Animated.View style={[styles.listLayer, { transform: [{ translateX: listTranslateX }], opacity: listOpacity }]}>
         {gridParentId !== null && (
           <View style={[styles.toggleBar, { borderBottomColor: colors.border }]}>
-            <TouchableOpacity
+            <Tappable
               onPress={() => setGridParentId(null)}
               style={styles.backButton}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
@@ -419,7 +418,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
               <Text style={[styles.backLabel, { color: colors.primaryStrong }]}>
                 {gridParentCategory?.nameKey ? t(gridParentCategory.nameKey) : gridParentCategory?.name}
               </Text>
-            </TouchableOpacity>
+            </Tappable>
           </View>
         )}
 
@@ -457,18 +456,19 @@ const CategoriesScreen = ({ onBackStateChange }) => {
         >
           {/* Form header */}
           <View style={[styles.formPanelHeader, { borderBottomColor: colors.border }]}>
-            <TouchableOpacity onPress={handleCancelForm} style={styles.formPanelBack} accessibilityRole="button" accessibilityLabel={t('back')}>
-              <Icon name="arrow-left" size={24} color={colors.text} />
-            </TouchableOpacity>
-            <Text style={[styles.formPanelTitle, { color: colors.text }]}>
+            <IconButton name="arrow-left" label={t('back')} color={colors.text} onPress={handleCancelForm} />
+            <Text accessibilityRole="header" style={[styles.formPanelTitle, { color: colors.text }]}>
               {formIsNew ? (t('add_category') || 'New Category') : (t('edit_category') || 'Edit Category')}
             </Text>
             {!formIsNew ? (
-              <TouchableOpacity onPress={handleDelete} style={styles.formPanelBack} accessibilityRole="button" accessibilityLabel={t('delete_category')}>
-                <Icon name="trash-can-outline" size={22} color={colors.destructive} />
-              </TouchableOpacity>
+              <IconButton
+                name="trash-can-outline"
+                label={t('delete_category')}
+                color={colors.destructive}
+                onPress={handleDelete}
+              />
             ) : (
-              <View style={styles.formPanelBack} />
+              <View style={styles.formPanelSpacer} />
             )}
           </View>
 
@@ -483,6 +483,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
               value={formValues.name}
               onChangeText={text => setFormValues(v => ({ ...v, name: text }))}
               placeholder={t('category_name')}
+              accessibilityLabel={t('category_name') || 'Name'}
               returnKeyType="done"
               onSubmitEditing={Keyboard.dismiss}
               theme={paperInputTheme}
@@ -544,8 +545,9 @@ const CategoriesScreen = ({ onBackStateChange }) => {
             </TouchableRipple>
 
             {/* Icon picker button */}
-            <Pressable
+            <Tappable
               testID="category-icon-picker"
+              accessibilityRole="button"
               style={[styles.iconPickerButton, { backgroundColor: colors.inputBackground, borderColor: colors.inputBorder || colors.border }]}
               onPress={() => setIconPickerVisible(true)}
             >
@@ -553,7 +555,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
               <Text style={[styles.iconPickerText, { color: colors.mutedText }]}>
                 {t('select_icon')}
               </Text>
-            </Pressable>
+            </Tappable>
 
             {formErrors.general && (
               <Text style={[styles.errorText, { color: colors.destructive }]}>{formErrors.general}</Text>
@@ -563,24 +565,24 @@ const CategoriesScreen = ({ onBackStateChange }) => {
           {/* Form footer. The tab bar is hidden while the form is open
               (useHideTabBar), so only the safe-area inset is kept clear below. */}
           <View style={[styles.formPanelFooter, { borderTopColor: colors.border, paddingBottom: insets.bottom + SPACING.md }]}>
-            <TouchableRipple
+            <Tappable
               onPress={saving ? undefined : handleCancelForm}
               disabled={saving}
+              accessibilityRole="button"
               accessibilityState={{ disabled: saving }}
               style={[styles.formFooterBtn, { borderColor: colors.border }, saving && styles.formFooterBtnDisabled]}
-              borderless={false}
             >
               <Text style={themed.cancelButtonText}>{t('cancel') || 'Cancel'}</Text>
-            </TouchableRipple>
-            <TouchableRipple
+            </Tappable>
+            <Tappable
               onPress={saving ? undefined : handleSave}
               disabled={saving}
+              accessibilityRole="button"
               accessibilityState={{ disabled: saving, busy: saving }}
               style={[styles.formFooterBtn, styles.formFooterBtnPrimary, { backgroundColor: colors.primaryFill }, saving && styles.formFooterBtnDisabled]}
-              borderless={false}
             >
               <Text style={themed.saveButtonText}>{t('save') || 'Save'}</Text>
-            </TouchableRipple>
+            </Tappable>
           </View>
 
           {/* Inline picker panel — slides in from right within the form */}
@@ -592,14 +594,15 @@ const CategoriesScreen = ({ onBackStateChange }) => {
               ]}
             >
               <View style={[styles.pickerPanelHeader, { borderBottomColor: colors.border }]}>
-                <TouchableOpacity
+                <IconButton
                   testID="picker-back-button"
+                  name="arrow-left"
+                  label={t('back')}
+                  color={colors.text}
+                  box={32}
                   onPress={handleClosePicker}
-                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-                >
-                  <Icon name="arrow-left" size={22} color={colors.text} />
-                </TouchableOpacity>
-                <Text style={[styles.pickerPanelTitle, { color: colors.text }]}>
+                />
+                <Text accessibilityRole="header" style={[styles.pickerPanelTitle, { color: colors.text }]}>
                   {pickerTitle}
                 </Text>
               </View>
@@ -611,7 +614,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
                   renderItem={({ item }) => {
                     const isDisabled = !formIsNew && hasChildren && item.key === 'entry';
                     return (
-                      <Pressable
+                      <Tappable
                         onPress={() => {
                           if (isDisabled) {
                             showDialog(
@@ -624,17 +627,18 @@ const CategoriesScreen = ({ onBackStateChange }) => {
                           setFormValues(v => ({ ...v, type: item.key }));
                           handleClosePicker();
                         }}
-                        style={({ pressed }) => [
+                        accessibilityRole="button"
+                        accessibilityHint={isDisabled ? t('cannot_change_to_entry_with_children') : undefined}
+                        style={[
                           styles.pickerOption,
                           { borderColor: colors.border },
-                          pressed && !isDisabled && { backgroundColor: colors.selected },
                           isDisabled && styles.disabledOption,
                         ]}
                       >
                         <Text style={[themed.pickerItemText, isDisabled && { color: colors.mutedText }]}>
                           {item.label}{isDisabled && ' ⚠️'}
                         </Text>
-                      </Pressable>
+                      </Tappable>
                     );
                   }}
                 />
@@ -650,7 +654,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
                       : null;
                     const isDisabled = categoryTypeLocked && item.key !== originalType;
                     return (
-                      <Pressable
+                      <Tappable
                         testID={`category-type-option-${item.key}`}
                         onPress={() => {
                           if (isDisabled) {
@@ -664,17 +668,18 @@ const CategoriesScreen = ({ onBackStateChange }) => {
                           setFormValues(v => ({ ...v, category_type: item.key, parentId: null }));
                           handleClosePicker();
                         }}
-                        style={({ pressed }) => [
+                        accessibilityRole="button"
+                        accessibilityHint={isDisabled ? t('cannot_change_category_type_in_use') : undefined}
+                        style={[
                           styles.pickerOption,
                           { borderColor: colors.border },
-                          pressed && !isDisabled && { backgroundColor: colors.selected },
                           isDisabled && styles.disabledOption,
                         ]}
                       >
                         <Text style={[themed.pickerItemText, isDisabled && { color: colors.mutedText }]}>
                           {item.label}{isDisabled && ' ⚠️'}
                         </Text>
-                      </Pressable>
+                      </Tappable>
                     );
                   }}
                 />
@@ -685,16 +690,13 @@ const CategoriesScreen = ({ onBackStateChange }) => {
                   data={[{ id: null, name: t('none'), icon: 'folder-outline' }, ...potentialParents]}
                   keyExtractor={item => item.id || 'none'}
                   renderItem={({ item }) => (
-                    <Pressable
+                    <Tappable
                       onPress={() => {
                         setFormValues(v => ({ ...v, parentId: item.id }));
                         handleClosePicker();
                       }}
-                      style={({ pressed }) => [
-                        styles.pickerOption,
-                        { borderColor: colors.border },
-                        pressed && { backgroundColor: colors.selected },
-                      ]}
+                      accessibilityRole="button"
+                      style={[styles.pickerOption, { borderColor: colors.border }]}
                     >
                       <View style={styles.parentOption}>
                         <Icon name={item.icon || 'folder'} size={24} color={colors.text} />
@@ -702,7 +704,7 @@ const CategoriesScreen = ({ onBackStateChange }) => {
                           {item.nameKey ? t(item.nameKey) : item.name}
                         </Text>
                       </View>
-                    </Pressable>
+                    </Tappable>
                   )}
                 />
               )}
@@ -776,12 +778,6 @@ const styles = StyleSheet.create({
     top: 0,
     zIndex: Z_INDEX.dropdown,
   },
-  formPanelBack: {
-    alignItems: 'center',
-    height: 44,
-    justifyContent: 'center',
-    width: 44,
-  },
   formPanelFooter: {
     borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
@@ -802,6 +798,10 @@ const styles = StyleSheet.create({
   formPanelScrollContent: {
     padding: 16,
     paddingBottom: 32,
+  },
+  // Stands in for the delete button of a new category, so the title stays centred.
+  formPanelSpacer: {
+    width: HEIGHTS.input,
   },
   formPanelTitle: {
     flex: 1,

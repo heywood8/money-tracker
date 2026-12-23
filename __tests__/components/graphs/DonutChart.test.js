@@ -12,6 +12,11 @@ import DonutChart, {
   INTRO_ROTATION_FROM,
 } from '../../../app/components/graphs/DonutChart';
 import { inkOn } from '../../../app/styles/chartPalette';
+import { useDisplaySettings } from '../../../app/contexts/DisplaySettingsContext';
+
+jest.mock('../../../app/contexts/DisplaySettingsContext', () => ({
+  useDisplaySettings: jest.fn(() => ({ hideBalances: false })),
+}));
 
 describe('mapPieData', () => {
   it('maps amount/color onto Victory Native value/color keys', async () => {
@@ -171,6 +176,19 @@ describe('DonutChart', () => {
     expect(getByTestId('donut-chart')).toBeTruthy();
     expect(getByTestId('polar-chart')).toBeTruthy();
     expect(getByTestId('vn-pie')).toBeTruthy();
+  });
+
+  it('is one labelled stop for a screen reader: the title and the total', async () => {
+    const { getByTestId } = await render(<DonutChart data={mockData} title="Expenses" currency="USD" />);
+    const { accessible, accessibilityLabel } = getByTestId('donut-chart').props;
+    expect(accessible).toBe(true);
+    expect(accessibilityLabel).toMatch(/^Expenses: .*920/);
+  });
+
+  it('leaves the total out of the label while balances are hidden', async () => {
+    useDisplaySettings.mockReturnValueOnce({ hideBalances: true });
+    const { getByTestId } = await render(<DonutChart data={mockData} title="Expenses" currency="USD" />);
+    expect(getByTestId('donut-chart').props.accessibilityLabel).toBe('Expenses');
   });
 
   it('renders icons for segments at or above threshold', async () => {

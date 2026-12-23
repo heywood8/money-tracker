@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator, Linking } from 'react-native';
+import { View, StyleSheet, ScrollView, ActivityIndicator, Linking } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as LegacyFileSystem from 'expo-file-system/legacy';
@@ -14,6 +14,7 @@ import { getValidAccessToken, signIn as googleSignIn, exportToSheets } from '../
 import { parseLocalDay } from '../../utils/dateUtils';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 import { BUTTON, BUTTON_TEXT } from '../../styles/componentStyles';
+import Tappable from '../Tappable';
 import SheetsProgressList, { sheetsErrorTextStyle } from './SheetsProgressList';
 import DriveBackupPanel from './DriveBackupPanel';
 import {
@@ -171,7 +172,7 @@ function AutoBackupStatus() {
         </View>
       </View>
       {status.skipped && (
-        <TouchableOpacity
+        <Tappable
           onPress={accepting ? null : handleAccept}
           disabled={accepting}
           style={[styles.acceptBaselineButton, { backgroundColor: colors.primaryFill }]}
@@ -187,7 +188,7 @@ function AutoBackupStatus() {
               {t('accept_new_baseline') || 'Accept new baseline'}
             </Text>
           )}
-        </TouchableOpacity>
+        </Tappable>
       )}
     </View>
   );
@@ -360,7 +361,7 @@ export default function ExportPanel({
       <SheetsProgressList steps={sheetsSteps}>
         {sheetsError && <Text style={[styles.sheetsErrorText, { color: colors.destructive }]}>{sheetsError}</Text>}
         {sheetsSuccessUrl && (
-          <TouchableOpacity
+          <Tappable
             onPress={() => Linking.openURL(sheetsSuccessUrl)}
             style={[styles.sheetsOpenButton, { backgroundColor: colors.primaryFill }]}
           >
@@ -368,7 +369,7 @@ export default function ExportPanel({
             <Text style={[styles.sheetsOpenButtonText, { color: colors.onPrimaryFill }]}>
               {t('google_sheets_open') || 'Open in Google Sheets'}
             </Text>
-          </TouchableOpacity>
+          </Tappable>
         )}
       </SheetsProgressList>
     );

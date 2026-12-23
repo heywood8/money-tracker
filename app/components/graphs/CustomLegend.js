@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import Tappable from '../Tappable';
 import * as Currency from '../../services/currency';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
@@ -20,10 +21,9 @@ const CustomLegend = ({ data, currency, colors, language, t = (key) => key, onIt
         // Every category row is pressable: a parent drills into its children,
         // a leaf opens the list of that category's operations for the period.
         const isPressable = isClickable && !!item.categoryId;
-        const ItemWrapper = isPressable ? TouchableOpacity : View;
+        const ItemWrapper = isPressable ? Tappable : View;
         const wrapperProps = isPressable ? {
           onPress: () => onItemPress(item.categoryId),
-          activeOpacity: 0.7,
           accessibilityRole: 'button',
           accessibilityLabel: `${t('view_details_for')} ${item.name}`,
           accessibilityHint: item.hasChildren

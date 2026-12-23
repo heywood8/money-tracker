@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, Pressable, Linking } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Linking } from 'react-native';
 import PropTypes from 'prop-types';
 import { CartesianChart, Line, Area, useChartPressState } from 'victory-native';
 import { matchFont, LinearGradient, Circle, vec } from '@shopify/react-native-skia';
@@ -26,7 +26,9 @@ import {
 import { googleRateSearchUrl, rateChartTitle } from '../../services/ExchangeRateCharts';
 import { useTabFocused } from '../../contexts/TabFocusContext';
 import useOnForeground from '../../hooks/useOnForeground';
+import IconButton from '../IconButton';
 import SegmentedControl from '../SegmentedControl';
+import Tappable from '../Tappable';
 import { withAlpha } from '../../utils/colorUtils';
 import { primarySeriesColor } from '../../styles/chartPalette';
 import { BUTTON_COMPACT, BUTTON_TEXT, CARD_SURFACE, SECTION_LABEL } from '../../styles/componentStyles';
@@ -274,15 +276,17 @@ const ExchangeRateCard = ({ chart, colors, t, language }) => {
     >
       <View style={styles.titleRow}>
         <Text style={[styles.title, { color: colors.mutedText }]} numberOfLines={1}>{title}</Text>
-        <Pressable
-          onPress={handleOpenGoogle}
-          hitSlop={SPACING.md}
-          accessibilityRole="link"
-          accessibilityLabel={t('rate_open_google')}
+        <IconButton
           testID="exchange-rate-google"
-        >
-          <Icon name="google" size={ICON_SIZE.xs} color={colors.mutedText} />
-        </Pressable>
+          name="google"
+          size={ICON_SIZE.xs}
+          box={24}
+          label={t('rate_open_google')}
+          color={colors.mutedText}
+          onPress={handleOpenGoogle}
+          accessibilityRole="link"
+          style={styles.googleButton}
+        />
       </View>
 
       <View style={styles.valueRow}>
@@ -332,14 +336,14 @@ const ExchangeRateCard = ({ chart, colors, t, language }) => {
                 ? t('rate_not_available_pair')
                 : t('rate_load_failed')}
             </Text>
-            <Pressable
+            <Tappable
               onPress={handleRetry}
               style={[styles.retryButton, { borderColor: colors.border }]}
               accessibilityRole="button"
               testID="exchange-rate-retry"
             >
               <Text style={[styles.retryText, { color: colors.primaryStrong }]}>{t('retry')}</Text>
-            </Pressable>
+            </Tappable>
           </View>
         ) : (
           <RateChart
@@ -418,6 +422,12 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: FONT_SIZE.md,
     textAlign: 'center',
+  },
+  // The ripple's box is wider than the glyph and taller than the title: pull it
+  // back so the glyph stays on the card's padding and the row keeps its height.
+  googleButton: {
+    marginRight: -SPACING.xs,
+    marginVertical: -SPACING.xs,
   },
   rangeRow: {
     marginTop: SPACING.md,

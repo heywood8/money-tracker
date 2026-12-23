@@ -1,10 +1,12 @@
 import React, { useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, TouchableOpacity, Modal, StyleSheet, FlatList, useWindowDimensions } from 'react-native';
+import { View, Text, Modal, StyleSheet, FlatList, useWindowDimensions } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
+import IconButton from './IconButton';
 import ModalBlurOverlay from './ModalBlurOverlay';
+import Tappable from './Tappable';
 import { MODAL_TITLE } from '../styles/componentStyles';
 import { BORDER_RADIUS } from '../styles/designTokens';
 
@@ -75,7 +77,7 @@ export default function IconPicker({ visible, onClose, onSelect, selectedIcon })
       borderColor: isSelected ? colors.primary : 'transparent',
     };
     return (
-      <TouchableOpacity
+      <Tappable
         style={[styles.iconButton, dynamicStyle]}
         onPress={() => handleSelect(iconName)}
         accessibilityLabel={iconName}
@@ -86,7 +88,7 @@ export default function IconPicker({ visible, onClose, onSelect, selectedIcon })
           size={28}
           color={isSelected ? colors.primary : colors.text}
         />
-      </TouchableOpacity>
+      </Tappable>
     );
   }, [selectedIcon, colors, iconSize, handleSelect]);
 
@@ -102,12 +104,19 @@ export default function IconPicker({ visible, onClose, onSelect, selectedIcon })
         <View style={styles.overlay}>
           <View style={[styles.container, { backgroundColor: colors.surface }]}>
             <View style={[styles.header, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.title, { color: colors.text }]}>
+              <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
                 {t('select_icon')}
               </Text>
-              <TouchableOpacity onPress={onClose} testID="close-button">
-                <Icon name="close" size={24} color={colors.text} testID="icon-close" />
-              </TouchableOpacity>
+              <IconButton
+                testID="close-button"
+                iconTestID="icon-close"
+                name="close"
+                size={24}
+                box={32}
+                label={t('close')}
+                color={colors.text}
+                onPress={onClose}
+              />
             </View>
 
             <FlatList

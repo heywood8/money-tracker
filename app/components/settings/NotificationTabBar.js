@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { Text } from 'react-native-paper';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
+import Tappable from '../Tappable';
 import {
   FONT_SIZE,
   FONT_WEIGHT,
@@ -33,7 +34,7 @@ const TabChip = React.memo(function TabChip({ color, index, label, onLayout, onS
   const handlePress = useCallback(() => onSelect(index), [index, onSelect]);
 
   return (
-    <TouchableOpacity
+    <Tappable
       accessibilityLabel={label}
       accessibilityRole="tab"
       accessibilityState={{ selected }}
@@ -48,7 +49,7 @@ const TabChip = React.memo(function TabChip({ color, index, label, onLayout, onS
       >
         {label}
       </Text>
-    </TouchableOpacity>
+    </Tappable>
   );
 });
 

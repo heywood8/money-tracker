@@ -8,6 +8,7 @@
  */
 
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
 import CategoryBackChip from '../../../app/components/graphs/CategoryBackChip';
 
@@ -65,7 +66,7 @@ describe('CategoryBackChip', () => {
         <CategoryBackChip {...defaultProps} testID="chip" />,
       );
 
-      const style = Object.assign({}, ...[].concat(getByTestId('chip').props.style));
+      const style = StyleSheet.flatten(getByTestId('chip').props.style);
 
       expect(style.maxWidth).toBe('100%');
     });

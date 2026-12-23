@@ -4,6 +4,7 @@ import PropTypes from 'prop-types';
 import ModalBlurOverlay from '../ModalBlurOverlay';
 import CategoryGridSelector from '../CategoryGridSelector';
 import AccountGridSelector from '../AccountGridSelector';
+import Tappable from '../Tappable';
 import { FONT_SIZE, SPACING } from '../../styles/designTokens';
 
 /**
@@ -107,9 +108,9 @@ const PickerModal = ({
                     t={t}
                   />
                 </ScrollView>
-                <Pressable style={styles.closeButton} onPress={onClose}>
+                <Tappable style={styles.closeButton} onPress={onClose} accessibilityRole="button">
                   <Text style={[styles.closeButtonText, { color: colors.primaryStrong }]}>{t('close')}</Text>
-                </Pressable>
+                </Tappable>
               </>
             )}
           </Pressable>

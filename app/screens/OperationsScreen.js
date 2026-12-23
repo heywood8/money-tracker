@@ -1,7 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
-import { View, StyleSheet, FlatList, TouchableOpacity, TextInput, Pressable, Modal, Keyboard, BackHandler, AppState, Dimensions } from 'react-native';
+import { View, StyleSheet, FlatList, TextInput, Modal, Keyboard, BackHandler, AppState, Dimensions } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSpring, runOnJS } from 'react-native-reanimated';
-import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
@@ -25,6 +24,7 @@ import { buildRepeatedOperation } from '../utils/operationUtils';
 import { getDriveBackupStatusLabel } from '../utils/driveBackupStatus';
 import OperationModal from '../modals/OperationModal';
 import Calculator from '../components/Calculator';
+import IconButton from '../components/IconButton';
 import ListCard from '../components/ListCard';
 import OperationsList from '../components/operations/OperationsList';
 import OperationActionMenu from '../components/operations/OperationActionMenu';
@@ -2420,15 +2420,15 @@ const OperationsScreen = () => {
             scrollToTopShift,
           ]}
         >
-          <TouchableOpacity
-            style={styles.scrollToTopTouchable}
+          <IconButton
+            name="chevron-up"
+            size={24}
+            box={38}
+            label={t('scroll_to_top')}
+            color={colors.text}
             onPress={scrollToTop}
-            accessibilityRole="button"
-            accessibilityLabel={t('scroll_to_top')}
             accessibilityHint={t('scroll_to_top_hint')}
-          >
-            <Icon name="chevron-up" size={24} color={colors.text} />
-          </TouchableOpacity>
+          />
         </Animated.View>
       )}
 
@@ -2539,12 +2539,6 @@ const styles = StyleSheet.create({
     shadowRadius: 8,
     width: 40,
     zIndex: Z_INDEX.dropdown,
-  },
-  scrollToTopTouchable: {
-    alignItems: 'center',
-    height: '100%',
-    justifyContent: 'center',
-    width: '100%',
   },
 });
 

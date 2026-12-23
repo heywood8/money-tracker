@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ThemeConfigProvider } from '../contexts/ThemeConfigContext';
 import { ThemeColorsProvider, useThemeColors } from '../contexts/ThemeColorsContext';
@@ -10,6 +10,7 @@ import { resolveLanguage, translate } from '../services/notifications/notificati
 import AccountGridSelector from '../components/AccountGridSelector';
 import ChoiceChipRow from '../components/ChoiceChipRow';
 import EmptyState from '../components/EmptyState';
+import Tappable from '../components/Tappable';
 import {
   getWidgetConfig, normalizeColumns, resolveForecastAccounts, setWidgetConfig,
 } from './balanceForecastWidgetStore';
@@ -106,14 +107,14 @@ function ConfigContent({ widgetInfo, renderWidget, setResult }) {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <Text style={[styles.title, { color: colors.text }]}>{t('widget_forecast_config_title')}</Text>
+      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{t('widget_forecast_config_title')}</Text>
 
       {accounts === null ? (
         <ActivityIndicator color={colors.primary} style={styles.loading} />
       ) : accounts.length === 0 ? (
         <View style={styles.empty}>
           <EmptyState icon="wallet-outline" message={t('no_accounts')} fill={false} />
-          <Pressable
+          <Tappable
             onPress={handleAddAnyway}
             disabled={saving}
             style={[styles.button, { backgroundColor: colors.primaryFill }]}
@@ -122,7 +123,7 @@ function ConfigContent({ widgetInfo, renderWidget, setResult }) {
             testID="widget-forecast-add-anyway"
           >
             <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>{t('widget_add_anyway')}</Text>
-          </Pressable>
+          </Tappable>
         </View>
       ) : (
         <>
@@ -147,7 +148,7 @@ function ConfigContent({ widgetInfo, renderWidget, setResult }) {
               testIDPrefix="widget-forecast-account"
             />
           </ScrollView>
-          <Pressable
+          <Tappable
             onPress={handleDone}
             disabled={!canFinish}
             style={[styles.button, { backgroundColor: pickedIds.length === 0 ? colors.border : colors.primaryFill }]}
@@ -158,11 +159,11 @@ function ConfigContent({ widgetInfo, renderWidget, setResult }) {
             {saving
               ? <ActivityIndicator size="small" color={colors.onPrimaryFill} />
               : <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>{t('done')}</Text>}
-          </Pressable>
+          </Tappable>
         </>
       )}
 
-      <Pressable
+      <Tappable
         onPress={cancel}
         disabled={saving}
         style={styles.cancel}
@@ -171,7 +172,7 @@ function ConfigContent({ widgetInfo, renderWidget, setResult }) {
         testID="widget-forecast-cancel"
       >
         <Text style={[styles.buttonText, { color: saving ? colors.mutedText : colors.primary }]}>{t('cancel')}</Text>
-      </Pressable>
+      </Tappable>
     </SafeAreaView>
   );
 }

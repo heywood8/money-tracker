@@ -1,6 +1,6 @@
 import React, { memo, useCallback, useEffect, useState } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, StyleSheet, Pressable, ScrollView, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { ThemeConfigProvider } from '../contexts/ThemeConfigContext';
 import { ThemeColorsProvider, useThemeColors } from '../contexts/ThemeColorsContext';
@@ -8,6 +8,7 @@ import { loadRateCharts, rateChartTitle } from '../services/ExchangeRateCharts';
 import { RANGE_LABEL_KEYS } from '../services/ExchangeRateHistory';
 import { resolveLanguage, translate } from '../services/notifications/notificationStrings';
 import EmptyState from '../components/EmptyState';
+import Tappable from '../components/Tappable';
 import { getWidgetChart, getWidgetCharts, setWidgetChart, setWidgetCharts } from './exchangeRateWidgetStore';
 import { refreshExchangeRateWidgets, renderExchangeRateWidget } from './exchangeRateWidgetRender';
 import useWidgetConfigAnswer from './useWidgetConfigAnswer';
@@ -35,7 +36,7 @@ const PAIR_SIZE = 2;
 const ChartRow = memo(({ chart, selected, order, saving, disabled, onSelect, colors, t }) => {
   const handlePress = useCallback(() => { onSelect(chart); }, [chart, onSelect]);
   return (
-    <Pressable
+    <Tappable
       onPress={handlePress}
       disabled={disabled}
       style={[
@@ -58,7 +59,7 @@ const ChartRow = memo(({ chart, selected, order, saving, disabled, onSelect, col
         </View>
       )}
       {saving && <ActivityIndicator size="small" color={colors.primary} />}
-    </Pressable>
+    </Tappable>
   );
 });
 
@@ -152,7 +153,7 @@ function ConfigContent({ widgetInfo, renderWidget, setResult }) {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <Text style={[styles.title, { color: colors.text }]}>
+      <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
         {t(pair ? 'widget_pair_config_title' : 'widget_config_title')}
       </Text>
 
@@ -161,7 +162,7 @@ function ConfigContent({ widgetInfo, renderWidget, setResult }) {
       ) : charts.length === 0 ? (
         <View style={styles.empty}>
           <EmptyState icon="chart-line-variant" message={t('widget_rate_empty')} fill={false} />
-          <Pressable
+          <Tappable
             onPress={handleAddAnyway}
             disabled={busy}
             style={[styles.button, { backgroundColor: colors.primaryFill }]}
@@ -170,7 +171,7 @@ function ConfigContent({ widgetInfo, renderWidget, setResult }) {
             testID="widget-config-add-anyway"
           >
             <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>{t('widget_add_anyway')}</Text>
-          </Pressable>
+          </Tappable>
         </View>
       ) : (
         <ScrollView contentContainerStyle={styles.list}>
@@ -191,7 +192,7 @@ function ConfigContent({ widgetInfo, renderWidget, setResult }) {
       )}
 
       {pair && charts !== null && charts.length > 0 && (
-        <Pressable
+        <Tappable
           onPress={handlePairDone}
           disabled={busy || pickedIds.length === 0}
           style={[
@@ -205,10 +206,10 @@ function ConfigContent({ widgetInfo, renderWidget, setResult }) {
           {savingId === 'pair'
             ? <ActivityIndicator size="small" color={colors.onPrimaryFill} />
             : <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>{t('done')}</Text>}
-        </Pressable>
+        </Tappable>
       )}
 
-      <Pressable
+      <Tappable
         onPress={cancel}
         disabled={busy}
         style={styles.cancel}
@@ -217,7 +218,7 @@ function ConfigContent({ widgetInfo, renderWidget, setResult }) {
         testID="widget-config-cancel"
       >
         <Text style={[styles.buttonText, { color: busy ? colors.mutedText : colors.primary }]}>{t('cancel')}</Text>
-      </Pressable>
+      </Tappable>
     </SafeAreaView>
   );
 }

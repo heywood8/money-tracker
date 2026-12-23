@@ -3,15 +3,15 @@ import PropTypes from 'prop-types';
 // ToastAndroid is intentional: this is an Android-only app, so the platform-split lint rule
 // doesn't apply here.
 // eslint-disable-next-line react-native/split-platform-components
-import { View, StyleSheet, TouchableOpacity, BackHandler, AppState, ToastAndroid } from 'react-native';
+import { View, StyleSheet, BackHandler, AppState, ToastAndroid } from 'react-native';
 import { HEIGHTS, HORIZONTAL_PADDING, SPACING, Z_INDEX } from '../styles/designTokens';
 import { Text, Divider } from 'react-native-paper';
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated from 'react-native-reanimated';
 import { GestureDetector } from 'react-native-gesture-handler';
 import { useSwipeDismiss } from '../hooks/useSwipeDismiss';
 import useSettingsPanelStack from '../hooks/useSettingsPanelStack';
+import IconButton from '../components/IconButton';
 import TabBarFade from '../components/TabBarFade';
 import SettingsList from '../components/settings/SettingsList';
 import LanguagePanel from '../components/settings/LanguagePanel';
@@ -312,14 +312,13 @@ export default function SettingsScreen({ setSubPanelActive }) {
   let headerRightSlot = <View style={styles.backButton} />;
   if (panelRefresh) {
     headerRightSlot = (
-      <TouchableOpacity
+      <IconButton
+        iconSet="ionicons"
+        name="refresh-outline"
+        label={t('refresh')}
+        color={colors.text}
         onPress={panelRefresh}
-        style={styles.backButton}
-        accessibilityRole="button"
-        accessibilityLabel={t('refresh')}
-      >
-        <Ionicons name="refresh-outline" size={22} color={colors.text} />
-      </TouchableOpacity>
+      />
     );
   }
 
@@ -343,18 +342,17 @@ export default function SettingsScreen({ setSubPanelActive }) {
         >
           {/* Subpanel header */}
           <View style={styles.subPanelHeader}>
-            <TouchableOpacity
-              onPress={navigateBack}
-              style={styles.backButton}
+            <IconButton
               testID="settings-subpanel-back"
+              iconSet="ionicons"
+              name="arrow-back"
+              size={24}
+              label={t('back')}
+              color={colors.text}
               disabled={isBackDisabled}
-              accessibilityRole="button"
-              accessibilityLabel={t('back')}
-              accessibilityState={{ disabled: isBackDisabled }}
-            >
-              <Ionicons name="arrow-back" size={24} color={colors.text} />
-            </TouchableOpacity>
-            <Text variant="titleLarge" numberOfLines={1} style={[styles.subPanelTitle, { color: colors.text }]}>
+              onPress={navigateBack}
+            />
+            <Text accessibilityRole="header" variant="titleLarge" numberOfLines={1} style={[styles.subPanelTitle, { color: colors.text }]}>
               {subPanelTitle}
             </Text>
             {headerRightSlot}

@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import { View, Text, StyleSheet, Pressable, BackHandler, Dimensions } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import Tappable from '../Tappable';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { OverlayPortal, useOverlayHost } from '../../contexts/OverlayHostContext';
 import { measureAnchorRect } from '../../utils/overlayGeometry';
@@ -47,8 +48,8 @@ const returnTrue = () => true;
 const swallowTap = () => {};
 
 const MenuRow = memo(({ icon, label, selected, colors, onPress, testID }) => (
-  <Pressable
-    style={({ pressed }) => [styles.menuRow, pressed && { backgroundColor: colors.selected }]}
+  <Tappable
+    style={styles.menuRow}
     onPress={onPress}
     accessibilityRole="menuitem"
     accessibilityState={{ selected }}
@@ -58,7 +59,7 @@ const MenuRow = memo(({ icon, label, selected, colors, onPress, testID }) => (
     <Icon name={icon} size={20} color={selected ? colors.primary : colors.mutedText} />
     <Text style={[styles.menuRowText, { color: colors.text }]} numberOfLines={1}>{label}</Text>
     {selected && <Icon name="check" size={18} color={colors.primary} />}
-  </Pressable>
+  </Tappable>
 ));
 MenuRow.displayName = 'MenuRow';
 MenuRow.propTypes = {
@@ -171,7 +172,7 @@ const QuickAddDateChip = memo(({ date, onChange, colors, t, disabled = false }) 
 
   return (
     <>
-      <Pressable
+      <Tappable
         ref={chipRef}
         style={[styles.chip, isToday && styles.chipIconOnly, chipThemed, disabled && styles.chipDisabled]}
         onPress={openMenu}
@@ -188,7 +189,7 @@ const QuickAddDateChip = memo(({ date, onChange, colors, t, disabled = false }) 
             {label}
           </Text>
         )}
-      </Pressable>
+      </Tappable>
 
       {menuOpen && (
         <OverlayPortal>

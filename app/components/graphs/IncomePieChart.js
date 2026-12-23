@@ -83,6 +83,9 @@ const IncomePieChart = ({
       <View style={styles.donutColumn}>
         <DonutChart
           data={incomeChartData}
+          title={t('income_by_category')}
+          currency={selectedCurrency}
+          language={language}
           insetColor={colors.surface}
           introKey={introKey}
           introDelay={introDelay}

@@ -1,7 +1,8 @@
 import React, { memo } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import Tappable from '../Tappable';
 import * as Currency from '../../services/currency';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import PlanProgressBar, { PAIR_MAX_FONT_SCALE, pairColumnWidth } from './PlanProgressBar';
@@ -167,7 +168,7 @@ const PlanLineRow = memo(function PlanLineRow({
   );
 
   return (
-    <Pressable
+    <Tappable
       ref={rowRef}
       style={styles.lineRow}
       onPress={() => onPress(line)}
@@ -273,7 +274,7 @@ const PlanLineRow = memo(function PlanLineRow({
           </View>
         ) : null}
       </View>
-    </Pressable>
+    </Tappable>
   );
 
 });

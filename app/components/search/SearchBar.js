@@ -1,8 +1,9 @@
 import React, { useState, useCallback, useEffect, useRef, useImperativeHandle, forwardRef } from 'react';
-import { View, TextInput, TouchableOpacity, StyleSheet, Text, Keyboard, Platform, ActivityIndicator, useWindowDimensions } from 'react-native';
+import { View, TextInput, StyleSheet, Text, Keyboard, Platform, ActivityIndicator, useWindowDimensions } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, interpolateColor } from 'react-native-reanimated';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
+import Tappable from '../Tappable';
 import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, PILL_BORDER_ALPHA, PILL_SURFACE_ALPHA, SPACING } from '../../styles/designTokens';
 import { withAlpha, selectionTint } from '../../utils/colorUtils';
 import { TIMING_ENTER, TIMING_EXIT, DURATION_ENTER, DURATION_EXIT } from '../../utils/motion';
@@ -440,7 +441,7 @@ const SearchBar = forwardRef(({
                 {statusLabel}
               </Text>
               {!!onCancelStatus && (
-                <TouchableOpacity
+                <Tappable
                   testID="cancel-status-button"
                   onPress={onCancelStatus}
                   style={styles.iconButton}
@@ -449,15 +450,14 @@ const SearchBar = forwardRef(({
                   accessibilityLabel={t('cancel')}
                 >
                   <Icon name="close" size={22} color={colors.text} />
-                </TouchableOpacity>
+                </Tappable>
               )}
             </View>
           ) : showApplied ? (
             <View style={styles.appliedRow} testID="search-bar-applied">
               {/* Tapping anywhere but the X reopens search with the same state. */}
-              <TouchableOpacity
+              <Tappable
                 testID="search-input-container"
-                activeOpacity={0.6}
                 onPress={onCollapsedPress}
                 accessibilityRole="button"
                 accessibilityLabel={`${t('search')}: ${appliedLabel}`}
@@ -472,8 +472,8 @@ const SearchBar = forwardRef(({
                 >
                   {appliedLabel}
                 </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              </Tappable>
+              <Tappable
                 testID="reset-search-button"
                 onPress={onReset}
                 style={styles.iconButton}
@@ -482,12 +482,11 @@ const SearchBar = forwardRef(({
                 accessibilityLabel={t('reset_all_filters')}
               >
                 <Icon name="close" size={20} color={colors.primaryStrong || colors.primary} />
-              </TouchableOpacity>
+              </Tappable>
             </View>
           ) : collapsed ? (
-            <TouchableOpacity
+            <Tappable
               testID="search-input-container"
-              activeOpacity={0.6}
               onPress={onCollapsedPress}
               accessibilityRole="button"
               accessibilityLabel={t('search')}
@@ -497,10 +496,10 @@ const SearchBar = forwardRef(({
               <Text style={[styles.collapsedLabel, { color: colors.mutedText }]} numberOfLines={1}>
                 {t('search')}
               </Text>
-            </TouchableOpacity>
+            </Tappable>
           ) : (
             <View style={styles.openRow}>
-              <TouchableOpacity
+              <Tappable
                 testID="exit-search-button"
                 onPress={handleExit}
                 style={styles.iconButton}
@@ -509,7 +508,7 @@ const SearchBar = forwardRef(({
                 accessibilityLabel={t('exit_search')}
               >
                 <Icon name="arrow-left" size={22} color={colors.text} />
-              </TouchableOpacity>
+              </Tappable>
               <View testID="search-input-container" style={styles.searchInputContainer}>
                 <TextInput
                   style={[styles.searchInput, { color: colors.text }]}
@@ -522,7 +521,7 @@ const SearchBar = forwardRef(({
                   autoCapitalize="none"
                 />
                 {localText.length > 0 && (
-                  <TouchableOpacity
+                  <Tappable
                     testID="clear-search-button"
                     onPress={handleClear}
                     style={styles.clearTextButton}
@@ -531,7 +530,7 @@ const SearchBar = forwardRef(({
                     accessibilityLabel={t('clear_text')}
                   >
                     <Icon name="close-circle" size={20} color={colors.mutedText} />
-                  </TouchableOpacity>
+                  </Tappable>
                 )}
               </View>
             </View>
@@ -601,6 +600,7 @@ const styles = StyleSheet.create({
   },
   clearTextButton: {
     alignItems: 'center',
+    borderRadius: BORDER_RADIUS.pill,
     height: 36,
     justifyContent: 'center',
     width: 44,
@@ -642,7 +642,7 @@ const styles = StyleSheet.create({
   },
   iconButton: {
     alignItems: 'center',
-    borderRadius: 6,
+    borderRadius: BORDER_RADIUS.pill,
     height: 36,
     justifyContent: 'center',
     width: 44,

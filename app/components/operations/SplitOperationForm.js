@@ -1,10 +1,11 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { SPACING, BORDER_RADIUS, HEIGHTS, FONT_SIZE, ICON_SIZE } from '../../styles/designTokens';
 import AmountInput from '../AmountInput';
 import CategoryGridSelector from '../CategoryGridSelector';
+import Tappable from '../Tappable';
 import * as Currency from '../../services/currency';
 import { BUTTON, BUTTON_TEXT } from '../../styles/componentStyles';
 
@@ -129,7 +130,7 @@ export default function SplitOperationForm({
       <Text style={[styles.label, { color: colors.text }]}>
         {t('category')}
       </Text>
-      <Pressable
+      <Tappable
         style={[
           styles.pickerButton,
           { backgroundColor: colors.inputBackground, borderColor: colors.inputBorder },
@@ -142,14 +143,14 @@ export default function SplitOperationForm({
           {selectedCategoryName}
         </Text>
         <Icon name="chevron-right" size={ICON_SIZE.base} color={colors.mutedText} />
-      </Pressable>
+      </Tappable>
 
       {error ? (
         <Text style={[styles.errorText, { color: colors.destructive }]} testID="error-message">{error}</Text>
       ) : null}
 
       {/* No Cancel: the panel's back arrow is the way out. */}
-      <Pressable
+      <Tappable
         style={[styles.button, { backgroundColor: colors.primaryFill }]}
         onPress={handleConfirm}
         accessibilityRole="button"
@@ -158,7 +159,7 @@ export default function SplitOperationForm({
         <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>
           {t('split')}
         </Text>
-      </Pressable>
+      </Tappable>
     </View>
   );
 }

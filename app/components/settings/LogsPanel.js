@@ -1,6 +1,6 @@
 import React, { useState, useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, TouchableOpacity, FlatList } from 'react-native';
+import { View, StyleSheet, FlatList } from 'react-native';
 import { Text, Divider } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Clipboard from 'expo-clipboard';
@@ -10,9 +10,12 @@ import { useThemeColors } from '../../contexts/ThemeColorsContext';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useLogEntries } from '../../hooks/useLogEntries';
 import EmptyState from '../EmptyState';
+import Tappable from '../Tappable';
 import { BADGE, BADGE_TEXT, CHIP, CHIP_TEXT } from '../../styles/componentStyles';
 import { DESTRUCTIVE } from '../../styles/semanticColors';
-import { FONT_SIZE, HORIZONTAL_PADDING, SPACING, TAB_BAR_FADE_CLEARANCE } from '../../styles/designTokens';
+import {
+  BORDER_RADIUS, FONT_SIZE, HEIGHTS, HORIZONTAL_PADDING, SPACING, TAB_BAR_FADE_CLEARANCE,
+} from '../../styles/designTokens';
 import { EMPTY_CONTAINER, FLEX_LIST } from './settingsPanelStyles';
 
 // Log severity is a categorical scale, fixed across both themes like
@@ -78,10 +81,9 @@ export default function LogsPanel({ bottomInset = 0 }) {
       ? `${levelColor}20`
       : 'transparent';
     return (
-      <TouchableOpacity
+      <Tappable
         onPress={() => toggleLogExpand(item.id)}
         onLongPress={() => Clipboard.setStringAsync(`${item.timestamp} [${item.level.toUpperCase()}] ${item.message}`)}
-        activeOpacity={0.7}
         style={[
           styles.logEntry,
           { borderBottomColor: colors.border, backgroundColor: rowBackground },
@@ -96,7 +98,7 @@ export default function LogsPanel({ bottomInset = 0 }) {
         <Text style={[styles.logMessage, { color: colors.text }]} numberOfLines={isExpanded ? undefined : 3}>
           {item.message}
         </Text>
-      </TouchableOpacity>
+      </Tappable>
     );
   }, [colors, expandedLogIds, toggleLogExpand]);
 
@@ -115,7 +117,7 @@ export default function LogsPanel({ bottomInset = 0 }) {
           const badgeBackground = isSelected ? SELECTED_BADGE_BG : `${badgeColor}26`;
           const badgeTextColor = isSelected ? colors.onPrimaryFill : badgeColor;
           return (
-            <TouchableOpacity
+            <Tappable
               key={f}
               onPress={() => setLogFilter(f)}
               accessibilityRole="button"
@@ -146,7 +148,7 @@ export default function LogsPanel({ bottomInset = 0 }) {
                   </Text>
                 </View>
               )}
-            </TouchableOpacity>
+            </Tappable>
           );
         })}
       </View>
@@ -169,18 +171,18 @@ export default function LogsPanel({ bottomInset = 0 }) {
       <Divider />
 
       <View style={[styles.logsActionBar, { paddingBottom: bottomInset + TAB_BAR_FADE_CLEARANCE }]}>
-        <TouchableOpacity onPress={handleShareLogs} style={styles.logsActionButton}>
+        <Tappable onPress={handleShareLogs} style={styles.logsActionButton} accessibilityRole="button">
           <Ionicons name="share-outline" size={20} color={colors.primaryStrong} />
           <Text style={[styles.logsActionText, { color: colors.primaryStrong }]}>
             {t('share_logs') || 'Share Logs'}
           </Text>
-        </TouchableOpacity>
-        <TouchableOpacity onPress={handleClearLogs} style={styles.logsActionButton}>
+        </Tappable>
+        <Tappable onPress={handleClearLogs} style={styles.logsActionButton} accessibilityRole="button">
           <Ionicons name="trash-outline" size={20} color={LOG_LEVEL_COLORS.error} />
           <Text style={[styles.logsActionText, { color: colors.destructive }]}>
             {t('clear_logs') || 'Clear Logs'}
           </Text>
-        </TouchableOpacity>
+        </Tappable>
       </View>
     </>
   );
@@ -230,12 +232,14 @@ const styles = StyleSheet.create({
   logsActionBar: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingVertical: SPACING.md,
   },
   logsActionButton: {
     alignItems: 'center',
+    borderRadius: BORDER_RADIUS.pill,
     flexDirection: 'row',
     gap: 6,
+    minHeight: HEIGHTS.input,
+    paddingHorizontal: SPACING.md,
   },
   logsActionText: {
     fontSize: FONT_SIZE.md,

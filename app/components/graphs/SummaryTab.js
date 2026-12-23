@@ -1,7 +1,8 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
+import Tappable from '../Tappable';
 import * as Currency from '../../services/currency';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { FONT_SIZE, SPACING } from '../../styles/designTokens';
@@ -18,8 +19,7 @@ const MAX_FONT_SCALE = 1.2;
  *
  * The drill-down "back" chip deliberately lives OUTSIDE this component (it is an
  * overlay owned by GraphsScreen): nesting a button inside this button would give
- * screen readers nested controls and would flash the parent's activeOpacity on
- * every chip tap.
+ * screen readers nested controls.
  */
 const SummaryTab = ({
   colors,
@@ -37,14 +37,13 @@ const SummaryTab = ({
 }) => {
   const { hideBalances } = useDisplaySettings();
   return (
-    <TouchableOpacity
+    <Tappable
       testID={testID}
       style={[
         styles.summaryCard,
         expanded && { backgroundColor: colors.altRow, borderBottomColor: accent },
       ]}
       onPress={onPress}
-      activeOpacity={0.7}
       accessibilityRole="button"
       accessibilityState={{ expanded }}
       accessibilityLabel={accessibilityLabel}
@@ -61,7 +60,7 @@ const SummaryTab = ({
       <View style={styles.chevron} pointerEvents="none">
         <Icon name={expanded ? 'chevron-up' : 'chevron-down'} size={16} color={colors.mutedText} />
       </View>
-    </TouchableOpacity>
+    </Tappable>
   );
 };
 

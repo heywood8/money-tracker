@@ -62,6 +62,7 @@ export default function FormInput({
   secureTextEntry = false,
   style,
   inputRef,
+  accessibilityLabel,
   testID,
 }) {
   const { colors } = useThemeColors();
@@ -113,16 +114,20 @@ export default function FormInput({
           onFocus={onFocus}
           onBlur={onBlur}
           secureTextEntry={secureTextEntry}
+          accessibilityLabel={accessibilityLabel}
           testID={testID}
         />
       </View>
 
-      {/* Error Message */}
-      {error && (
-        <Text style={[styles.errorText, { color: colors.delete }]}>
-          {error}
-        </Text>
-      )}
+      {/* The live region is always mounted: TalkBack announces a change inside
+          one, and can miss one that appears together with its text. */}
+      <View accessibilityLiveRegion="polite">
+        {error && (
+          <Text style={[styles.errorText, { color: colors.delete }]}>
+            {error}
+          </Text>
+        )}
+      </View>
     </View>
   );
 }
@@ -263,6 +268,12 @@ FormInput.propTypes = {
     PropTypes.func,
     PropTypes.shape({ current: PropTypes.instanceOf(TextInput) }),
   ]),
+
+  /**
+   * The field's name for a screen reader. A filled field is read out by its
+   * value alone, so pass the visible label whenever there is one above it.
+   */
+  accessibilityLabel: PropTypes.string,
 
   /**
    * testID forwarded to the underlying TextInput

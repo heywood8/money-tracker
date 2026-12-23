@@ -83,6 +83,9 @@ const ExpensePieChart = ({
       <View style={styles.donutColumn}>
         <DonutChart
           data={chartData}
+          title={t('expenses_by_category')}
+          currency={selectedCurrency}
+          language={language}
           insetColor={colors.surface}
           introKey={introKey}
           introDelay={introDelay}

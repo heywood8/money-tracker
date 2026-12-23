@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, ScrollView, ActivityIndicator, TouchableOpacity, Pressable } from 'react-native';
+import { View, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
 import { Text } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
@@ -8,6 +8,7 @@ import { useLocalization } from '../contexts/LocalizationContext';
 import { useCategories } from '../contexts/CategoriesContext';
 import FormInput from './FormInput';
 import SimplePicker from './SimplePicker';
+import Tappable from './Tappable';
 import CategoryGridSelector from './CategoryGridSelector';
 import { getCategoryDisplayName } from '../utils/categoryUtils';
 import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../styles/designTokens';
@@ -400,7 +401,7 @@ export default function NotificationTemplateEditorPanel({
             ? `${tint}26`
             : (showTrigger ? `${colors.income}26` : colors.background);
           return (
-            <Pressable
+            <Tappable
               key={`${source}-${token.start}`}
               onPress={() => (activeField === 'trigger'
                 ? handleTriggerPress(token)
@@ -415,7 +416,7 @@ export default function NotificationTemplateEditorPanel({
               accessibilityState={{ selected: !!field || showTrigger }}
             >
               <Text style={[styles.tokenText, { color: colors.text }]}>{token.text}</Text>
-            </Pressable>
+            </Tappable>
           );
         })}
       </View>
@@ -443,7 +444,7 @@ export default function NotificationTemplateEditorPanel({
           const filled = field.key === 'trigger' ? triggers.length > 0 : !!fields[field.key];
           const tint = fieldColor(field.key, colors);
           return (
-            <TouchableOpacity
+            <Tappable
               key={field.key}
               onPress={() => setActiveField(field.key)}
               style={[styles.fieldChip, {
@@ -464,7 +465,7 @@ export default function NotificationTemplateEditorPanel({
                 {label(`notification_template_field_${field.key}`, FIELD_LABELS[field.key])}
                 {field.required ? ' *' : ''}
               </Text>
-            </TouchableOpacity>
+            </Tappable>
           );
         })}
       </View>
@@ -562,6 +563,7 @@ export default function NotificationTemplateEditorPanel({
         value={name}
         onChangeText={setName}
         placeholder={label('notification_template_name_placeholder', 'e.g. ACBA purchase')}
+        accessibilityLabel={label('notification_template_name', 'Name')}
         testID="template-name-input"
       />
 
@@ -573,7 +575,7 @@ export default function NotificationTemplateEditorPanel({
           const active = type === option;
           const tint = option === 'income' ? colors.income : colors.expense;
           return (
-            <TouchableOpacity
+            <Tappable
               key={option}
               onPress={() => setType(option)}
               style={[styles.typeButton, {
@@ -587,7 +589,7 @@ export default function NotificationTemplateEditorPanel({
               <Text style={[styles.typeButtonText, active ? styles.chipTextActive : { color: colors.text }]}>
                 {label(option, option === 'income' ? 'Income' : 'Expense')}
               </Text>
-            </TouchableOpacity>
+            </Tappable>
           );
         })}
       </View>
@@ -626,7 +628,7 @@ export default function NotificationTemplateEditorPanel({
             {DATE_ORDERS.map((order) => {
               const active = dateOrder === order;
               return (
-                <TouchableOpacity
+                <Tappable
                   key={order}
                   onPress={() => setDateOrder(order)}
                   style={[styles.typeButton, {
@@ -640,7 +642,7 @@ export default function NotificationTemplateEditorPanel({
                   <Text style={[styles.typeButtonText, { color: active ? colors.onPrimaryFill : colors.text }]}>
                     {order.toUpperCase()}
                   </Text>
-                </TouchableOpacity>
+                </Tappable>
               );
             })}
           </View>
@@ -652,7 +654,7 @@ export default function NotificationTemplateEditorPanel({
           {label('notification_template_category', 'Default category')}
         </Text>
         {categoryId ? (
-          <TouchableOpacity
+          <Tappable
             onPress={() => setCategoryId(null)}
             style={styles.clearCategory}
             accessibilityRole="button"
@@ -663,7 +665,7 @@ export default function NotificationTemplateEditorPanel({
             <Text style={[styles.selectedCategoryText, { color: colors.text }]} numberOfLines={1}>
               {getCategoryDisplayName(categoryId, categories, t)}
             </Text>
-          </TouchableOpacity>
+          </Tappable>
         ) : null}
       </View>
       <Text style={[styles.hint, { color: colors.mutedText }]}>
@@ -690,7 +692,7 @@ export default function NotificationTemplateEditorPanel({
       ) : null}
 
       <View style={styles.actions}>
-        <TouchableOpacity
+        <Tappable
           onPress={() => onDone(false)}
           style={styles.actionButton}
           accessibilityRole="button"
@@ -699,8 +701,8 @@ export default function NotificationTemplateEditorPanel({
           <Text style={[styles.actionLabel, { color: colors.mutedText }]}>
             {label('cancel', 'Cancel')}
           </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
+        </Tappable>
+        <Tappable
           onPress={handleSave}
           disabled={!canSave}
           style={[styles.actionButton, styles.actionButtonPrimary, {
@@ -716,7 +718,7 @@ export default function NotificationTemplateEditorPanel({
               {label('save', 'Save')}
             </Text>
           )}
-        </TouchableOpacity>
+        </Tappable>
       </View>
     </ScrollView>
   );
@@ -764,6 +766,7 @@ const styles = StyleSheet.create({
   },
   clearCategory: {
     alignItems: 'center',
+    borderRadius: BORDER_RADIUS.pill,
     flexDirection: 'row',
     flexShrink: 1,
     gap: SPACING.xs,

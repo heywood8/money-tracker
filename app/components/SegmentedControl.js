@@ -1,6 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import Tappable from './Tappable';
 import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, HEIGHTS, SPACING } from '../styles/designTokens';
 
 /**
@@ -20,7 +21,7 @@ const SegmentedControl = ({ colors, options, value, onChange, role = 'radio', st
     {options.map((option) => {
       const active = option.key === value;
       return (
-        <Pressable
+        <Tappable
           key={option.key}
           style={[
             styles.segment,
@@ -39,7 +40,7 @@ const SegmentedControl = ({ colors, options, value, onChange, role = 'radio', st
           >
             {option.label}
           </Text>
-        </Pressable>
+        </Tappable>
       );
     })}
   </View>

@@ -1,13 +1,19 @@
 import React, { useState, useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, FlatList } from 'react-native';
 import { Text } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import EmptyState from '../EmptyState';
-import { FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
+import IconButton from '../IconButton';
+import Tappable from '../Tappable';
+import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
 import { EMPTY_CONTAINER, FLEX_LIST } from './settingsPanelStyles';
+
+// Restore and delete sit side by side and both are drastic: each reaches 48dp,
+// sideways through half of the 8dp between them, so the areas never overlap.
+const ACTION_BUTTON = { iconSet: 'ionicons', box: 40, hitSlop: SPACING.xs };
 
 // Backups are named by how they were made — `daily_2026-08-01`,
 // `weekly_2026-31`, `manual_2026-08-01_10-30` — and the filename is not what a
@@ -74,24 +80,39 @@ export default function LocalBackupList({ backups, loading, onRestore, onDelete,
         <View style={styles.backupItemActions}>
           {isPending ? (
             <>
-              <TouchableOpacity onPress={() => setPendingDeleteUri(null)} style={styles.backupConfirmButton}>
+              <Tappable
+                onPress={() => setPendingDeleteUri(null)}
+                style={styles.backupConfirmButton}
+                accessibilityRole="button"
+              >
                 <Text style={[styles.backupConfirmButtonText, { color: colors.mutedText }]}>{t('cancel') || 'Cancel'}</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              </Tappable>
+              <Tappable
                 onPress={() => { setPendingDeleteUri(null); onDelete(item.uri); }}
                 style={styles.backupConfirmButton}
+                accessibilityRole="button"
               >
                 <Text style={[styles.backupConfirmButtonDestructiveText, { color: colors.destructive }]}>{t('delete') || 'Delete'}</Text>
-              </TouchableOpacity>
+              </Tappable>
             </>
           ) : (
             <>
-              <TouchableOpacity onPress={() => onRestore(item)} style={styles.backupActionButton}>
-                <Ionicons name="refresh-outline" size={20} color={colors.primary} />
-              </TouchableOpacity>
-              <TouchableOpacity onPress={() => setPendingDeleteUri(item.uri)} style={styles.backupActionButton}>
-                <Ionicons name="trash-outline" size={18} color={colors.destructive} />
-              </TouchableOpacity>
+              <IconButton
+                {...ACTION_BUTTON}
+                name="refresh-outline"
+                size={20}
+                label={`${t('restore_database')}: ${label}`}
+                color={colors.primary}
+                onPress={() => onRestore(item)}
+              />
+              <IconButton
+                {...ACTION_BUTTON}
+                name="trash-outline"
+                size={18}
+                label={`${t('delete_backup')}: ${label}`}
+                color={colors.destructive}
+                onPress={() => setPendingDeleteUri(item.uri)}
+              />
             </>
           )}
         </View>
@@ -133,12 +154,11 @@ LocalBackupList.propTypes = {
 };
 
 const styles = StyleSheet.create({
-  backupActionButton: {
-    padding: 6,
-  },
   backupConfirmButton: {
+    borderRadius: BORDER_RADIUS.pill,
+    justifyContent: 'center',
+    minHeight: ACTION_BUTTON.box,
     paddingHorizontal: 10,
-    paddingVertical: 6,
   },
   backupConfirmButtonDestructiveText: {
     fontSize: FONT_SIZE.md,
@@ -159,7 +179,7 @@ const styles = StyleSheet.create({
   backupItemActions: {
     alignItems: 'center',
     flexDirection: 'row',
-    gap: SPACING.xs,
+    gap: SPACING.sm,
   },
   backupItemLabel: {
     fontSize: FONT_SIZE.row,

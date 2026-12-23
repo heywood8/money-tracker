@@ -177,7 +177,7 @@ export default function MaterialDialog({
 
             {/* Title */}
             {title && (
-              <Text style={[styles.title, centered && styles.centeredText, { color: colors.text }]}>
+              <Text accessibilityRole="header" style={[styles.title, centered && styles.centeredText, { color: colors.text }]}>
                 {title}
               </Text>
             )}

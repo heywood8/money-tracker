@@ -484,6 +484,8 @@
   "split_amount": "Cantidad a dividir",
   "split_amount_error": "La cantidad debe ser menor que la original",
   "split_success": "Transaccion dividida con exito",
+  "balance_show_chart": "Mostrar gráfico",
+  "balance_show_calendar": "Mostrar calendario",
   "plain_avg": "Prom. lineal",
   "max": "Máx",
   "current": "Actual",
