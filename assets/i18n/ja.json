@@ -27,7 +27,7 @@
   "show_accounts_in_menu": "メインメニューに口座を表示",
   "show_accounts_in_menu_hint": "下部ナビゲーションに「口座」タブを追加します",
   "show_budget_in_menu": "メインメニューに予算を表示",
-  "show_budget_in_menu_hint": "下部ナビゲーションに「予算」タブ（予算と予定）を表示します",
+  "show_budget_in_menu_hint": "下部ナビゲーションに「予算」タブを表示します",
   "show_quickadd_panel": "操作画面にクイック追加パネルを表示",
   "show_quickadd_panel_hint": "フォームを常に表示します。オフの場合は + ボタンで開きます",
   "notification_access": "通知へのアクセス",

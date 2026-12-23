@@ -101,32 +101,35 @@ describe('ModalShell exit animation', () => {
     }
   });
 
-  // A subpanel's header and first field sit at the top of the card, which a tall
-  // sheet lifted by the keyboard pushes off the screen.
-  it('fits a card with a subpanel into the space above the keyboard', async () => {
+  // A tall sheet lifted by the keyboard used to run off the top of the screen, with
+  // its title and first field, and leave its buttons behind the keyboard.
+  it.each([
+    ['a form', {}],
+    ['a form showing a subpanel', { overlayPanel: <View /> }],
+  ])('fits %s into the space above the keyboard', async (_, props) => {
     const addListenerSpy = jest.spyOn(Keyboard, 'addListener');
-    const maxHeight = (getByTestId) => (
-      StyleSheet.flatten(getByTestId('modal-shell-card').props.style).maxHeight
-    );
-    const showKeyboard = async (height) => {
-      const onShow = addListenerSpy.mock.calls.find(([event]) => event === 'keyboardDidShow')[1];
-      await act(async () => { onShow({ endCoordinates: { height }, duration: 10 }); });
+    const send = async (name, event) => {
+      const listener = addListenerSpy.mock.calls.find(([subscribed]) => subscribed === name)[1];
+      await act(async () => {
+        listener({ ...event, duration: 10 });
+        // Let the lift finish: the limit follows it.
+        await new Promise((resolve) => { setTimeout(resolve, 80); });
+      });
     };
     try {
-      const plain = await setup();
-      await showKeyboard(600);
-      expect(maxHeight(plain.getByTestId)).toBe(SCREEN_HEIGHT * 0.88);
-      await plain.unmount();
-      addListenerSpy.mockClear();
+      const { getByTestId } = await setup(props);
+      const maxHeight = () => (
+        StyleSheet.flatten(getByTestId('modal-shell-card').props.style).maxHeight
+      );
+      const full = SCREEN_HEIGHT * 0.88;
+      expect(maxHeight()).toBeCloseTo(full);
 
-      const { getByTestId } = await setup({ overlayPanel: <View /> });
-      expect(maxHeight(getByTestId)).toBe(SCREEN_HEIGHT * 0.88);
-      await showKeyboard(600);
-      expect(maxHeight(getByTestId)).toBeLessThanOrEqual(SCREEN_HEIGHT - 600);
+      await send('keyboardDidShow', { endCoordinates: { height: 600 } });
+      // The mocked status bar is 0 high.
+      expect(maxHeight()).toBeCloseTo(SCREEN_HEIGHT - 600);
 
-      const onHide = addListenerSpy.mock.calls.find(([event]) => event === 'keyboardDidHide')[1];
-      await act(async () => { onHide({ duration: 10 }); });
-      expect(maxHeight(getByTestId)).toBe(SCREEN_HEIGHT * 0.88);
+      await send('keyboardDidHide', {});
+      expect(maxHeight()).toBeCloseTo(full);
     } finally {
       addListenerSpy.mockRestore();
     }

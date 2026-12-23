@@ -1,5 +1,5 @@
 // app/components/ModalShell.js
-import React, { useRef, useEffect, useCallback, useState } from 'react';
+import React, { useRef, useEffect, useCallback, useMemo, useState } from 'react';
 import {
   View,
   Modal as RNModal,
@@ -29,8 +29,12 @@ import {
 import { isReduceMotionEnabled } from '../utils/reducedMotion';
 import { MODAL_TITLE } from '../styles/componentStyles';
 
-// Pressable that can animate layout props (paddingBottom) for keyboard avoidance.
+// Pressable that can animate layout props (paddingBottom, maxHeight) for keyboard
+// avoidance.
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+// The most of the screen a sheet takes, so that a strip of what is behind it shows.
+const CARD_HEIGHT_SHARE = 0.88;
 
 // How far the sheet may be lifted above its resting place, in px. The card is
 // glued to the bottom of the screen, so every pixel of lift opens a gap beneath
@@ -138,22 +142,27 @@ export default function ModalShell({
     const id = keyboardOffset.addListener(({ value }) => { keyboardHeightRef.current = value; });
     return () => keyboardOffset.removeListener(id);
   }, [keyboardOffset]);
-  // The same height as state, for the card's own limit while a subpanel is up. A
-  // tall sheet lifted by the keyboard runs off the top of the screen, and a
-  // subpanel keeps its header and its first field exactly there.
-  const [keyboardHeight, setKeyboardHeight] = useState(0);
-  const cardMaxHeight = overlayPanel && keyboardHeight > 0
-    ? Math.min(screenHeight * 0.88, screenHeight - keyboardHeight - insets.top)
-    : screenHeight * 0.88;
+  // The card's limit: most of the screen, and never more than what is left between
+  // the status bar and the keyboard. A taller card has nowhere to go but off the top
+  // of the screen, title and first field with it, and its buttons end up behind the
+  // keyboard. Derived from the offset so that the card shrinks as it is lifted; the
+  // form scrolls inside it.
+  const cardMaxHeight = useMemo(() => {
+    const full = Math.min(screenHeight * CARD_HEIGHT_SHARE, screenHeight - insets.top);
+    // How far the card can rise before it reaches the status bar.
+    const spare = screenHeight - insets.top - full;
+    return keyboardOffset.interpolate({
+      inputRange: [spare, spare + full],
+      outputRange: [full, 0],
+      extrapolate: 'clamp',
+    });
+  }, [keyboardOffset, screenHeight, insets.top]);
   useEffect(() => {
     // ModalShell instances stay permanently mounted (e.g. OperationModal, and all
     // tab screens mount eagerly), so without this gate every closed modal would run
     // a JS-driven paddingBottom animation on every keyboard show/hide app-wide.
     // Only the visible modal needs keyboard avoidance.
-    if (!visible) {
-      setKeyboardHeight(0);
-      return undefined;
-    }
+    if (!visible) return undefined;
 
     // If a keyboard is already open when this modal becomes visible (e.g. focus
     // retained from a prior field / quick-add flow), keyboardDidShow has already
@@ -163,11 +172,9 @@ export default function ModalShell({
     const currentMetrics = Keyboard.metrics?.();
     if (currentMetrics?.height) {
       keyboardOffset.setValue(currentMetrics.height);
-      setKeyboardHeight(currentMetrics.height);
     }
 
     const onShow = (e) => {
-      setKeyboardHeight(e?.endCoordinates?.height ?? 0);
       Animated.timing(keyboardOffset, {
         toValue: e?.endCoordinates?.height ?? 0,
         duration: e?.duration || 220,
@@ -175,7 +182,6 @@ export default function ModalShell({
       }).start();
     };
     const onHide = (e) => {
-      setKeyboardHeight(0);
       Animated.timing(keyboardOffset, {
         toValue: 0,
         duration: e?.duration || 180,
@@ -431,7 +437,7 @@ export default function ModalShell({
         >
           <Animated.View style={{ transform: [{ translateY }] }}>
             <Reanimated.View style={[originStyle, shrinkStyle]}>
-              <Pressable
+              <AnimatedPressable
                 style={[styles.card, { backgroundColor: colors.card, maxHeight: cardMaxHeight }]}
                 onPress={() => {}}
                 onLayout={handleCardLayout}
@@ -554,7 +560,7 @@ export default function ModalShell({
                     ) : null}
                   </View>
                 )}
-              </Pressable>
+              </AnimatedPressable>
 
               {/* Subpanel slot — a sibling of the card, so it covers the header
                   and the action row as well as the form. Rounds its own top
