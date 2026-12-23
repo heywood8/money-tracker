@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.337.5](https://github.com/heywood8/money-tracker/compare/penny-v0.337.4...penny-v0.337.5) (2026-12-23)
+
+
+### Bug Fixes
+
+* **ui:** keep a form's title and buttons on screen above the keyboard ([#2049](https://github.com/heywood8/money-tracker/issues/2049)) ([50c8460](https://github.com/heywood8/money-tracker/commit/50c8460a61fb9d593de6f5d42d0e25895f6092b5))
+
+
+### Continuous Integration
+
+* **screenshots:** stop reporting noise as changed screens ([#2050](https://github.com/heywood8/money-tracker/issues/2050)) ([5dda929](https://github.com/heywood8/money-tracker/commit/5dda9296482028cc43c7877aa50ed8ef372a1d4e))
+
 ## [0.337.4](https://github.com/heywood8/money-tracker/compare/penny-v0.337.3...penny-v0.337.4) (2026-12-23)
 
 
