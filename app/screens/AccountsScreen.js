@@ -47,10 +47,6 @@ import currencies from '../../assets/currencies.json';
 import { CARD_SURFACE } from '../styles/componentStyles';
 import { authenticateWithBiometrics, BiometricResult } from '../services/BiometricService';
 
-// Alias for use as a prop default: a `currencies = currencies` destructuring
-// default would shadow the import and throw (TDZ), so default to this instead.
-const DEFAULT_CURRENCIES = currencies;
-
 // What Save writes from the account form. The default-account switch is not here:
 // it is stored as soon as it is flipped.
 const ACCOUNT_FORM_FIELDS = [
@@ -95,54 +91,6 @@ const SHARED_SYMBOL_CODES = new Set(
 // ToastAndroid.LONG shows for ~3.5 s; a second long press inside that window
 // would only queue a duplicate behind the visible one.
 const CONVERT_HINT_WINDOW_MS = 3500;
-
-// Memoized currency picker modal component
-const CurrencyPickerModal = memo(({ visible = false, onClose = () => {}, currencies = DEFAULT_CURRENCIES, colors = {}, t = (k) => k, onSelect = () => {} }) => {
-  const renderCurrencyItem = useCallback(({ item }) => {
-    const [code, cur] = item;
-
-    return (
-      <TouchableRipple
-        onPress={() => onSelect(code)}
-        style={styles.pickerOption}
-        rippleColor="rgba(0, 0, 0, .12)"
-      >
-        <Text style={styles.pickerOptionText}>{cur.name} ({cur.symbol})</Text>
-      </TouchableRipple>
-    );
-  }, [onSelect]);
-
-  return (
-    <Portal>
-      <Modal
-        visible={visible}
-        onDismiss={onClose}
-        contentContainerStyle={[styles.pickerModalContent, { backgroundColor: colors.card }]}
-      >
-        <FlatList
-          data={Object.entries(currencies)}
-          keyExtractor={([code]) => code}
-          renderItem={renderCurrencyItem}
-          style={styles.pickerList}
-        />
-        <Button mode="text" onPress={onClose} style={styles.pickerCloseButton}>
-          {t('close') || 'Close'}
-        </Button>
-      </Modal>
-    </Portal>
-  );
-});
-
-CurrencyPickerModal.displayName = 'CurrencyPickerModal';
-
-CurrencyPickerModal.propTypes = {
-  visible: PropTypes.bool,
-  onClose: PropTypes.func,
-  currencies: PropTypes.object,
-  colors: PropTypes.object,
-  t: PropTypes.func,
-  onSelect: PropTypes.func,
-};
 
 // Memoized transfer account picker modal component
 const TransferAccountPickerModal = memo(({ visible = false, onClose = () => {}, accounts = [], accountToDelete = null, accountCurrency = null, operationCount = 0, colors = {}, t = (k) => k, onSelect = () => {} }) => {
@@ -1977,13 +1925,6 @@ const styles = StyleSheet.create({
     borderRadius: BORDER_RADIUS.lg,
     margin: SPACING.xl,
     padding: HORIZONTAL_PADDING,
-  },
-  pickerOption: {
-    paddingHorizontal: HORIZONTAL_PADDING,
-    paddingVertical: SPACING.md,
-  },
-  pickerOptionText: {
-    fontSize: FONT_SIZE.base,
   },
   revealHint: {
     alignItems: 'center',

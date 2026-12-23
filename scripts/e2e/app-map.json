@@ -17,7 +17,6 @@
   "app/screens/PlannedOperationsScreen*": ["planned-list", "add-planned"],
   "app/screens/SettingsScreen*":          ["settings-loads", "theme-toggle", "hide-balances", "accounts-list", "categories-list"],
   "app/modals/OperationModal*":           ["edit-operation", "delete-operation", "back-navigation"],
-  "app/modals/CategoryModal*":            ["add-category", "subcategory-drilldown"],
   "app/modals/PlannedOperationModal*":    ["add-planned"],
   "app/components/Calculator*":           ["add-operation", "edit-operation", "quick-add", "add-planned"],
   "app/components/operations/*":          ["operations-list", "add-operation", "quick-add", "edit-operation"],

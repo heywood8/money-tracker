@@ -487,7 +487,6 @@ These tests provide additional coverage for UI components and less critical func
 
 ### 3.5 Modals (Lower Priority) - NOT TESTED
 - OperationModal - Not tested (complex UI component)
-- CategoryModal - Not tested (complex UI component)
 - BudgetModal - Not tested (complex UI component)
 - SettingsModal - Not tested (complex UI component)
 
@@ -497,7 +496,6 @@ These tests provide additional coverage for UI components and less critical func
 
 **Alternative Coverage**: The business logic and functionality of all modals is already thoroughly tested through underlying context and service tests:
 - **BudgetModal** functionality → Covered by BudgetsContext.test.js (41 tests)
-- **CategoryModal** functionality → Covered by CategoriesContext.test.js (36 tests)
 - **OperationModal** functionality → Covered by OperationsContext.test.js (36 tests)
 - **SettingsModal** functionality → Covered by ThemeContext, LocalizationContext, AccountsContext, and BackupRestore.test.js
 

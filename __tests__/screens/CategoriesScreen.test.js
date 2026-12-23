@@ -104,13 +104,6 @@ jest.mock('../../app/contexts/BudgetsContext', () => ({
   })),
 }));
 
-jest.mock('../../app/modals/CategoryModal', () => {
-  const React = require('react');
-  return function MockCategoryModal() {
-    return React.createElement('CategoryModal', null);
-  };
-});
-
 describe('CategoriesScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -900,13 +893,6 @@ describe('CategoriesScreen', () => {
       const CategoriesScreen = require('../../app/screens/CategoriesScreen').default;
 
       // Component should pass proper props to modals and progress bars
-      await render(<CategoriesScreen />);
-    });
-
-    it('integrates with CategoryModal', async () => {
-      const CategoriesScreen = require('../../app/screens/CategoriesScreen').default;
-
-      // Component uses CategoryModal for editing/creating categories
       await render(<CategoriesScreen />);
     });
 

@@ -587,13 +587,6 @@ describe('AccountsScreen', () => {
       await render(<AccountsScreen />);
     });
 
-    it('memoizes currency picker modal', async () => {
-      const AccountsScreen = require('../../app/screens/AccountsScreen').default;
-
-      // Component uses memo() for CurrencyPickerModal
-      await render(<AccountsScreen />);
-    });
-
     it('memoizes transfer account picker modal', async () => {
       const AccountsScreen = require('../../app/screens/AccountsScreen').default;
 
