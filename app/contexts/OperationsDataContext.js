@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { deletePreference, PREF_KEYS } from '../services/PreferencesDB';
 import { normalizeSearchText } from '../services/searchNormalize';
-import { matchesAllLabels } from '../utils/labelUtils';
+import { matchesAnyLabel } from '../utils/labelUtils';
 import { expandCategoryIds } from '../utils/categoryUtils';
 import { useAccountsData } from './AccountsDataContext';
 import { useCategories } from './CategoriesContext';
@@ -273,10 +273,11 @@ export const OperationsDataProvider = ({ children }) => {
       result = result.filter(op => wanted.has(op.categoryId));
     }
 
-    // label filter — operation must carry every selected label (AND semantics).
+    // label filter — operation must carry at least one of the selected labels, as
+    // with every other facet (and as a budget line's label filter counts them).
     // Labels live inside op.description as a delimited list (see labelUtils).
     if (searchState.labels && searchState.labels.length > 0) {
-      result = result.filter(op => matchesAllLabels(op.description, searchState.labels));
+      result = result.filter(op => matchesAnyLabel(op.description, searchState.labels));
     }
 
     // date range filter — string compare YYYY-MM-DD to avoid timezone issues from new Date(...)

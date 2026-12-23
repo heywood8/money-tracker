@@ -4212,16 +4212,17 @@ describe('OperationsDB - label filter prefilter', () => {
     expect(params).toEqual(['%кофе%', '%зерна%']);
   });
 
-  it('requires the words of every label (labels combine with AND)', async () => {
-    await OperationsDB.getFilteredOperationsAllDates({ labels: ['coffee', 'Starbucks'] });
+  it('takes the words of any one label (labels combine with OR)', async () => {
+    await OperationsDB.getFilteredOperationsAllDates({ labels: ['coffee beans', 'Starbucks'] });
 
     const [sql, params] = queryAll.mock.calls[0];
-    expect(likesOn(sql)).toBe(2);
-    expect(params).toEqual(['%coffee%', '%starbucks%']);
+    const like = "SEARCH_NORM(o.description) LIKE ? ESCAPE '\\'";
+    expect(sql).toContain(`AND ((${like} AND ${like}) OR (${like}))`);
+    expect(params).toEqual(['%coffee%', '%beans%', '%starbucks%']);
   });
 
   it('asks for a repeated word once', async () => {
-    await OperationsDB.getFilteredOperationsAllDates({ labels: ['coffee beans', 'Coffee'] });
+    await OperationsDB.getFilteredOperationsAllDates({ labels: ['coffee beans Coffee'] });
     expect(queryAll.mock.calls[0][1]).toEqual(['%coffee%', '%beans%']);
   });
 
@@ -4233,11 +4234,20 @@ describe('OperationsDB - label filter prefilter', () => {
   it('leaves a word SQL cannot fold like JS to the JS pass', async () => {
     // SQL's LOWER() folds ASCII only, and the REPLACE chain the Russian alphabet:
     // "Ärzte" stored as "ÄRZTE" would not match "%ärzte%", so it narrows nothing.
-    await OperationsDB.getFilteredOperationsAllDates({ labels: ['Ärzte Berlin', 'Սուրճ'] });
+    await OperationsDB.getFilteredOperationsAllDates({ labels: ['Ärzte Berlin'] });
 
     const [sql, params] = queryAll.mock.calls[0];
     expect(likesOn(sql)).toBe(1);
     expect(params).toEqual(['%berlin%']);
+  });
+
+  it('narrows nothing when one of the labels has no word SQL can fold', async () => {
+    // A row carrying only "Սուրճ" would be lost if the other label narrowed the scan.
+    await OperationsDB.getFilteredOperationsAllDates({ labels: ['Berlin', 'Սուրճ'] });
+
+    const [sql, params] = queryAll.mock.calls[0];
+    expect(likesOn(sql)).toBe(0);
+    expect(params).toEqual([]);
   });
 
   it('narrows nothing without labels', async () => {

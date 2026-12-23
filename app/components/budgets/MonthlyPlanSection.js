@@ -19,6 +19,8 @@ import PlanLineRow from './PlanLineRow';
 import PlanGroupRow from './PlanGroupRow';
 import RowActionMenu, { NO_ACTIONS } from '../RowActionMenu';
 import { currentMonthKey, addMonths, formatMonthLabel } from '../../utils/monthUtils';
+import { budgetLineSearch } from '../../utils/budgetLineSearch';
+import { appEvents, EVENTS } from '../../services/eventEmitter';
 import { BUTTON, BUTTON_TEXT, CARD_SURFACE, SECTION_HEADING } from '../../styles/componentStyles';
 import EmptyState from '../EmptyState';
 import IconButton from '../IconButton';
@@ -65,6 +67,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
   incomeCategories = [],
   accounts = [],
   month: monthProp = null,
+  convertAll = true,
   onTotalsChange = null,
 }, ref) {
   const { colors } = useThemeColors();
@@ -512,6 +515,19 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
     setModal({ visible: true, line, kind: line.kind });
   }, []);
   const closeModal = useCallback(() => setModal(CLOSED_MODAL), []);
+
+  // What the edited line's actual is made of, as a search of the Operations tab.
+  // Null for a new line and for one that tracks nothing.
+  const lineSearch = useMemo(
+    () => budgetLineSearch(modal.line, {
+      month, accounts, onlyCurrency: convertAll ? null : planCurrency,
+    }),
+    [modal.line, month, accounts, convertAll, planCurrency],
+  );
+  const handleShowOperations = useCallback(() => {
+    closeModal();
+    appEvents.emit(EVENTS.OPEN_FILTERED_OPERATIONS, { filters: lineSearch });
+  }, [closeModal, lineSearch]);
 
   // Let a host FAB (BudgetScreen) open the "add allocation" flow without
   // lifting this section's modal state up.
@@ -1302,6 +1318,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
           onSaveLine={handleSaveLine}
           onDeleteLine={handleDeleteLine}
           onCreateGroup={handleCreateGroupInline}
+          onShowOperations={lineSearch ? handleShowOperations : null}
           onClose={closeModal}
         />
 
@@ -1338,6 +1355,8 @@ MonthlyPlanSection.propTypes = {
   incomeCategories: PropTypes.array,
   accounts: PropTypes.array,
   month: PropTypes.string,
+  // The multi-currency toggle: off, the budgets count only accounts of `currency`.
+  convertAll: PropTypes.bool,
   onTotalsChange: PropTypes.func,
 };
 

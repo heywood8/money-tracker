@@ -143,6 +143,54 @@ describe('BudgetPlanLineModal', () => {
     });
   });
 
+  describe('Operations behind the line', () => {
+    const line = { id: 'l1', kind: 'expense', amount: '100', categoryIds: ['cat1'], isRecurring: 1 };
+
+    beforeEach(() => mockShowDialog.mockClear());
+
+    it('names the month and opens them at a tap', async () => {
+      const onShowOperations = jest.fn();
+      const props = { ...baseProps(), line, month: '2026-08', onShowOperations };
+      const { getByTestId } = await render(<BudgetPlanLineModal {...props} />);
+      const row = getByTestId('plan-line-operations');
+      expect(row.props.accessibilityLabel).toBe('operations');
+      expect(row.props.accessibilityValue).toEqual({ text: 'August 2026' });
+
+      await fireEvent.press(row);
+
+      expect(onShowOperations).toHaveBeenCalledTimes(1);
+      expect(mockShowDialog).not.toHaveBeenCalled();
+    });
+
+    it('is not offered when the host has nothing to open', async () => {
+      const { queryByTestId } = await render(<BudgetPlanLineModal {...baseProps()} line={line} />);
+      expect(queryByTestId('plan-line-operations')).toBeNull();
+    });
+
+    it('asks about unsaved changes first', async () => {
+      const onShowOperations = jest.fn();
+      const props = { ...baseProps(), line, onShowOperations };
+      const { getByTestId } = await render(<BudgetPlanLineModal {...props} />);
+      await fireEvent.changeText(getByTestId('plan-line-amount'), '150');
+      await fireEvent.press(getByTestId('plan-line-operations'));
+
+      expect(onShowOperations).not.toHaveBeenCalled();
+      const [title, , buttons] = mockShowDialog.mock.calls[0];
+      expect(title).toBe('discard_changes_title');
+
+      await act(async () => { buttons.find(b => b.style === 'destructive').onPress(); });
+      expect(onShowOperations).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits for a save under way', async () => {
+      const onShowOperations = jest.fn();
+      const props = { ...baseProps(), line, onShowOperations, saving: true };
+      const { getByTestId } = await render(<BudgetPlanLineModal {...props} />);
+      await fireEvent.press(getByTestId('plan-line-operations'));
+      expect(onShowOperations).not.toHaveBeenCalled();
+    });
+  });
+
   // Regression: selectTextOnFocus on Android left the first typed digit
   // selected, so the second digit replaced it ("1000" became "000").
   it('does not select the amount on focus, so typing never overwrites a digit', async () => {

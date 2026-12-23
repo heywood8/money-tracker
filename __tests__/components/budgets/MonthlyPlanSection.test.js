@@ -7,6 +7,7 @@ import { envelopeHue, envelopeTint } from '../../../app/styles/envelopePalette';
 import * as overlayGeometry from '../../../app/utils/overlayGeometry';
 import MonthlyPlanSection from '../../../app/components/budgets/MonthlyPlanSection';
 import { OverlayHostProvider, OverlayOutlet } from '../../../app/contexts/OverlayHostContext';
+import { appEvents, EVENTS } from '../../../app/services/eventEmitter';
 
 const COLORS = {
   background: '#111318',
@@ -753,6 +754,41 @@ describe('MonthlyPlanSection', () => {
       await waitFor(() => expect(mockPlans.addLine).toHaveBeenCalledWith(
         'p1', expect.objectContaining({ kind: 'income', amount: '9000' }),
       ));
+    });
+
+    it('opens the operations behind a line, in the month shown, and closes the editor', async () => {
+      const line = {
+        id: 'l1', kind: 'expense', amount: '100', categoryIds: ['cat1'], sourceAccountIds: [],
+        isRecurring: true, currency: 'USD',
+      };
+      setPlans({ lines: [line] });
+      const emit = jest.spyOn(appEvents, 'emit');
+      const { getByTestId, queryByTestId } = await renderSection(undefined, { month: '2026-02' });
+      await waitFor(() => expect(getByTestId('plan-line-l1')).toBeTruthy());
+      await fireEvent.press(getByTestId('plan-line-l1'));
+      await waitFor(() => expect(getByTestId('mock-line-modal')).toBeTruthy());
+
+      await act(async () => { capturedModalProps.onShowOperations(); });
+
+      expect(emit).toHaveBeenCalledWith(EVENTS.OPEN_FILTERED_OPERATIONS, {
+        filters: {
+          types: ['expense'],
+          categoryIds: ['cat1'],
+          accountIds: [],
+          dateRange: { startDate: '2026-02-01', endDate: '2026-02-28' },
+        },
+      });
+      expect(queryByTestId('mock-line-modal')).toBeNull();
+      emit.mockRestore();
+    });
+
+    it('offers no operations for a line that is only being added', async () => {
+      setPlans({ lines: [] });
+      const ref = React.createRef();
+      const { getByTestId } = await renderSection(ref);
+      await openEditor(ref);
+      await waitFor(() => expect(getByTestId('mock-line-modal')).toBeTruthy());
+      expect(capturedModalProps.onShowOperations).toBeNull();
     });
 
     it('navigates months without state bleed (next month has no plan)', async () => {

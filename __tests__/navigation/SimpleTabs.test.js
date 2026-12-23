@@ -2304,6 +2304,22 @@ describe('SimpleTabs deep link to the review deck', () => {
     });
   });
 
+  it('switches to Operations when another tab asks for the operations behind a figure', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    await act(async () => { fireEvent.press(getByTestId('tab-Budget')); });
+    await waitFor(() => {
+      expect(getByTestId('tab-Budget').props.accessibilityState).toEqual({ selected: true });
+    });
+
+    await act(async () => {
+      appEvents.emit(EVENTS.OPEN_FILTERED_OPERATIONS, { filters: { types: ['expense'] } });
+    });
+
+    await waitFor(() => {
+      expect(getByTestId('tab-Operations').props.accessibilityState).toEqual({ selected: true });
+    });
+  });
+
   // The receipt deep link gets the same treatment as the review one: the guard
   // must not swallow it either.
   it('lands the "operations added" deep link while a transition is in flight', async () => {

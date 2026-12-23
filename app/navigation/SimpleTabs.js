@@ -782,6 +782,16 @@ export default function SimpleTabs() {
     [openOperationsForNotification],
   );
 
+  // "Operations" in a budget line's editor: OperationsScreen listens for the same
+  // event and runs the search it carries.
+  React.useEffect(
+    () => appEvents.on(
+      EVENTS.OPEN_FILTERED_OPERATIONS,
+      () => openTabFromOutside('Operations', 'open-filtered event'),
+    ),
+    [openTabFromOutside],
+  );
+
   // Android hardware back button navigates to Operations from any other tab
   React.useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {

@@ -259,6 +259,7 @@ export default function BudgetPlanLineModal({
   onSaveLine = () => {},
   onDeleteLine = () => {},
   onCreateGroup = null,
+  onShowOperations = null,
   onClose = () => {},
 }) {
   const { colors } = useThemeColors();
@@ -723,6 +724,15 @@ export default function BudgetPlanLineModal({
   }, [saving, kind, amount, label, comment, categoryIds, sourceAccountIds, toAccountId,
     isRecurring, lineCurrency, groupId, trackedLabelsText, askToDiscard]);
 
+  // Leaving for the operations list closes the sheet, so it asks like any other
+  // way out. What opens is the saved line's operations: an edit in progress is
+  // either discarded on the way or keeps the sheet open.
+  const handleShowOperations = useCallback(() => {
+    if (saving) return;
+    Keyboard.dismiss();
+    if (!confirmDismiss(onShowOperations)) onShowOperations();
+  }, [saving, confirmDismiss, onShowOperations]);
+
   // Selected-target summary for the picker row on the main form. With several
   // categories the row names the first and counts the rest ("Groceries +2") —
   // spelling them all out would wrap the row for any realistic set.
@@ -1085,6 +1095,22 @@ export default function BudgetPlanLineModal({
           )}
         </View>
 
+        {/* The operations the line's actual is summed from. A card of its own:
+            the rows below edit the line, this one leaves for the list. Offered
+            by the host only for a saved line that tracks something. */}
+        {onShowOperations && (
+          <View style={[styles.group, styles.operationsCard, { backgroundColor: colors.background }]}>
+            <SheetRow
+              colors={colors}
+              icon="format-list-bulleted"
+              title={t('operations')}
+              value={monthLabel || t('operations')}
+              onPress={handleShowOperations}
+              testID="plan-line-operations"
+            />
+          </View>
+        )}
+
         {/* Everything the line is linked to, in one card of rows: what it
             tracks, what executes it, which envelope it belongs to, and how long
             it lives. */}
@@ -1285,6 +1311,8 @@ BudgetPlanLineModal.propTypes = {
   onSaveLine: PropTypes.func,
   onDeleteLine: PropTypes.func,
   onCreateGroup: PropTypes.func,
+  // Opens the operations behind the line's actual; null hides the row.
+  onShowOperations: PropTypes.func,
   onClose: PropTypes.func,
 };
 
@@ -1362,6 +1390,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexDirection: 'row',
     gap: SPACING.sm,
+  },
+  operationsCard: {
+    marginBottom: SPACING.md,
   },
   optionRow: {
     alignItems: 'center',
