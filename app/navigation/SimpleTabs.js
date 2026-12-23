@@ -53,8 +53,10 @@ import { useSetActiveTab } from '../contexts/TabFocusContext';
 import { useUpdateDownload } from '../contexts/UpdateDownloadContext';
 import { SwipeNavigationGestureProvider } from '../contexts/SwipeNavigationContext';
 import { TabBarControlProvider, TabBarStateProvider, TabSlotProvider } from '../contexts/TabBarContext';
+import { TabFabProvider } from '../contexts/TabFabContext';
 import Header from '../components/Header';
 import { TabPageFade } from '../components/TabBarFade';
+import TabFabHost from '../components/TabFabHost';
 import UpdateReadyButton from '../components/UpdateReadyButton';
 import SettingsScreen from '../screens/SettingsScreen';
 import { appEvents, EVENTS } from '../services/eventEmitter';
@@ -359,6 +361,11 @@ export default function SimpleTabs() {
   // callbacks without making any React state a useMemo dep (which would
   // reinstall the native gesture recognizer mid-animation and cause jitter).
   const isTransitioningShared = useSharedValue(false);
+  // Where a non-adjacent transition takes the strip from and to, in pages, for
+  // the shared add button: the strip's position alone does not say which two
+  // pages are on screen then.
+  const jumpStart = useSharedValue(0);
+  const jumpEnd = useSharedValue(0);
 
   // The Accounts tab is optional — inserted just before Settings (second to last)
   // only when the "show accounts in main menu" preference is on.
@@ -374,6 +381,7 @@ export default function SimpleTabs() {
     tabs.push({ key: 'Settings', label: t('settings') || 'Settings' });
     return tabs;
   }, [t, showAccountsTab, showBudgetTab]);
+  const tabKeys = useMemo(() => TABS.map((tab) => tab.key), [TABS]);
 
   // ---- shared animation values ----
   const translateX = useSharedValue(0);
@@ -577,6 +585,9 @@ export default function SimpleTabs() {
       const opacityValues = [screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4];
       const targetAdjust = adjSharedValues[newIndex];
 
+      // Not simply oldIndex: an adjacent switch may still be sliding.
+      jumpStart.value = -translateX.value / pageWidth;
+      jumpEnd.value = oldIndex + direction;
       isTransitioningShared.value = true;
       isTransitioningRef.current = true;
       transitionSeqRef.current += 1;
@@ -622,7 +633,7 @@ export default function SimpleTabs() {
     // destination content is on-screen and slides in together with the strip.
     setActive(tabKey);
     return 'moved';
-  }, [TABS, active, activeIndex, translateX, pillPosition, isTransitioningShared, transitionSeq,
+  }, [TABS, active, activeIndex, translateX, pillPosition, isTransitioningShared, jumpStart, jumpEnd, transitionSeq,
     screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4,
     screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4,
     clearTransitioningRef, pageWidth, pageWidthShared, markMotion, onNavWorkletEvent]);
@@ -1073,20 +1084,38 @@ export default function SimpleTabs() {
         onTouchEnd={handlePagesTouch}
         testID="tab-pages-viewport"
       >
-        <GestureDetector gesture={panGesture}>
-          <Animated.View style={[styles.screensContainer, { width: pageWidth * TABS.length }, animatedStyle]}>
-            {/* Expose the swipe Pan gesture so nested horizontal scrollables
-                (e.g. label-suggestion chips) can take priority over screen
-                swipes via blocksExternalGesture. */}
-            <SwipeNavigationGestureProvider value={panGesture}>
-              <TabBarControlProvider value={tabBarControl}>
-                <TabBarStateProvider value={tabBarState}>
-                  {renderScreens()}
-                </TabBarStateProvider>
-              </TabBarControlProvider>
-            </SwipeNavigationGestureProvider>
-          </Animated.View>
-        </GestureDetector>
+        <TabFabProvider>
+          {/* The gesture sits on a still view around the strip, not on the strip,
+              so that it also covers the add button: a swipe that starts on the
+              button turns the page like one that starts beside it. */}
+          <GestureDetector gesture={panGesture}>
+            <View style={styles.pages} collapsable={false}>
+              <Animated.View style={[styles.screensContainer, { width: pageWidth * TABS.length }, animatedStyle]}>
+                {/* Expose the swipe Pan gesture so nested horizontal scrollables
+                    (e.g. label-suggestion chips) can take priority over screen
+                    swipes via blocksExternalGesture. */}
+                <SwipeNavigationGestureProvider value={panGesture}>
+                  <TabBarControlProvider value={tabBarControl}>
+                    <TabBarStateProvider value={tabBarState}>
+                      {renderScreens()}
+                    </TabBarStateProvider>
+                  </TabBarControlProvider>
+                </SwipeNavigationGestureProvider>
+              </Animated.View>
+              {/* One add button for every tab that has one. Beside the strip, not
+                  in it, so it stays put while the pages slide. */}
+              <TabFabHost
+                tabKeys={tabKeys}
+                translateX={translateX}
+                pageWidth={pageWidthShared}
+                activeIndex={activeIndex}
+                isJumping={isTransitioningShared}
+                jumpStart={jumpStart}
+                jumpEnd={jumpEnd}
+              />
+            </View>
+          </GestureDetector>
+        </TabFabProvider>
       </View>
       {/* Both go while a full-screen form has the bar hidden: the form's footer
           sits where the bar was, and the fade would dim it. */}
@@ -1197,6 +1226,9 @@ const styles = StyleSheet.create({
     left: 0,
     position: 'absolute',
     right: 0,
+  },
+  pages: {
+    flex: 1,
   },
   // Both widths are set inline from the measured pageWidth.
   screen: {

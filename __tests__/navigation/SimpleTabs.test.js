@@ -54,9 +54,11 @@ jest.mock('../../app/contexts/LocalizationContext', () => ({
 jest.mock('../../app/screens/OperationsScreen', () => {
   const React = require('react');
   const { View, Text } = require('react-native');
+  const AddFAB = require('../../app/components/AddFAB').default;
   return function OperationsScreen() {
     return React.createElement(View, { testID: 'operations-screen' },
-      React.createElement(Text, {}, 'Operations Screen'));
+      React.createElement(Text, {}, 'Operations Screen'),
+      React.createElement(AddFAB, { testID: 'mock-operations-fab', onPress: () => {} }));
   };
 });
 
@@ -101,10 +103,12 @@ jest.mock('../../app/screens/BudgetScreen', () => {
   const { View, Text } = require('react-native');
   // Places the bar's fade itself, as every screen with an add button does.
   const TabBarFade = require('../../app/components/TabBarFade').default;
+  const AddFAB = require('../../app/components/AddFAB').default;
   return function BudgetScreen() {
     return React.createElement(View, { testID: 'budget-screen' },
       React.createElement(Text, {}, 'Budget Screen'),
-      React.createElement(TabBarFade));
+      React.createElement(TabBarFade),
+      React.createElement(AddFAB, { testID: 'mock-budget-fab', onPress: () => {} }));
   };
 });
 
@@ -213,9 +217,22 @@ jest.mock('react-native-paper', () => {
     variant: PropTypes.string,
   };
 
+  // Counts its mounts, so a test can tell a button that stayed from one that was
+  // replaced by another in the same place.
+  function FAB({ onPress, testID }) {
+    React.useEffect(() => { global.__mockFabMounts = (global.__mockFabMounts || 0) + 1; }, []);
+    return React.createElement(Pressable, { onPress, testID });
+  }
+
+  FAB.propTypes = {
+    onPress: PropTypes.func,
+    testID: PropTypes.string,
+  };
+
   return {
     TouchableRipple,
     Text,
+    FAB,
   };
 });
 
@@ -268,7 +285,7 @@ jest.mock('react-native-reanimated', () => {
   const React = require('react');
   const { View } = require('react-native');
   const PropTypes = require('prop-types');
-  const AnimatedView = ({ children, style }) => React.createElement(View, { style, testID: 'animated-view' }, children);
+  const AnimatedView = ({ children, ...props }) => React.createElement(View, { testID: 'animated-view', ...props }, children);
   AnimatedView.propTypes = { children: PropTypes.node, style: PropTypes.any };
   const Animated = {
     View: AnimatedView,
@@ -286,6 +303,17 @@ jest.mock('react-native-reanimated', () => {
       } catch {
         return {};
       }
+    },
+    // No UI thread here: a derived value is computed when it is read, and a
+    // reaction runs after every render.
+    useDerivedValue: (callback) => ({ get value() { return callback(); } }),
+    useAnimatedReaction: (prepare, react) => {
+      const previous = React.useRef(null);
+      React.useEffect(() => {
+        const next = prepare();
+        react(next, previous.current);
+        previous.current = next;
+      });
     },
     withSpring: (toValue, config, callback) => {
       // `global.__mockSpringFinished` lets a test play an *interrupted* spring
@@ -2619,5 +2647,55 @@ describe('SimpleTabs tab bar under a full-screen form', () => {
     } finally {
       backSpy.mockRestore();
     }
+  });
+});
+
+// Operations and Budget register an add button (see their mocks above), Graphs
+// between them has none.
+describe('SimpleTabs — the shared add button', () => {
+  const openTab = async (utils, tabKey) => {
+    await act(async () => { fireEvent.press(utils.getByTestId(`tab-${tabKey}`)); });
+  };
+
+  beforeEach(() => {
+    global.__mockFabMounts = 0;
+  });
+
+  afterEach(() => {
+    global.__mockSpringPending = undefined;
+  });
+
+  it('is drawn beside the pages, not inside one', async () => {
+    const utils = await render(<SimpleTabs />);
+
+    expect(utils.getByTestId('mock-operations-fab')).toBeTruthy();
+    expect(within(utils.getByTestId('operations-screen')).queryByTestId('mock-operations-fab')).toBeNull();
+  });
+
+  it('stays the same button from one tab that has it to another', async () => {
+    const utils = await render(<SimpleTabs />);
+    await waitFor(() => expect(utils.getByTestId('budget-screen')).toBeTruthy());
+
+    // Graphs lies between the two, so this is a jump, caught before it lands.
+    global.__mockSpringPending = true;
+    await openTab(utils, 'Budget');
+
+    expect(utils.getByTestId('mock-budget-fab')).toBeTruthy();
+    expect(utils.queryByTestId('mock-operations-fab')).toBeNull();
+    expect(global.__mockFabMounts).toBe(1);
+  });
+
+  it('goes on a tab without one and comes back after it, still the same button', async () => {
+    const visible = { includeHiddenElements: false };
+    const utils = await render(<SimpleTabs />);
+    await waitFor(() => expect(utils.getByTestId('budget-screen')).toBeTruthy());
+
+    await openTab(utils, 'Graphs');
+    expect(utils.queryByTestId('mock-operations-fab', visible)).toBeNull();
+    expect(utils.queryByTestId('mock-budget-fab', visible)).toBeNull();
+
+    await openTab(utils, 'Budget');
+    expect(utils.getByTestId('mock-budget-fab', visible)).toBeTruthy();
+    expect(global.__mockFabMounts).toBe(1);
   });
 });

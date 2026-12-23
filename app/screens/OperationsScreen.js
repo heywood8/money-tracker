@@ -1991,9 +1991,6 @@ const OperationsScreen = () => {
     const overlap = bottomBarShown ? Math.max(0, barTop - FAB_BOTTOM_OFFSET) : 0;
     fabLift.value = withSpring(-overlap, SPRING_SETTLE);
   }, [bottomBarShown, undoAreaHeight, insets.bottom, fabLift]);
-  const animatedFabStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: fabLift.value }],
-  }));
 
   // The + button, shown only while the panel setting is off. Opening also brings
   // the list back to the top: the form is the list's header, so summoning it
@@ -2440,17 +2437,14 @@ const OperationsScreen = () => {
           (see fabVisible). The icon states what the next tap does rather than
           what the button is. */}
       {fabVisible && (
-        // The wrapper is what lifts: translating a full-bleed, touch-transparent
-        // layer moves the button inside it without disturbing anything else.
-        <Animated.View style={[StyleSheet.absoluteFill, animatedFabStyle]} pointerEvents="box-none">
-          <AddFAB
-            testID="quick-add-fab"
-            icon={quickAddExpanded ? 'close' : 'plus'}
-            onPress={handleToggleQuickAddPanel}
-            accessibilityLabel={quickAddExpanded ? (t('close') || 'Close') : (t('add_operation') || 'Add Operation')}
-            accessibilityHint={quickAddExpanded ? undefined : (t('add_operation_hint') || undefined)}
-          />
-        </Animated.View>
+        <AddFAB
+          testID="quick-add-fab"
+          icon={quickAddExpanded ? 'close' : 'plus'}
+          onPress={handleToggleQuickAddPanel}
+          accessibilityLabel={quickAddExpanded ? (t('close') || 'Close') : (t('add_operation') || 'Add Operation')}
+          accessibilityHint={quickAddExpanded ? undefined : (t('add_operation_hint') || undefined)}
+          lift={fabLift}
+        />
       )}
 
       {/* Keyed on the operation so a form already on screen is rebuilt for a new

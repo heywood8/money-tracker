@@ -136,6 +136,7 @@ SimpleTabs was moved here from `components/` to resolve a circular dependency. N
 
 **Root files:**
 - `AddFAB.js` - Floating action button for adding items
+- `TabFabHost.js` - Draws the add button the tabs share, once, over the pages
 - `Calculator.js` - Calculator widget for amount entry
 - `EmptyState.js` - Empty list placeholder
 - `ErrorBoundary.js` - React error boundary wrapper
