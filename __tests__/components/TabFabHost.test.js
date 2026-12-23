@@ -89,16 +89,39 @@ describe('fabOnStrip', () => {
 describe('fabOnJump', () => {
   it('ignores the pages in between, either way', () => {
     [0, 0.25, 0.5, 1].forEach((position) => {
-      expect(fabOnJump(PAGES, position, { start: 0, end: 1, to: 2 }).opacity).toBe(1);
+      expect(fabOnJump(PAGES, position, [{ start: 0, end: 1, to: 2 }]).opacity).toBe(1);
     });
     // Settings to Operations slides left from page 4 to page 3.
-    expect(fabOnJump(PAGES, 3.25, { start: 4, end: 3, to: 0 })).toMatchObject({ opacity: 0.75, owner: 'O' });
+    expect(fabOnJump(PAGES, 3.25, [{ start: 4, end: 3, to: 0 }])).toMatchObject({ opacity: 0.75, owner: 'O' });
+  });
+
+  it('carries on from where it was when a tap sends the strip elsewhere', () => {
+    // Operations to Settings, half faded when Accounts is tapped instead, and a
+    // third of the way there Settings again.
+    const first = { start: 0, end: 1, to: 4 };
+    const second = { start: 0.5, end: 2, to: 3 };
+    const third = { start: 1, end: 1, to: 4 };
+
+    expect(fabOnJump(PAGES, 0.5, [first]).opacity).toBeCloseTo(0.5);
+    expect(fabOnJump(PAGES, 0.5, [first, second]).opacity).toBeCloseTo(0.5);
+    expect(fabOnJump(PAGES, 1.25, [first, second]).opacity).toBeCloseTo(0.75);
+    expect(fabOnJump(PAGES, 2, [first, second])).toMatchObject({ opacity: 1, owner: 'A' });
+    expect(fabOnJump(PAGES, 1, [first, second, third]).opacity).toBe(0);
+  });
+
+  it('does not run ahead while the strip is still turning back', () => {
+    // Heading right at 0.5 when Operations is tapped again: the spring carries
+    // on a little before it reverses.
+    const legs = [{ start: 0, end: 1, to: 4 }, { start: 0.5, end: 0, to: 0 }];
+
+    expect(fabOnJump(PAGES, 0.6, legs).opacity).toBeCloseTo(0.5);
+    expect(fabOnJump(PAGES, 0.25, legs).opacity).toBeCloseTo(0.75);
   });
 
   it('carries on from a switch still sliding when it cuts in', () => {
     // Graphs tapped on Operations, then another tab with the strip at 0.1.
     const start = 0.1;
-    const at = (position, to) => fabOnJump(PAGES, position, { start, end: 2, to }).opacity;
+    const at = (position, to) => fabOnJump(PAGES, position, [{ start, end: 2, to }]).opacity;
 
     expect(at(start, 4)).toBeCloseTo(0.9);
     expect(at(1.05, 4)).toBeCloseTo(0.45);
@@ -110,11 +133,11 @@ describe('fabOnJump', () => {
   });
 
   it('is already there with no way left to go', () => {
-    expect(fabOnJump(PAGES, 1, { start: 1, end: 1, to: 0 })).toMatchObject({ opacity: 1, owner: 'O' });
+    expect(fabOnJump(PAGES, 1, [{ start: 1, end: 1, to: 0 }])).toMatchObject({ opacity: 1, owner: 'O' });
   });
 
   it('survives a target that is no longer a tab', () => {
-    expect(fabOnJump(PAGES.slice(0, 4), 1, { start: 0, end: 1, to: 4 }).owner).toBe('A');
+    expect(fabOnJump(PAGES.slice(0, 4), 1, [{ start: 0, end: 1, to: 4 }]).owner).toBe('A');
   });
 });
 
@@ -131,9 +154,7 @@ describe('TabFabHost', () => {
       translateX: { value: -index * WIDTH },
       pageWidth: { value: WIDTH },
       activeIndex: { value: index },
-      isJumping: { value: false },
-      jumpStart: { value: 0 },
-      jumpEnd: { value: 0 },
+      jumpLegs: { value: [] },
       ...over,
     };
   };
@@ -187,7 +208,7 @@ describe('TabFabHost', () => {
 
   it('stays fully visible on a jump over a tab without a button', async () => {
     const strip = stripAt('Budget', {
-      translateX: { value: -0.75 * WIDTH }, isJumping: { value: true }, jumpEnd: { value: 1 },
+      translateX: { value: -0.75 * WIDTH }, jumpLegs: { value: [{ start: 0, end: 1, to: 2 }] },
     });
     const view = await render(<App strip={strip} buttons={{ Operations: {}, Budget: {} }} />);
 

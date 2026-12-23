@@ -16,9 +16,11 @@ import Animated, {
   cancelAnimation,
   Easing,
   runOnJS,
+  runOnUI,
 } from 'react-native-reanimated';
 import { Svg, Circle } from 'react-native-svg';
 import { SPRING_SETTLE, clampWithRubberband } from '../utils/motion';
+import { planJump } from './tabJump';
 
 // One physics for a tab change, whichever way it was asked for.
 //
@@ -348,24 +350,22 @@ export default function SimpleTabs() {
   const setActiveTab = useSetActiveTab();
   React.useEffect(() => { setActiveTab(active); }, [active, setActiveTab]);
 
-  // Guard ref — updated synchronously so handleTabPress never reads stale state.
-  const isTransitioningRef = useRef(false);
-  // Which non-adjacent transition currently owns the strip. A spring completion
-  // callback only undoes its own reposition/hide/guard trio: once something has
-  // cut in (snapToTab, or a later transition), the older callback landing a frame
-  // afterwards would restore opacities and zero the offset the *new* owner still
-  // needs, and clear a guard that is no longer its own to clear.
+  // Which jump (a switch over several tabs) currently owns the strip. A spring's
+  // completion only undoes its own jump: once a later tap has cut in, the older
+  // callback would restore opacities and zero the offsets the *new* owner still
+  // needs.
   const transitionSeqRef = useRef(0);
   const transitionSeq = useSharedValue(0);
-  // Shared value mirror — readable on the worklet thread inside panGesture
-  // callbacks without making any React state a useMemo dep (which would
-  // reinstall the native gesture recognizer mid-animation and cause jitter).
+  // True while a jump is under way. A shared value, not React state: the swipe
+  // reads it, and a dependency there would reinstall the native gesture
+  // recognizer mid-animation and cause jitter.
   const isTransitioningShared = useSharedValue(false);
-  // Where a non-adjacent transition takes the strip from and to, in pages, for
-  // the shared add button: the strip's position alone does not say which two
-  // pages are on screen then.
-  const jumpStart = useSharedValue(0);
-  const jumpEnd = useSharedValue(0);
+  // Where a jump has parked every page (see tabJump.js). Read only during one.
+  const pageSlots = useSharedValue([]);
+  // The jump's legs, { start, end, to } with positions in pages: one for the tap
+  // that began it and one for every tap that sent it elsewhere. The shared add
+  // button needs them all, see fabOnJump.
+  const jumpLegs = useSharedValue([]);
 
   // The Accounts tab is optional — inserted just before Settings (second to last)
   // only when the "show accounts in main menu" preference is on.
@@ -387,6 +387,9 @@ export default function SimpleTabs() {
   const translateX = useSharedValue(0);
   const activeIndex = useSharedValue(0);
   const startTranslateX = useSharedValue(0);
+  // False for a swipe that began during a jump, or that a tap or a deep link has
+  // cut into: its start position means nothing once the strip was sent elsewhere.
+  const swipeOwnsStrip = useSharedValue(false);
   const tabBarWidthShared = useSharedValue(pageWidth);
   // pageWidth for the worklets (swipe, spring completions), which cannot read
   // React state. Written only by the snap effect below, never during render.
@@ -400,7 +403,8 @@ export default function SimpleTabs() {
   // be adjacent to the source (worklet thread, no React render), animate the
   // strip exactly 1 screen width (same as adjacent), then snap strip to the
   // real resting position and zero the offset — both on the worklet thread so
-  // there is no visible jump. All screens stay pre-mounted; no overlay needed.
+  // there is no visible jump. A tap during the slide sends it on to another
+  // screen from wherever it is. All screens stay pre-mounted; no overlay needed.
   // Five sets of animation values are allocated up front (hooks can't be
   // conditional); only the first TABS.length are used at any time. Five is the
   // current maximum tab count: Operations, Graphs, Budget?, Accounts?, Settings.
@@ -423,10 +427,18 @@ export default function SimpleTabs() {
   const screenAdjustedStyle3 = useAnimatedStyle(() => ({ opacity: screenOpacity3.value, transform: [{ translateX: screenAdjust3.value }] }));
   const screenAdjustedStyle4 = useAnimatedStyle(() => ({ opacity: screenOpacity4.value, transform: [{ translateX: screenAdjust4.value }] }));
 
-  // Called on JS thread when a non-adjacent transition finishes.
-  const clearTransitioningRef = useCallback(() => {
-    isTransitioningRef.current = false;
-  }, []);
+  // Every page back in its own place and in view, no jump under way.
+  const endJump = useCallback(() => {
+    'worklet';
+    [screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4]
+      .forEach((value) => { value.value = 0; });
+    [screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4]
+      .forEach((value) => { value.value = 1; });
+    isTransitioningShared.value = false;
+    jumpLegs.value = [];
+  }, [isTransitioningShared, jumpLegs,
+    screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4,
+    screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4]);
 
   // ---- Navigation diagnostics (see app/services/navDiagnostics.js) ----
   // When the strip last started moving (tap, swipe, snap). Consistency is only
@@ -457,8 +469,7 @@ export default function SimpleTabs() {
       stripPos: Math.round((-translateX.value / width) * 100),
       pillPos: Math.round(pillPosition.value * 100),
       tabs: TABS.map((tab) => tab.key).join(','),
-      transitioning: isTransitioningRef.current,
-      transitioningShared: isTransitioningShared.value,
+      transitioning: isTransitioningShared.value,
       swiping: swipingRef.current,
       moved: pick(adjust, (v) => Math.abs(v) > 0.5),
       hidden: pick(opacity, (v) => v < 0.99),
@@ -471,7 +482,7 @@ export default function SimpleTabs() {
 
   // Report when the strip has settled somewhere React does not think it is.
   const checkNav = useCallback((where, snap = navSnapshot()) => {
-    if (snap.transitioning || snap.transitioningShared || snap.swiping) return snap;
+    if (snap.transitioning || snap.swiping) return snap;
     if (snap.sinceMotionMs < NAV_SETTLE_MS) return snap;
     const problems = [];
     if (snap.activeIdx !== snap.stripIdx) problems.push('active-vs-strip-index');
@@ -523,7 +534,7 @@ export default function SimpleTabs() {
       if (a !== b) haptics.selection();
       break;
     case 'swipe-ignored':
-      diag.recordNav('swipe-end-ignored', { reason: 'transitioning' });
+      diag.recordNav('swipe-end-ignored', { reason: 'strip-sent-elsewhere' });
       break;
     case 'swipe-finalize':
       // Finalize also ends every plain tap that never became a swipe: only a
@@ -549,94 +560,89 @@ export default function SimpleTabs() {
     }
   }, []);
 
-  // Returns why it did nothing, or 'moved' — a deep link needs to know the
-  // difference between "already there" (fine) and "dropped" (the destination
-  // never came forward), which a silent early return cannot tell it.
-  const handleTabPress = useCallback((tabKey) => {
-    if (isTransitioningRef.current) return 'busy';
-    const newIndex = TABS.findIndex(tab => tab.key === tabKey);
-    const oldIndex = TABS.findIndex(tab => tab.key === active);
-    if (newIndex === -1) return 'unknown';
-    if (newIndex === oldIndex) return 'already-active';
-
-    const distance = Math.abs(newIndex - oldIndex);
-    markMotion();
-
-    // ---- Start the animation FIRST, before the setActive React update ----
-    // Writing shared values schedules the slide/pill animation directly on the
-    // UI thread and does not depend on a React render, so it starts on the very
-    // next frame instead of waiting for React to commit the tab-highlight change.
+  // Send the strip and the pill to a tab, from wherever they are now. Runs on
+  // the UI thread as one piece: it decides by where the strip is and whether a
+  // jump is under way, and read from JS those two can be a frame apart.
+  const slideToTab = useCallback((newIndex, count, seq) => {
+    'worklet';
+    const width = pageWidthShared.value;
+    const position = -translateX.value / width;
+    const jumping = isTransitioningShared.value;
+    const oldIndex = activeIndex.value;
+    // A finger still on the pages must not pull the strip back.
+    swipeOwnsStrip.value = false;
     activeIndex.value = newIndex;
     pillPosition.value = withSpring(newIndex, TAB_SPRING);
 
-    if (distance === 1) {
-      translateX.value = withSpring(-newIndex * pageWidth, TAB_SPRING);
-    } else {
-      // ---- Non-adjacent tab ----
-      // Reposition the target screen to sit immediately adjacent to the source
-      // on the worklet thread (zero React overhead). The strip then animates
-      // exactly 1 screen width — identical feel to adjacent. On completion the
-      // strip snaps to the real resting position and the per-screen offset is
-      // zeroed simultaneously, both on the worklet thread — no visual jump.
-      const direction = newIndex > oldIndex ? 1 : -1;
-      // How far to shift the target so it appears one screen width past the source.
-      const adjacentOffset = (oldIndex + direction - newIndex) * pageWidth;
-      const adjSharedValues = [screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4];
-      const opacityValues = [screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4];
-      const targetAdjust = adjSharedValues[newIndex];
-
-      // Not simply oldIndex: an adjacent switch may still be sliding.
-      jumpStart.value = -translateX.value / pageWidth;
-      jumpEnd.value = oldIndex + direction;
-      isTransitioningShared.value = true;
-      isTransitioningRef.current = true;
-      transitionSeqRef.current += 1;
-      const seq = transitionSeqRef.current;
-      transitionSeq.value = seq;
-
-      // Hide intermediate screens so they don't bleed through when the repositioned
-      // target overlaps their strip position (all worklet-thread, no React render).
-      for (let i = 0; i < TABS.length; i++) {
-        if (i !== oldIndex && i !== newIndex) opacityValues[i].value = 0;
-      }
-
-      targetAdjust.value = adjacentOffset; // instant reposition on worklet thread
-      translateX.value = withSpring(-(oldIndex + direction) * pageWidth, TAB_SPRING, (finished) => {
-        'worklet';
-        runOnJS(onNavWorkletEvent)('jump-done', newIndex, finished, transitionSeq.value !== seq);
-        // Superseded: something else owns the strip now and has already put the
-        // offsets, opacities and guard where they belong.
-        if (transitionSeq.value !== seq) return;
-        // Snap strip, zero offset, restore opacities — all on worklet thread, no flash.
-        // The reposition/hide/guard trio is undone whether or not the spring
-        // reached its target. An interrupted spring (the tab set toggling under
-        // it writes translateX directly) used to return here early and leave
-        // `isTransitioningRef` true for the rest of the session — after which
-        // handleTabPress dropped every later switch on its first line, including
-        // the one a tapped "transactions to review" notification asks for, and
-        // the intermediate screens stayed at opacity 0. Only the strip position
-        // is skipped on an interruption: whoever cut in owns it now.
-        if (finished) translateX.value = -newIndex * pageWidthShared.value;
-        targetAdjust.value = 0;
-        opacityValues[0].value = 1;
-        opacityValues[1].value = 1;
-        opacityValues[2].value = 1;
-        opacityValues[3].value = 1;
-        opacityValues[4].value = 1;
-        isTransitioningShared.value = false;
-        runOnJS(clearTransitioningRef)();
-      });
+    if (!jumping && Math.abs(newIndex - oldIndex) <= 1) {
+      translateX.value = withSpring(-newIndex * width, TAB_SPRING);
+      return;
     }
 
-    // ---- React state AFTER the animation is scheduled ----
+    // ---- Non-adjacent tab, or any tab during a jump ----
+    // Park the target right next to what is on screen and hide the pages in
+    // between. The strip then travels one screen width, like an adjacent switch
+    // (up to two when it is sent elsewhere halfway). On completion it snaps to
+    // the target's own place and the offsets are zeroed in the same frame, so
+    // there is no visual jump.
+    const legs = jumping ? jumpLegs.value : [];
+    const resting = Array.from({ length: count }, (_, i) => i);
+    const heading = jumping ? legs[legs.length - 1].end : newIndex;
+    const plan = planJump(position, jumping ? pageSlots.value : resting, newIndex, heading >= position);
+
+    const adjustValues = [screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4];
+    const opacityValues = [screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4];
+    plan.slots.forEach((slot, i) => {
+      opacityValues[i].value = slot === null ? 0 : 1;
+      adjustValues[i].value = slot === null ? 0 : (slot - i) * width;
+    });
+    pageSlots.value = plan.slots;
+    jumpLegs.value = [...legs, { start: position, end: plan.slot, to: newIndex }];
+    isTransitioningShared.value = true;
+    // Before the spring: starting it ends the previous jump's, whose completion
+    // must already see that it no longer owns the strip.
+    transitionSeq.value = seq;
+    translateX.value = withSpring(-plan.slot * width, TAB_SPRING, (finished) => {
+      'worklet';
+      const superseded = transitionSeq.value !== seq;
+      runOnJS(onNavWorkletEvent)('jump-done', newIndex, finished, superseded);
+      if (superseded) return;
+      // The pages are put back whether or not the spring reached its target: an
+      // interrupted one (the tab set toggling under it writes translateX
+      // directly) must not leave them moved and hidden for the rest of the
+      // session. Only the strip's position is skipped then: whoever cut in owns
+      // it now.
+      if (finished) translateX.value = -newIndex * pageWidthShared.value;
+      endJump();
+    });
+  }, [activeIndex, translateX, pillPosition, swipeOwnsStrip, isTransitioningShared, pageSlots, jumpLegs, transitionSeq,
+    screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4,
+    screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4,
+    endJump, pageWidthShared, onNavWorkletEvent]);
+
+  // Returns why it did nothing, or 'moved'. A switch still under way does not
+  // turn a new one away: the strip changes course.
+  const handleTabPress = useCallback((tabKey) => {
+    const newIndex = TABS.findIndex(tab => tab.key === tabKey);
+    if (newIndex === -1) return 'unknown';
+    // Both, because `active` can lag the strip: a swipe moves `activeIndex` the
+    // moment the finger lifts, but calls setActive only once the spring lands.
+    // Going by `active` alone would drop a tap back to the tab just left.
+    const isHeadingThere = activeIndex.value === newIndex;
+    if (tabKey === active && isHeadingThere) return 'already-active';
+
+    markMotion();
+    // The animation starts on the UI thread before the React update below, so it
+    // does not wait for React to commit the tab-highlight change.
+    transitionSeqRef.current += 1;
+    runOnUI(slideToTab)(newIndex, TABS.length, transitionSeqRef.current);
+
     // Only the tab highlight changes; all screens are already mounted, so the
     // destination content is on-screen and slides in together with the strip.
     setActive(tabKey);
-    return 'moved';
-  }, [TABS, active, activeIndex, translateX, pillPosition, isTransitioningShared, jumpStart, jumpEnd, transitionSeq,
-    screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4,
-    screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4,
-    clearTransitioningRef, pageWidth, pageWidthShared, markMotion, onNavWorkletEvent]);
+    // A swipe was already bringing this tab: nothing new for the user to feel.
+    return isHeadingThere ? 'already-active' : 'moved';
+  }, [TABS, active, activeIndex, slideToTab, markMotion]);
 
   // When the Accounts or Budget tab is toggled on/off the tab set changes size
   // and indices shift, and when the page width changes every resting position
@@ -662,57 +668,15 @@ export default function SimpleTabs() {
     // `active` would re-snap the strip mid-animation on every tab switch.
   }, [showAccountsTab, showBudgetTab, pageWidth]);
 
-  // Land on a tab with no animation and no guard, undoing anything a
-  // half-finished transition left behind (a repositioned target screen, hidden
-  // intermediates, the in-flight flags). The transition guard exists to keep two
-  // *user* switches from fighting; a deep link is not a second opinion, so when
-  // the guard turns one away this puts the destination on screen regardless.
-  const snapToTab = useCallback((tabKey) => {
-    const idx = TABS.findIndex(tab => tab.key === tabKey);
-    if (idx === -1) return false;
-    markMotion();
-    recordNav('snap', { to: tabKey, toIdx: idx, from: activeRef.current, fromStrip: activeIndex.value });
-    transitionSeqRef.current += 1;
-    transitionSeq.value = transitionSeqRef.current;
-    isTransitioningShared.value = false;
-    isTransitioningRef.current = false;
-    activeIndex.value = idx;
-    pillPosition.value = idx;
-    translateX.value = -idx * pageWidth;
-    [screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4]
-      .forEach((value) => { value.value = 0; });
-    [screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4]
-      .forEach((value) => { value.value = 1; });
-    setActive(tabKey);
-    return true;
-  }, [TABS, activeIndex, translateX, pillPosition, isTransitioningShared, transitionSeq,
-    screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4,
-    screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4,
-    pageWidth, markMotion]);
-
-  // Both notification deep links land on the Operations tab, and neither may be
-  // turned away by the transition guard: that guard exists to keep two *user*
-  // switches from fighting, and a deep link is not a second opinion. A switch it
-  // drops is retried as a snap, and the outcome is logged — a deep link that
-  // quietly went nowhere is exactly what "I pressed Select and no panel came up"
-  // looks like, and the old log could not tell that apart from a panel that
-  // arrived and was not seen.
+  // A deep link switches the tab like a tap does. The outcome is logged: a link
+  // that quietly went nowhere is exactly what "I pressed Select and no panel came
+  // up" looks like, and the log must tell that apart from a panel that arrived
+  // and was not seen.
   const openTabFromOutside = useCallback((tabKey, label) => {
+    const from = activeRef.current;
     const outcome = handleTabPress(tabKey);
-    // 'already-active' is read off `active`, which can lag the strip: the pan
-    // gesture moves `activeIndex` the moment the finger lifts but only calls
-    // setActive from the spring's completion, over a runOnJS hop. Mid-swipe the
-    // two disagree, and trusting the stale one would open the deck on a tab the
-    // user is not looking at — so the strip's own index gets the last word.
-    const strayed = outcome === 'already-active'
-      && activeIndex.value !== TABS.findIndex((tab) => tab.key === tabKey);
-    const snapped = outcome === 'busy' || outcome === 'unknown' || strayed
-      ? snapToTab(tabKey)
-      : false;
-    console.log(`[deck] ${label}: switching to ${tabKey}`, {
-      from: activeRef.current, outcome, strayed, snapped,
-    });
-  }, [handleTabPress, snapToTab, activeIndex, TABS]);
+    console.log(`[deck] ${label}: switching to ${tabKey}`, { from, outcome });
+  }, [handleTabPress]);
 
   const openOperationsForNotification = useCallback(
     (label) => openTabFromOutside('Operations', label),
@@ -799,7 +763,7 @@ export default function SimpleTabs() {
       // Settings sub-panel's); leaving the tab under it is not what back means.
       // Returning false hands the press on, whichever listener came first.
       if (tabBarHiddenRef.current) return false;
-      if (active !== 'Operations' && !isTransitioningRef.current) {
+      if (active !== 'Operations') {
         const outcome = handleTabPress('Operations');
         recordNav('back-button', { from: active, fromStrip: activeIndex.value, outcome });
         return true;
@@ -821,12 +785,12 @@ export default function SimpleTabs() {
       .onStart(() => {
         'worklet';
         runOnJS(onNavWorkletEvent)('swipe-start', activeIndex.value, isTransitioningShared.value);
-        if (isTransitioningShared.value) return;
+        swipeOwnsStrip.value = !isTransitioningShared.value;
         startTranslateX.value = translateX.value;
       })
       .onUpdate((event) => {
         'worklet';
-        if (isTransitioningShared.value) return;
+        if (!swipeOwnsStrip.value) return;
         const newTranslateX = startTranslateX.value + event.translationX;
         const maxTranslateX = 0;
         const width = pageWidthShared.value;
@@ -851,7 +815,7 @@ export default function SimpleTabs() {
       })
       .onEnd((event) => {
         'worklet';
-        if (isTransitioningShared.value) {
+        if (!swipeOwnsStrip.value) {
           runOnJS(onNavWorkletEvent)('swipe-ignored');
           return;
         }
@@ -910,15 +874,15 @@ export default function SimpleTabs() {
         // Runs for plain taps as well; the JS side ignores those.
         runOnJS(onNavWorkletEvent)('swipe-finalize');
       });
-  }, [translateX, activeIndex, startTranslateX, TABS, setActive, subPanelActive, tabBarHidden, pillPosition,
+  }, [translateX, activeIndex, startTranslateX, swipeOwnsStrip, TABS, setActive, subPanelActive, tabBarHidden, pillPosition,
     isTransitioningShared, pageWidthShared, onNavWorkletEvent]);
 
   // Taps and long presses on the tab bar, with the state they landed on.
   const handleTabButtonPress = useCallback((tabKey) => {
     const before = checkNav('tab-tap');
     const outcome = handleTabPress(tabKey);
-    // Only a tab that actually changed ticks: re-tapping the active tab, or a
-    // tap the transition guard turned away, did nothing the user could feel.
+    // Only a tab that actually changed ticks: re-tapping the active tab did
+    // nothing the user could feel.
     if (outcome === 'moved') haptics.selection();
     recordNav('tab-tap', {
       to: tabKey, outcome, from: before.active, fromStrip: before.stripIdx, stripPos: before.stripPos,
@@ -1119,9 +1083,7 @@ export default function SimpleTabs() {
                 translateX={translateX}
                 pageWidth={pageWidthShared}
                 activeIndex={activeIndex}
-                isJumping={isTransitioningShared}
-                jumpStart={jumpStart}
-                jumpEnd={jumpEnd}
+                jumpLegs={jumpLegs}
               />
             </View>
           </GestureDetector>

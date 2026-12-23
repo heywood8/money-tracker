@@ -55,20 +55,28 @@ export const fabOnStrip = (pages, position) => {
  * the position alone would fade the button on the way from Operations to
  * Budgets, because Graphs sits between them.
  *
- * It sets out from the button as it was at `start`, which is between two pages
- * when the jump cuts in on a switch still sliding, so it never skips.
+ * A tap on another tab halfway sends the strip elsewhere, so a jump is a list of
+ * such legs. Each sets out from the button as the one before left it, and the
+ * first from the button as it was on the strip, which is between two pages when
+ * the jump cuts in on a switch still sliding. So the button never skips.
  */
-export const fabOnJump = (pages, position, { start, end, to }) => {
+export const fabOnJump = (pages, position, legs) => {
   'worklet';
-  const left = fabOnStrip(pages, start);
-  const distance = Math.abs(end - start);
-  const progress = distance < 0.01 ? 1 : Math.min(1, Math.abs(position - start) / distance);
-  return blendFab(
-    { key: left.owner, shown: left.opacity, lift: left.lift },
-    // Clamped: a tab can be switched off while a jump is still in flight.
-    pages[Math.min(to, pages.length - 1)],
-    progress,
-  );
+  let fab = fabOnStrip(pages, legs[0].start);
+  legs.forEach(({ start, end, to }, i) => {
+    const at = i < legs.length - 1 ? legs[i + 1].start : position;
+    const distance = end - start;
+    const progress = Math.abs(distance) < 0.01
+      ? 1
+      : Math.min(1, Math.max(0, (at - start) / distance));
+    fab = blendFab(
+      { key: fab.owner, shown: fab.opacity, lift: fab.lift },
+      // Clamped: a tab can be switched off while a jump is still in flight.
+      pages[Math.min(to, pages.length - 1)],
+      progress,
+    );
+  });
+  return fab;
 };
 
 // 0..1, following a page's button as it comes and goes on that page itself
@@ -92,7 +100,7 @@ const useShown = (button) => {
  * The strip's values are the navigator's own shared values.
  */
 export default function TabFabHost({
-  tabKeys, translateX, pageWidth, activeIndex, isJumping, jumpStart, jumpEnd,
+  tabKeys, translateX, pageWidth, activeIndex, jumpLegs,
 }) {
   const buttons = useTabFabButtons();
   const operationsShown = useShown(buttons.Operations);
@@ -114,8 +122,8 @@ export default function TabFabHost({
       const source = sources[key];
       return { key, shown: source?.shown.value ?? 0, lift: source?.lift?.value ?? 0 };
     });
-    return isJumping.value
-      ? fabOnJump(pages, position, { start: jumpStart.value, end: jumpEnd.value, to: activeIndex.value })
+    return jumpLegs.value.length > 0
+      ? fabOnJump(pages, position, jumpLegs.value)
       : fabOnStrip(pages, position);
   });
 
@@ -182,9 +190,11 @@ TabFabHost.propTypes = {
   translateX: sharedValueShape(PropTypes.number),
   pageWidth: sharedValueShape(PropTypes.number),
   activeIndex: sharedValueShape(PropTypes.number),
-  isJumping: sharedValueShape(PropTypes.bool),
-  jumpStart: sharedValueShape(PropTypes.number),
-  jumpEnd: sharedValueShape(PropTypes.number),
+  jumpLegs: sharedValueShape(PropTypes.arrayOf(PropTypes.shape({
+    start: PropTypes.number,
+    end: PropTypes.number,
+    to: PropTypes.number,
+  }))),
 };
 
 const styles = StyleSheet.create({

@@ -2253,10 +2253,9 @@ describe('SimpleTabs deep link to the review deck', () => {
   });
 
   // Regression: a non-adjacent transition whose spring was interrupted used to
-  // return early from its completion callback, leaving isTransitioningRef true
-  // for the rest of the session. Every later switch — a tab press, and the one a
-  // tapped "transactions to review" notification asks for — was then dropped on
-  // handleTabPress's first line, so the review deck never came forward.
+  // return early from its completion callback, leaving the navigator "in
+  // transition" for the rest of the session: every later switch was dropped, a
+  // tapped "transactions to review" notification's included.
   it('keeps navigating after a non-adjacent transition is interrupted', async () => {
     global.__mockSpringFinished = false;
     const { getByTestId } = await render(<SimpleTabs />);
@@ -2320,8 +2319,6 @@ describe('SimpleTabs deep link to the review deck', () => {
     });
   });
 
-  // The receipt deep link gets the same treatment as the review one: the guard
-  // must not swallow it either.
   it('lands the "operations added" deep link while a transition is in flight', async () => {
     global.__mockSpringPending = true;
     const { getByTestId } = await render(<SimpleTabs />);
@@ -2338,9 +2335,6 @@ describe('SimpleTabs deep link to the review deck', () => {
     });
   });
 
-  // A transition still in flight turns an ordinary tab press away, which is the
-  // point of the guard — but a deep link is not a competing user gesture, so it
-  // lands anyway rather than going silently nowhere.
   it('lands on Operations even while a tab transition is still in flight', async () => {
     global.__mockSpringPending = true;
     const { getByTestId } = await render(<SimpleTabs />);
@@ -2355,6 +2349,122 @@ describe('SimpleTabs deep link to the review deck', () => {
     await waitFor(() => {
       expect(getByTestId('tab-Operations').props.accessibilityState).toEqual({ selected: true });
     });
+  });
+});
+
+describe('SimpleTabs taps during a switch', () => {
+  const { BackHandler } = require('react-native');
+  const { Gesture } = require('react-native-gesture-handler');
+
+  const lastPanHandler = (name) => {
+    const calls = Gesture.Pan()[name].mock.calls;
+    return calls[calls.length - 1][0];
+  };
+  const pageStyle = (view, testID) => StyleSheet.flatten(view.getByTestId(testID).parent.props.style);
+  const isSelected = (view, tabKey) => view.getByTestId(`tab-${tabKey}`).props.accessibilityState.selected;
+  const press = async (view, tabKey) => {
+    await act(async () => { fireEvent.press(view.getByTestId(`tab-${tabKey}`)); });
+  };
+  const renderTabs = async () => {
+    const view = await render(<SimpleTabs />);
+    await waitFor(() => expect(view.getByTestId('settings-screen')).toBeTruthy());
+    return view;
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockShowAccountsTab = false;
+    mockShowBudgetTab = true;
+  });
+
+  afterEach(() => {
+    delete global.__mockSpringPending;
+  });
+
+  it('sends a jump under way to the tab tapped last', async () => {
+    const view = await renderTabs();
+    global.__mockSpringPending = true;
+    await press(view, 'Settings');
+    await press(view, 'Graphs');
+
+    expect(isSelected(view, 'Graphs')).toBe(true);
+    // Settings, parked in the second place, is still on screen; Graphs comes in
+    // from its left.
+    expect(pageStyle(view, 'settings-screen').opacity).toBe(1);
+    const { width } = pageStyle(view, 'graphs-screen');
+    expect(pageStyle(view, 'graphs-screen')).toMatchObject({ opacity: 1, transform: [{ translateX: -width }] });
+    expect(pageStyle(view, 'budget-screen').opacity).toBe(0);
+  });
+
+  it('puts every page back once the last switch lands', async () => {
+    const view = await renderTabs();
+    global.__mockSpringPending = true;
+    await press(view, 'Settings');
+    delete global.__mockSpringPending;
+    await press(view, 'Budget');
+    await view.rerender(<SimpleTabs />);
+
+    ['operations-screen', 'graphs-screen', 'budget-screen', 'settings-screen'].forEach((testID) => {
+      expect(pageStyle(view, testID)).toMatchObject({ opacity: 1, transform: [{ translateX: 0 }] });
+    });
+  });
+
+  it('takes a tap back to the tab a swipe is still leaving', async () => {
+    const view = await renderTabs();
+    global.__mockSpringPending = true;
+    await act(async () => {
+      lastPanHandler('onStart')();
+      lastPanHandler('onEnd')({ translationX: -120, velocityX: 0 });
+    });
+    haptics.selection.mockClear();
+    await press(view, 'Operations');
+
+    // The switch ticks only when it did something.
+    expect(haptics.selection).toHaveBeenCalledTimes(1);
+  });
+
+  it('goes back to Operations on a back press during a jump instead of closing the app', async () => {
+    const addListener = jest.spyOn(BackHandler, 'addEventListener');
+    const view = await renderTabs();
+    global.__mockSpringPending = true;
+    await press(view, 'Settings');
+
+    const onBack = addListener.mock.calls.filter(([name]) => name === 'hardwareBackPress').pop()[1];
+    let handled;
+    await act(async () => { handled = onBack(); });
+    addListener.mockRestore();
+
+    expect(handled).toBe(true);
+    expect(isSelected(view, 'Operations')).toBe(true);
+  });
+
+  it('does not tick for the tab a swipe is already bringing', async () => {
+    const view = await renderTabs();
+    global.__mockSpringPending = true;
+    await act(async () => {
+      lastPanHandler('onStart')();
+      lastPanHandler('onEnd')({ translationX: -120, velocityX: 0 });
+    });
+    haptics.selection.mockClear();
+    await press(view, 'Graphs');
+
+    expect(haptics.selection).not.toHaveBeenCalled();
+    expect(isSelected(view, 'Graphs')).toBe(true);
+  });
+
+  it.each(['Graphs', 'Settings'])('ignores the rest of a swipe that a tap on %s cut into', async (tabKey) => {
+    const view = await renderTabs();
+    await act(async () => { lastPanHandler('onStart')(); });
+    // The switch lands before the finger moves again.
+    await press(view, tabKey);
+    haptics.selection.mockClear();
+    await act(async () => {
+      lastPanHandler('onUpdate')({ translationX: -80 });
+      lastPanHandler('onEnd')({ translationX: 120, velocityX: 0 });
+    });
+
+    expect(haptics.selection).not.toHaveBeenCalled();
+    expect(isSelected(view, tabKey)).toBe(true);
   });
 });
 
@@ -2534,8 +2644,7 @@ describe('SimpleTabs haptics', () => {
     expect(haptics.selection).not.toHaveBeenCalled();
   });
 
-  it('stays silent for a tap the transition guard turns away', async () => {
-    // A non-adjacent spring that never finishes leaves the guard up.
+  it('ticks for a tap that sends a switch under way elsewhere', async () => {
     global.__mockSpringPending = true;
     const { getByTestId } = await render(<SimpleTabs />);
     await act(async () => { fireEvent.press(getByTestId('tab-Settings')); });
@@ -2544,7 +2653,7 @@ describe('SimpleTabs haptics', () => {
     await act(async () => { fireEvent.press(getByTestId('tab-Graphs')); });
     delete global.__mockSpringPending;
 
-    expect(haptics.selection).not.toHaveBeenCalled();
+    expect(haptics.selection).toHaveBeenCalledTimes(1);
   });
 
   it('does not fire when a deep link switches the tab', async () => {
