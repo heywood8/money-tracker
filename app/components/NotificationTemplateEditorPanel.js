@@ -11,6 +11,7 @@ import SimplePicker from './SimplePicker';
 import Tappable from './Tappable';
 import CategoryGridSelector from './CategoryGridSelector';
 import { getCategoryDisplayName } from '../utils/categoryUtils';
+import { getCurrencyName } from '../utils/currencyName';
 import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../styles/designTokens';
 import { BUTTON_COMPACT, BUTTON_TEXT, CARD_SURFACE, SECTION_LABEL } from '../styles/componentStyles';
 import {
@@ -378,10 +379,10 @@ export default function NotificationTemplateEditorPanel({
   const currencyItems = useMemo(
     () => Object.keys(currencies || {}).map((code) => ({
       label: code,
-      subLabel: currencies[code]?.name,
+      subLabel: getCurrencyName(t, code),
       value: code,
     })),
-    [],
+    [t],
   );
 
   const descriptor = preview.descriptor;

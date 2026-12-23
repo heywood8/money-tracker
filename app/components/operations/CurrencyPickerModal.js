@@ -7,18 +7,20 @@ import IconButton from '../IconButton';
 import ModalBlurOverlay from '../ModalBlurOverlay';
 import Tappable from '../Tappable';
 import { getTopSourceCurrencies } from '../../services/OperationsDB';
+import { getCurrencyName } from '../../utils/currencyName';
 import { SPACING, BORDER_RADIUS, FONT_SIZE } from '../../styles/designTokens';
 import { MODAL_TITLE } from '../../styles/componentStyles';
-
-const alphabeticalList = Object.entries(currencies).map(([code, data]) => ({
-  code,
-  name: data.name,
-  symbol: data.symbol,
-})).sort((a, b) => a.name.localeCompare(b.name));
 
 const CurrencyPickerModal = memo(({ visible, onClose, onSelect, selectedCurrency = '', colors, t }) => {
   const [query, setQuery] = useState('');
   const [popularCodes, setPopularCodes] = useState([]);
+
+  const alphabeticalList = useMemo(() => Object.entries(currencies).map(([code, data]) => ({
+    code,
+    name: getCurrencyName(t, code),
+    englishName: data.name,
+    symbol: data.symbol,
+  })).sort((a, b) => a.name.localeCompare(b.name)), [t]);
 
   useEffect(() => {
     if (!visible) return;
@@ -36,16 +38,16 @@ const CurrencyPickerModal = memo(({ visible, onClose, onSelect, selectedCurrency
       .filter(Boolean);
     const rest = alphabeticalList.filter(c => !popularSet.has(c.code));
     return [...popular, ...rest];
-  }, [popularCodes]);
+  }, [alphabeticalList, popularCodes]);
 
+  // The English name is searched too: it is what a user may know the currency by.
   const filtered = useMemo(() => {
-    const base = query.trim() ? alphabeticalList : sortedList;
-    if (!query.trim()) return base;
     const q = query.trim().toLowerCase();
+    if (!q) return sortedList;
     return alphabeticalList.filter(c =>
-      c.code.toLowerCase().includes(q) || c.name.toLowerCase().includes(q),
+      [c.code, c.name, c.englishName].some(text => text.toLowerCase().includes(q)),
     );
-  }, [query, sortedList]);
+  }, [alphabeticalList, query, sortedList]);
 
   const handleClose = () => {
     setQuery('');

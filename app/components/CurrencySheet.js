@@ -6,6 +6,7 @@ import currencies from '../../assets/currencies.json';
 import ModalBlurOverlay from './ModalBlurOverlay';
 import { SPACING, BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT } from '../styles/designTokens';
 import { MODAL_TITLE } from '../styles/componentStyles';
+import { getCurrencyName } from '../utils/currencyName';
 
 /**
  * The app's currency *choice* surface: a Material 3 bottom sheet listing a known,
@@ -83,6 +84,7 @@ const CurrencySheet = memo(({
             >
               {codes.map((code) => {
                 const meta = currencies[code];
+                const name = getCurrencyName(t, code);
                 const selected = code === selectedCurrency;
                 return (
                   <Pressable
@@ -95,7 +97,7 @@ const CurrencySheet = memo(({
                     ]}
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
-                    accessibilityLabel={meta?.name ? `${code} · ${meta.name}` : code}
+                    accessibilityLabel={name ? `${code} · ${name}` : code}
                     testID={`${testIDPrefix}-option-${code}`}
                   >
                     {/* The symbol, not an icon: it is the mark the amounts on the
@@ -128,9 +130,9 @@ const CurrencySheet = memo(({
                       <Text style={[styles.code, { color: selected ? colors.primaryStrong : colors.text }]}>
                         {code}
                       </Text>
-                      {!!meta?.name && (
+                      {!!name && (
                         <Text style={[styles.name, { color: colors.mutedText }]} numberOfLines={1}>
-                          {meta.name}
+                          {name}
                         </Text>
                       )}
                     </View>
