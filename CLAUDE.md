@@ -24,176 +24,108 @@ This applies especially to: Expo SDK APIs, navigation libraries, auth libraries,
 
 ### Testing
 ```bash
-npm test               # Run Jest tests (if configured)
+npm test -- --silent                                                 # all tests
+npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0                # lint, as in CI
 ```
 
-### Architecture
+### Screens
+
+`.maestro/take-screenshots.yaml` photographs every screen in both themes; `scripts/screenshot.sh` runs it on an emulator with a fresh install (its header lists the prerequisites). A new screen is added to the flow and to the list in `emulator-screenshots.yml`; `__tests__/config/maestroFlows.test.js` keeps the two in step.
+
+### Local Android Emulator (agent device)
+
+This describes the owner's Mac. On a Linux host `scripts/bootstrap-android-emulator.sh` provisions an AVD named `penny_test`.
+
+Dependencies install with `bun install` (the lockfile is `bun.lock`, CI uses bun too). The toolchain is JDK 17 and the SDK at `$ANDROID_HOME` (`~/Library/Android/sdk`) with platform 36, build-tools 36.0.0 and NDK 27.1.12297006 — the versions React Native 0.85 pins. `expo-updates` declares no NDK and builds with AGP's default 27.0.12077973, so the SDK holds both; Gradle downloads a missing one on its own.
+
+The AVD for agents is **`penny_agent`** (serial `emulator-5554`): Pixel 7 profile at 1080×2400, API 36 Google APIs arm64 image without the Play Store, so `adb root` works. It has a host GPU and a hardware keyboard, which keeps the soft keyboard from covering the form. It belongs to agents: reinstalling the app or wiping its data is fine. Do not touch `pixel_7_pro_api37`, which is the owner's personal AVD.
+
+```bash
+emulator -avd penny_agent -no-boot-anim            # windowed; add -no-window for headless
+bunx expo start --dev-client --port 8081           # Metro, keep running
+bunx expo run:android --device penny_agent --no-bundler   # rebuild + install the dev client
+adb reverse tcp:8081 tcp:8081
+adb shell am start -a android.intent.action.VIEW \
+  -d 'exp+app://expo-development-client/?url=http%3A%2F%2F127.0.0.1%3A8081'
+```
+
+- Rebuild the dev client only after a native change: a new native dependency, `app.config.js` or `plugins/`. Metro picks up JS changes on its own; force a reload with `agent-device metro reload`. After a `git pull` check `git diff <old>..HEAD -- package.json app.config.js plugins/`: a native change there needs `bun install`, `bunx expo prebuild --platform android --clean` and a rebuild, otherwise the installed binary keeps the old version and the in-app updater pops up over the screen.
+- The app is driven by `agent-device` (skill `android-emulator`) or by plain `adb` (`e2e-verifier`, `/verify-pr`). Both need the emulator running and `adb` on `PATH`.
+- The debug build is debuggable, so the database is readable without root: `adb shell run-as com.heywood8.monkeep ls files/SQLite` (`penny.db`).
+- On the first launch after an install the dev client shows a dev-menu sheet over the app: press Continue, then Close. The grey floating gear in the top-right corner is the dev client's Tools button, not app UI; it sits over the date button of the quick-add form.
+
+## Architecture
 
 ### Folder Structure
 
 The app follows a feature-based organization under the `app/` directory:
 
-- **contexts/** (19 files) - React Context providers for global state management
-  - Theme: `ThemeContext.js`, `ThemeColorsContext.js`, `ThemeConfigContext.js`
-  - Accounts: `AccountsContext.js`, `AccountsDataContext.js`, `AccountsActionsContext.js`
-  - Operations: `OperationsContext.js`, `OperationsDataContext.js`, `OperationsActionsContext.js`
-  - Other: `BudgetsContext.js`, `CategoriesContext.js`, `DialogContext.js`, `LocalizationContext.js`
-  - `SearchContext.js`, `DisplaySettingsContext.js`
-  - `AppBlurContext.js`, `ImportProgressContext.js`, `UpdateDownloadContext.js`
-
-- **screens/** - Full-screen components for main navigation
-  - `AccountsScreen.js`, `AppInitializer.js`, `CategoriesScreen.js`
-  - `GraphsScreen.js`, `LanguageSelectionScreen.js`, `OperationsScreen.js`, `BudgetScreen.js`
-
-- **modals/** - Modal dialog components for data entry
-  - `CategoryModal.js`, `OperationModal.js`, `SettingsModal.js`
-  - `ImportProgressModal.js`
-
-- **components/** (40+ files across subdirectories) - Reusable UI components
-  - Root: `BudgetProgressBar.js`, `Calculator.js`, `ErrorBoundary.js`, `Header.js`
-  - Root: `IconPicker.js`, `MaterialDialog.js`, `SimplePicker.js`, `FormInput.js`
-  - Root: `AddFAB.js`, `DescriptionAutocomplete.js`, `EmptyState.js`, `ListCard.js`
-  - Root: `LoadingView.js`, `ModalBlurOverlay.js`, `ModalHeader.js`
-  - **components/operations/**: `OperationsList.js`, `OperationListItem.js`, `OperationFormFields.js`
-    - `QuickAddForm.js`, `SplitOperationModal.js`, `PickerModal.js`, `DateSeparator.js`, `DescriptionSuggestionRow.js`
+- **contexts/** - React Context providers. Accounts, operations, budgets and budget plans are each split into a `*DataContext` and a `*ActionsContext`
+- **screens/** - One per tab or full-screen state (`AppInitializer.js` and `LanguageSelectionScreen.js` are start-up)
+- **modals/** - `OperationModal.js`, `UpdateAvailableModal.js`, `ImportProgressModal.js`
+- **components/** - Reusable UI, shared pieces in the root (`ModalShell.js` is the bottom sheet every form sits in)
+  - **components/operations/**, among them:
     - `CategoryHintRow.js` (the strip under an automatically booked row from a shop that spans several categories: "✕ Or maybe: [Restaurants] [Fast food]"; after such a move, once that category has become the shop's usual one, the same strip asks "✕ Always book as Restaurants? [✓ Make default]"; hints from `services/notifications/categoryHints.js`, offers from `services/notifications/defaultCategoryOffers.js`, state in `hooks/useCategoryHints.js`, see "Shops that span several categories" in docs/NOTIFICATION_PROCESSING.md)
     - `OperationActionMenu.js` (long-press menu; its "Find by" chips search by the operation's category or one of its labels), `SearchInsightCard.js` (the card over a search's results: count, totals, 6-month bars when exactly one category (or, with no category, exactly one label) is selected and no Period filter is set, other facets may sit alongside, see `getSearchChartType`; figures from `utils/searchInsight.js`)
   - **components/search/**: `SearchBar.js`, `FacetStrip.js`, `FacetStripReveal.js`, `FacetSheet.js`, `SearchBacking.js` (the opaque band behind the floating search, with a short fade under it while rows scroll beneath)
-  - **components/graphs/**: `ExpenseSummaryCard.js`, `IncomeSummaryCard.js`, `ExpensePieChart.js`, `IncomePieChart.js`
-    - `TrendsCard.js`, `SpendingPredictionCard.js`, `BalanceHistoryCard.js`, `BalanceHistoryModal.js`
-    - `ChartModal.js`, `CustomLegend.js`
-  - **components/modals/**: `MultiCurrencyFields.js`
-  - **components/accounts/**: account-specific components
+  - **components/settings/** (one panel per Settings row), **components/budgets/**, **components/graphs/**, **components/startup/** (the cold-start screen)
+- **navigation/** - `SimpleTabs.js`, the custom tab container
+- **hooks/** - State shared between components, or too large for one
+- **services/** - Business logic and data access: `*DB.js` per table group, plus features
+  - `notifications/` - turns bank notifications into operations (parsers, templates, rules, the headless task). Read `docs/NOTIFICATION_PROCESSING.md` before changing it
+  - `navDiagnostics.js` - the tab navigator's trail of taps/swipes/snaps; sends a Sentry event "Navigation anomaly: …" when the strip settles on a tab React does not think is active, or when a tab button is long-pressed
+  - `sentry.js` - Privacy-protective crash/error reporting
+- **widgets/** - Android home-screen widgets, see "Home-Screen Widgets"
+- **db/schema.js** - Drizzle ORM schema
+- **defaults/** - Seed data for a new database
+- **utils/** - Pure helpers
+- **styles/** - `designTokens.js` (scalars), `componentStyles.js` (recurring elements), `semanticColors.js` (for consumers that cannot read the theme context), see "Shared Element Styles"
 
-- **navigation/** (1 file) - Navigation container
-  - `SimpleTabs.js` - Custom tab-based navigation
+Outside `app/`:
 
-- **hooks/** (10 files) - Custom React hooks
-  - `useMaterialTheme.js`, `useOperationForm.js`, `useOperationPicker.js`
-  - `useQuickAddForm.js`, `useMultiCurrencyTransfer.js`, `useExpenseData.js`
-  - `useIncomeData.js`, `useBalanceHistory.js`, `useMonthlyTrendSeries.js`
-  - `useLogEntries.js`
-
-- **services/** (18 files) - Business logic and data access layer
-  - Database: `AccountsDB.js`, `BudgetsDB.js`, `CategoriesDB.js`, `OperationsDB.js`
-  - Database: `BudgetPlansDB.js`, `BalanceHistoryDB.js`, `PreferencesDB.js`
-  - Utilities: `BackupRestore.js`, `currency.js`, `db.js`, `eventEmitter.js`, `LastAccount.js`
-  - Features: `GoogleSheetsService.js`, `DailyBackupService.js`, `AppUpdateService.js`
-  - Exchange rates: `frankfurter.js` (central-bank rates, all history), `googleFinance.js` + `marketRate.js` (the rate now, as Google shows it), `ExchangeRateHistory.js` (on-disk, top-up-only history for the rate charts), `ExchangeRateCharts.js` (the charts configured in Settings → Graphs)
-  - Logging: `LogService.js`, `LogsFile.js`, `navDiagnostics.js` (the tab navigator's trail of taps/swipes/snaps; sends a Sentry event "Navigation anomaly: …" when the strip settles on a tab React does not think is active, or when a tab button is long-pressed)
-  - Monitoring: `sentry.js` - Privacy-protective crash/error reporting (Sentry)
-
-- **widgets/** - Android home-screen widgets (react-native-android-widget)
-  - `ExchangeRateWidget.js` (both widgets' layouts, built from the library's primitives: `ExchangeRateWidget`, one rate, and `ExchangeRatePairWidget`, two side by side for a full row), `exchangeRateWidgetRender.js` (data + render + `refreshExchangeRateWidgets`), `widgetTaskHandler.js` (launcher entry point, registered in `index.js`)
-  - `ExchangeRateWidgetConfigScreen.js` (pick the chart when the widget is placed), `exchangeRateWidgetStore.js` (widgetId → chart, a file of its own, not in backups), `useExchangeRateWidgetSync.js` (redraws on chart changes, restores and backgrounding; mounted in `SimpleTabs`), `widgetConstants.js`
-  - `BalanceForecastWidget.js` (the month-end forecast table, one line per account in a scrolling `ListWidget`), `balanceForecastWidgetRender.js` (forecast per account + render + `refreshBalanceForecastWidgets`), `BalanceForecastWidgetConfigScreen.js` (pick the columns and accounts), `balanceForecastWidgetStore.js` (widgetId → account ids + columns, a file of its own, not in backups), `useBalanceForecastWidgetSync.js` (redraws on restores and backgrounding; mounted in `SimpleTabs`)
-  - `WidgetConfigScreen.js` - the one configuration screen registered in `index.js`; hands each widget its own screen by `widgetName`. `useWidgetConfigAnswer.js` - the launcher answer every screen shares
-  - `widgetColors.js` - the colours every widget is drawn in: the phone's Material You palette on Android 12+, Penny's theme otherwise (see "Colours" under Home-Screen Widgets)
-  - `RollingTextWidget.js` - the rate's text, whose digits roll when it changes (see "Rolling digits" under Home-Screen Widgets)
-
-- **modules/** (repo root, not under `app/`) - Local Expo modules, autolinked from `./modules` at prebuild
-  - `penny-installer/` - the silent self-updater (Kotlin): installs a downloaded Penny APK through a `PackageInstaller` session with no confirmation screen. See "Silent self-update" under Build Configuration
-  - `penny-system-colors/` - the system palette (Kotlin): reads Android 12+'s tonal palettes for the widgets, and asks every widget to redraw when they change. See "Colours" under Home-Screen Widgets
-
-- **db/** (1 file) - Database schema
-  - `schema.js` - Drizzle ORM schema (tables: accounts, categories, operations, budgets, budgetPlans, budgetPlanLines, budgetPlanLineCategories, budgetPlanLineAccounts, budgetPlanLineLabels, budgetPlanLineGroups, plannedOperations, balanceHistory, appMetadata; `budgets` and `plannedOperations` are legacy/append-only since Budgets v3 — see docs/DATABASE.md)
-
-- **defaults/** (2 files) - Default/seed data
-  - `defaultAccounts.js`, `defaultOperations.js`
-
-- **utils/** (4 files) - Utility functions
-  - `resetDatabase.js`, `emergencyReset.js`, `categoryUtils.js`, `calculatorUtils.js`
-
-- **styles/** (4 files) - Shared style definitions
-  - `designTokens.js` - scalars (spacing, radii, font sizes, heights, icon sizes)
-  - `componentStyles.js` - composite styles for recurring elements (card, chip, badge, button, section label, modal title)
-  - `semanticColors.js` - scheme-keyed semantic colours for consumers that cannot read the theme context
-  - `layout.js` - deprecated re-export of `designTokens.js`, kept for backward compatibility
+- **modules/** - Local Expo modules in Kotlin, autolinked at prebuild: `penny-installer/` (self-update) and `penny-system-colors/` (the phone's palette for the widgets)
+- **plugins/** - Expo config plugins; **patches/** - patched libraries, applied by `bun install`
+- **drizzle/** - Migrations
+- **.maestro/** - the flow that photographs every screen; **scripts/e2e/** - scenarios for `/verify-pr`
 
 ### Context-Based State Management
 
-The app uses React Context API for global state, with primary contexts that wrap the entire application in App.js:
+Global state lives in React contexts mounted in `App.js`.
 
-1. **LocalizationContext** (`app/contexts/LocalizationContext.js`)
-   - Manages app language (11 supported languages: en, it, ru, es, fr, zh, de, hy, ja, ko, pt)
-   - Loads translations from separate files in `assets/i18n/` directory (one file per language)
-   - Persists language preference to database (PreferencesDB)
-   - Provides `t(key)` function for translations
-
-2. **ThemeContext / ThemeColorsContext / ThemeConfigContext** (split across 3 files)
-   - `ThemeContext.js` - Manages theme selection: 'light', 'dark', or 'system'
-   - `ThemeColorsContext.js` - Provides the resolved color palette
-   - `ThemeConfigContext.js` - Configuration and persistence (AsyncStorage)
-   - Listens to OS appearance changes via `Appearance` API
-   - Colors include: background, surface, primary, text, mutedText, border, selected, altRow, etc.
-
-3. **AccountsContext / AccountsDataContext / AccountsActionsContext** (split across 3 files)
-   - Manages financial accounts with CRUD operations
-   - Each account has: id (uuid), name, balance (string), currency
-   - Provides validation via `validateAccount()`
-   - Exposes currencies from `assets/currencies.json`
-
-4. **OperationsContext / OperationsDataContext / OperationsActionsContext** (split across 3 files)
-   - Manages financial transactions with full CRUD and filtering
-   - `SearchContext.js` provides search/filter state across operations
-   - Filters live for the session only: nothing restores a search on launch (the old `OPERATIONS_FILTERS` row is deleted at start-up). Every active filter loads all matches at once, and the label match runs in JS, so the filtered list is the whole result set
-
-5. **Other Contexts**
-   - `BudgetsContext.js` - Budget management
-   - `CategoriesContext.js` - Category management
-   - `BudgetPlansContext.js` - Monthly plans and their lines (budget targets)
-   - `DialogContext.js` - Global dialog/alert system
-   - `DisplaySettingsContext.js` - UI preferences (e.g., hide balances)
-   - `AppBlurContext.js` - Blur overlay state for security
-   - `ImportProgressContext.js` - Import progress tracking
-   - `UpdateDownloadContext.js` - App update download state
+- A component reads the narrowest context: `use…Data` for values, `use…Actions` for functions, so an action does not re-render the readers of data.
+- Text goes through `t(key)` from `LocalizationContext`; a new key is added to all 11 files in `assets/i18n/`.
+- Colours come from `ThemeColorsContext`. Theme, accent, language and display settings are preferences in the database (`PreferencesDB`).
+- An account's balance and an operation's amount are strings, never floats.
+- Search filters (`SearchContext.js`) live for the session only: nothing restores a search on launch (the old `OPERATIONS_FILTERS` row is deleted at start-up). Every active filter loads all matches at once, and the label match runs in JS, so the filtered list is the whole result set.
 
 ### Navigation Structure
 
 Uses custom tab-based navigation (`app/navigation/SimpleTabs.js`) instead of react-navigation:
-- **Operations**: Financial transactions with search, filtering, quick-add, split operations
-- **Accounts**: Account management with full CRUD and multi-currency transfers
-- **Categories**: Transaction categories screen
-- **Graphs**: Financial visualizations (expense/income pie charts, balance history, spending prediction)
+- **Operations**: Transactions with search, filters, quick-add and split
+- **Graphs**: Expense/income breakdowns, trends, balance history with its forecast, exchange rates
+- **Budget**: The month's plan. Shown by default, can be turned off in Settings → Appearance
+- **Accounts**: Off by default, turned on in Settings → Appearance
+- **Settings**: Everything else, each row a sub-panel. Accounts and Categories are always reachable here
 
-Bottom tab bar height is set to 80px with 24px bottom padding.
+The tab bar is a floating pill over the content; a scrolling screen leaves `TAB_BAR_CLEARANCE` (`designTokens.js`) under its last row.
 
 A full-screen form inside a tab (the account and category add/edit panels, in the Accounts tab or a Settings sub-panel) hides the bar while it is open through `useHideTabBar` (`app/contexts/TabBarContext.js`, a per-tab request SimpleTabs reads for the tab on screen): the bar, its fade and the "Install update" button go, swiping between tabs is off, and back closes the form. The form's footer then clears only the safe-area inset.
 
 The add button is one for all tabs (`SHARED_FAB_TABS` in `app/contexts/TabFabContext.js`: Operations, Budget, Accounts). A screen still renders `<AddFAB />`, but on those tabs it draws nothing and only registers what the button does there; `app/components/TabFabHost.js` draws it once, beside the page strip in SimpleTabs. Between two tabs that have it the button stays put, towards a tab without one it fades with the strip's position. A new tab with an add button must be added to `SHARED_FAB_TABS` and to the host's `sources`; anywhere else (Settings sub-panels) `<AddFAB />` draws its own button in place. To move the button out of the way of something on the screen, pass a shared value as `lift`: an animated wrapper around `<AddFAB />` moves nothing.
 
-### Key Components
-
-- **SimpleTabs** (`app/navigation/SimpleTabs.js`): Main navigation container with custom tab bar
-- **Header** (`app/components/Header.js`): Top header with settings icon and search integration
-- **SettingsModal** (`app/modals/SettingsModal.js`): Settings hub - theme, language, backup/restore, Google Sheets export, logs, app updates
-- **AccountsScreen** (`app/screens/AccountsScreen.js`): Full-featured account management with add/edit/delete
-- **OperationsScreen** (`app/screens/OperationsScreen.js`): Full transaction management with search, filters, quick-add
-- **GraphsScreen** (`app/screens/GraphsScreen.js`): Financial visualizations with multiple chart types
-
 ### Data Persistence
 
-**Database Layer** (SQLite via Drizzle ORM):
-- SQLite database (`penny.db`)
-- Schema defined in `app/db/schema.js` - tables: accounts, categories, operations, budgets, budgetPlans, budgetPlanLines, budgetPlanLineCategories, budgetPlanLineAccounts, budgetPlanLineLabels, budgetPlanLineGroups, plannedOperations, balanceHistory, appMetadata
-- Migrations managed by Drizzle Kit in `drizzle/` directory
-- DB modules: `AccountsDB.js`, `BudgetsDB.js`, `BudgetPlansDB.js`, `CategoriesDB.js`, `OperationsDB.js`, `BalanceHistoryDB.js`, `PreferencesDB.js`
-
-**Application Preferences** (PreferencesDB via SQLite):
-- Language, theme, Google Sheets spreadsheet ID, and other preferences are stored in the `appMetadata` table via `PreferencesDB.js`
-- Theme also persists to AsyncStorage as a fast-read fallback
+**Database** (`penny.db`, SQLite via Drizzle ORM):
+- Schema in `app/db/schema.js`, migrations in `drizzle/`; tables and the migration workflow are described in `docs/DATABASE.md` (the four notification tables are only in the schema)
+- `budgets` and `planned_operations` are legacy and append-only since Budgets v3
+- Preferences (language, theme, Google Sheets spreadsheet ID and others) are rows of `app_metadata`, read through `PreferencesDB.js`
 
 **Database Services**:
 - `app/services/db.js` - SQLite wrapper with transaction support
 - `app/services/currency.js` - Precise currency calculations using `decimal.js` (avoids floating-point errors)
-- **Exchange rates: history from the Frankfurter v2 API, "now" from Google.** Frankfurter (`app/services/frankfurter.js`, free, keyless, daily central-bank rates) is the source of every rate's history: the Graphs tab's rate charts read `ExchangeRateHistory`, which saves each pair's history under the cache directory and only asks for the days since the last visit. Frankfurter rounds to ~5 significant digits *in the direction asked*, so a rate below 1 is asked the other way round and inverted. Do not add a third rate source.
-  - **The rate now is Google's** (`googleFinance.js` → `marketRate.js`): the price the owner swaps currency at person to person. Central banks fix once a day, not at weekends, and a pair can sit a day behind Google. There is no public API: it is the quote request Google Finance's own page makes (`batchexecute`, rpc `xh8wxf`), so it can change; every caller falls back to the central banks when it fails. `currency.fetchLiveExchangeRate` (conversions in operations and transfers) and `ExchangeRateHistory.fetchRateSeries` (the charts' latest point and headline, both widgets) read it, cached 10 minutes per pair.
-  - **A Google quote is only used within 3% of the central banks' figure** (`MAX_MARKET_DEVIATION`): its thin pairs quote nonsense at weekends (RUB → AMD read 4.04 between weekdays of 4.35), which is also why Google's own daily history is not used for charts.
-  - Tests: `jest.setup.js` stubs `marketRate` to "no quote", so tests that mock `fetch` for Frankfurter are not handed a second request; `__tests__/services/marketRate.test.js` unmocks it.
-  - **Source per pair:** by default the API's *blend* (a median over every central bank quoting a currency). A pair with a currency in `HOME_PROVIDERS` (`frankfurter.js`: RUB → Bank of Russia, AMD → Central Bank of Armenia) reads those banks instead (`providers=` filter), because the blend trails the market on them by ~1% when the rouble moves. Add a bank only for a measured gap: for most currencies the blend is the closer figure, and some home banks publish a policy fix (CFETS for CNY sits ~0.9% off the market).
-  - Conversions and the charts' daily series read the same source. A chart's saved history records it (`providers` in the cache file, decided by `currency.fetchRateSource`: do the banks quote both sides?) and is started over, never spliced, when that changes, including after an edit to `HOME_PROVIDERS`. The all-time line's monthly averages always read the blend.
-  - A single bank has no median to outvote a bad day (CBA once published its dollar rate in the rouble's slot) or a quiet spell (CBR publishes nothing 1–12 January). So a home-bank live rate failing `isReasonableRate` reads the blend for that lookup, the charts drop one-day spikes past 50% (`dropRateSpikes`), and a short range starts from the last two fixings when it has fewer.
+- **Exchange rates: history from the Frankfurter v2 API, "now" from Google**, used only within 3% of the central banks' figure. Do not add a third rate source, and read `docs/EXCHANGE_RATES.md` before touching `frankfurter.js`, `googleFinance.js`, `marketRate.js` or `ExchangeRateHistory.js`.
 - `app/services/GoogleSheetsService.js` - Google Sheets export via native `@react-native-google-signin/google-signin` and Sheets REST API
+- `app/services/GoogleDriveBackupService.js` - backups to Google Drive, state in `DriveBackupContext`
 - `app/services/DailyBackupService.js` - Automatic daily/weekly backup management
 - `app/services/BackupRestore.js` - Import/export in JSON, CSV, SQLite formats
 
@@ -201,14 +133,6 @@ The add button is one for all tabs (`SHARED_FAB_TABS` in `app/contexts/TabFabCon
 - Atomic transactions for all multi-step operations
 - Foreign key constraints with deletion safeguards
 - Precise currency arithmetic using integer cents internally
-
-### Styling Patterns
-
-- Uses `StyleSheet.create` for performance
-- Dynamic colors from ThemeContext (`colors` object)
-- Platform-specific adjustments via `Platform.OS` (Android only)
-- Alternating row colors using `altRow` from theme
-- Accessibility props included (accessibilityRole, accessibilityLabel, etc.)
 
 ### Assets Structure
 
@@ -226,34 +150,23 @@ The add button is one for all tabs (`SHARED_FAB_TABS` in `app/contexts/TabFabCon
 - New Architecture enabled (`newArchEnabled: true`)
 - EAS project ID: `89372eb2-93f5-475a-a630-9caa827d8406`
 
+#### Generated Native Code
+
+**Rule: never edit files under the `android/` folder in the repo root.** It is generated by `bunx expo prebuild` and gitignored as a whole; EAS regenerates it on every build, so a hand edit never reaches a build and the next prebuild wipes it. The Kotlin in `modules/*/android/` is ordinary source and is edited by hand.
+
+- A change to the manifest, Gradle files, resources or any other native config goes through `app.config.js`, a config plugin in `plugins/`, or `expo-build-properties`. There is no `eas-build-gradle.properties`: EAS does not read one.
+- When a task needs to read the native output (auditing `AndroidManifest.xml` or R8 keep rules, e.g. with the `android-intent-security` or `r8-analyzer` skills), generate it with `bunx expo prebuild --platform android --clean` and treat the result as read-only. A finding becomes a change to the plugin or config that produces the offending line; prebuild again to confirm it.
+
 #### EAS Build & CI/CD
 
-**Gradle Properties Configuration:**
-
-The project uses an Expo config plugin (`plugins/withR8Config.js`) to configure Gradle properties for both local and CI/CD builds. The `android/` folder is gitignored (managed workflow), so **all Gradle configuration must be done through config plugins**.
-
-**Important:** Do NOT create or use `eas-build-gradle.properties` or similar files - they are not part of the EAS Build process. The proper way to configure Gradle is through:
-
-1. **Expo Config Plugin** - `plugins/withR8Config.js` (using `withGradleProperties`)
-2. **expo-build-properties** plugin (for SDK-level settings)
-
-**Memory Configuration:**
-
-The `withR8Config.js` plugin sets Gradle JVM memory limits optimized for GitHub Actions runners:
-
-```javascript
-'org.gradle.jvmargs': '-Xmx4096m -XX:MaxMetaspaceSize=1024m -XX:+HeapDumpOnOutOfMemoryError -XX:+UseG1GC'
-```
-
-- **4GB heap + 1GB Metaspace = 5GB total**
-- GitHub Actions runners have 7GB RAM, leaving 2GB for OS, Node.js, and EAS CLI
-- Previous configuration (6GB+2GB=8GB) caused builds to hang due to memory pressure
+`plugins/withR8Config.js` sets R8 and Gradle's memory (4 GB heap + 1 GB Metaspace). Do not raise it: 6 + 2 GB made CI builds hang. The rest is in `docs/R8_CICD_SETUP.md`.
 
 **Build Workflows:**
 
-- `.github/workflows/build-release-apk.yml` - Local APK builds with EAS (`--local`)
-- `.github/workflows/eas-build-android.yml` - Cloud builds with EAS
+- `.github/workflows/build-release-apk.yml` - APKs for GitHub Releases (`eas build --local`, which is synchronous: no `--no-wait`)
 - `.github/workflows/play-release.yml` - Production AAB (built `--local`) submitted to Google Play via EAS Submit, automatically on every `penny-v*` tag (closed testing track)
+- `.github/workflows/eas-build-android.yml` - Cloud builds with EAS
+- `.github/workflows/emulator-screenshots.yml` - Photographs every screen; "/screenshots" in a PR comment runs it
 
 **Two distribution channels:**
 
@@ -274,109 +187,31 @@ See `docs/GOOGLE_PLAY_RELEASE.md` for the full setup and release procedure.
 
 **Silent self-update (GitHub build, Android 12+):**
 
-The system installer (an `ACTION_VIEW` intent) always shows "Do you want to update this app?". A `PackageInstaller` session can skip it when every condition of `SessionParams#setRequireUserAction` holds: `USER_ACTION_NOT_REQUIRED`, the app declares `UPDATE_PACKAGES_WITHOUT_USER_ACTION` (in `app.config.js`, GitHub build only, next to `REQUEST_INSTALL_PACKAGES`), the user has allowed Penny to install apps, the app updates itself, and the APK targets a recent enough API. `modules/penny-installer` does that; `app/services/silentInstaller.js` reads it; `AppUpdateService.launchApkInstaller` uses it whenever `canInstallSilently()` and falls back to the system installer otherwise (Android 11 and older, an OTA bundle on a binary without the module, "Install unknown apps" not granted yet: that screen is the one that asks for it).
+`modules/penny-installer` installs a downloaded APK through a `PackageInstaller` session with no confirmation screen; `silentInstaller.js` reads what the device allows and `AppUpdateService` falls back to the system installer otherwise. **Read `docs/SELF_UPDATE.md` before changing it.** Two decisions to keep:
 
-- **Installing only ever starts from a tap.** With no screen in the way, an install closes Penny, so `downloadAndInstallApk` hands a silent install back (`deferSilentInstall`, `{ installDeferred: true }`) and `UpdateDownloadContext` keeps the APK as ready (`isUpdateReady`): `UpdateReadyButton` ("Install update", docked bottom-left above the tab bar, clear of the add button) offers it until the update is installed; a tap runs `installReadyUpdate`. It is hidden while a download or install runs and over Settings sub-panels, stays after a cancelled or failed install, and goes away when a new download starts or the APK is gone (`incomplete_download`, `file_missing`). Everything installs through `installDownloaded`, which decides `silent` once per tap and passes it down, takes the pre-update backup at the tap on either route (`backupBeforeUpdate`; a deferred download took none, and while the button waits a download-time snapshot could be days old), shows "Backing up…" then "Installing…" (silent only: the system installer is its own screen), refuses a second install or download with `UPDATE_IN_PROGRESS` rather than ignoring it, explains failures in its own dialog, and does nothing on a Play build. The update panel closes from `onStarted`, the same hand-off to the settings row as a download.
-- **The status arrives at `InstallResultActivity`** (not exported, `taskAffinity=""`, finishes in `onCreate`): `STATUS_PENDING_USER_ACTION` starts Android's confirmation after all, `STATUS_SUCCESS` arrives in the new process and reopens Penny (best effort: Android 14+ may refuse a background start), a failure is named (`conflict` → signed with another key, `incompatible` → older build or wrong device, `blocked`, `storage`, `invalid` → the APK is deleted). The first status settles the `install` promise; later ones (how Android's own confirmation ended) are `onInstallStatus` events, and a status that never comes resolves as `pending` after 2 minutes, with anything Android says afterwards still reported. Both reach `onLateInstallFailure`, which the context shows. Whether an older session is still open is asked of `PackageInstaller.mySessions`, not remembered: a tap on Install abandons whatever session of ours is still listed (a lost status, a confirmation nobody sees) and stages a fresh one, its old promise resolving as `superseded`. A session committed less than 5 s ago (`RECENT_SESSION_MS`) is not abandoned, because Android may be installing it. The age comes from `CommitStamps`, a process-level object (so a JS reload does not lose it) stamped at creation and again at commit; for a session this process did not stamp, `SessionInfo.getCreatedMillis()` (API 30+) is used, and older than that is assumed. The guard is best effort: a slow verify or install can outlast 5 s, and nothing reliable says a session is still installing. `ERR_INSTALL_IN_PROGRESS` is left for a second tap while an APK is still being copied in, a session that recent, or a session Android will not abandon; `isInstallBusy()` lets JS ask before the pre-update backup (`preflightInstall`). Known gap: the status goes to an activity `PendingIntent`, which Android may not start while Penny is in the background, so the status of a session committed just before the user leaves Penny can be lost (Android's docs say to use a notification for `STATUS_PENDING_USER_ACTION` then).
-- **The APK matches the device**: `extractApkAsset` picks by `Build.SUPPORTED_ABIS` (`getCapabilities().supportedAbis`, preferred first), then an APK that names no ABI; an APK for another CPU is never a fallback, so a release that has only `_x86_64.apk` (the two ABIs are built in parallel and attached as each finishes) counts as having no APK yet. Without the native field an ARM phone is assumed. `INCOMPATIBLE_APK` stops a mismatched file before download and before install.
-- **`setPackageSource` is deliberately not called**: Android 13+ applies restricted settings to apps whose source is a downloaded/local file, and the bank-notification listener is one of them.
-- **The first update after this shipped still asks**: the installed build uses the old route. Native changes need a new APK, and the native code has no test in this repo (no `android/` project); it was checked by compiling against `android.jar` (API 36) and a Robolectric suite run outside it (status routing, confirmation fallback, session params, validation).
+- Installing only ever starts from a tap, because an install closes Penny. A finished download waits behind `UpdateReadyButton`.
+- `setPackageSource` is deliberately not called: Android 13+ would then restrict the bank-notification listener.
 
-**Local Builds on CI:**
+## Development Guidelines
 
-When using `eas build --local` in CI:
-- ✅ DO wait for build completion (no `--no-wait` flag)
-- ✅ DO set appropriate memory limits for the runner
-- ❌ DO NOT use `--no-wait` with `--local` (meaningless for synchronous local builds)
-
-**Troubleshooting Build Hangs:**
-
-If builds hang on GitHub Actions:
-1. Check Gradle memory settings in `plugins/withR8Config.js`
-2. Verify runner has enough RAM (GitHub Actions standard: 7GB)
-3. Look for OOM errors in build logs
-4. Consider reducing parallel builds or caching if memory-constrained
-
-**Reference Documentation:**
-- See `docs/R8_CICD_SETUP.md` for complete R8/ProGuard configuration
-- [EAS Build Local Builds](https://docs.expo.dev/build-reference/local-builds/)
-- [Expo Config Plugins](https://docs.expo.dev/config-plugins/introduction/)
-
-## Development Guidelines (from .github/copilot-instructions.md)
-
-### Code Organization
-- Use modular structure separating components, screens, services, contexts
-- Keep reusable components in `components/` directory, organized into feature subdirectories (operations/, search/, graphs/, accounts/, modals/)
-- Organize assets in `assets/` folder
-- Use functional components and React hooks
-
-### State Management
-- Use React Context API for global state (already implemented)
-- Avoid prop drilling by leveraging contexts
-
-### Styling
-- Use `StyleSheet.create` for consistent and performant styles
-- Ensure responsive design using `Dimensions`, `PixelRatio`
-- Android-only focus: no platform-specific files needed
-
-### Performance
-- Use `useMemo` and `useCallback` to optimize re-renders (already used in AccountsContext)
-- Avoid anonymous functions in render methods
-- Use FlatList for rendering large lists efficiently
-
-### Accessibility
-- Include accessibility props (accessibilityRole, accessibilityLabel, accessibilityHint)
-- Test with screen readers (TalkBack for Android)
-
-### Security
-- Avoid storing sensitive data in plain text
-- Use secure storage libraries like `react-native-keychain` for sensitive data
-- Validate user inputs to prevent injection attacks
+- Android only: no `.ios.js`/`.android.js` files, no iOS branches.
+- Functional components, `StyleSheet.create`, `FlatList` for long lists, `useMemo`/`useCallback` where a re-render costs something.
+- Everything tappable carries `accessibilityRole` and a translated `accessibilityLabel`.
 
 ### Modal Sub-Navigation: Subpanel Pattern
 
 **Rule: never open a new modal for secondary views inside an existing modal. Use the subpanel pattern instead.**
 
-`SettingsModal` is the reference implementation. When a settings row leads to a secondary view (language picker, export options, confirmation, logs, etc.), that view slides in over the main settings list within the same modal — no `showDialog`, no nested `Modal`, no extra screen.
+When a row leads to a secondary view (a picker, export options, a confirmation, logs), that view slides in over the current one, inside the same surface: no `showDialog`, no nested `Modal`, no extra screen. Reference implementations:
 
-**Core pattern:**
+- **A form in a bottom sheet:** `BudgetPlanLineModal` and `OperationModal`, through `ModalShell`'s `overlayPanel` slot. Copy `openSubPanel`/`closeSubPanel` from `BudgetPlanLineModal`, including the token that stops a finished close from clearing a panel opened meanwhile.
+- **The Settings tab:** `SettingsScreen`. Navigation is a stack (`useSettingsPanelStack`), so the header arrow, hardware back and swipe (`useSwipeDismiss`) all ask one place. A new row adds a file in `components/settings/` and a branch in `SettingsScreen`; nested steps are `push`ed, never another panel.
 
-```javascript
-// State
-const [activeSubPanel, setActiveSubPanel] = useState(null); // null | 'language' | 'export' | ...
-const settingsAnim = useRef(new Animated.Value(0)).current;  // main list: 0=visible, 1=dimmed/shifted
-const subPanelAnim = useRef(new Animated.Value(0)).current;  // subpanel: 0=hidden, 1=visible
-
-const openSubPanel = useCallback((panel) => {
-  setActiveSubPanel(panel);
-  Animated.parallel([
-    Animated.timing(settingsAnim, { toValue: 1, duration: 200, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-    Animated.timing(subPanelAnim, { toValue: 1, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-  ]).start();
-}, [settingsAnim, subPanelAnim]);
-
-const closeSubPanel = useCallback(() => {
-  Animated.parallel([
-    Animated.timing(subPanelAnim, { toValue: 0, duration: 180, easing: Easing.in(Easing.quad), useNativeDriver: true }),
-    Animated.timing(settingsAnim, { toValue: 0, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-  ]).start(() => setActiveSubPanel(null));
-}, [settingsAnim, subPanelAnim]);
-
-// JSX — single Animated.View, conditionally mounted
-{activeSubPanel && (
-  <Animated.View style={[styles.subPanelContent, { transform: [{ translateX: subPanelTranslateX }], opacity: subPanelOpacity }]}>
-    {/* header with back arrow */}
-    {activeSubPanel === 'language' && <LanguageContent />}
-    {activeSubPanel === 'export' && <ExportContent />}
-    {/* ... */}
-  </Animated.View>
-)}
-```
-
-**Easing conventions:**
-- Exit (main list fades/slides away): `Easing.in(Easing.quad)`, 200ms
-- Entry (subpanel slides in): `Easing.out(Easing.cubic)`, 260ms
-- Reverse on close: 180ms exit for subpanel, 240ms entry for main list
+**Easing conventions** (constants in `app/utils/motion.js`; use them rather than numbers):
+- Exit (what was on screen moves away): `Easing.in(Easing.quad)`, 200ms (`DURATION_EXIT`)
+- Entry (subpanel slides in): `Easing.out(Easing.cubic)`, 260ms (`DURATION_ENTER`)
+- Reverse on close: 180ms exit for the subpanel, 240ms entry for what was under it
+- Durations on the `Animated` API go through `motionDuration` (`app/utils/reducedMotion.js`), which honours the system's reduced motion
 
 **Critical: never use `Animated.delay` or `Animated.sequence` with `useNativeDriver: true`.** The delay node does not propagate `useNativeDriver`, breaking native-thread transform animations. Use asymmetric durations inside `Animated.parallel` to achieve visual stagger without a delay node.
 
@@ -392,42 +227,13 @@ const closeSubPanel = useCallback(() => {
 
 ### Home-Screen Widgets
 
-There are two exchange-rate widgets, built with `react-native-android-widget` (configured in `app.config.js`, `WIDGETS`): `ExchangeRate` (one rate, 3×2) and `ExchangeRatePair` (two rates in one card, 5×2: each rate centred over its own half, the window, the date and "↻ 14:05" shown once in a middle column laid over them with `OverlapWidget`, level with the names, the rates and the moves, a hairline between the two lines only). Both share the store, the task handler, the setup screen (which asks for one chart or two by `widgetName`) and the per-rate layout (`ratePanel`, `centered` for the pair's halves): text padded, the line and its fill running to the card's edges and bottom with the SVG rounding its own bottom corners. The pair's middle shows the older of the two dates and fetch times, so neither half looks fresher than it is.
+Three widgets built with `react-native-android-widget`: `ExchangeRate`, `ExchangeRatePair` and `BalanceForecast`. Code in `app/widgets/`, setup in `app.config.js` (`WIDGETS`). **Read `docs/WIDGETS.md` before changing any of them**: layout, tap zones, the phone's colours, the rolling digits and the patched library are described there. The rules broken most easily:
 
-Each widget shows its window ("‹ Month ›": beside the move on the one-rate widget, atop the middle on the pair), its arrows stepping through `RATE_RANGES` and stopping at the ends. The window is the widget's own (`exchangeRateWidgetStore`'s `getWidgetWindow`/`setWidgetWindow`, a file apart from the charts): switching it never changes the chart's range in Settings, and a widget never switched shows its first chart's range. Both halves of the pair follow one window (`applyWidgetWindow`). Setting a widget up again drops its window, so it shows the chart just picked. Steps go through `stepWidgetWindow`, which reads and writes the windows file under one queue, so quick taps in headless tasks are not lost. A one-rate widget too narrow for the move and both arrows shows "Month ›", one tap stepping round (`wrap`). The window stays when a rate fails to load, so a window that would not load can be left. A rate read from the cache after a failed fetch shows "offline" in the date's place.
-
-A third widget, `BalanceForecast` (4×2), is a table of the accounts the user picked, one line each, with the columns they picked (`FORECAST_COLUMNS`: the balance now, the daily spending rate, and what the account will open next month with (the 1st, every day through the month's last spent, today included) at its trailing 30-day rate, which is the balance chart's forecast: `forecastMonthEndBalance` in `utils/spendingPrediction.js`, fed by the same `getTotalExpenses`/`getFirstOperationDate` reads). An account with a rounding step (`autoTxnRounding`/`autoTxnRoundingMode`: 10, 100 or 1000; nearest, up or down) has its daily rate rounded the same way (`accountRateRounding` → `dailySpendingRate`), on the widget and the Graphs chart alike, so a round balance forecasts a round one. One line per account is what lets two accounts with every column fit two cells without scrolling. Each figure column is as wide as its widest text (`columnWidths`, from estimated glyph widths), narrowed in proportion when the names would get less than 56 dp, and its cells autosize (`adjustsFontSizeToFit`) to the box. The lines sit in a `ListWidget` the launcher scrolls; each list item carries the deep link itself, since list items are drawn apart from the card. It honours Settings' hide-balances and leaves archived accounts out. Its store keeps either a list of account ids or `null` for "every account": the setup screen saves `null` when every account is picked (a new widget starts with all of them picked), so an account opened later joins the widget rather than being left off. It is redrawn when the app goes to the background and after the headless bank task books operations (`backgroundBankTask`).
-
-Things that are easy to get wrong:
-
-- **Widget components are plain functions, not React components.** The library builds the RemoteViews tree by calling them directly: no hooks, no context, no state. They take their colours from `widgetColors(theme, palette)` (below) and text through `translate(language, key)` (`notificationStrings.js`), and return `{ light, dark }` variants.
-- **The task handler runs headless** (app closed) for WIDGET_ADDED/UPDATE/RESIZED/DELETED, like the background bank task. It reads the same services the app does (`ExchangeRateHistory`, `ExchangeRateCharts`); every read must degrade to an "empty"/"error" widget rather than throw.
-- **The library registers one configuration screen for all widgets.** `index.js` registers `WidgetConfigScreen`, which dispatches by `widgetName`; a new widget adds its branch there, and its own route in `widgetTaskHandler`. Every screen answers the launcher through `useWidgetConfigAnswer` (exactly one `setResult`, hardware back as cancel, the draw given 4 s before it is left to a background refresh).
-- **A tap opens `com.heywood8.monkeep://graphs`**, which `SimpleTabs` routes to the Graphs tab, except on the "↻ 14:05" fetch time and the window's arrows. The fetch time's `clickAction` is `REFRESH_RATES`, which reaches the task handler as `WIDGET_CLICK`; it redraws at once from the cache ("↻ …"), then with `force: true`, then refreshes the other widgets. An arrow's is `RATE_WINDOW` with `{ step: -1 | 1 }` (`stepExchangeRateWidgetWindow`), redrawn from the cache (`preferCache`) and then topped up; a faint arrow at either end still takes the tap, so it does not fall through to opening the app.
-- **Tap areas are their own layer.** The library draws the widget as one bitmap and turns each view with a `clickAction` into a transparent overlay frame matching that view's bounds. A tap target is therefore only as big as its box, and padding a glyph's box to a thumb's size pushes the figures and shrinks the line. Instead, the exchange-rate widgets draw the arrows and "↻ 14:05" without a `clickAction`, and lay empty boxes the size of a thumb over them in an `OverlapWidget` layer (`tapZone`/`windowZones`). This holds in every state, the failure footer included.
-  - One-rate widget: the refresh zone is the top right corner, 96 dp wide and at most 40% of the card, so a narrow widget's rate still opens the app. The window's halves are 52×44 dp each.
-  - Pair: the arrows are 44×36 dp, and the refresh is 80×48 dp under them, kept clear of the halves' figures.
-  - Sizes come from the line heights they cover. Text is set in sp, so the zones grow with the system font size (`fontScale`, from `PixelRatio.getFontScale()` in the render module, capped at 2).
-  - Overlays stack in the order of their tree-path ids (`0`, `0-0`, `0-0-1`, sorted as strings in `WidgetFactory`). The root's deep link therefore lies under everything, and a later sibling's subtree lies over an earlier one's. Keep the zone layer the last child of its `OverlapWidget`.
-- **The widget names (`ExchangeRate`, `ExchangeRatePair`, `BalanceForecast`) must never change**: the launcher keys placed widgets by them.
-- **Picker label and description are localized** by `plugins/withWidgetStrings.js` from `assets/i18n` (`widget_rate_label`/`widget_rate_description`, `widget_pair_label`/`widget_pair_description`, `widget_forecast_label`/`widget_forecast_description`; `WIDGET_STRINGS` in the plugin). It must stay *before* the library in `plugins` (Expo runs earlier plugins' mods last), because it strips the library's `translatable="false"` from the description; a translated untranslatable string fails release builds (lint `ExtraTranslation`).
-- **The launcher draws a widget from the top at the height it reports**, which can be taller than the cell it shows (the library uses `OPTION_APPWIDGET_MAX_HEIGHT` in portrait and an unscaled `ImageView`), so the bottom few dp may be clipped. Keep what matters at the top; don't size content to fill `height` exactly.
-- **Native changes need a new APK/AAB**: OTA updates cannot add or change a widget, and widgets do not run in Expo Go.
-
-**Colours (Material You).** On Android 12+ the widgets follow the phone's palette, as the system's and Google's widgets do, instead of Penny's fixed near-black/white card. `modules/penny-system-colors` reads the five tonal palettes (`accent1..3`, `neutral1..2`, shades 0–1000, the `@android:color/system_*` resources) and `widgetColors.js` maps them onto the roles the widgets draw with, in the shades Glance's dynamic scheme uses: card `accent2` 50 / 800, text `neutral1` 900 / 100, secondary text `neutral2` 700 / 200, line and arrows `accent1` 600 / 200, faint arrows and the hairline `neutral2` 200 / 700 (light / dark).
-- Rises, falls and a forecast below zero keep Penny's green and red (`success`, `overspend`, `destructive`) whatever the wallpaper. Contrast holds for any palette because a Material tone fixes luminance whatever its hue; `__tests__/widgets/widgetColors.test.js` measures it on greys at those tones.
-- No palette (Android 11 and older, an OTA bundle on a binary without the module, a failed read, a palette missing a shade) means Penny's own `lightTheme`/`darkTheme`, never a mix. The render modules read the palette once per draw, after the rates load, and hand it to both variants.
-- A widget is a picture, so a new palette shows only once Penny redraws. Android reports no palette change to an app (it arrives as a resource overlay, which `Application.onConfigurationChanged` is not told about), so `PaletteWatcher` (started with every process from `PennySystemColorsPackage`) watches what the palette is made from: the wallpaper's colours (`WallpaperManager.addOnColorsChangedListener`) and the colour choice in "Wallpaper & style" (an observer on the secure setting `theme_customization_overlay_packages`, which AOSP's picker writes and SystemUI reads; never read, only watched). On either it re-reads the palette over the next minute, and when it differs from the one it last saw sends `ACTION_APPWIDGET_UPDATE` to every provider with placed widgets: the library's `onUpdate`, then a normal `WIDGET_UPDATE` draw (rates over an hour old are topped up on the way, as on the hourly update). The palette counts as seen only once that request went out, so a failure is retried. It also checks at each process start (a palette never seen counts as changed, so the first start after this shipped redraws the old black widgets). Missed while Penny's process is not running: the hourly update and the redraw on backgrounding catch that.
-- The native code has no test in this repo (no `android/` project). It was compiled against `android-all` (API 36) and checked with a Robolectric suite run outside it (palette shape, no palette below API 31, redraw on a new palette only and to placed widgets only, the start-up check posted after `onCreate`, the colour-choice observer's delayed re-reads).
-
-**Rolling digits (a patched library).** A widget is one bitmap, so nothing on it can move. When a rate changes, its digits roll anyway, 4,459 → 4,460 → … → 4,465: old digit down and out, new one in from above (the other way on a fall). This comes from Penny's patch to the library, `patches/react-native-android-widget@0.24.0.patch` (`patchedDependencies` in `package.json`; `bun install` applies it).
-- The rate is a `RollingTextWidget` (`app/widgets/RollingTextWidget.js`): a TextWidget with a `rollingGroup`, 0 on the one-rate widget, 0 and 1 for the pair's halves, and a `rollingKey`, its pair and amount. A group remembers its last text, so a half keeps its group even when the other half shows a message; a new key in its place (another chart) is a new figure, shown at once rather than rolled to.
-- Natively (`RollingText.java`), a rolling text is drawn transparent in the bitmap and shown in live views over it (`res/layout/rn_widget_rolling.xml`): one `ViewFlipper` per character with two TextViews, placed at the character's own x and with its baseline on the drawn line's (a fallback glyph such as ֏ makes its slot's line taller than a digit's). Only a widget with something rolling is sent the layout holding them (`rn_widget_rolling_host.xml`, the library's own `rn_widget.xml` plus the slots), so the forecast widget and every widget below Android 12 inflate none.
-- When the text changes to one of the same shape (digits where digits were, every other character equal), each step is a full update in which only the changing slots flip, at most 8 steps. Another shape (9.99 → 10.01) shows at once, and so does any change while the screen is off: nobody sees it, and a process killed before its steps ran would leave the old figure up.
-- A flipper animates whenever it is told which child to show, even the one it already shows. Never send a frame that names a child for a slot that is not changing; the frame after the last roll names none.
-- The slots are bold sans-serif, and hidden from accessibility (the widget's label says the rate). A rate in another weight, cut short or clipped by its box, wrapping or longer than 16 characters stays in the bitmap and does not roll, and so does every rate below Android 12 (API 31).
-- The native code has no test in this repo (the managed workflow has no `android/` project). It was checked with a Robolectric suite run outside it: real `RemoteViews` reapply, frames per step, flips per slot, night colours, baselines.
-- The layout, its ids (`RollingIds.java`) and the animations are generated by `scripts/rollingWidgetResources.js`. To change the patch: `bun patch react-native-android-widget`, edit (re-run the script for the generated files), then `bun patch --commit node_modules/react-native-android-widget`. Bumping the library means rebasing the patch.
+- Widget components are plain functions, not React components: no hooks, no context, no state.
+- The task handler runs with the app closed; every read must degrade to an "empty"/"error" widget rather than throw.
+- The widget names must never change: the launcher keys placed widgets by them.
+- A new widget adds its branch to `WidgetConfigScreen` and its route to `widgetTaskHandler`.
+- Native changes need a new APK/AAB; an OTA update cannot add or change a widget.
 
 ### Category Selection
 
@@ -453,7 +259,7 @@ Options, each off by default:
 - `topCategoryIds={[...]}` — QuickAdd-style suggestions layout (frequent leaves four across, plus "All categories").
 - `testIDPrefix` — keep a host's existing chip testIDs.
 
-The grid renders a plain `View`, so a host that can overflow wraps it in a `ScrollView`. Hosts: `BudgetPlanLineModal`, `SplitOperationModal`, `PickerModal`, `OperationModal`, `NotificationBindingCard`, `NotificationProcessingContentPanel`.
+The grid renders a plain `View`, so a host that can overflow wraps it in a `ScrollView`. Hosts: `BudgetPlanLineModal`, `SplitOperationForm`, `PickerModal`, `OperationModal`, `NotificationBindingCard`, `FacetSheet`, `TrendsCard` and the notification panels (`NotificationProcessingContentPanel`, `NotificationBindingsContentPanel`, `NotificationTemplateEditorPanel`).
 
 One deliberate exception: `CategoryHintRow` (the strip under an automatically booked row) draws its own one or two chips. It is not a picker: it offers named answers to one question ("or is it one of these?"), never browses the tree, and the full picker is a tap away in the operation's form. Anything that lets the user choose freely among categories still renders the grid.
 
@@ -481,7 +287,7 @@ A chip grid grouped by currency. The groups are *not* a hierarchy — there is n
 - The grid reads `hideBalances` from `DisplaySettingsContext` itself rather than taking it as a prop, so a host cannot forget the setting.
 - A chip carries **no** icon. Every account in a grid drew the same wallet/card glyph, so it said nothing about which account a chip is while costing a line of chip height on every picker; the name and balance are the whole chip. There is no `icon` prop.
 
-Hosts: `PickerModal`, `OperationModal`, `BudgetPlanLineModal` (transfer target + execution account + spending-account filter), `AccountsScreen` (transfer-on-delete).
+Hosts: `PickerModal`, `OperationModal`, `BudgetPlanLineModal` (transfer target + execution account + spending-account filter), `AccountsScreen` (transfer-on-delete), `FacetSheet`, `BalanceForecastWidgetConfigScreen`.
 
 ### Shared Element Styles
 
@@ -514,57 +320,16 @@ Two supporting rules:
 
 The app uses Jest with React Native Testing Library for unit, integration, and regression testing.
 
-**Testing Framework:**
-- Jest (`jest`) - Test runner and assertion library
-- React Native Testing Library (`@testing-library/react-native`) - Component testing utilities
-- `jest-expo` - Expo-specific Jest preset
-- `react-test-renderer` - React component rendering for tests
-
-**Test Organization:**
-- Tests located in `__tests__/` directory
-- Directory structure mirrors app structure: `contexts/`, `services/`, `integration/`, `components/`
-- Test files use `.test.js` naming convention
-- Setup file at `jest.setup.js` for global mocks and configuration
-
-**Running Tests:**
 ```bash
-npm test                  # Run all tests
-npm test -- --watch      # Run in watch mode
-npm test -- <pattern>    # Run specific test files matching pattern
+npm test -- --silent             # everything; agents always run it silent
+npm test -- --silent <pattern>   # matching files only
 ```
 
-**IMPORTANT: When running tests as an AI agent, always use the silent/quiet mode to reduce token usage:**
-```bash
-npm test -- --silent     # Only show test failures, not passing tests
-```
-This minimizes output and focuses on what needs attention.
-
-**CRITICAL: Test Quality Requirements**
-
-**All tests must be 100% passing before any code changes are committed or considered complete.**
-
-When working on this codebase, you MUST:
-
-1. **Run tests before making changes** - Verify the test suite is passing before you begin
-2. **Run tests during development** - Test frequently as you make changes to catch issues early
-3. **Run tests before committing** - All tests must pass before creating any commit
-4. **Fix broken tests immediately** - If your changes break existing tests, fix them before proceeding
-5. **Add tests for new functionality** - New features and bug fixes should include appropriate test coverage
-6. **Never commit failing tests** - Under no circumstances should code be committed with failing tests
-7. **Investigate test failures thoroughly** - Understand why a test failed; don't skip or disable tests without excellent reason
-
-**Test failures are blockers.** If tests are failing:
-- Stop and investigate the root cause
-- Fix the underlying issue (don't modify tests to pass without fixing the actual problem)
-- Only proceed when all tests pass
-- If a test is genuinely incorrect, fix the test AND document why in your commit message
-
-**Before pushing to remote:**
-```bash
-npm test  # Must show all tests passing (0 failed)
-```
-
-If tests fail, DO NOT push. Fix the failures first.
+- Tests live in `__tests__/`, which mirrors `app/`; `__tests__/config/` checks the repo itself (workflows, Maestro flows, translation keys). Global mocks are in `jest.setup.js`, coverage thresholds in `jest.config.js`.
+- **All tests must pass before any commit or push.** A failure is a blocker: find the cause and fix the code. If the test itself is wrong, fix it and say why in the commit message; never skip or disable it.
+- New behaviour and bug fixes come with tests. Money is compared as strings, with the precision cases included.
+- `number-flow-react-native` (the Graphs rate card's rolling headline) is mocked in `jest.setup.js` as plain text formatted the way the library formats it; `NumberFlow` is a `jest.fn`, so a test reads the props it was last given (`animated`, `continuous`).
+- `jest.setup.js` stubs `marketRate` to "no quote": see `docs/EXCHANGE_RATES.md`.
 
 ### Code Review Before a Pull Request
 
@@ -579,127 +344,7 @@ If tests fail, DO NOT push. Fix the failures first.
 - Tests must pass (`Run Tests` job). Remember the worktree caveat: run `npx jest --testPathIgnorePatterns=/node_modules/` locally (the default config's `/.claude/` ignore otherwise matches the whole worktree path and runs zero tests).
 - The PR title must follow Conventional Commits (a `Validate PR title` check enforces it).
 
-**Testing Patterns:**
+### Release Flow
 
-1. **Context Testing** (see `__tests__/contexts/ThemeContext.test.js`):
-   - Use `renderHook` from `@testing-library/react-native` to test custom hooks
-   - Wrap hooks with their Provider component using `wrapper` pattern
-   - Test initialization, state changes, persistence, and cleanup
-   - Group related tests with `describe` blocks (Initialization, Behavior, Edge Cases)
-   - Use `waitFor` for async state updates
-   - Use `act` wrapper for state-changing operations
-   - Mock dependencies (AsyncStorage, Appearance API, etc.)
-   - Clear mocks and AsyncStorage in `beforeEach`
+Merging a `feat:` or `fix:` PR makes release-please (`release-please.yml`) open or update a release PR that bumps the version in `package.json`, `app.config.js` and `CHANGELOG.md`. That PR merges itself once its checks pass, and its `penny-v*` tag builds the APKs for GitHub Releases and the App Bundle for Google Play. Never bump the version by hand.
 
-2. **Service/Utility Testing** (see `__tests__/services/currency.test.js`):
-   - Test pure functions with various inputs
-   - Include edge cases: zero, negative, empty, invalid inputs
-   - Test precision and floating-point accuracy (critical for currency)
-   - Add regression tests for known bugs or critical accuracy requirements
-   - Group tests by function with `describe` blocks
-   - Use descriptive test names explaining what is being tested
-
-3. **Integration Testing** (see `__tests__/integration/AccountManagement.test.js`):
-   - Test complete workflows (CRUD cycles, multi-step operations)
-   - Mock database layer and track state changes
-   - Test concurrent operations and race conditions
-   - Verify data integrity across multiple operations
-   - Test error handling and recovery
-   - Include regression tests for bugs and edge cases
-
-4. **Component Testing** (see `__tests__/components/`):
-   - Use `render` from `@testing-library/react-native`
-   - Test user interactions with `fireEvent` or `userEvent`
-   - Verify rendered output with queries: `getByText`, `getByTestId`, etc.
-   - Mock contexts using wrapper pattern
-   - Test accessibility props and behavior
-
-**Mocking Patterns:**
-
-- **AsyncStorage**: Mocked globally in `jest.setup.js`
-- **expo-sqlite**: Mocked with spy functions for DB operations
-- **react-native APIs**: Mock Appearance, DateTimePicker, etc. in `jest.setup.js`
-- **Third-party libraries**: Mock chart-kit, SVG, gesture-handler in setup file
-- **number-flow-react-native** (the Graphs rate card's rolling headline): mocked in `jest.setup.js` as plain text formatted the way the library formats it; `NumberFlow` is a `jest.fn`, so a test reads the props it was last given (`animated`, `continuous`)
-- **Database services**: Mock in integration tests to control DB behavior
-- **UUIDs**: Mock `react-native-uuid` for predictable test IDs
-
-**Best Practices:**
-
-- Clear all mocks in `beforeEach` to ensure test isolation
-- Use `waitFor` for async operations, not arbitrary timeouts
-- Wrap state updates in `act` to avoid warnings
-- Test both happy paths and error cases
-- Add regression tests when fixing bugs
-- Use descriptive test names: "should do X when Y"
-- Group related tests with `describe` blocks
-- Test state persistence (AsyncStorage/SQLite operations)
-- Mock external dependencies, test internal logic
-- Verify cleanup (listeners removed, resources freed)
-- Test data type consistency (strings vs numbers, especially for currency)
-- For financial calculations, verify precision and avoid floating-point errors
-
-**Common Test Structure:**
-```javascript
-describe('ComponentOrService', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    // Additional setup
-  });
-
-  describe('Feature Group', () => {
-    it('does something specific', async () => {
-      // Arrange: Set up test data and mocks
-
-      // Act: Perform the operation
-
-      // Assert: Verify the result
-    });
-  });
-
-  describe('Regression Tests', () => {
-    it('handles edge case that caused bug #123', () => {
-      // Test specific regression
-    });
-  });
-});
-```
-
-**What to Test:**
-
-- Context providers: initialization, state management, persistence
-- Services: business logic, calculations, data transformations
-- Database operations: CRUD, transactions, error handling
-- Integration flows: multi-step user workflows
-- Validation functions: all edge cases and error conditions
-- Error handling: graceful degradation, error messages
-- Concurrent operations: race conditions, state consistency
-- Cleanup: resource disposal, listener removal
-
-**What NOT to Test:**
-
-- Implementation details (internal state, private methods)
-- External library behavior (assume they work correctly)
-- Exact styling or visual appearance (use snapshot tests sparingly)
-- Complex integration with native modules (use E2E tests instead)
-
-## Current Implementation Status
-
-**Completed:**
-- ✅ Basic app scaffold with Expo
-- ✅ Custom tab navigation (Operations, Accounts, Categories, Graphs, Budgets)
-- ✅ Theme system (light/dark/system)
-- ✅ Internationalization (11 languages)
-- ✅ Account management (full CRUD, multi-currency transfers)
-- ✅ Operations management (full CRUD, search, filtering, quick-add, split operations)
-- ✅ Categories management (full CRUD)
-- ✅ Budgets (budget tracking with progress bars)
-- ✅ Graphs (expense/income pie charts, balance history, spending prediction, category spending)
-- ✅ Backup/restore (JSON, CSV, SQLite formats)
-- ✅ Google Sheets export (via native Google Sign-In)
-- ✅ Daily/weekly automatic backups
-- ✅ App update checking and download
-- ✅ Display settings (hide balances)
-- ✅ Developer tools (logs viewer, emergency reset)
-- ✅ SQLite persistence via Drizzle ORM
-- ✅ Comprehensive test suite (80+ test files)
