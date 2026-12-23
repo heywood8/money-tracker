@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.335.0](https://github.com/heywood8/money-tracker/compare/penny-v0.334.0...penny-v0.335.0) (2026-12-23)
+
+
+### Features
+
+* **navigation:** keep one add button across tabs ([#2027](https://github.com/heywood8/money-tracker/issues/2027)) ([faf12b4](https://github.com/heywood8/money-tracker/commit/faf12b46090a835e878e63a7eb6d1de2d1dca616))
+* **ui:** answer every tap the same way and name controls for screen readers ([#2028](https://github.com/heywood8/money-tracker/issues/2028)) ([d492d67](https://github.com/heywood8/money-tracker/commit/d492d6743d788fcc5d85e44c3e245978a168b1e3))
+
 ## [0.334.0](https://github.com/heywood8/money-tracker/compare/penny-v0.333.15...penny-v0.334.0) (2026-12-22)
 
 
