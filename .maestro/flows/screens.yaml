@@ -1,0 +1,291 @@
+appId: com.heywood8.monkeep
+---
+# Every screen, once, in the theme already set. THEME only names the files.
+#
+# A new screen also goes into `themedScreens` in emulator-screenshots.yml, which is
+# what puts it into the PR comment. The numbers are names, not an order.
+#
+# The flow leaves the data as it found it: forms are opened and cancelled, nothing is
+# saved, so the dark pass photographs the same content as the light one.
+
+# ============================================
+# OPERATIONS
+# ============================================
+- tapOn:
+    id: "tab-Operations"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 01_operations_${THEME}
+
+# Long-press action menu. The lifted clone must sit exactly on top of the row it
+# copies — this frame is the regression check for that (see OverlayHostContext).
+# Captured right after the plain list, so the two can be compared row for row.
+- longPressOn:
+    id: "operation-item-0"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 10_action_menu_${THEME}
+# Dismiss with the hardware back button: the overlay is not a native window, so this
+# also exercises the BackHandler the menu wires up in place of onRequestClose.
+- back
+- waitForAnimationToEnd:
+    timeout: 1000
+
+# The operation editor with its category and split subpanels, which cover the whole
+# card (see OperationModal's overlayPanel). Row 1, not row 0: the seed data's last
+# operation is a transfer, which has neither a category nor a split.
+- tapOn:
+    id: "operation-item-1"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 11_operation_modal_${THEME}
+- tapOn:
+    id: "category-input"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 12_category_picker_${THEME}
+# Back closes the PANEL, not the sheet under it — this is onBackIntercept.
+- back
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn:
+    id: "split-button"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 13_split_${THEME}
+- back
+- waitForAnimationToEnd:
+    timeout: 1000
+# This one leaves the operation editor.
+- back
+- waitForAnimationToEnd:
+    timeout: 1000
+
+# Quick add: a transfer, then a transfer into another currency.
+- tapOn: "Transfer"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 05_transfer_${THEME}
+# "All accounts" only renders past 8 accounts (OperationFormFields) and the seed has
+# 4, so the target comes straight off the shortcut row.
+- tapOn: "EUR Cash"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: "calc-btn-1"
+- tapOn:
+    id: "calc-btn-2"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 06_multicurrency_transfer_${THEME}
+# Empty the amount and go back to an expense, as the pass found it.
+- tapOn:
+    id: "calc-btn-backspace"
+- tapOn:
+    id: "calc-btn-backspace"
+- tapOn: "Expense"
+- waitForAnimationToEnd:
+    timeout: 2000
+
+# Search: the period sheet, then its results with the summary card over them.
+- tapOn:
+    id: "search-input-container"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: "facet-chip-period-open"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 09_filter_modal_${THEME}
+- tapOn:
+    id: "period-preset-this_month"
+- tapOn:
+    id: "facet-show"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 14_search_results_${THEME}
+# Leaving search keeps the filter; the pill's own button then drops it.
+- tapOn:
+    id: "exit-search-button"
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn:
+    id: "reset-search-button"
+- waitForAnimationToEnd:
+    timeout: 1000
+
+# ============================================
+# GRAPHS
+# ============================================
+- tapOn:
+    id: "tab-Graphs"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 02_graphs_${THEME}
+- tapOn:
+    id: "expense-summary-card"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 15_expense_breakdown_${THEME}
+- tapOn:
+    id: "income-summary-card"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 16_income_breakdown_${THEME}
+# A second tap folds the breakdown again.
+- tapOn:
+    id: "income-summary-card"
+- waitForAnimationToEnd:
+    timeout: 2000
+- scrollUntilVisible:
+    element:
+      id: "trend-primary-selector"
+    direction: DOWN
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 17_trends_${THEME}
+- scrollUntilVisible:
+    element:
+      id: "expense-summary-card"
+    direction: UP
+
+# ============================================
+# BUDGET
+# ============================================
+- tapOn:
+    id: "tab-Budget"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 08_budget_${THEME}
+- tapOn:
+    id: "budget-add-fab"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 18_budget_line_${THEME}
+- tapOn:
+    id: "plan-target-picker"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 19_budget_target_${THEME}
+- back
+- waitForAnimationToEnd:
+    timeout: 1000
+- back
+- waitForAnimationToEnd:
+    timeout: 1000
+
+# ============================================
+# SETTINGS
+# ============================================
+- tapOn:
+    id: "tab-Settings"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 07_settings_${THEME}
+
+# Accounts and Categories are subpanels of Settings, not tabs of their own. (The
+# Accounts TAB exists but is off by default — see DisplaySettingsContext.)
+- tapOn:
+    id: "settings-accounts-row"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 03_accounts_${THEME}
+- tapOn:
+    id: "account-row-checking"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 20_account_form_${THEME}
+- tapOn: "US Dollar.*"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 21_account_currency_${THEME}
+# Back closes the currency list only; Cancel then closes the form.
+- back
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn: "Cancel"
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn:
+    id: "settings-subpanel-back"
+- waitForAnimationToEnd:
+    timeout: 1000
+
+- tapOn:
+    id: "settings-categories-row"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 04_categories_${THEME}
+- tapOn:
+    id: "categories-add-fab"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 22_category_form_${THEME}
+- tapOn:
+    id: "category-icon-picker"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 23_icon_picker_${THEME}
+- tapOn:
+    id: "close-button"
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn: "Cancel"
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn:
+    id: "settings-subpanel-back"
+- waitForAnimationToEnd:
+    timeout: 1000
+
+- runFlow:
+    file: settings-panel.yaml
+    env:
+      ROW: "settings-language-row"
+      SHOT: "24_settings_language_${THEME}"
+- runFlow:
+    file: settings-panel.yaml
+    env:
+      ROW: "settings-appearance-row"
+      SHOT: "25_settings_appearance_${THEME}"
+- runFlow:
+    file: settings-panel.yaml
+    env:
+      ROW: "settings-privacy-row"
+      SHOT: "26_settings_privacy_${THEME}"
+- runFlow:
+    file: settings-panel.yaml
+    env:
+      ROW: "settings-graphs-row"
+      SHOT: "27_settings_graphs_${THEME}"
+- runFlow:
+    file: settings-panel.yaml
+    env:
+      ROW: "settings-notification-processing-row"
+      SHOT: "28_settings_notifications_${THEME}"
+# The rest of the list sits under the floating tab bar on a short screen: a row there
+# counts as visible, but a tap on it lands on the bar. Scroll to the end first.
+- scroll
+- waitForAnimationToEnd:
+    timeout: 1000
+- runFlow:
+    file: settings-panel.yaml
+    env:
+      ROW: "settings-export-row"
+      SHOT: "29_settings_export_${THEME}"
+- runFlow:
+    file: settings-panel.yaml
+    env:
+      ROW: "settings-import-row"
+      SHOT: "30_settings_import_${THEME}"
+- runFlow:
+    file: settings-panel.yaml
+    env:
+      ROW: "logs-row"
+      SHOT: "31_settings_logs_${THEME}"
+# Only opens the confirmation; nothing is reset.
+- runFlow:
+    file: settings-panel.yaml
+    env:
+      ROW: "settings-reset-row"
+      SHOT: "32_settings_reset_${THEME}"

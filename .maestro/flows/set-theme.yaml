@@ -1,0 +1,24 @@
+appId: com.heywood8.monkeep
+---
+# Settings -> Appearance -> theme. THEME is "light" or "dark".
+- tapOn:
+    id: "tab-Settings"
+- waitForAnimationToEnd:
+    timeout: 3000
+# The previous pass leaves the settings list scrolled to its end.
+- scrollUntilVisible:
+    element:
+      id: "settings-appearance-row"
+    direction: UP
+- tapOn:
+    id: "settings-appearance-row"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: "settings-theme-${THEME}"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: "settings-subpanel-back"
+- waitForAnimationToEnd:
+    timeout: 1000

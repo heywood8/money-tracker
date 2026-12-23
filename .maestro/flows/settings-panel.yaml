@@ -1,0 +1,12 @@
+appId: com.heywood8.monkeep
+---
+# Opens the settings row ROW, photographs its subpanel as SHOT and comes back.
+- tapOn:
+    id: "${ROW}"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: ${SHOT}
+- tapOn:
+    id: "settings-subpanel-back"
+- waitForAnimationToEnd:
+    timeout: 1000
