@@ -273,7 +273,7 @@ describe('AccountsScreen', () => {
 
       const { queryByLabelText } = await render(<AccountsScreen />);
 
-      expect(queryByLabelText('graphs_convert_currencies')).toBeNull();
+      expect(queryByLabelText('net_worth_all_currencies')).toBeNull();
     });
 
     it('shows the convert toggle (default on) and flips it off when pressed', async () => {
@@ -291,7 +291,7 @@ describe('AccountsScreen', () => {
 
       const { getByLabelText } = await render(<AccountsScreen />);
 
-      const toggle = getByLabelText('graphs_convert_currencies');
+      const toggle = getByLabelText('net_worth_all_currencies');
       expect(toggle.props.accessibilityState).toEqual(
         expect.objectContaining({ checked: true }),
       );
@@ -299,7 +299,7 @@ describe('AccountsScreen', () => {
       fireEvent.press(toggle);
 
       await waitFor(() => {
-        expect(getByLabelText('graphs_convert_currencies').props.accessibilityState)
+        expect(getByLabelText('net_worth_all_currencies').props.accessibilityState)
           .toEqual(expect.objectContaining({ checked: false }));
       });
     });
@@ -341,15 +341,29 @@ describe('AccountsScreen', () => {
         expect(getByText('net_worth_all_currencies')).toBeTruthy();
       });
 
+      it('takes the toggle away with the figures while balances are hidden', async () => {
+        const { useDisplaySettings } = require('../../app/contexts/DisplaySettingsContext');
+        useDisplaySettings.mockReturnValue({ hideBalances: true });
+        try {
+          const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+          const { getByText, queryByText } = await render(<AccountsScreen />);
+
+          expect(getByText('net_worth')).toBeTruthy();
+          expect(queryByText('net_worth_all_currencies')).toBeNull();
+        } finally {
+          useDisplaySettings.mockReturnValue({ hideBalances: false });
+        }
+      });
+
       it('shows the hint for the current state on long press, as a long toast', async () => {
         const AccountsScreen = require('../../app/screens/AccountsScreen').default;
         const { getByLabelText } = await render(<AccountsScreen />);
 
-        await fireEvent(getByLabelText('graphs_convert_currencies'), 'longPress');
+        await fireEvent(getByLabelText('net_worth_all_currencies'), 'longPress');
 
         expect(toastSpy).toHaveBeenCalledTimes(1);
         expect(toastSpy).toHaveBeenCalledWith('net_worth_convert_hint_on', 1);
-        expect(getByLabelText('graphs_convert_currencies').props.accessibilityState)
+        expect(getByLabelText('net_worth_all_currencies').props.accessibilityState)
           .toEqual(expect.objectContaining({ checked: true }));
       });
 
@@ -357,8 +371,8 @@ describe('AccountsScreen', () => {
         const AccountsScreen = require('../../app/screens/AccountsScreen').default;
         const { getByLabelText } = await render(<AccountsScreen />);
 
-        await fireEvent(getByLabelText('graphs_convert_currencies'), 'longPress');
-        await fireEvent(getByLabelText('graphs_convert_currencies'), 'longPress');
+        await fireEvent(getByLabelText('net_worth_all_currencies'), 'longPress');
+        await fireEvent(getByLabelText('net_worth_all_currencies'), 'longPress');
 
         expect(toastSpy).toHaveBeenCalledTimes(1);
       });
@@ -367,14 +381,14 @@ describe('AccountsScreen', () => {
         const AccountsScreen = require('../../app/screens/AccountsScreen').default;
         const { getByLabelText } = await render(<AccountsScreen />);
 
-        await fireEvent.press(getByLabelText('graphs_convert_currencies'));
+        await fireEvent.press(getByLabelText('net_worth_all_currencies'));
 
         expect(toastSpy).not.toHaveBeenCalled();
         await waitFor(() => {
-          expect(getByLabelText('graphs_convert_currencies').props.accessibilityState)
+          expect(getByLabelText('net_worth_all_currencies').props.accessibilityState)
             .toEqual(expect.objectContaining({ checked: false }));
         });
-        expect(getByLabelText('graphs_convert_currencies').props.accessibilityHint)
+        expect(getByLabelText('net_worth_all_currencies').props.accessibilityHint)
           .toBe('net_worth_convert_hint_off');
       });
 
@@ -382,7 +396,7 @@ describe('AccountsScreen', () => {
         const AccountsScreen = require('../../app/screens/AccountsScreen').default;
         const { getByLabelText } = await render(<AccountsScreen />);
 
-        expect(getByLabelText('graphs_convert_currencies').props.accessibilityHint)
+        expect(getByLabelText('net_worth_all_currencies').props.accessibilityHint)
           .toBe('net_worth_convert_hint_on');
       });
 
@@ -392,10 +406,10 @@ describe('AccountsScreen', () => {
         const { getByLabelText } = await render(<AccountsScreen />);
 
         // A throw from the handler would reject this and fail the test.
-        await fireEvent(getByLabelText('graphs_convert_currencies'), 'longPress');
+        await fireEvent(getByLabelText('net_worth_all_currencies'), 'longPress');
 
         expect(toastSpy).toHaveBeenCalledTimes(1);
-        expect(getByLabelText('graphs_convert_currencies')).toBeTruthy();
+        expect(getByLabelText('net_worth_all_currencies')).toBeTruthy();
       });
     });
   });
@@ -489,7 +503,7 @@ describe('AccountsScreen', () => {
       // Never resolves, so the render below is the one the toggle flip produced.
       OperationsDB.computeNetWorthSummary.mockReturnValue(new Promise(() => {}));
       await act(async () => {
-        fireEvent.press(getByLabelText('graphs_convert_currencies'));
+        fireEvent.press(getByLabelText('net_worth_all_currencies'));
       });
 
       // The converted total is gone the moment the toggle says it no longer

@@ -377,7 +377,7 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
                   hitSlop={8}
                   accessibilityRole="switch"
                   accessibilityState={{ checked: convertAll }}
-                  accessibilityLabel={t('graphs_convert_currencies')}
+                  accessibilityLabel={t('net_worth_all_currencies')}
                   accessibilityHint={convertHint}
                 >
                   <Icon name="cash-sync" size={16} color={convertAll ? colors.onPrimaryFill : colors.mutedText} />
