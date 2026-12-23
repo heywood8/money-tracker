@@ -1599,6 +1599,33 @@ describe('AccountsScreen', () => {
         expect(getByText('add_account')).toBeTruthy();
       });
     });
+
+    // The name field of a new account is focused, so the keyboard is up when the
+    // currency list opens. It stayed up and ate the first tap on a currency.
+    it('closes the keyboard and takes the first tap on a currency', async () => {
+      const { Keyboard } = require('react-native');
+      const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+      const { useLocalization } = require('../../app/contexts/LocalizationContext');
+      useLocalization.mockReturnValue({ t: jest.fn((key) => key), language: 'en' });
+      const dismissSpy = jest.spyOn(Keyboard, 'dismiss').mockImplementation(() => {});
+
+      try {
+        const { getByLabelText, getByText, getByTestId } = await render(<AccountsScreen />);
+        await fireEvent.press(getByLabelText('add_account'));
+        await waitFor(() => expect(getByTestId('account-name-input')).toBeTruthy());
+        dismissSpy.mockClear();
+
+        await fireEvent.press(getByText(/ · /));
+
+        expect(dismissSpy).toHaveBeenCalledTimes(1);
+        expect(getByTestId('account-currency-list').props.keyboardShouldPersistTaps).toBe('handled');
+
+        await fireEvent.press(getByText('Euro (€)'));
+        await waitFor(() => expect(getByText('Euro · €')).toBeTruthy());
+      } finally {
+        dismissSpy.mockRestore();
+      }
+    });
   });
 
   describe('Form Input Handlers', () => {
