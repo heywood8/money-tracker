@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { getSpendingByCategoryAndCurrency } from '../services/OperationsDB';
 import { formatDate } from '../services/BalanceHistoryDB';
 import { appEvents, EVENTS } from '../services/eventEmitter';
@@ -16,9 +16,13 @@ import { foldSliceTail, separateSliceColors } from '../utils/chartSlices';
 const useExpenseData = (selectedYear, selectedMonth, selectedCurrency, selectedCategory, categories, colors, t, convertAllCurrencies = false) => {
   const [rawSpending, setRawSpending] = useState(null);
   const [loading, setLoading] = useState(false);
+  // Only the latest load may publish: reloads can overlap, and an older read that
+  // finishes last would put stale figures back.
+  const loadSeqRef = useRef(0);
 
   const loadExpenseData = useCallback(async () => {
     if (!selectedCurrency) return;
+    const seq = ++loadSeqRef.current;
 
     try {
       setLoading(true);
@@ -40,11 +44,11 @@ const useExpenseData = (selectedYear, selectedMonth, selectedCurrency, selectedC
         convertAllCurrencies,
       );
 
-      setRawSpending(spending);
+      if (seq === loadSeqRef.current) setRawSpending(spending);
     } catch (error) {
       console.error('Failed to load expense data:', error);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [selectedYear, selectedMonth, selectedCurrency, convertAllCurrencies]);
 
@@ -170,7 +174,9 @@ const useExpenseData = (selectedYear, selectedMonth, selectedCurrency, selectedC
   );
 
   // Only while the Graphs tab is on screen; deferred to the next visit otherwise.
-  useTabFocusedEvent('Graphs', EVENTS.OPERATION_CHANGED, loadExpenseData);
+  // RELOAD_ALL is how operations written past the form arrive: the demo data of a
+  // first launch, an import, a bank notification booked on its own.
+  useTabFocusedEvent('Graphs', [EVENTS.OPERATION_CHANGED, EVENTS.RELOAD_ALL], loadExpenseData);
 
   return {
     chartData,

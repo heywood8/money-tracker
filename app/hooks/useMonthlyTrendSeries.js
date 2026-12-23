@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { getEarliestTrendMonth, getMonthlyTotalsHistoryByCategories } from '../services/OperationsDB';
 import * as Currency from '../services/currency';
 import { getAllDescendants } from '../services/CategoriesDB';
@@ -79,8 +79,12 @@ const useMonthlyTrendSeries = (
   const [monthlyData, setMonthlyData] = useState([]);
   const [loading, setLoading] = useState(false);
 
+  // Only the latest load may publish (see useExpenseData).
+  const loadSeqRef = useRef(0);
+
   // Load monthly data for the series
   const loadData = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     if (!selectedCurrency || !selectedCategoryId) {
       setMonthlyData([]);
       setLoading(false);
@@ -128,12 +132,12 @@ const useMonthlyTrendSeries = (
         total: parseFloat(totalsMap.get(monthInfo.yearMonth) || '0') || 0,
       }));
 
-      setMonthlyData(windowData);
+      if (seq === loadSeqRef.current) setMonthlyData(windowData);
     } catch (error) {
       console.error('Failed to load monthly trend series:', error);
-      setMonthlyData([]);
+      if (seq === loadSeqRef.current) setMonthlyData([]);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [selectedCurrency, selectedCategoryId, convertAllCurrencies, operationType]);
 
@@ -149,7 +153,8 @@ const useMonthlyTrendSeries = (
   // Reload on an operation change, but only while the Graphs tab is on screen.
   // TrendsCard mounts two of these, each doing a descendant walk and a totals
   // pass over the whole history.
-  useTabFocusedEvent('Graphs', EVENTS.OPERATION_CHANGED, loadData);
+  // RELOAD_ALL covers operations written past the form (see useExpenseData).
+  useTabFocusedEvent('Graphs', [EVENTS.OPERATION_CHANGED, EVENTS.RELOAD_ALL], loadData);
 
   // Load data when dependencies change
   useEffect(() => {

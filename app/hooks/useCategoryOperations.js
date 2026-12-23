@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { getOperationsByCategoryAndCurrency } from '../services/OperationsDB';
 import { formatDate } from '../services/BalanceHistoryDB';
 import { appEvents, EVENTS } from '../services/eventEmitter';
@@ -22,9 +22,14 @@ const useCategoryOperations = (selectedYear, selectedMonth, selectedCurrency, ca
   const [operations, setOperations] = useState([]);
   const [loadingOperations, setLoadingOperations] = useState(false);
 
+  // Only the latest load may publish (see useExpenseData).
+  const loadSeqRef = useRef(0);
+
   const loadOperations = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     if (!selectedCurrency || !categoryId) {
       setOperations([]);
+      setLoadingOperations(false);
       return;
     }
 
@@ -49,12 +54,12 @@ const useCategoryOperations = (selectedYear, selectedMonth, selectedCurrency, ca
         convertAllCurrencies,
       );
 
-      setOperations(ops);
+      if (seq === loadSeqRef.current) setOperations(ops);
     } catch (error) {
       console.error('Failed to load category operations:', error);
-      setOperations([]);
+      if (seq === loadSeqRef.current) setOperations([]);
     } finally {
-      setLoadingOperations(false);
+      if (seq === loadSeqRef.current) setLoadingOperations(false);
     }
   }, [selectedYear, selectedMonth, selectedCurrency, categoryId, type, convertAllCurrencies]);
 
@@ -64,7 +69,8 @@ const useCategoryOperations = (selectedYear, selectedMonth, selectedCurrency, ca
 
   // Only while the Graphs tab is on screen. GraphsScreen mounts two of these
   // (the expense and income drill-downs), so a save paid for both.
-  useTabFocusedEvent('Graphs', EVENTS.OPERATION_CHANGED, loadOperations);
+  // RELOAD_ALL covers operations written past the form (see useExpenseData).
+  useTabFocusedEvent('Graphs', [EVENTS.OPERATION_CHANGED, EVENTS.RELOAD_ALL], loadOperations);
 
   return {
     operations,

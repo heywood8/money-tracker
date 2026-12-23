@@ -792,7 +792,8 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
   // Reload on an operation change, but only while the Graphs tab is on screen.
   // In net-worth mode this fans out to one query per account plus a possible
   // live-rate fetch; every quick-add on the Operations tab used to pay for it.
-  useTabFocusedEvent('Graphs', EVENTS.OPERATION_CHANGED, loadBalanceHistory);
+  // RELOAD_ALL covers operations written past the form (see useExpenseData).
+  useTabFocusedEvent('Graphs', [EVENTS.OPERATION_CHANGED, EVENTS.RELOAD_ALL], loadBalanceHistory);
 
   return {
     balanceHistoryData,
