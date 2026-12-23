@@ -139,7 +139,7 @@ Verified against `com.heywood8.monkeep` on device `<serial>`.
 
 _Scenarios matched from diff: <baseline-ids>_
 _PR-specific scenarios: <pr-specific-ids or "none">_
-_Seeder note: for reproducible results, use a `__DEV__` build with the seed-data button to pre-populate the DB before running these scenarios._
+_Data note: a fresh install comes with demo accounts, categories and operations, which is enough for every baseline scenario._
 ```
 
 Use ✅ for PASS, ❌ for BUG, ⚠️ for INCONCLUSIVE.
