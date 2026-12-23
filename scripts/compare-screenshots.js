@@ -25,19 +25,45 @@ const CHANNEL_TOLERANCE = 16;
 // on the 1440 px wide emulator.
 const MIN_CHANGED_PIXELS = 30;
 
+// Centred text lands a pixel to the side on some runs, so a pixel also matches its
+// neighbours this far away.
+const SHIFT_TOLERANCE = 1;
+
 /**
  * What to leave out, by the screen's name without its theme. `true` skips the whole
  * screen; a list holds boxes as shares of the width and height: [left, top, right, bottom].
  */
 const IGNORED = {
   // The app's version beside "Check for updates", on CI's 1440x3120 emulator and on a
-  // 1080x2400 one alike. Measure it again when a row is added to Settings.
-  '07_settings': [[0.7, 0.785, 0.92, 0.83]],
+  // 1080x2400 one alike. The list is scrolled further in the dark frame (the first box)
+  // than in the light one. Measure both again when a row is added to Settings.
+  '07_settings': [[0.7, 0.785, 0.92, 0.83], [0.7, 0.835, 0.92, 0.87]],
   // Timestamps and whatever the run happened to log.
   '31_settings_logs': true,
 };
 
+// The scrollbar, on every screen: whether it has faded out yet is a matter of timing.
+const SCROLLBAR = [0.99, 0, 1, 1];
+
 const screenOf = (name) => name.replace(/_(light|dark)$/, '');
+
+const isSameColour = (a, i, b, j) => (
+  Math.abs(a.data[i] - b.data[j]) <= CHANNEL_TOLERANCE
+  && Math.abs(a.data[i + 1] - b.data[j + 1]) <= CHANNEL_TOLERANCE
+  && Math.abs(a.data[i + 2] - b.data[j + 2]) <= CHANNEL_TOLERANCE
+);
+
+/** Whether the pixel of `a` at x, y is found in `b` there or within SHIFT_TOLERANCE. */
+const isFoundNearby = (a, b, x, y) => {
+  const { width, height } = a;
+  const i = (y * width + x) * 4;
+  for (let ny = Math.max(0, y - SHIFT_TOLERANCE); ny <= Math.min(height - 1, y + SHIFT_TOLERANCE); ny += 1) {
+    for (let nx = Math.max(0, x - SHIFT_TOLERANCE); nx <= Math.min(width - 1, x + SHIFT_TOLERANCE); nx += 1) {
+      if (isSameColour(a, i, b, (ny * width + nx) * 4)) return true;
+    }
+  }
+  return false;
+};
 
 const comparePngs = (before, after, boxes = []) => {
   const { width, height } = after;
@@ -57,11 +83,11 @@ const comparePngs = (before, after, boxes = []) => {
   for (let y = 0; y < height; y += 1) {
     for (let x = 0; x < width; x += 1) {
       const i = (y * width + x) * 4;
-      const changed = (
-        Math.abs(before.data[i] - after.data[i]) > CHANNEL_TOLERANCE
-        || Math.abs(before.data[i + 1] - after.data[i + 1]) > CHANNEL_TOLERANCE
-        || Math.abs(before.data[i + 2] - after.data[i + 2]) > CHANNEL_TOLERANCE
-      ) && !isIgnored(x, y);
+      // Looked for both ways: a thin line that is gone leaves only background, which
+      // is found beside where the line was.
+      const changed = !isSameColour(before, i, after, i)
+        && !isIgnored(x, y)
+        && !(isFoundNearby(after, before, x, y) && isFoundNearby(before, after, x, y));
 
       if (changed) {
         changedPixels += 1;
@@ -107,7 +133,8 @@ const compareFolders = (beforeDir, afterDir, outDir) => {
       result.skipped.push(name);
       return;
     }
-    const { changedPixels, diff } = comparePngs(read(beforeDir, name), read(afterDir, name), ignored);
+    const boxes = [SCROLLBAR, ...(ignored ?? [])];
+    const { changedPixels, diff } = comparePngs(read(beforeDir, name), read(afterDir, name), boxes);
     if (changedPixels < MIN_CHANGED_PIXELS) {
       result.unchanged.push(name);
       return;
