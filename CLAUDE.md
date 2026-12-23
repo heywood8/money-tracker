@@ -160,6 +160,8 @@ Bottom tab bar height is set to 80px with 24px bottom padding.
 
 A full-screen form inside a tab (the account and category add/edit panels, in the Accounts tab or a Settings sub-panel) hides the bar while it is open through `useHideTabBar` (`app/contexts/TabBarContext.js`, a per-tab request SimpleTabs reads for the tab on screen): the bar, its fade and the "Install update" button go, swiping between tabs is off, and back closes the form. The form's footer then clears only the safe-area inset.
 
+The add button is one for all tabs (`SHARED_FAB_TABS` in `app/contexts/TabFabContext.js`: Operations, Budget, Accounts). A screen still renders `<AddFAB />`, but on those tabs it draws nothing and only registers what the button does there; `app/components/TabFabHost.js` draws it once, beside the page strip in SimpleTabs. Between two tabs that have it the button stays put, towards a tab without one it fades with the strip's position. A new tab with an add button must be added to `SHARED_FAB_TABS` and to the host's `sources`; anywhere else (Settings sub-panels) `<AddFAB />` draws its own button in place. To move the button out of the way of something on the screen, pass a shared value as `lift`: an animated wrapper around `<AddFAB />` moves nothing.
+
 ### Key Components
 
 - **SimpleTabs** (`app/navigation/SimpleTabs.js`): Main navigation container with custom tab bar
