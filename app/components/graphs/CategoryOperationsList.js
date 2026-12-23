@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
+import Tappable from '../Tappable';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
@@ -318,7 +319,7 @@ const CategoryOperationsList = ({
       {/* One operation has nothing to be sorted against. */}
       {operations.length > 1 ? (
         <View style={styles.controls}>
-          <TouchableOpacity
+          <Tappable
             testID="category-operations-sort"
             style={[styles.sortChip, { borderColor: colors.border, backgroundColor: colors.altRow }]}
             onPress={toggleSort}
@@ -330,7 +331,7 @@ const CategoryOperationsList = ({
             <Text style={[styles.sortChipText, { color: colors.mutedText }]}>
               {sortBy === SORT_DATE ? t('sort_by_date') : t('sort_by_amount')}
             </Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       ) : null}
 
@@ -354,7 +355,7 @@ const CategoryOperationsList = ({
       ))}
 
       {hiddenCount > 0 ? (
-        <TouchableOpacity
+        <Tappable
           testID="category-operations-show-all"
           style={[styles.showAll, { borderTopColor: colors.border }]}
           onPress={revealAll}
@@ -363,7 +364,7 @@ const CategoryOperationsList = ({
           <Text style={[styles.showAllText, { color: colors.primaryStrong }]}>
             {t('show_all_operations').replace('{count}', String(operations.length))}
           </Text>
-        </TouchableOpacity>
+        </Tappable>
       ) : null}
     </View>
   );

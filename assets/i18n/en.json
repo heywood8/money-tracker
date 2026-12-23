@@ -491,6 +491,8 @@
   "split_amount": "Split Amount",
   "split_amount_error": "Amount must be less than the original",
   "split_success": "Transaction split successfully",
+  "balance_show_chart": "Show chart",
+  "balance_show_calendar": "Show calendar",
   "plain_avg": "Plain avg",
   "max": "Max",
   "current": "Current",

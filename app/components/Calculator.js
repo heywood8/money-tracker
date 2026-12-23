@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo, memo, useRef } from '
 import { View, Text, Pressable, StyleSheet, ActivityIndicator } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
+import Tappable from './Tappable';
 import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, SPACING } from '../styles/designTokens';
 import { AMOUNT_TEXT } from '../styles/componentStyles';
 import { hasOperation as checkHasOperation, evaluateExpression as evalExpr } from '../utils/calculatorUtils';
@@ -307,7 +308,7 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
       {/* Display */}
       <View style={[styles.display, flashError && { borderColor: colors.destructive }]} testID="calc-display">
         {onCurrencyPress ? (
-          <Pressable
+          <Tappable
             onPress={onCurrencyPress}
             style={styles.currencyChip}
             accessibilityRole="button"
@@ -315,7 +316,7 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
           >
             <Text style={[styles.currencyChipText, { color: colors.text }]}>{currencyLabel}</Text>
             <Icon name="chevron-down" size={12} color={colors.mutedText} />
-          </Pressable>
+          </Tappable>
         ) : (
           <View style={styles.displayLeftSpacer} />
         )}
@@ -336,14 +337,14 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
         )}
         <View style={styles.displayButtonsContainer}>
           {hasOperation && (
-            <Pressable
+            <Tappable
               style={styles.equalsButton}
               onPress={handleEqualsPress}
               accessibilityRole="button"
               accessibilityLabel={t('equals')}
             >
               <Text style={equalsButtonTextStyle}>=</Text>
-            </Pressable>
+            </Tappable>
           )}
           {/* With no ✓ the keypad's last cell holds ⌫ instead; this container
               keeps its width either way so the amount stays centred. */}
@@ -624,6 +625,7 @@ const styles = StyleSheet.create({
   },
   equalsButton: {
     alignItems: 'center',
+    borderRadius: BORDER_RADIUS.sm,
     justifyContent: 'center',
     paddingHorizontal: SPACING.xs,
   },

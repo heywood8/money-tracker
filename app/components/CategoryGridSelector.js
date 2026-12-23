@@ -1,7 +1,8 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import Tappable from './Tappable';
 import { SPACING, BORDER_RADIUS, FONT_SIZE } from '../styles/designTokens';
 import { selectionTint } from '../utils/colorUtils';
 import * as haptics from '../services/haptics';
@@ -229,12 +230,11 @@ export default function CategoryGridSelector({
   const affixIconSize = suggestMode ? 16 : 18; // "All categories" / Back
   const itemIconSize = suggestMode ? 18 : 20;
 
-  const chipStyle = (extra) => ({ pressed }) => [
+  const chipStyle = (extra) => [
     styles.chip,
     suggestMode && styles.chipCompact,
     { backgroundColor: chipBackground, borderColor: colors.border },
     extra,
-    pressed && { backgroundColor: colors.selected },
   ];
 
   // Only the chips that pick something flash; "All categories" and Back are
@@ -248,7 +248,7 @@ export default function CategoryGridSelector({
 
     if (slot.kind === 'all') {
       return (
-        <Pressable
+        <Tappable
           key={key}
           testID={`${testIDPrefix}-all`}
           onPress={openBrowse}
@@ -260,13 +260,13 @@ export default function CategoryGridSelector({
           <Text style={[styles.chipText, suggestMode && styles.chipTextCompact, { color: colors.text }]} numberOfLines={2}>
             {t('all_categories') || 'All categories'}
           </Text>
-        </Pressable>
+        </Tappable>
       );
     }
 
     if (slot.kind === 'back') {
       return (
-        <Pressable
+        <Tappable
           key={key}
           testID={`${testIDPrefix}-back`}
           onPress={goBack}
@@ -278,7 +278,7 @@ export default function CategoryGridSelector({
           <Text style={[styles.chipText, suggestMode && styles.chipTextCompact, { color: colors.text }]} numberOfLines={1}>
             {t('back') || 'Back'}
           </Text>
-        </Pressable>
+        </Tappable>
       );
     }
 
@@ -289,7 +289,7 @@ export default function CategoryGridSelector({
       const isSelected = selectedIds.has(folderId);
       const tone = isSelected ? colors.primaryStrong : colors.text;
       return (
-        <Pressable
+        <Tappable
           key={key}
           testID={`${testIDPrefix}-whole-${folderId}`}
           onPress={() => select(folderId)}
@@ -307,7 +307,7 @@ export default function CategoryGridSelector({
               <Icon name="check-circle" size={12} color={colors.primary} />
             </View>
           )}
-        </Pressable>
+        </Tappable>
       );
     }
 
@@ -319,7 +319,7 @@ export default function CategoryGridSelector({
     const childCount = isFolder ? (childCounts.get(item.id) || 0) : 0;
 
     return (
-      <Pressable
+      <Tappable
         key={key}
         testID={`${testIDPrefix}-${item.id}`}
         onPress={() => (isFolder ? enterFolder(item) : select(item.id))}
@@ -345,7 +345,7 @@ export default function CategoryGridSelector({
             {isSelected && <Icon name="check-circle" size={12} color={colors.primary} />}
           </View>
         )}
-      </Pressable>
+      </Tappable>
     );
   };
 

@@ -1,7 +1,7 @@
 import React, {
   useState, useEffect, useMemo, useCallback, useRef, forwardRef, useImperativeHandle,
 } from 'react';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
@@ -21,6 +21,8 @@ import RowActionMenu, { NO_ACTIONS } from '../RowActionMenu';
 import { currentMonthKey, addMonths, formatMonthLabel } from '../../utils/monthUtils';
 import { BUTTON, BUTTON_TEXT, CARD_SURFACE, SECTION_HEADING } from '../../styles/componentStyles';
 import EmptyState from '../EmptyState';
+import IconButton from '../IconButton';
+import Tappable from '../Tappable';
 
 const CLOSED_MODAL = { visible: false, line: null, kind: 'expense' };
 const CLOSED_GROUP_MODAL = { visible: false, group: null };
@@ -1088,29 +1090,27 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
             the month; when the host controls it a single shared header sits above. */}
         {!controlledMonth && (
           <View style={styles.monthHeader}>
-            <Pressable
-              onPress={handlePrev}
-              hitSlop={8}
-              style={styles.navButton}
-              accessibilityRole="button"
-              accessibilityLabel={t('previous_month')}
+            <IconButton
               testID="plan-prev-month"
-            >
-              <Icon name="chevron-left" size={26} color={colors.text} />
-            </Pressable>
+              name="chevron-left"
+              size={26}
+              box={34}
+              label={t('previous_month')}
+              color={colors.text}
+              onPress={handlePrev}
+            />
             <Text style={[styles.monthTitle, { color: colors.text }]} testID="plan-month-label">
               {formatMonthLabel(month, language)}
             </Text>
-            <Pressable
-              onPress={handleNext}
-              hitSlop={8}
-              style={styles.navButton}
-              accessibilityRole="button"
-              accessibilityLabel={t('next_month')}
+            <IconButton
               testID="plan-next-month"
-            >
-              <Icon name="chevron-right" size={26} color={colors.text} />
-            </Pressable>
+              name="chevron-right"
+              size={26}
+              box={34}
+              label={t('next_month')}
+              color={colors.text}
+              onPress={handleNext}
+            />
           </View>
         )}
 
@@ -1120,7 +1120,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
           <View style={styles.sectionHeader} testID="plan-income-header">
             <View style={styles.sectionTitleGroup}>
               <Icon name="cash-plus" size={20} color={colors.text} />
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('income')}</Text>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text }]}>{t('income')}</Text>
             </View>
             {/* Compact magnitudes, not exact figures: this is a context number
                 ("am I roughly on track for the month"), and two 6-digit amounts
@@ -1142,7 +1142,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
           <View style={[styles.sectionHeader, styles.sectionHeaderSpaced]} testID="plan-allocations-header">
             <View style={styles.sectionTitleGroup}>
               <Icon name="chart-donut" size={20} color={colors.text} />
-              <Text style={[styles.sectionTitle, { color: colors.text }]}>{t('allocations')}</Text>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: colors.text }]}>{t('allocations')}</Text>
             </View>
           </View>
         )}
@@ -1207,7 +1207,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
                 const isMain = index === 0;
                 const color = isMain ? colors.onPrimaryFill : colors.text;
                 return (
-                  <Pressable
+                  <Tappable
                     key={key}
                     style={[
                       styles.emptyAction,
@@ -1223,7 +1223,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
                   >
                     <Icon name={icon} size={18} color={color} />
                     <Text style={[styles.emptyActionText, { color }]}>{label}</Text>
-                  </Pressable>
+                  </Tappable>
                 );
               })}
             </View>
@@ -1388,9 +1388,6 @@ const styles = StyleSheet.create({
   monthTitle: {
     fontSize: FONT_SIZE.base,
     fontWeight: '700',
-  },
-  navButton: {
-    padding: 4,
   },
   remainderRow: {
     flexDirection: 'row',

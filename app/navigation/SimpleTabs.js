@@ -198,7 +198,7 @@ const TabButton = memo(({ tab, isActive = false, colors, onPress = () => {}, onL
       // deliberate "report this" (see handleTabButtonLongPress).
       delayLongPress={1500}
       testID={`tab-${tab.key}`}
-      accessibilityRole="button"
+      accessibilityRole="tab"
       accessibilityState={{ selected: isActive }}
       accessibilityLabel={tab.label}
     >
@@ -1122,7 +1122,7 @@ export default function SimpleTabs() {
                   pillAnimatedStyle,
                 ]}
               />
-              <View style={styles.tabsRow} onLayout={handleTabBarLayout}>
+              <View style={styles.tabsRow} onLayout={handleTabBarLayout} accessibilityRole="tablist">
                 {TABS.map(tab => (
                   <TabButton
                     key={tab.key}

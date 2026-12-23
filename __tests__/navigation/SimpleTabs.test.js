@@ -757,7 +757,7 @@ describe('SimpleTabs Component Rendering', () => {
 
   it('renders a Settings tab button', async () => {
     const { getAllByRole } = await render(<SimpleTabs />);
-    const tabs = getAllByRole('button');
+    const tabs = getAllByRole('tab');
     // 4 tabs total: Operations, Graphs, Budget, Settings
     expect(tabs.length).toBeGreaterThanOrEqual(4);
   });
@@ -1003,7 +1003,7 @@ describe('SimpleTabs Component Rendering', () => {
   it('switches tabs through onPress, the handler TalkBack activates', async () => {
     const { getByTestId } = await render(<SimpleTabs />);
     const graphsTab = getByTestId('tab-Graphs');
-    expect(graphsTab.props.accessibilityRole).toBe('button');
+    expect(graphsTab.props.accessibilityRole).toBe('tab');
 
     // fireEvent.press is the same path an accessibility click takes.
     await act(async () => { fireEvent.press(graphsTab); });

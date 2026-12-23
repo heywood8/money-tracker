@@ -488,6 +488,8 @@
   "split_amount": "Montant à diviser",
   "split_amount_error": "Le montant doit être inférieur à l'original",
   "split_success": "Transaction divisée avec succès",
+  "balance_show_chart": "Afficher le graphique",
+  "balance_show_calendar": "Afficher le calendrier",
   "plain_avg": "Moy. linéaire",
   "max": "Max",
   "current": "Actuel",

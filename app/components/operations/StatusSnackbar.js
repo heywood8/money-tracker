@@ -1,7 +1,8 @@
 import React, { memo } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, StyleSheet } from 'react-native';
+import { View, Text, ActivityIndicator, StyleSheet } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import Tappable from '../Tappable';
 import { SPACING, FONT_SIZE, ICON_SIZE } from '../../styles/designTokens';
 import { CARD_SURFACE } from '../../styles/componentStyles';
 
@@ -37,7 +38,7 @@ const StatusSnackbar = ({ message, cancelLabel, colors, onCancel = undefined }) 
         {message}
       </Text>
       {!!onCancel && (
-        <TouchableOpacity
+        <Tappable
           testID="status-snackbar-cancel"
           onPress={onCancel}
           style={styles.actionButton}
@@ -47,7 +48,7 @@ const StatusSnackbar = ({ message, cancelLabel, colors, onCancel = undefined }) 
         >
           <Icon name="close" size={ICON_SIZE.sm} color={colors.primaryStrong} />
           <Text style={[styles.actionText, { color: colors.primaryStrong }]}>{cancelLabel}</Text>
-        </TouchableOpacity>
+        </Tappable>
       )}
     </View>
   </View>

@@ -2,7 +2,6 @@ import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import {
   View,
   Text,
-  Pressable,
   StyleSheet,
   FlatList,
   ScrollView,
@@ -21,6 +20,8 @@ import { motionDuration } from '../../utils/reducedMotion';
 import { useDialog } from '../../contexts/DialogContext';
 import AmountInput from '../AmountInput';
 import FormInput from '../FormInput';
+import IconButton from '../IconButton';
+import Tappable from '../Tappable';
 import RowSwitch from '../RowSwitch';
 import SegmentedControl from '../SegmentedControl';
 import ModalShell from '../ModalShell';
@@ -89,8 +90,8 @@ function SheetRow({
   trailing = null,
 }) {
   return (
-    <Pressable
-      style={({ pressed }) => [styles.row, pressed && { backgroundColor: colors.selected }]}
+    <Tappable
+      style={styles.row}
       onPress={onPress}
       accessibilityRole={accessibilityRole}
       accessibilityState={accessibilityState}
@@ -113,7 +114,7 @@ function SheetRow({
         </Text>
       </View>
       {trailing || <Icon name="chevron-right" size={ICON_SIZE.md} color={colors.mutedText} />}
-    </Pressable>
+    </Tappable>
   );
 }
 
@@ -143,13 +144,9 @@ function OptionRow({
   accessibilityState = null,
 }) {
   return (
-    <Pressable
+    <Tappable
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.optionRow,
-        selected && { backgroundColor: colors.primary + TINT },
-        pressed && { backgroundColor: colors.selected },
-      ]}
+      style={[styles.optionRow, selected && { backgroundColor: colors.primary + TINT }]}
       accessibilityRole={accessibilityRole}
       accessibilityState={accessibilityState || { selected }}
       accessibilityLabel={label}
@@ -160,7 +157,7 @@ function OptionRow({
         {label}
       </Text>
       {selected && <Icon name="check-circle" size={ICON_SIZE.sm} color={colors.primary} />}
-    </Pressable>
+    </Tappable>
   );
 }
 
@@ -179,17 +176,17 @@ OptionRow.propTypes = {
 function PanelHeader({ colors, title, onBack, backLabel, backTestID, children = null }) {
   return (
     <View style={styles.panelHeader}>
-      <Pressable
+      <IconButton
+        testID={backTestID}
+        name="arrow-left"
+        size={ICON_SIZE.base}
+        box={32}
+        label={backLabel}
+        color={colors.text}
         onPress={onBack}
         style={styles.panelBack}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={backLabel}
-        testID={backTestID}
-      >
-        <Icon name="arrow-left" size={ICON_SIZE.base} color={colors.text} />
-      </Pressable>
-      <Text style={[styles.panelTitle, { color: colors.text }]} numberOfLines={1}>
+      />
+      <Text accessibilityRole="header" style={[styles.panelTitle, { color: colors.text }]} numberOfLines={1}>
         {title}
       </Text>
       {children}
@@ -794,7 +791,7 @@ export default function BudgetPlanLineModal({
                 has to be something that says "I'm finished picking". The account
                 tab needs none — one tap there is the whole selection. */}
             {showingCategories && (
-              <Pressable
+              <Tappable
                 onPress={closeSubPanel}
                 style={styles.panelDone}
                 hitSlop={8}
@@ -803,7 +800,7 @@ export default function BudgetPlanLineModal({
                 testID="plan-target-done"
               >
                 <Text style={[styles.panelDoneText, { color: colors.primaryStrong }]}>{t('done')}</Text>
-              </Pressable>
+              </Tappable>
             )}
           </PanelHeader>
 
@@ -891,7 +888,7 @@ export default function BudgetPlanLineModal({
           >
             {/* Chips toggle in place rather than closing the panel, so — as on
                 the category tab — something has to say "I'm finished picking". */}
-            <Pressable
+            <Tappable
               onPress={closeSubPanel}
               style={styles.panelDone}
               hitSlop={8}
@@ -900,7 +897,7 @@ export default function BudgetPlanLineModal({
               testID="plan-sources-done"
             >
               <Text style={[styles.panelDoneText, { color: colors.primaryStrong }]}>{t('done')}</Text>
-            </Pressable>
+            </Tappable>
           </PanelHeader>
 
           {accounts.length >= SEARCH_THRESHOLD && (
@@ -965,7 +962,7 @@ export default function BudgetPlanLineModal({
                   testID="plan-group-new-name"
                 />
               </View>
-              <Pressable
+              <Tappable
                 onPress={handleCreateGroup}
                 disabled={!newGroupName.trim()}
                 style={[
@@ -979,7 +976,7 @@ export default function BudgetPlanLineModal({
                 testID="plan-group-create"
               >
                 <Icon name="plus" size={ICON_SIZE.md} color={colors.onPrimaryFill} />
-              </Pressable>
+              </Tappable>
             </View>
           )}
 
@@ -1224,6 +1221,7 @@ export default function BudgetPlanLineModal({
           value={label}
           onChangeText={setLabel}
           placeholder={targetSummary?.name || t('allocation_label')}
+          accessibilityLabel={t('allocation_label')}
           testID="plan-line-label"
         />
 
@@ -1235,6 +1233,7 @@ export default function BudgetPlanLineModal({
           onChangeText={setComment}
           placeholder={t('allocation_comment')}
           autoGrow
+          accessibilityLabel={t('allocation_comment')}
           testID="plan-line-comment"
         />
 
@@ -1384,11 +1383,12 @@ const styles = StyleSheet.create({
   },
   panelBack: {
     marginRight: SPACING.xs,
-    padding: SPACING.xs,
   },
   panelDone: {
+    borderRadius: BORDER_RADIUS.pill,
     marginLeft: 'auto',
-    paddingHorizontal: SPACING.xs,
+    paddingHorizontal: SPACING.sm,
+    paddingVertical: SPACING.xs,
   },
   panelDoneText: {
     fontSize: FONT_SIZE.base,

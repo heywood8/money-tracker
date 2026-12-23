@@ -1,9 +1,10 @@
 import React, { useState, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, StyleSheet, TouchableOpacity, Pressable, Modal, FlatList, Platform } from 'react-native';
+import { View, Text, StyleSheet, Pressable, Modal, FlatList, Platform } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../styles/designTokens';
 import ModalBlurOverlay from './ModalBlurOverlay';
+import Tappable from './Tappable';
 
 // Module-level so the default `colors` prop keeps a stable identity across
 // renders (an inline object literal would break the safeColors useMemo).
@@ -75,10 +76,9 @@ const SimplePicker = ({ value, onValueChange, items = [], style, textStyle, colo
   return (
     <>
       {(leftIcon || leftText) ? (
-        <TouchableOpacity
+        <Tappable
           style={[styles.chipButton, style]}
           onPress={() => setModalVisible(true)}
-          activeOpacity={0.7}
           hitSlop={hitSlop}
         >
           {leftText ? (
@@ -90,17 +90,16 @@ const SimplePicker = ({ value, onValueChange, items = [], style, textStyle, colo
             {selectedLabel}
           </Text>
           <Icon name="chevron-down" size={iconSize} color={safeColors.mutedText ?? '#666666'} />
-        </TouchableOpacity>
+        </Tappable>
       ) : (
-        <TouchableOpacity
+        <Tappable
           style={[styles.androidButton, style]}
           onPress={() => setModalVisible(true)}
-          activeOpacity={0.7}
         >
           <Text style={[styles.androidButtonText, { color: safeColors.text }, textStyle]} numberOfLines={1}>
             {selectedLabel}
           </Text>
-        </TouchableOpacity>
+        </Tappable>
       )}
 
 
@@ -120,12 +119,8 @@ const SimplePicker = ({ value, onValueChange, items = [], style, textStyle, colo
               data={safeItems}
               keyExtractor={(item) => String(item.value)}
               renderItem={({ item }) => (
-                <Pressable
-                  style={({ pressed }) => [
-                    styles.modalItem,
-                    { borderColor: safeColors.border },
-                    pressed && { backgroundColor: safeColors.selected },
-                  ]}
+                <Tappable
+                  style={[styles.modalItem, { borderColor: safeColors.border }]}
                   onPress={() => {
                     onValueChange(item.value);
                     setModalVisible(false);
@@ -139,12 +134,12 @@ const SimplePicker = ({ value, onValueChange, items = [], style, textStyle, colo
                       {item.subLabel}
                     </Text>
                   ) : null}
-                </Pressable>
+                </Tappable>
               )}
             />
-            <TouchableOpacity style={styles.closeButton} onPress={() => setModalVisible(false)}>
+            <Tappable style={styles.closeButton} onPress={() => setModalVisible(false)}>
               <Text style={[styles.closeButtonText, { color: safeColors.primary }]}>{closeLabel}</Text>
-            </TouchableOpacity>
+            </Tappable>
           </Pressable>
         </Pressable>
       </Modal>

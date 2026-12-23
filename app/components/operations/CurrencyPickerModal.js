@@ -3,7 +3,9 @@ import { View, Text, StyleSheet, FlatList, Modal, Pressable, TextInput } from 'r
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import currencies from '../../../assets/currencies.json';
+import IconButton from '../IconButton';
 import ModalBlurOverlay from '../ModalBlurOverlay';
+import Tappable from '../Tappable';
 import { getTopSourceCurrencies } from '../../services/OperationsDB';
 import { SPACING, BORDER_RADIUS, FONT_SIZE } from '../../styles/designTokens';
 import { MODAL_TITLE } from '../../styles/componentStyles';
@@ -58,9 +60,11 @@ const CurrencyPickerModal = memo(({ visible, onClose, onSelect, selectedCurrency
   const renderItem = ({ item }) => {
     const isSelected = item.code === selectedCurrency;
     return (
-      <Pressable
+      <Tappable
         style={[styles.row, { borderBottomColor: colors.border }]}
         onPress={() => handleSelect(item.code)}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isSelected }}
       >
         <View style={styles.rowLeft}>
           <Text style={[styles.symbol, { color: colors.primaryStrong }]}>{item.symbol}</Text>
@@ -70,7 +74,7 @@ const CurrencyPickerModal = memo(({ visible, onClose, onSelect, selectedCurrency
         {isSelected && (
           <Icon name="check" size={18} color={colors.primary} />
         )}
-      </Pressable>
+      </Tappable>
     );
   };
 
@@ -86,10 +90,16 @@ const CurrencyPickerModal = memo(({ visible, onClose, onSelect, selectedCurrency
         <Pressable style={styles.overlay} onPress={handleClose}>
           <Pressable style={[styles.sheet, { backgroundColor: colors.card }]} onPress={() => {}}>
             <View style={[styles.header, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.title, { color: colors.text }]}>{t('select_currency')}</Text>
-              <Pressable onPress={handleClose} style={styles.closeButton}>
-                <Icon name="close" size={22} color={colors.mutedText} />
-              </Pressable>
+              <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>
+                {t('select_currency')}
+              </Text>
+              <IconButton
+                name="close"
+                box={32}
+                label={t('close')}
+                color={colors.mutedText}
+                onPress={handleClose}
+              />
             </View>
             <View style={[styles.searchContainer, { backgroundColor: colors.inputBackground, borderColor: colors.border }]}>
               <Icon name="magnify" size={18} color={colors.mutedText} style={styles.searchIcon} />
@@ -103,9 +113,14 @@ const CurrencyPickerModal = memo(({ visible, onClose, onSelect, selectedCurrency
                 autoCapitalize="none"
               />
               {query.length > 0 && (
-                <Pressable onPress={() => setQuery('')}>
-                  <Icon name="close-circle" size={16} color={colors.mutedText} />
-                </Pressable>
+                <IconButton
+                  name="close-circle"
+                  size={16}
+                  box={24}
+                  label={t('clear_text')}
+                  color={colors.mutedText}
+                  onPress={() => setQuery('')}
+                />
               )}
             </View>
             <FlatList
@@ -133,9 +148,6 @@ CurrencyPickerModal.propTypes = {
 };
 
 const styles = StyleSheet.create({
-  closeButton: {
-    padding: SPACING.xs,
-  },
   code: {
     fontSize: FONT_SIZE.md,
     fontWeight: '600',

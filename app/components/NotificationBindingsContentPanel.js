@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, ScrollView, ActivityIndicator, RefreshControl, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
 import { Text } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
@@ -11,6 +11,8 @@ import { useCategories } from '../contexts/CategoriesContext';
 import SimplePicker from './SimplePicker';
 import CategoryGridSelector from './CategoryGridSelector';
 import FormInput from './FormInput';
+import IconButton from './IconButton';
+import Tappable from './Tappable';
 import { getCategoryDisplayName } from '../utils/categoryUtils';
 import { parseCardMasks, cardMaskLast4 } from '../utils/cardMask';
 import { withAlpha } from '../utils/colorUtils';
@@ -378,7 +380,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
     if (pendingDelete === rowKey) {
       return (
         <View style={styles.confirmRow}>
-          <TouchableOpacity
+          <Tappable
             onPress={() => setPendingDelete(null)}
             style={styles.pillButton}
             accessibilityRole="button"
@@ -386,8 +388,8 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
             hitSlop={HIT_SLOP}
           >
             <Text style={[styles.pillButtonText, { color: colors.primaryStrong }]}>{t('cancel') || 'Cancel'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
+          </Tappable>
+          <Tappable
             onPress={() => { setPendingDelete(null); onConfirm(); }}
             style={[styles.pillButton, { backgroundColor: colors.destructive }]}
             accessibilityRole="button"
@@ -397,12 +399,12 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
             <Text style={[styles.pillButtonText, { color: colors.onDestructive || '#ffffff' }]}>
               {t('delete') || 'Delete'}
             </Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       );
     }
     return (
-      <TouchableOpacity
+      <Tappable
         onPress={() => setPendingDelete(rowKey)}
         style={styles.pillButton}
         accessibilityRole="button"
@@ -411,7 +413,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
       >
         <Ionicons name="trash-outline" size={16} color={colors.destructive} />
         <Text style={[styles.pillButtonText, { color: colors.destructive }]}>{removeLabel}</Text>
-      </TouchableOpacity>
+      </Tappable>
     );
   };
 
@@ -437,7 +439,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
 
   // A chip that unfolds an editor under its row: a card, or the ATM account.
   const renderChip = ({ key, label, open, onPress, testID, tone = colors.primaryStrong, a11yLabel }) => (
-    <TouchableOpacity
+    <Tappable
       key={key}
       onPress={onPress}
       style={[
@@ -455,7 +457,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
       <Text style={[styles.chipText, { color: open ? tone : colors.text }]} numberOfLines={1}>
         {label}
       </Text>
-    </TouchableOpacity>
+    </Tappable>
   );
 
   // The account picker every card editor (and the ATM's) opens with.
@@ -588,18 +590,19 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
         value={newCardMask}
         onChangeText={setNewCardMask}
         placeholder={t('notification_bindings_card_last4') || 'Last 4 digits'}
+        accessibilityLabel={t('notification_bindings_card_last4') || 'Last 4 digits'}
         keyboardType="number-pad"
       />
       <View style={styles.editorActions}>
-        <TouchableOpacity
+        <Tappable
           onPress={() => setAddingCard(false)}
           style={styles.pillButton}
           accessibilityRole="button"
           accessibilityLabel={t('cancel') || 'Cancel'}
         >
           <Text style={[styles.pillButtonText, { color: colors.primaryStrong }]}>{t('cancel') || 'Cancel'}</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
+        </Tappable>
+        <Tappable
           onPress={handleAddCard}
           disabled={!cardMaskLast4(newCardMask)}
           style={[
@@ -617,7 +620,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
           <Text style={[styles.pillButtonText, { color: colors.onPrimaryFill || '#ffffff' }]}>
             {t('save') || 'Save'}
           </Text>
-        </TouchableOpacity>
+        </Tappable>
       </View>
     </View>
   );
@@ -632,7 +635,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
       : (rule.packageName ? appDisplayName(rule.packageName) : null);
     return (
       <View key={`merchant-${rule.id}`} style={divider(index === 0)}>
-        <TouchableOpacity
+        <Tappable
           onPress={() => {
             setPendingDelete(null);
             setExpandedCategoryRuleId(null);
@@ -673,7 +676,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
               </Text>
             </View>
           )}
-        </TouchableOpacity>
+        </Tappable>
         {open && renderMerchantEditor(rule)}
       </View>
     );
@@ -692,7 +695,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
       <View style={[styles.editor, styles.merchantEditor]}>
         <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>{t('category') || 'Category'}</Text>
         <View style={styles.categoryFieldRow}>
-          <TouchableOpacity
+          <Tappable
             onPress={() => setExpandedCategoryRuleId(categoryOpen ? null : rule.id)}
             style={[styles.pickerWrap, styles.categoryField, { borderColor: colors.border, backgroundColor: colors.background }]}
             accessibilityRole="button"
@@ -712,24 +715,24 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
               {category || t('select_category') || 'Select Category'}
             </Text>
             <Ionicons name={categoryOpen ? 'chevron-up' : 'chevron-down'} size={16} color={colors.mutedText} />
-          </TouchableOpacity>
+          </Tappable>
           {(rule.categoryId || rule.skipCategory) ? (
-            <TouchableOpacity
-              onPress={() => handleClearCategory(rule)}
-              style={styles.clearButton}
-              accessibilityRole="button"
-              accessibilityLabel={t('notification_bindings_clear_category') || 'Clear category'}
-              hitSlop={HIT_SLOP}
+            <IconButton
               testID={`binding-category-clear-${rule.id}`}
-            >
-              <Ionicons name="close-circle" size={22} color={colors.mutedText} />
-            </TouchableOpacity>
+              iconSet="ionicons"
+              name="close-circle"
+              box={30}
+              label={t('notification_bindings_clear_category') || 'Clear category'}
+              color={colors.mutedText}
+              hitSlop={HIT_SLOP}
+              onPress={() => handleClearCategory(rule)}
+            />
           ) : null}
         </View>
         {categoryOpen && (
           <View style={styles.categoryGrid}>
             {!rule.skipCategory && (
-              <TouchableOpacity
+              <Tappable
                 onPress={() => handleSkipCategory(rule)}
                 style={[styles.skipChip, { borderColor: colors.border }]}
                 accessibilityRole="button"
@@ -740,7 +743,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
                 <Text style={[styles.skipChipText, { color: colors.text }]} numberOfLines={1}>
                   {skipCategoryLabel}
                 </Text>
-              </TouchableOpacity>
+              </Tappable>
             )}
             <CategoryGridSelector
               categories={categories}
@@ -763,10 +766,11 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
               value={draft}
               onChangeText={(v) => setLabelDraft(rule.id, v)}
               placeholder={rule.merchant}
+              accessibilityLabel={t('bank_notifications_custom_label') || 'Custom name'}
               testID={`binding-label-input-${rule.id}`}
             />
           </View>
-          <TouchableOpacity
+          <Tappable
             onPress={() => handleSaveLabel(rule)}
             disabled={!dirty}
             style={[
@@ -780,7 +784,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
             <Text style={[styles.pillButtonText, { color: colors.onPrimaryFill || '#ffffff' }]}>
               {t('save') || 'Save'}
             </Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
 
         <View style={styles.editorHeaderEnd}>
@@ -839,7 +843,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
             t('notification_bindings_cards') || 'Card bindings',
             cardBindings.length + (atmAccount ? 1 : 0),
             !isSearching && accounts.length > 0 && !addingCard ? (
-              <TouchableOpacity
+              <Tappable
                 onPress={startAddCard}
                 style={[styles.addButton, { backgroundColor: withAlpha(colors.primary, 0.16) }]}
                 accessibilityRole="button"
@@ -850,7 +854,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
                 <Text style={[styles.addButtonText, { color: colors.primaryStrong }]}>
                   {t('notification_bindings_add_card') || 'Add card'}
                 </Text>
-              </TouchableOpacity>
+              </Tappable>
             ) : null,
           )}
           {!isSearching && cardBindings.length === 0 && !atmAccount && !addingCard && (
@@ -960,9 +964,6 @@ const styles = StyleSheet.create({
     gap: SPACING.xs,
     justifyContent: 'flex-end',
     maxWidth: '55%',
-  },
-  clearButton: {
-    padding: SPACING.xs,
   },
   confirmRow: {
     alignItems: 'center',

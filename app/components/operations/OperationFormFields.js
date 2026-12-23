@@ -1,6 +1,6 @@
 import React, { memo, useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, StyleSheet, Pressable } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Reanimated, {
   FadeInRight,
   FadeInLeft,
@@ -12,6 +12,7 @@ import Reanimated, {
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import Calculator from '../Calculator';
+import Tappable from '../Tappable';
 import MultiCurrencyFields from '../modals/MultiCurrencyFields';
 import CurrencyPickerModal from './CurrencyPickerModal';
 import QuickAddDateChip from './QuickAddDateChip';
@@ -34,7 +35,7 @@ import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 const TypeButton = memo(({ type, isSelected, disabled, tight, colors, buttonStyle, onPress }) => {
   const textColor = isSelected ? colors.text : (disabled ? colors.mutedText : colors.text);
   return (
-    <Pressable
+    <Tappable
       style={[
         styles.typeButton,
         // The date chip shares this row, so the three buttons give up the padding
@@ -68,7 +69,7 @@ const TypeButton = memo(({ type, isSelected, disabled, tight, colors, buttonStyl
       >
         {type.label}
       </Text>
-    </Pressable>
+    </Tappable>
   );
 });
 TypeButton.displayName = 'TypeButton';
@@ -109,7 +110,7 @@ const CategoryChip = memo(({
 }) => {
   const textColor = isSelected ? colors.primaryStrong : (disabled ? colors.mutedText : colors.text);
   return (
-    <Pressable
+    <Tappable
       testID={testID}
       style={[
         styles.categoryShortcutButton,
@@ -138,7 +139,7 @@ const CategoryChip = memo(({
           {childCount}
         </Text>
       )}
-    </Pressable>
+    </Tappable>
   );
 });
 CategoryChip.displayName = 'CategoryChip';
@@ -180,7 +181,7 @@ const TransferAccountChip = memo(({
 }) => {
   const textColor = isSelected ? colors.primaryStrong : (disabled ? colors.mutedText : colors.text);
   return (
-    <Pressable
+    <Tappable
       style={[
         styles.accountShortcutButton,
         compact && styles.accountShortcutButtonCompact,
@@ -209,7 +210,7 @@ const TransferAccountChip = memo(({
       >
         {account.name}
       </Text>
-    </Pressable>
+    </Tappable>
   );
 });
 TransferAccountChip.displayName = 'TransferAccountChip';
@@ -325,7 +326,7 @@ const OperationFormFields = memo(({
   // Field error flash: briefly outline the offending field in red when the user
   // tries to add with a one-field omission (missing category / source account /
   // target account / zero amount). Driven by state (not an animated value) so
-  // each chip stays a single Pressable — wrapping a chip in an extra view to
+  // each chip stays a single Tappable — wrapping a chip in an extra view to
   // host an animated border collapses its height and hides the label.
   // `flashError` carries { field, token }; the token changes on every failed
   // attempt so repeating the same omission re-triggers the flash.
@@ -679,7 +680,7 @@ const OperationFormFields = memo(({
     borderStyle = groupBorderStyle,
     caption = null,
   ) => (
-    <Pressable
+    <Tappable
       style={[style, compact && styles.formInputCompact, inputStyle, borderStyle, disabledStyle]}
       onPress={onPress}
       disabled={disabled}
@@ -708,7 +709,7 @@ const OperationFormFields = memo(({
           </Text>
         )
       )}
-    </Pressable>
+    </Tappable>
   );
 
   // Render account pickers based on transfer layout
@@ -784,7 +785,7 @@ const OperationFormFields = memo(({
 
   // Shared category chip — used by both the suggestion shortcuts and the inline
   // browser so styling, selection colours, name resolution and the error-flash
-  // border stay in one place. Rendered as a single Pressable so the layout
+  // border stay in one place. Rendered as a single Tappable so the layout
   // matches the original chips (a nested wrapper collapses the height).
   // `onPress` is called with the chip's own item, so each caller passes one
   // handler for the whole grid rather than a fresh arrow per chip — that arrow
@@ -819,7 +820,7 @@ const OperationFormFields = memo(({
 
   // The "All categories" entry button (first slot of the suggestions grid).
   const renderAllCategoriesButton = () => (
-    <Pressable
+    <Tappable
       testID="all-categories-button"
       style={[styles.categoryPickerButton, inputStyle, { borderColor: chipBorderColor }, disabledStyle]}
       onPress={handleAllCategoriesPress}
@@ -831,7 +832,7 @@ const OperationFormFields = memo(({
       <Text style={[styles.categoryPickerText, { color: disabled ? colors.mutedText : colors.text }]} numberOfLines={2}>
         {t('all_categories')}
       </Text>
-    </Pressable>
+    </Tappable>
   );
 
   // Placeholder rows shown during initial load in QuickAdd before categories are ready
@@ -857,7 +858,7 @@ const OperationFormFields = memo(({
     return (
       <>
         <View style={styles.categoryButtonsContainer}>
-          <Pressable
+          <Tappable
             testID="all-categories-button"
             style={[styles.categoryPickerButton, inputStyle, groupBorderStyle]}
             onPress={handleAllCategoriesPress}
@@ -867,7 +868,7 @@ const OperationFormFields = memo(({
             <Text style={[styles.categoryPickerText, { color: disabled ? colors.mutedText : colors.text }]} numberOfLines={2}>
               {t('all_categories')}
             </Text>
-          </Pressable>
+          </Tappable>
           {renderPlaceholderChip('ph-0')}
           {renderPlaceholderChip('ph-1')}
           {renderPlaceholderChip('ph-2')}
@@ -938,7 +939,7 @@ const OperationFormFields = memo(({
     const { breadcrumb } = categoryBrowse;
     const folderName = breadcrumb.length > 0 ? breadcrumb[breadcrumb.length - 1].name : null;
     const renderBackChip = () => (
-      <Pressable
+      <Tappable
         key="category-browse-back"
         testID="category-browse-back"
         style={[styles.categoryPickerButton, inputStyle, groupBorderStyle, disabledStyle]}
@@ -954,7 +955,7 @@ const OperationFormFields = memo(({
         >
           {folderName || t('back')}
         </Text>
-      </Pressable>
+      </Tappable>
     );
 
     // Back chip occupies the first slot (where "All categories" was); the rest
@@ -1011,7 +1012,7 @@ const OperationFormFields = memo(({
     // browsing or while still loading.
     if (!hasSuggestions && !categoryBrowse.active && !stillLoading) {
       return (
-        <Pressable
+        <Tappable
           style={[styles.formInput, inputStyle, disabledStyle]}
           onPress={() => !disabled && openPicker('category', categories)}
           disabled={disabled}
@@ -1022,7 +1023,7 @@ const OperationFormFields = memo(({
           <Text style={[styles.formInputText, { color: disabled ? colors.mutedText : colors.text }]}>
             {getCategoryName(values.categoryId)}
           </Text>
-        </Pressable>
+        </Tappable>
       );
     }
 
@@ -1108,7 +1109,7 @@ const OperationFormFields = memo(({
           {/* Row 1: "All accounts" button (if > 8 total) + first 3 or 4 shortcuts */}
           <View style={styles.categoryButtonsContainer}>
             {showAllAccountsButton && (
-              <Pressable
+              <Tappable
                 testID="all-accounts-button"
                 style={[styles.categoryPickerButton, inputStyle, toAccountBorderStyle, disabledStyle]}
                 onPress={() => !disabled && openPicker('toAccount', accounts.filter(acc => acc.id !== values.accountId))}
@@ -1121,7 +1122,7 @@ const OperationFormFields = memo(({
                 >
                   {t('all_accounts')}
                 </Text>
-              </Pressable>
+              </Tappable>
             )}
             {firstRowAccounts.map((account) => renderAccountChip(account))}
           </View>

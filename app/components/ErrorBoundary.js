@@ -1,7 +1,8 @@
 /* global __DEV__ */
 import React from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
+import Tappable from './Tappable';
 import { captureException } from '../services/sentry';
 import { DESTRUCTIVE } from '../styles/semanticColors';
 import { DEFAULT_ACCENT_ID, accentColors } from '../styles/accentPresets';
@@ -40,9 +41,9 @@ class ErrorBoundary extends React.Component {
           <Text style={styles.message}>
             {"We're sorry for the inconvenience. Please try restarting the app."}
           </Text>
-          <TouchableOpacity style={styles.button} onPress={this.handleReset}>
+          <Tappable style={styles.button} onPress={this.handleReset} accessibilityRole="button">
             <Text style={styles.buttonText}>Try Again</Text>
-          </TouchableOpacity>
+          </Tappable>
           {typeof __DEV__ !== 'undefined' && __DEV__ && this.state.error && (
             <Text style={styles.error}>
               {this.state.error.toString()}

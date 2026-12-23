@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, Animated, Easing, ScrollView, ActivityIndicator, RefreshControl, TouchableOpacity, Pressable } from 'react-native';
+import { View, StyleSheet, Animated, Easing, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
 import { Text } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Tappable from './Tappable';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { parseBankNotification } from '../services/notifications/parseBankNotification';
@@ -231,11 +232,10 @@ export function NotificationFeedRow({
         enterStyle,
       ]}
     >
-      <Pressable
+      <Tappable
         onPress={toggle}
         onLongPress={handleLongPress}
         delayLongPress={400}
-        android_ripple={colors.ripple ? { color: colors.ripple } : undefined}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         accessibilityLabel={[rowTitle, amountLabel, rowSubtitle, timeLabel].filter(Boolean).join(', ')}
@@ -279,7 +279,7 @@ export function NotificationFeedRow({
             <Text style={[styles.rowTime, { color: colors.mutedText }]}>{timeLabel}</Text>
           ) : null}
         </View>
-      </Pressable>
+      </Tappable>
 
       {expanded ? (
         <View style={styles.details}>
@@ -325,7 +325,7 @@ export function NotificationFeedRow({
                   </Text>
                 </View>
               ) : (
-                <TouchableOpacity
+                <Tappable
                   onPress={() => onReAdd(notification)}
                   style={[styles.actionButton, { borderColor: colors.border }]}
                   accessibilityRole="button"
@@ -335,7 +335,7 @@ export function NotificationFeedRow({
                   <Text style={[styles.actionText, { color: colors.primaryStrong }]}>
                     {t('bank_notifications_readd') || 'Re-add operation'}
                   </Text>
-                </TouchableOpacity>
+                </Tappable>
               )}
             </View>
           ) : null}
@@ -344,7 +344,7 @@ export function NotificationFeedRow({
             behind the long-press. */}
           {!isBank && onCreateTemplate ? (
             <View style={styles.actionsRow}>
-              <TouchableOpacity
+              <Tappable
                 onPress={() => onCreateTemplate(notification)}
                 style={[styles.actionButton, { borderColor: colors.border }]}
                 accessibilityRole="button"
@@ -355,7 +355,7 @@ export function NotificationFeedRow({
                 <Text style={[styles.actionText, { color: colors.primaryStrong }]}>
                   {t('notification_template_create') || 'Create parse template'}
                 </Text>
-              </TouchableOpacity>
+              </Tappable>
             </View>
           ) : null}
         </View>

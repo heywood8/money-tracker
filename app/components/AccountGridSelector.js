@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, Pressable, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import Tappable from './Tappable';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import * as Currency from '../services/currency';
@@ -121,7 +122,7 @@ export default function AccountGridSelector({
     const tone = isSelected ? colors.primaryStrong : colors.text;
 
     return (
-      <Pressable
+      <Tappable
         key={key}
         testID={`${testIDPrefix}-${account.id}`}
         onPress={() => {
@@ -132,11 +133,10 @@ export default function AccountGridSelector({
         accessibilityRole={multiSelect ? 'checkbox' : 'button'}
         accessibilityState={multiSelect ? { checked: isSelected } : { selected: isSelected }}
         accessibilityLabel={account.name}
-        style={({ pressed }) => [
+        style={[
           styles.chip,
           { backgroundColor: colors.inputBackground || colors.surface, borderColor: colors.border },
           isSelected && { backgroundColor: selectedBackground, borderColor: colors.primary },
-          pressed && !isSelected && { backgroundColor: colors.selected },
         ]}
       >
         {/* No leading glyph: every chip in the grid drew the same wallet/card
@@ -156,7 +156,7 @@ export default function AccountGridSelector({
             <Icon name="check-circle" size={12} color={colors.primary} />
           </View>
         )}
-      </Pressable>
+      </Tappable>
     );
   };
 

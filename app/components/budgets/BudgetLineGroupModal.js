@@ -19,6 +19,7 @@ import AmountInput from '../AmountInput';
 import FormInput from '../FormInput';
 import ModalBlurOverlay from '../ModalBlurOverlay';
 import ModalHeader from '../ModalHeader';
+import Tappable from '../Tappable';
 import CurrencyChipRow from '../CurrencyChipRow';
 import * as Currency from '../../services/currency';
 import { groupAmountText } from '../../utils/groupedAmount';
@@ -165,6 +166,7 @@ export default function BudgetLineGroupModal({
                   value={label}
                   onChangeText={(text) => { setLabel(text); setError(null); }}
                   placeholder={t('group_name')}
+                  accessibilityLabel={t('group_name')}
                   testID="plan-group-name"
                 />
               </View>
@@ -172,7 +174,7 @@ export default function BudgetLineGroupModal({
               {/* Derived by default: the group is worth what its lines are
                   worth, and that figure keeps itself up to date. The toggle is
                   for the case where the envelope has a size of its own. */}
-              <Pressable
+              <Tappable
                 style={[styles.toggleRow, { borderColor: colors.border }]}
                 onPress={() => { setCustomBudget(v => !v); setError(null); }}
                 accessibilityRole="switch"
@@ -189,7 +191,7 @@ export default function BudgetLineGroupModal({
                 <View style={[styles.switchTrack, { backgroundColor: customBudget ? colors.primary : colors.border }]}>
                   <View style={[styles.switchThumb, { transform: [{ translateX: customBudget ? 18 : 2 }] }]} />
                 </View>
-              </Pressable>
+              </Tappable>
 
               {!customBudget && (
                 <Text style={[styles.fieldHint, { color: colors.mutedText }]} testID="plan-group-derived-hint">
@@ -231,14 +233,16 @@ export default function BudgetLineGroupModal({
                 </>
               )}
 
-              {error && (
-                <Text style={[styles.error, { color: colors.danger }]} testID="plan-group-error">
-                  {error}
-                </Text>
-              )}
+              <View accessibilityLiveRegion="polite">
+                {error && (
+                  <Text style={[styles.error, { color: colors.danger }]} testID="plan-group-error">
+                    {error}
+                  </Text>
+                )}
+              </View>
 
               {isEditing && (
-                <Pressable
+                <Tappable
                   style={[styles.deleteRow, { borderTopColor: colors.border }]}
                   onPress={handleDelete}
                   accessibilityRole="button"
@@ -249,20 +253,20 @@ export default function BudgetLineGroupModal({
                   <Text style={[styles.deleteText, { color: colors.delete || colors.danger }]}>
                     {t('delete_group')}
                   </Text>
-                </Pressable>
+                </Tappable>
               )}
             </ScrollView>
 
             <View style={[styles.buttonRow, { backgroundColor: colors.card }]}>
-              <Pressable
+              <Tappable
                 style={[styles.button, { backgroundColor: colors.secondary }]}
                 onPress={onClose}
                 accessibilityRole="button"
                 accessibilityLabel={t('cancel')}
               >
                 <Text style={[styles.buttonText, { color: colors.text }]}>{t('cancel')}</Text>
-              </Pressable>
-              <Pressable
+              </Tappable>
+              <Tappable
                 style={[styles.button, { backgroundColor: colors.primaryFill }, saving && styles.buttonDisabled]}
                 onPress={handleSave}
                 disabled={saving}
@@ -272,7 +276,7 @@ export default function BudgetLineGroupModal({
                 testID="plan-group-save"
               >
                 <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>{t('save')}</Text>
-              </Pressable>
+              </Tappable>
             </View>
           </Pressable>
         </AnimatedPressable>

@@ -6,9 +6,9 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  TouchableOpacity,
 } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Tappable from '../Tappable';
 import SimplePicker from '../SimplePicker';
 import FormInput from '../FormInput';
 import LabelInput from './LabelInput';
@@ -242,7 +242,7 @@ const NotificationBindingCard = ({
               : { backgroundColor: 'transparent', borderColor: colors.border };
             const textColor = { color: selected ? colors.onPrimaryFill : colors.text };
             return (
-              <TouchableOpacity
+              <Tappable
                 key={value}
                 testID={`binding-card-type-${value}`}
                 onPress={() => handleTypeChange(value)}
@@ -254,7 +254,7 @@ const NotificationBindingCard = ({
                 <Text style={[styles.typeChipText, textColor]} numberOfLines={1}>
                   {label}
                 </Text>
-              </TouchableOpacity>
+              </Tappable>
             );
           })}
         </View>
@@ -265,6 +265,7 @@ const NotificationBindingCard = ({
           // The suggested label matches what a blank field books: the raw shop
           // name tidied from ALL CAPS ("GURMAN" -> "Gurman").
           placeholder={normalizeMerchantLabel(item.merchant) || ''}
+          accessibilityLabel={t('bank_notifications_custom_label') || 'Custom name'}
           style={styles.nameInput}
         />
 
@@ -373,7 +374,7 @@ const NotificationBindingCard = ({
         </Text>
       ) : null}
       <View style={styles.actions}>
-        <TouchableOpacity
+        <Tappable
           onPress={onDismiss}
           style={styles.actionButton}
           accessibilityRole="button"
@@ -382,8 +383,8 @@ const NotificationBindingCard = ({
           <Text style={[styles.actionLabel, { color: colors.mutedText }]}>
             {t('dismiss') || 'Dismiss'}
           </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
+        </Tappable>
+        <Tappable
           onPress={handleSave}
           style={[
             styles.actionButton,
@@ -396,7 +397,7 @@ const NotificationBindingCard = ({
           <Text style={[styles.actionLabel, { color: colors.onPrimaryFill }]}>
             {t('save') || 'Save'}
           </Text>
-        </TouchableOpacity>
+        </Tappable>
       </View>
     </View>
   );

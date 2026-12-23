@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, ScrollView, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
 import { Text, Divider } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
@@ -17,6 +17,8 @@ import {
   MAX_WEEKLY_BACKUPS,
 } from '../../services/GoogleDriveBackupService';
 import { getValidAccessToken, signIn as googleSignIn } from '../../services/GoogleSheetsService';
+import IconButton from '../IconButton';
+import Tappable from '../Tappable';
 import { SettingToggleRow, SETTINGS_LIST_CONTENT } from './SettingsRows';
 import { SECTION_LABEL } from '../../styles/componentStyles';
 import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
@@ -221,15 +223,16 @@ export default function DriveBackupPanel({ bottomInset }) {
             <ActivityIndicator size="small" color={colors.primary} />
             {/* The "Back up now" button is disabled while a run is in flight, so
                 without this the panel is a spinner with no way out of it. */}
-            <TouchableOpacity
-              onPress={cancelBackup}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              accessibilityRole="button"
-              accessibilityLabel={t('cancel')}
+            <IconButton
               testID="drive-backup-cancel-button"
-            >
-              <Ionicons name="close" size={18} color={colors.mutedText} />
-            </TouchableOpacity>
+              iconSet="ionicons"
+              name="close"
+              size={18}
+              box={24}
+              label={t('cancel')}
+              color={colors.mutedText}
+              onPress={cancelBackup}
+            />
           </>
         )}
       </View>
@@ -244,7 +247,7 @@ export default function DriveBackupPanel({ bottomInset }) {
         </Text>
       )}
 
-      <TouchableOpacity
+      <Tappable
         onPress={handleBackupNow}
         disabled={isRunning}
         style={[
@@ -258,7 +261,7 @@ export default function DriveBackupPanel({ bottomInset }) {
       >
         <Ionicons name="cloud-upload-outline" size={18} color={colors.onPrimaryFill} />
         <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>{t('drive_backup_now') || 'Back up now'}</Text>
-      </TouchableOpacity>
+      </Tappable>
 
       <Text style={[styles.explainer, { color: colors.mutedText }]}>
         {t('drive_backup_retention')

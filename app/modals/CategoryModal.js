@@ -5,7 +5,6 @@ import {
   Pressable,
   StyleSheet,
   FlatList,
-  TouchableOpacity,
   Keyboard,
   Animated,
   Easing,
@@ -19,6 +18,7 @@ import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { useDialog } from '../contexts/DialogContext';
 import { useCategories } from '../contexts/CategoriesContext';
+import IconButton from '../components/IconButton';
 import IconPicker from '../components/IconPicker';
 import ModalShell from '../components/ModalShell';
 import { makeModalStyles, modalSharedStyles } from '../styles/modalStyles';
@@ -269,13 +269,14 @@ export default function CategoryModal({ visible, onClose, category, isNew }) {
             style={[styles.pickerPanel, { backgroundColor: colors.card, transform: [{ translateX: pickerSlideAnim }] }]}
           >
             <View style={[styles.pickerPanelHeader, { borderBottomColor: colors.border }]}>
-              <TouchableOpacity
+              <IconButton
                 testID="picker-back-button"
+                name="arrow-left"
+                label={t('back')}
+                color={colors.text}
+                box={32}
                 onPress={handleClosePicker}
-                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-              >
-                <Icon name="arrow-left" size={22} color={colors.text} />
-              </TouchableOpacity>
+              />
               <Text style={[styles.pickerPanelTitle, { color: colors.text }]}>
                 {pickerTitle}
               </Text>

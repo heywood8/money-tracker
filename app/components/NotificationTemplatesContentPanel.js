@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import {
-  View, StyleSheet, ScrollView, ActivityIndicator, RefreshControl, TouchableOpacity, Pressable,
+  View, StyleSheet, ScrollView, ActivityIndicator, RefreshControl,
 } from 'react-native';
 import { Text, Switch } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
@@ -12,6 +12,7 @@ import { useCategories } from '../contexts/CategoriesContext';
 import { getCategoryDisplayName } from '../utils/categoryUtils';
 import { withAlpha } from '../utils/colorUtils';
 import EmptyState from './EmptyState';
+import Tappable from './Tappable';
 import AppAvatar from './notifications/AppAvatar';
 import {
   BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, HEIGHTS, HORIZONTAL_PADDING, SPACING,
@@ -178,7 +179,7 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
 
   // The swipe action: one tap arms the row's own confirmation.
   const renderDeleteAction = (template) => (
-    <Pressable
+    <Tappable
       testID={`template-delete-${template.id}`}
       style={[styles.swipeDelete, { backgroundColor: colors.destructive }]}
       onPress={() => armDelete(template)}
@@ -189,7 +190,7 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
       <Text style={[styles.swipeDeleteText, { color: colors.onDestructive || '#ffffff' }]} numberOfLines={1}>
         {deleteLabel}
       </Text>
-    </Pressable>
+    </Tappable>
   );
 
   // A bar of the six fields a template can read, filled for each it does.
@@ -229,15 +230,15 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
           <Text style={[styles.confirmText, { color: colors.text }]} numberOfLines={2}>
             {`${deleteLabel}: ${template.name}?`}
           </Text>
-          <TouchableOpacity
+          <Tappable
             onPress={() => setPendingDelete(null)}
             style={styles.pillButton}
             accessibilityRole="button"
             accessibilityLabel={t('cancel') || 'Cancel'}
           >
             <Text style={[styles.pillButtonText, { color: colors.primaryStrong }]}>{t('cancel') || 'Cancel'}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
+          </Tappable>
+          <Tappable
             onPress={() => handleDelete(template)}
             style={[styles.pillButton, { backgroundColor: colors.destructive }]}
             accessibilityRole="button"
@@ -245,19 +246,18 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
             testID={`template-delete-confirm-${template.id}`}
           >
             <Text style={[styles.pillButtonText, { color: colors.onDestructive || '#ffffff' }]}>{deleteLabel}</Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
       );
     }
 
     const canEdit = editable(template);
     const row = (
-      <Pressable
+      <Tappable
         // Not `disabled` when it cannot be edited: a disabled row is announced
         // as such, and its delete action is the only way a screen reader has to
         // remove it.
         onPress={canEdit ? () => onEdit(template) : undefined}
-        android_ripple={colors.ripple ? { color: colors.ripple } : undefined}
         style={[styles.templateRow, { backgroundColor: colors.surface }, divider(index === 0)]}
         accessibilityRole={canEdit ? 'button' : undefined}
         accessibilityLabel={[template.name, subtitle].join(', ')}
@@ -302,7 +302,7 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
             ))}
           </View>
         ) : null}
-      </Pressable>
+      </Tappable>
     );
 
     return (
@@ -325,10 +325,9 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
   const renderBuiltInRow = (parser, index) => {
     const open = openBuiltIn === parser.packageName;
     return (
-      <Pressable
+      <Tappable
         key={parser.packageName}
         onPress={() => setOpenBuiltIn(open ? null : parser.packageName)}
-        android_ripple={colors.ripple ? { color: colors.ripple } : undefined}
         style={[styles.row, divider(index === 0)]}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
@@ -348,7 +347,7 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
           </Text>
         </View>
         <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={18} color={colors.mutedText} />
-      </Pressable>
+      </Tappable>
     );
   };
 

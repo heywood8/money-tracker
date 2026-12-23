@@ -488,6 +488,8 @@
   "split_amount": "Importo da dividere",
   "split_amount_error": "L'importo deve essere inferiore all'originale",
   "split_success": "Transazione divisa con successo",
+  "balance_show_chart": "Mostra grafico",
+  "balance_show_calendar": "Mostra calendario",
   "plain_avg": "Media lin.",
   "max": "Max",
   "current": "Attuale",

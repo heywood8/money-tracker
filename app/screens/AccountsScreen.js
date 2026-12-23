@@ -3,7 +3,7 @@ import PropTypes from 'prop-types';
 // ToastAndroid is intentional: this is an Android-only app, so the platform-split
 // lint rule doesn't apply here.
 // eslint-disable-next-line react-native/split-platform-components
-import { View, StyleSheet, Keyboard, FlatList, TouchableOpacity, Pressable, Animated, Dimensions, ScrollView, Easing, ToastAndroid, BackHandler } from 'react-native';
+import { View, StyleSheet, Keyboard, FlatList, Animated, Dimensions, ScrollView, Easing, ToastAndroid, BackHandler } from 'react-native';
 import { makeModalStyles, modalSharedStyles } from '../styles/modalStyles';
 import { Text, TextInput as PaperTextInput, Button, Portal, Modal, TouchableRipple } from 'react-native-paper';
 import AddFAB from '../components/AddFAB';
@@ -12,6 +12,8 @@ import AmountInput from '../components/AmountInput';
 import AccountGridSelector from '../components/AccountGridSelector';
 import LoadingView from '../components/LoadingView';
 import EmptyState from '../components/EmptyState';
+import IconButton from '../components/IconButton';
+import Tappable from '../components/Tappable';
 import { SwitchCard, SwitchCardRow } from '../components/SwitchCard';
 import SegmentedControl from '../components/SegmentedControl';
 import DraggableFlatList from 'react-native-draggable-flatlist';
@@ -388,7 +390,7 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
   return (
     <View style={[styles.netWorthCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
       {hasMultipleCurrencies && !hideBalances && (
-        <TouchableOpacity
+        <Tappable
           style={[
             styles.netWorthConvertToggle,
             {
@@ -398,14 +400,13 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
           ]}
           onPress={() => setConvertAll(v => !v)}
           onLongPress={showConvertHint}
-          activeOpacity={0.7}
           accessibilityRole="switch"
           accessibilityState={{ checked: convertAll }}
           accessibilityLabel={t('graphs_convert_currencies')}
           accessibilityHint={convertHint}
         >
           <Icon name="cash-sync" size={16} color={convertAll ? colors.onPrimaryFill : colors.mutedText} />
-        </TouchableOpacity>
+        </Tappable>
       )}
       <Text style={[styles.netWorthLabel, { color: colors.mutedText }]}>
         {t('net_worth') || 'Net worth'}
@@ -419,8 +420,13 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
           </Text>
           {change !== 0 && sinceLabel && (
             <View style={styles.monthlyChangeRow}>
+              <Icon
+                name={changeIsPositive ? 'arrow-top-right' : 'arrow-bottom-right'}
+                size={14}
+                color={changeIsPositive ? colors.income : colors.expense}
+              />
               <Text style={[styles.monthlyChangeText, { color: changeIsPositive ? colors.income : colors.expense }]}>
-                {changeIsPositive ? '↗' : '↘'} {changeIsPositive ? '+' : '-'}{formatMoney(Math.abs(change), displayCurrency, { language })} {sinceLabel}
+                {changeIsPositive ? '+' : '-'}{formatMoney(Math.abs(change), displayCurrency, { language })} {sinceLabel}
               </Text>
             </View>
           )}
@@ -459,6 +465,15 @@ const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, 
   const isNegative = parseFloat(item.balance) < 0;
   // A hidden balance takes its symbol with it, so the code stands in.
   const showCurrencyCode = hideBalances || SHARED_SYMBOL_CODES.has(item.currency);
+  const balanceText = hideBalances ? null : formatMoney(item.balance, item.currency, { language });
+  // A label on the row replaces everything inside it, so it has to say what the
+  // row shows: with the action alone, every account sounded the same.
+  const rowLabel = [
+    item.name,
+    isDefault && t('default_account'),
+    item.currency,
+    balanceText,
+  ].filter(Boolean).join(', ');
 
   const handlePress = useCallback(() => {
     onPress(item.id);
@@ -478,17 +493,17 @@ const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, 
 
   return (
     <View style={[styles.accountRow, isActive && { backgroundColor: colors.selected }]}>
-      <TouchableOpacity
+      <Tappable
         testID={`account-row-${(item.name ?? '').toLowerCase().replace(/\s+/g, '-')}`}
         onPress={handlePress}
         // Long-pressing anywhere on the row drags it. There is no handle: it
         // repeated the same glyph on every row, and the FAB covered the one on
         // whichever row was passing under it.
         onLongPress={drag}
-        activeOpacity={0.7}
         style={styles.accountTouchableArea}
         accessibilityRole="button"
-        accessibilityLabel={t('edit_account') || 'Edit Account'}
+        accessibilityLabel={rowLabel}
+        accessibilityHint={t('edit_account')}
         accessibilityActions={accessibilityActions}
         onAccessibilityAction={handleAccessibilityAction}
       >
@@ -522,11 +537,11 @@ const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, 
               numberOfLines={1}
               ellipsizeMode="tail"
             >
-              {formatMoney(item.balance, item.currency, { language })}
+              {balanceText}
             </Text>
           )}
         </View>
-      </TouchableOpacity>
+      </Tappable>
     </View>
   );
 });
@@ -1072,9 +1087,9 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
 
   const listFooter = useMemo(() => (
     hiddenAccounts.length > 0 ? (
-      <Pressable
+      <Tappable
         onPress={toggleShowHiddenAccounts}
-        android_ripple={{ color: 'rgba(0, 0, 0, .08)', borderless: false }}
+        accessibilityRole="button"
         style={[styles.showHiddenButton, { backgroundColor: colors.surface, borderColor: colors.border }]}
       >
         <View style={styles.showHiddenContent}>
@@ -1091,7 +1106,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
               : (t('show_archived_accounts') || 'Show archived accounts')}
           </Text>
         </View>
-      </Pressable>
+      </Tappable>
     ) : null
   ), [hiddenAccounts.length, showHiddenAccounts, toggleShowHiddenAccounts, colors, t]);
 
@@ -1224,18 +1239,19 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
         >
           {/* Header */}
           <View style={[styles.formPanelHeader, { borderBottomColor: colors.border }]}>
-            <TouchableOpacity onPress={handleCloseModal} style={styles.formPanelBack} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Icon name="arrow-left" size={22} color={colors.text} />
-            </TouchableOpacity>
-            <Text style={[styles.formPanelTitle, { color: colors.text }]}>
+            <IconButton name="arrow-left" label={t('back')} color={colors.text} onPress={handleCloseModal} />
+            <Text accessibilityRole="header" style={[styles.formPanelTitle, { color: colors.text }]}>
               {editingId === 'new' ? (t('add_account') || 'New Account') : (t('edit_account') || 'Edit Account')}
             </Text>
             {editingId !== 'new' ? (
-              <TouchableOpacity onPress={handleDeleteEditingAccount} style={styles.formPanelBack} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                <Icon name="trash-can-outline" size={22} color={colors.delete} />
-              </TouchableOpacity>
+              <IconButton
+                name="trash-can-outline"
+                label={t('delete_account')}
+                color={colors.delete}
+                onPress={handleDeleteEditingAccount}
+              />
             ) : (
-              <View style={styles.formPanelBack} />
+              <View style={styles.formPanelSpacer} />
             )}
           </View>
 
@@ -1247,6 +1263,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
             </Text>
             <PaperTextInput
               testID="account-name-input"
+              accessibilityLabel={t('account_name') || 'Account name'}
               mode="outlined"
               theme={paperInputTheme}
               value={editValues.name}
@@ -1258,7 +1275,9 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
               blurOnSubmit={false}
               style={modalSharedStyles.textInput}
             />
-            {errors.name && <Text variant="bodySmall" style={[styles.error, { color: colors.destructive }]}>{errors.name}</Text>}
+            <View accessibilityLiveRegion="polite">
+              {errors.name && <Text variant="bodySmall" style={[styles.error, { color: colors.destructive }]}>{errors.name}</Text>}
+            </View>
 
             {/* Balance */}
             <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
@@ -1287,6 +1306,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
                 component={PaperTextInput}
                 ref={balanceInputRef}
                 testID="account-balance-input"
+                accessibilityLabel={t('balance') || 'Balance'}
                 mode="outlined"
                 theme={paperInputTheme}
                 value={editValues.balance}
@@ -1302,7 +1322,9 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
                 style={modalSharedStyles.textInput}
               />
             )}
-            {errors.balance && <Text variant="bodySmall" style={[styles.error, { color: colors.destructive }]}>{errors.balance}</Text>}
+            <View accessibilityLiveRegion="polite">
+              {errors.balance && <Text variant="bodySmall" style={[styles.error, { color: colors.destructive }]}>{errors.balance}</Text>}
+            </View>
 
             {/* Currency selector */}
             <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
@@ -1354,6 +1376,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
                 autoCapitalize="characters"
                 autoCorrect={false}
                 placeholder="4000***4242"
+                accessibilityLabel={t('card_mask') || 'Card number'}
                 style={[modalSharedStyles.textInput, styles.cardMaskInput]}
               />
               <Button
@@ -1438,22 +1461,24 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
               form is open (useHideTabBar), so only the safe-area inset is kept
               clear below them. */}
           <View style={[styles.formPanelFooter, { borderTopColor: colors.border, paddingBottom: insets.bottom + SPACING.md }]}>
-            <TouchableRipple
+            <Tappable
               onPress={saving ? undefined : handleCloseModal}
               disabled={saving}
+              accessibilityRole="button"
               accessibilityState={{ disabled: saving }}
               style={[styles.formFooterBtn, { borderColor: colors.border }, saving && styles.formFooterBtnDisabled]}
             >
               <Text style={{ color: colors.text }}>{t('cancel') || 'Cancel'}</Text>
-            </TouchableRipple>
-            <TouchableRipple
+            </Tappable>
+            <Tappable
               onPress={saving ? undefined : saveEdit}
               disabled={saving}
+              accessibilityRole="button"
               accessibilityState={{ disabled: saving, busy: saving }}
               style={[styles.formFooterBtn, styles.formFooterBtnPrimary, { backgroundColor: colors.primaryFill }, saving && styles.formFooterBtnDisabled]}
             >
               <Text style={{ color: colors.onPrimaryFill }}>{t('save') || 'Save'}</Text>
-            </TouchableRipple>
+            </Tappable>
           </View>
 
           {/* In-panel currency picker — absolute overlay, slides in from the right */}
@@ -1462,10 +1487,8 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
               style={[styles.currencyPanel, { backgroundColor: colors.card, transform: [{ translateX: currencySlideAnim }] }]}
             >
               <View style={[styles.currencyPanelHeader, { borderBottomColor: colors.border }]}>
-                <TouchableOpacity onPress={handleClosePicker} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-                  <Icon name="arrow-left" size={22} color={colors.text} />
-                </TouchableOpacity>
-                <Text style={[styles.currencyPanelTitle, { color: colors.text }]}>
+                <IconButton name="arrow-left" label={t('back')} color={colors.text} box={32} onPress={handleClosePicker} />
+                <Text accessibilityRole="header" style={[styles.currencyPanelTitle, { color: colors.text }]}>
                   {t('select_currency') || 'Currency'}
                 </Text>
               </View>
@@ -1775,12 +1798,6 @@ const styles = StyleSheet.create({
     top: 0,
     zIndex: Z_INDEX.dropdown,
   },
-  formPanelBack: {
-    alignItems: 'center',
-    height: 44,
-    justifyContent: 'center',
-    width: 44,
-  },
   formPanelFooter: {
     borderTopWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
@@ -1801,6 +1818,10 @@ const styles = StyleSheet.create({
   formPanelScrollContent: {
     padding: 16,
     paddingBottom: 32,
+  },
+  // Stands in for the delete button of a new account, so the title stays centred.
+  formPanelSpacer: {
+    width: HEIGHTS.input,
   },
   formPanelTitle: {
     flex: 1,
@@ -1825,6 +1846,9 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   monthlyChangeRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: SPACING.xs,
     marginTop: SPACING.sm,
   },
   monthlyChangeText: {

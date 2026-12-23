@@ -6,6 +6,8 @@ import { LinearGradient, vec } from '@shopify/react-native-skia';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import { inkOn } from '../../styles/chartPalette';
+import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
+import * as Currency from '../../services/currency';
 
 // Victory Native fills its container, so the container size doubles as the
 // donut diameter and as the coordinate space for the icon overlay below.
@@ -92,7 +94,15 @@ export const INTRO_DURATION = 460;
 export const INTRO_SCALE_FROM = 0.86;
 export const INTRO_ROTATION_FROM = -14;
 
-const DonutChart = ({ data, insetColor, introKey = 0, introDelay = 0 }) => {
+const DonutChart = ({ data, insetColor, introKey = 0, introDelay = 0, title = null, currency = null, language }) => {
+  const hideBalances = useDisplaySettings()?.hideBalances;
+  // What a screen reader says for the whole ring. The slices are not named one
+  // by one: the legend beside it lists them.
+  const label = useMemo(() => {
+    if (!title || !currency || hideBalances) return title ?? undefined;
+    const total = data.reduce((sum, item) => sum + item.amount, 0);
+    return `${title}: ${Currency.formatMoney(total, currency, { language })}`;
+  }, [title, currency, language, data, hideBalances]);
   const pieData = useMemo(() => mapPieData(data), [data]);
   const markers = useMemo(() => computeIconMarkers(data), [data]);
   const intro = useSharedValue(0);
@@ -139,7 +149,15 @@ const DonutChart = ({ data, insetColor, introKey = 0, introDelay = 0 }) => {
   }, [insetColor]);
 
   return (
-    <Animated.View testID="donut-chart" style={[styles.container, introStyle]} accessibilityRole="image">
+    <Animated.View
+      testID="donut-chart"
+      style={[styles.container, introStyle]}
+      // One stop for a screen reader: grouped, the icon glyphs over the slices
+      // are not read out as stray characters.
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={label}
+    >
       <PolarChart data={pieData} labelKey="label" valueKey="value" colorKey="color">
         <Pie.Chart innerRadius={INNER_RADIUS}>
           {renderSlice}
@@ -184,6 +202,10 @@ DonutChart.propTypes = {
   // Milliseconds to hold the intro back, so it starts once the outgoing chart
   // has left rather than on top of it.
   introDelay: PropTypes.number,
+  // Read out with the total, in `currency`, as the chart's name.
+  title: PropTypes.string,
+  currency: PropTypes.string,
+  language: PropTypes.string,
 };
 
 const styles = StyleSheet.create({

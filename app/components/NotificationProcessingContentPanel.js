@@ -6,8 +6,6 @@ import {
   ScrollView,
   ActivityIndicator,
   RefreshControl,
-  TouchableOpacity,
-  Pressable,
   LayoutAnimation,
   Platform,
   UIManager,
@@ -22,6 +20,7 @@ import { useAccountsData } from '../contexts/AccountsDataContext';
 import { useCategories } from '../contexts/CategoriesContext';
 import SimplePicker from './SimplePicker';
 import FormInput from './FormInput';
+import Tappable from './Tappable';
 import LabelInput from './operations/LabelInput';
 import CategoryGridSelector from './CategoryGridSelector';
 import SkipCategoryBindingToggle from './SkipCategoryBindingToggle';
@@ -456,7 +455,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
   }, [onCreateTemplate, recent]);
 
   const renderDeactivateAction = useCallback((packageName) => (
-    <Pressable
+    <Tappable
       testID={`deactivate-app-${packageName}`}
       style={[styles.swipeDeactivate, { backgroundColor: colors.delete }]}
       onPress={() => handleDeactivateApp(packageName)}
@@ -468,7 +467,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
       <Text style={styles.swipeDeactivateText} numberOfLines={1}>
         {t('notification_filter_hide') || 'Hide'}
       </Text>
-    </Pressable>
+    </Tappable>
   ), [colors.delete, handleDeactivateApp, t]);
 
   // The feed, with hidden apps filtered out.
@@ -815,7 +814,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
               )}
 
               {/* Name and labels: folded to one row that says what they hold. */}
-              <TouchableOpacity
+              <Tappable
                 onPress={() => setOpenDetails((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
                 style={[styles.detailsToggle, { borderTopColor: colors.border }]}
                 accessibilityRole="button"
@@ -834,7 +833,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   </Text>
                 ) : null}
                 <Ionicons name={detailsOpen ? 'chevron-up' : 'chevron-down'} size={18} color={colors.mutedText} />
-              </TouchableOpacity>
+              </Tappable>
 
               {detailsOpen ? (
                 <>
@@ -847,6 +846,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                     // The suggested label matches what a blank field books: the raw
                     // shop name tidied from ALL CAPS ("GURMAN" -> "Gurman").
                     placeholder={normalizeMerchantLabel(item.merchant) || ''}
+                    accessibilityLabel={t('bank_notifications_custom_label') || 'Custom name'}
                   />
                   <Text style={[styles.helpText, { color: colors.mutedText }]}>
                     {isTransfer
@@ -893,7 +893,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
               )}
 
               <View style={styles.actions}>
-                <TouchableOpacity
+                <Tappable
                   onPress={() => handleDismiss(item)}
                   style={styles.actionButton}
                   accessibilityRole="button"
@@ -901,8 +901,8 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   <Text style={[styles.actionLabel, { color: colors.primaryStrong }]}>
                     {t('dismiss') || 'Dismiss'}
                   </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
+                </Tappable>
+                <Tappable
                   onPress={() => handleSave(item)}
                   style={[
                     styles.actionButton,
@@ -914,7 +914,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   <Text style={[styles.actionLabel, { color: colors.onPrimaryFill || '#ffffff' }]}>
                     {t('save') || 'Save'}
                   </Text>
-                </TouchableOpacity>
+                </Tappable>
               </View>
             </View>
           );

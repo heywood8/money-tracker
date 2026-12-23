@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, TextInput } from 'react-native';
+import { View, Text, StyleSheet, TextInput } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
+import Tappable from '../Tappable';
 import currencies from '../../../assets/currencies.json';
 import { formatCompact } from '../../services/currency';
 import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, ICON_SIZE, SPACING } from '../../styles/designTokens';
@@ -166,7 +167,7 @@ const BalanceHistoryCalendarView = ({
             const isToday = isCurrentMonth && day === todayDate;
             const isSelected = day === selectedDay;
             return (
-              <TouchableOpacity
+              <Tappable
                 key={col}
                 testID={`day-cell-${day}`}
                 style={[
@@ -177,7 +178,6 @@ const BalanceHistoryCalendarView = ({
                   isSelected && { backgroundColor: selectedTint },
                 ]}
                 onPress={() => handleDayPress(day)}
-                activeOpacity={0.7}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
                 accessibilityLabel={entry?.balance
@@ -196,7 +196,7 @@ const BalanceHistoryCalendarView = ({
                     {formatBalanceCompact(entry.balance, language)}
                   </Text>
                 )}
-              </TouchableOpacity>
+              </Tappable>
             );
           })}
         </View>
@@ -207,7 +207,7 @@ const BalanceHistoryCalendarView = ({
           testID="calendar-edit-row"
           style={[styles.editRow, { borderColor: colors.primary, backgroundColor: colors.surface }]}
         >
-          <TouchableOpacity
+          <Tappable
             testID="calendar-cancel-btn"
             onPress={handleCancel}
             style={styles.iconBtn}
@@ -215,7 +215,7 @@ const BalanceHistoryCalendarView = ({
             accessibilityLabel={t('cancel')}
           >
             <MaterialCommunityIcons name="keyboard-return" size={ICON_SIZE.sm} color={colors.mutedText} />
-          </TouchableOpacity>
+          </Tappable>
           <Text style={[styles.editDateLabel, { color: colors.mutedText }]}>
             {selectedDay}
           </Text>
@@ -232,7 +232,7 @@ const BalanceHistoryCalendarView = ({
             placeholderTextColor={colors.mutedText}
             accessibilityLabel={t('balance')}
           />
-          <TouchableOpacity
+          <Tappable
             testID="calendar-save-btn"
             style={styles.iconBtn}
             onPress={handleSave}
@@ -242,9 +242,9 @@ const BalanceHistoryCalendarView = ({
             <View style={[styles.iconBtnFill, { backgroundColor: colors.primaryFill }]}>
               <MaterialCommunityIcons name="check" size={ICON_SIZE.sm} color={colors.onPrimaryFill} />
             </View>
-          </TouchableOpacity>
+          </Tappable>
           {selectedEntry?.balance && (
-            <TouchableOpacity
+            <Tappable
               testID="calendar-delete-btn"
               style={styles.iconBtn}
               onPress={handleDelete}
@@ -254,7 +254,7 @@ const BalanceHistoryCalendarView = ({
               <View style={[styles.iconBtnFill, { backgroundColor: colors.destructive }]}>
                 <MaterialCommunityIcons name="trash-can-outline" size={ICON_SIZE.sm} color={colors.onPrimaryFill} />
               </View>
-            </TouchableOpacity>
+            </Tappable>
           )}
         </View>
       )}
@@ -318,6 +318,7 @@ const styles = StyleSheet.create({
   // TalkBack could neither name nor reliably hit.
   iconBtn: {
     alignItems: 'center',
+    borderRadius: BORDER_RADIUS.pill,
     height: HEIGHTS.input,
     justifyContent: 'center',
     minWidth: HEIGHTS.input,

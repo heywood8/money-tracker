@@ -3,18 +3,21 @@ import {
   View,
   TextInput,
   ScrollView,
-  TouchableOpacity,
   Text,
   StyleSheet,
   Animated,
 } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
+import IconButton from '../IconButton';
+import Tappable from '../Tappable';
 import { SPACING, BORDER_RADIUS, FONT_SIZE } from '../../styles/designTokens';
 import { parseLabels, serializeLabels, addLabel, removeLabel, hasLabel, displayLabel } from '../../utils/labelUtils';
 import { CHIP, CHIP_TEXT } from '../../styles/componentStyles';
 
 const MAX_SUGGESTION_CHIPS = 8;
+
+const REMOVE_HIT_SLOP = { top: 10, bottom: 10, left: 8, right: 12 };
 
 // Characters that commit the typed text into a label as soon as they are entered.
 const COMMIT_SPLIT = /[|,\n]/;
@@ -183,15 +186,18 @@ const LabelInput = forwardRef(({
           >
             <Text style={[styles.chipText, { color: colors.text }]} numberOfLines={1}>{displayLabel(label)}</Text>
             {editable && (
-              <TouchableOpacity
-                onPress={() => handleRemove(label)}
-                hitSlop={{ top: 6, bottom: 6, left: 4, right: 6 }}
-                accessibilityRole="button"
-                accessibilityLabel={`${t ? t('remove') : 'remove'}: ${label}`}
+              // The chips wrap into rows, so the touch area stops short of the
+              // chips above and below instead of reaching the usual 48dp.
+              <IconButton
                 testID={`label-remove-${label}`}
-              >
-                <Icon name="close" size={14} color={colors.mutedText} />
-              </TouchableOpacity>
+                name="close"
+                size={14}
+                box={14}
+                label={`${t ? t('remove') : 'remove'}: ${label}`}
+                color={colors.mutedText}
+                hitSlop={REMOVE_HIT_SLOP}
+                onPress={() => handleRemove(label)}
+              />
             )}
           </View>
         ))}
@@ -227,18 +233,17 @@ const LabelInput = forwardRef(({
             testID="label-suggestions-scroll"
           >
             {filteredSuggestions.map((label) => (
-              <TouchableOpacity
+              <Tappable
                 key={label}
                 style={[styles.suggestionChip, { backgroundColor: colors.surface, borderColor: colors.border }]}
                 onPress={() => handleSuggestionPress(label)}
-                activeOpacity={0.65}
                 accessibilityRole="button"
                 accessibilityLabel={`${t ? t('label') : 'label'}: ${displayLabel(label)}`}
                 testID={`label-suggestion-${label}`}
               >
                 <Icon name="plus" size={12} color={colors.primaryStrong} />
                 <Text style={[styles.suggestionText, { color: colors.primaryStrong }]} numberOfLines={1}>{displayLabel(label)}</Text>
-              </TouchableOpacity>
+              </Tappable>
             ))}
           </ScrollView>
         )}

@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, ScrollView, ActivityIndicator, RefreshControl, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
 import { Text, Switch } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import Tappable from './Tappable';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import {
@@ -219,7 +220,7 @@ export default function NotificationFiltersContentPanel({ active = true, process
     const checked = !isPackageHidden(pkg, hidden);
     const name = appDisplayName(pkg);
     return (
-      <TouchableOpacity
+      <Tappable
         key={pkg}
         onPress={() => handleToggleApp(pkg)}
         style={[styles.row, divider(index === 0)]}
@@ -242,7 +243,7 @@ export default function NotificationFiltersContentPanel({ active = true, process
           size={22}
           color={checked ? colors.primary : colors.mutedText}
         />
-      </TouchableOpacity>
+      </Tappable>
     );
   };
 
@@ -275,7 +276,7 @@ export default function NotificationFiltersContentPanel({ active = true, process
                 : (t('notification_access_hint') || 'Allow Penny to read notifications in the background')}
             </Text>
           </View>
-          <TouchableOpacity
+          <Tappable
             onPress={openNotificationAccessSettings}
             style={[
               styles.pillButton,
@@ -294,7 +295,7 @@ export default function NotificationFiltersContentPanel({ active = true, process
             >
               {accessEnabled ? (t('manage') || 'Manage') : (t('grant_access') || 'Grant')}
             </Text>
-          </TouchableOpacity>
+          </Tappable>
         </View>
 
         <View style={[styles.row, divider(false), !processingEnabled && styles.rowDisabled]}>
@@ -359,7 +360,7 @@ export default function NotificationFiltersContentPanel({ active = true, process
               <View style={[styles.group, { backgroundColor: colors.surface }]}>
                 {shownOthers.map(renderAppRow)}
                 {(foldedOthers > 0 || (showAllOthers && otherApps.length > OTHER_APPS_PREVIEW)) && (
-                  <TouchableOpacity
+                  <Tappable
                     onPress={() => setShowAllOthers((v) => !v)}
                     style={[styles.row, styles.moreRow, divider(false)]}
                     accessibilityRole="button"
@@ -372,7 +373,7 @@ export default function NotificationFiltersContentPanel({ active = true, process
                         : (t('notification_filter_show_all') || 'Show all {count}').replace('{count}', String(otherApps.length))}
                     </Text>
                     <Ionicons name={showAllOthers ? 'chevron-up' : 'chevron-down'} size={18} color={colors.primaryStrong} />
-                  </TouchableOpacity>
+                  </Tappable>
                 )}
               </View>
             </>

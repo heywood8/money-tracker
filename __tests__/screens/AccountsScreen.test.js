@@ -1023,10 +1023,12 @@ describe('AccountsScreen', () => {
         displayedAccounts: mockAccounts,
       }));
 
-      const { getByText, getByLabelText } = await render(<AccountsScreen />);
+      const { getByText, getByHintText } = await render(<AccountsScreen />);
 
       // Find and press the account
-      const accountRow = getByLabelText('edit_account');
+      const accountRow = getByHintText('edit_account');
+      // The row is named by what it shows, not by what a tap does.
+      expect(accountRow.props.accessibilityLabel).toContain(mockAccounts[0].name);
       await fireEvent.press(accountRow);
 
       // Modal should now show edit form with account name
@@ -1162,7 +1164,7 @@ describe('AccountsScreen', () => {
       useDisplaySettings.mockReturnValue({ hideBalances: true });
       useAccountsData.mockReturnValue(createAccountsDataMock({ accounts: [account], displayedAccounts: [account] }));
       const screen = await render(<AccountsScreen />);
-      await fireEvent.press(screen.getByLabelText('edit_account'));
+      await fireEvent.press(screen.getByHintText('edit_account'));
       await waitFor(() => expect(screen.getByText('edit_account')).toBeTruthy());
       return screen;
     };
@@ -1245,7 +1247,7 @@ describe('AccountsScreen', () => {
       }));
       useLocalization.mockReturnValue({ t: jest.fn((key) => key), language: 'en' });
       const utils = await render(<AccountsScreen />);
-      await fireEvent.press(utils.getByLabelText('edit_account'));
+      await fireEvent.press(utils.getByHintText('edit_account'));
       return utils;
     };
     const cancel = (utils) => fireEvent.press(utils.getByText('cancel'));
@@ -1326,7 +1328,7 @@ describe('AccountsScreen', () => {
       useLocalization.mockReturnValue({ t: jest.fn((key) => key), language: 'en' });
 
       const utils = await render(<AccountsScreen />);
-      await fireEvent.press(utils.getByLabelText('edit_account'));
+      await fireEvent.press(utils.getByHintText('edit_account'));
       await edit(utils);
       await waitFor(() => {
         fireEvent.press(utils.getAllByText('save')[0]);
@@ -1463,10 +1465,10 @@ describe('AccountsScreen', () => {
         getOperationCount: mockGetOperationCount,
       }));
 
-      const { getByLabelText, getByTestId } = await render(<AccountsScreen />);
+      const { getByHintText, getByTestId } = await render(<AccountsScreen />);
 
       // Open edit modal for account
-      const accountRow = getByLabelText('edit_account');
+      const accountRow = getByHintText('edit_account');
       await fireEvent.press(accountRow);
 
       await waitFor(async () => {
@@ -1556,10 +1558,10 @@ describe('AccountsScreen', () => {
         getOperationCount: mockGetOperationCount,
       }));
 
-      const { getByLabelText, getAllByText, getByTestId } = await render(<AccountsScreen />);
+      const { getByHintText, getAllByText, getByTestId } = await render(<AccountsScreen />);
 
       // Open edit modal for account
-      const accountRow = getByLabelText('edit_account');
+      const accountRow = getByHintText('edit_account');
       await fireEvent.press(accountRow);
 
       await waitFor(async () => {
@@ -1896,11 +1898,11 @@ describe('AccountsScreen', () => {
         displayedAccounts: mockAccounts,
       }));
 
-      const { getByLabelText, container, getByText } = await render(<AccountsScreen />);
+      const { getByHintText, container, getByText } = await render(<AccountsScreen />);
       const { Switch } = require('react-native');
 
       // Open edit modal
-      const accountRow = getByLabelText('edit_account');
+      const accountRow = getByHintText('edit_account');
       await fireEvent.press(accountRow);
 
       // Find switches and toggle hidden
@@ -1929,11 +1931,11 @@ describe('AccountsScreen', () => {
         displayedAccounts: mockAccounts,
       }));
 
-      const { getByLabelText, container, getByText } = await render(<AccountsScreen />);
+      const { getByHintText, container, getByText } = await render(<AccountsScreen />);
       const { Switch } = require('react-native');
 
       // Open edit modal for existing account
-      const accountRow = getByLabelText('edit_account');
+      const accountRow = getByHintText('edit_account');
       await fireEvent.press(accountRow);
 
       // Find adjustment switch (shown only for existing accounts, not new)
@@ -1991,12 +1993,12 @@ describe('AccountsScreen — default account', () => {
     preferencesDB.getDefaultAccountId.mockResolvedValue(1);
     const AccountsScreen = require('../../app/screens/AccountsScreen').default;
 
-    const { getAllByLabelText, getByTestId } = await render(<AccountsScreen />);
+    const { getAllByHintText, getByTestId } = await render(<AccountsScreen />);
 
     await waitFor(() => expect(preferencesDB.getDefaultAccountId).toHaveBeenCalled());
 
     // Open the edit form for the first account (id 1, the pinned default).
-    fireEvent.press(getAllByLabelText('edit_account')[0]);
+    fireEvent.press(getAllByHintText('edit_account')[0]);
 
     await waitFor(() => {
       expect(getByTestId('account-default-switch').props.value).toBe(true);
@@ -2007,11 +2009,11 @@ describe('AccountsScreen — default account', () => {
     preferencesDB.getDefaultAccountId.mockResolvedValue(null);
     const AccountsScreen = require('../../app/screens/AccountsScreen').default;
 
-    const { getAllByLabelText, getByTestId } = await render(<AccountsScreen />);
+    const { getAllByHintText, getByTestId } = await render(<AccountsScreen />);
 
     await waitFor(() => expect(preferencesDB.getDefaultAccountId).toHaveBeenCalled());
 
-    fireEvent.press(getAllByLabelText('edit_account')[1]); // edit account id 2
+    fireEvent.press(getAllByHintText('edit_account')[1]); // edit account id 2
 
     const toggle = await waitFor(() => getByTestId('account-default-switch'));
     expect(toggle.props.value).toBe(false);
@@ -2027,11 +2029,11 @@ describe('AccountsScreen — default account', () => {
     preferencesDB.getDefaultAccountId.mockResolvedValue(2);
     const AccountsScreen = require('../../app/screens/AccountsScreen').default;
 
-    const { getAllByLabelText, getByTestId } = await render(<AccountsScreen />);
+    const { getAllByHintText, getByTestId } = await render(<AccountsScreen />);
 
     await waitFor(() => expect(preferencesDB.getDefaultAccountId).toHaveBeenCalled());
 
-    fireEvent.press(getAllByLabelText('edit_account')[1]); // edit account id 2 (the default)
+    fireEvent.press(getAllByHintText('edit_account')[1]); // edit account id 2 (the default)
 
     const toggle = await waitFor(() => getByTestId('account-default-switch'));
     expect(toggle.props.value).toBe(true);
@@ -2104,19 +2106,19 @@ describe('AccountsScreen — tab bar while the form is open', () => {
   });
 
   it('hides the Settings bar when it is a Settings sub-panel', async () => {
-    const { getByLabelText, requestHide } = await renderInSlot('Settings', {
+    const { getByHintText, requestHide } = await renderInSlot('Settings', {
       tabKey: 'Settings',
       onBackStateChange: jest.fn(),
     });
 
-    await fireEvent.press(getByLabelText('edit_account'));
+    await fireEvent.press(getByHintText('edit_account'));
 
     await waitFor(() => expect(requestHide).toHaveBeenCalledWith('Settings'));
   });
 
   it('keeps the form when its closing animation was interrupted by opening it again', async () => {
-    const { getByLabelText, getByText, queryByTestId, getByTestId } = await renderInSlot('Accounts');
-    await fireEvent.press(getByLabelText('edit_account'));
+    const { getByHintText, getByText, queryByTestId, getByTestId } = await renderInSlot('Accounts');
+    await fireEvent.press(getByHintText('edit_account'));
     await waitFor(() => expect(getByTestId('account-name-input')).toBeTruthy());
 
     let onClosed;
@@ -2167,10 +2169,10 @@ describe('AccountsScreen — tab bar while the form is open', () => {
 
     it('closes the form when the screen is its own tab', async () => {
       const AccountsScreen = require('../../app/screens/AccountsScreen').default;
-      const { getByLabelText } = await render(<AccountsScreen />);
+      const { getByHintText } = await render(<AccountsScreen />);
 
       expect(handlers).toHaveLength(0);
-      await fireEvent.press(getByLabelText('edit_account'));
+      await fireEvent.press(getByHintText('edit_account'));
       await waitFor(() => expect(handlers.length).toBeGreaterThan(0));
 
       const timingSpy = jest.spyOn(Animated, 'timing');
@@ -2189,11 +2191,11 @@ describe('AccountsScreen — tab bar while the form is open', () => {
     it('leaves back to the Settings sub-panel that embeds it', async () => {
       const AccountsScreen = require('../../app/screens/AccountsScreen').default;
       const onBackStateChange = jest.fn();
-      const { getByLabelText } = await render(
+      const { getByHintText } = await render(
         <AccountsScreen tabKey="Settings" onBackStateChange={onBackStateChange} />,
       );
 
-      await fireEvent.press(getByLabelText('edit_account'));
+      await fireEvent.press(getByHintText('edit_account'));
       await waitFor(() => {
         expect(onBackStateChange).toHaveBeenLastCalledWith(expect.any(Function));
       });

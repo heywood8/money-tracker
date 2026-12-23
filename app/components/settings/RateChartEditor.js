@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, StyleSheet, ScrollView, Pressable, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import Tappable from '../Tappable';
 import ChoiceChipRow from '../ChoiceChipRow';
 import CurrencyChipRow from '../CurrencyChipRow';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
@@ -10,7 +11,7 @@ import { fetchLiveExchangeRate, getCurrencySymbol } from '../../services/currenc
 import { RANGE_LABEL_KEYS, RATE_AMOUNTS, RATE_RANGES, formatRateValue } from '../../services/ExchangeRateHistory';
 import { reverseRateChart } from '../../services/ExchangeRateCharts';
 import { BUTTON, BUTTON_TEXT, CARD_SURFACE, SECTION_LABEL } from '../../styles/componentStyles';
-import { FONT_SIZE, FONT_WEIGHT, HEIGHTS, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
+import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, HEIGHTS, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
 
 /**
  * Pick `code` for one side of the pair. Picking the currency the other side
@@ -110,7 +111,7 @@ export default function RateChartEditor({
         testIDPrefix="rate-editor-from"
       />
 
-      <Pressable
+      <Tappable
         onPress={handleReverse}
         style={styles.reverseButton}
         accessibilityRole="button"
@@ -119,7 +120,7 @@ export default function RateChartEditor({
       >
         <Icon name="swap-vertical" size={20} color={colors.primaryStrong} />
         <Text style={[styles.reverseText, { color: colors.primaryStrong }]}>{t('rate_chart_reverse')}</Text>
-      </Pressable>
+      </Tappable>
 
       <Text style={[styles.sectionLabel, { color: colors.mutedText }]}>{t('rate_chart_to')}</Text>
       <CurrencyChipRow
@@ -169,24 +170,24 @@ export default function RateChartEditor({
         </Text>
       )}
 
-      <Pressable
+      <Tappable
         onPress={onSave}
         style={[styles.button, { backgroundColor: colors.primaryFill }]}
         accessibilityRole="button"
         testID="rate-editor-save"
       >
         <Text style={[styles.buttonText, { color: colors.onPrimaryFill }]}>{t('save')}</Text>
-      </Pressable>
+      </Tappable>
 
       {editing && (
-        <Pressable
+        <Tappable
           onPress={onDelete}
           style={[styles.button, styles.deleteButton, { borderColor: colors.destructive }]}
           accessibilityRole="button"
           testID="rate-editor-delete"
         >
           <Text style={[styles.buttonText, { color: colors.destructive }]}>{t('delete')}</Text>
-        </Pressable>
+        </Tappable>
       )}
     </ScrollView>
   );
@@ -240,9 +241,14 @@ const styles = StyleSheet.create({
   reverseButton: {
     alignItems: 'center',
     alignSelf: 'flex-start',
+    borderRadius: BORDER_RADIUS.pill,
     flexDirection: 'row',
     gap: SPACING.xs,
+    // The padding gives the ripple room around the text; the margin keeps the
+    // icon in line with the labels above and below.
+    marginLeft: -SPACING.sm,
     minHeight: HEIGHTS.input,
+    paddingHorizontal: SPACING.sm,
   },
   reverseText: {
     fontSize: FONT_SIZE.md,

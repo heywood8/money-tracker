@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState, useCallback } from 'react';
-import { View, Text, StyleSheet, ActivityIndicator, TouchableOpacity, Modal, ScrollView, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Pressable, Modal, ScrollView, useWindowDimensions } from 'react-native';
 import PropTypes from 'prop-types';
 import { CartesianChart, Bar, BarGroup } from 'victory-native';
 import { matchFont, RoundedRect } from '@shopify/react-native-skia';
@@ -17,7 +17,9 @@ import {
   measureWidestLabel,
   resolveLabelStride,
 } from './monthLabels';
+import IconButton from '../IconButton';
 import ModalBlurOverlay from '../ModalBlurOverlay';
+import Tappable from '../Tappable';
 import CategoryGridSelector from '../CategoryGridSelector';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { useSwipeNavigationGesture } from '../../contexts/SwipeNavigationContext';
@@ -806,7 +808,7 @@ const TrendsCard = ({
         {['expense', 'income'].map(type => {
           const active = pickerType === type;
           return (
-            <TouchableOpacity
+            <Tappable
               key={type}
               style={[styles.typeToggleItem, active && { backgroundColor: colors.selected }]}
               onPress={() => setPickerType(type)}
@@ -818,25 +820,27 @@ const TrendsCard = ({
               <Text style={[styles.typeToggleText, { color: active ? colors.text : colors.mutedText }]}>
                 {type === 'income' ? t('income') : t('expense')}
               </Text>
-            </TouchableOpacity>
+            </Tappable>
           );
         })}
       </View>
 
-      <TouchableOpacity
+      <Tappable
         style={[
           styles.allRow,
           { borderColor: colors.border },
           allRowSelected && { backgroundColor: colors.selected },
         ]}
         onPress={handleSelectAll}
+        accessibilityRole="button"
+        accessibilityState={{ selected: allRowSelected }}
         testID="trend-all-categories"
       >
         <Icon name={ALL_SERIES_ICON[pickerType]} size={18} color={colors.text} />
         <Text style={[styles.allRowText, { color: colors.text }]}>
           {pickerType === 'income' ? t('all_income') : t('all_expenses')}
         </Text>
-      </TouchableOpacity>
+      </Tappable>
 
       {/* The whole list, not the slice: the grid walks the tree itself and
           filters by type and shadow flag on the way down.
@@ -881,9 +885,10 @@ const TrendsCard = ({
         <View style={styles.seriesColumn}>
           {/* Primary series: selector + its own total */}
           <View style={styles.seriesRow}>
-            <TouchableOpacity
+            <Tappable
               style={styles.categorySelector}
               onPress={() => openPicker('primary')}
+              accessibilityRole="button"
               testID="trend-primary-selector"
             >
               {/* In vs mode the two rows need telling apart, so each carries the
@@ -898,7 +903,7 @@ const TrendsCard = ({
                 {primaryLabel}
               </Text>
               <Icon name="chevron-down" size={18} color={colors.mutedText} />
-            </TouchableOpacity>
+            </Tappable>
             {!hideBalances && (
               <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} style={[styles.currentAmount, { color: colors.text }]} numberOfLines={1}>
                 {formatCurrency(displayedTotal, selectedCurrency, language)}
@@ -908,9 +913,10 @@ const TrendsCard = ({
 
           {/* VS series: selector + its own total */}
           <View style={styles.vsRow}>
-            <TouchableOpacity
+            <Tappable
               style={styles.vsSelector}
               onPress={() => openPicker('vs')}
+              accessibilityRole="button"
               testID="trend-vs-selector"
             >
               {vs ? (
@@ -930,15 +936,17 @@ const TrendsCard = ({
                   <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} style={[styles.vsText, { color: colors.mutedText }]}>{t('vs')}</Text>
                 </>
               )}
-            </TouchableOpacity>
+            </Tappable>
             {vs && (
-              <TouchableOpacity
-                onPress={clearVsSeries}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              <IconButton
                 testID="trend-vs-clear"
-              >
-                <Icon name="close" size={14} color={colors.mutedText} />
-              </TouchableOpacity>
+                name="close"
+                size={14}
+                box={20}
+                label={`${t('remove')}: ${vsLabel}`}
+                color={colors.mutedText}
+                onPress={clearVsSeries}
+              />
             )}
             {vs && !hideBalances && (
               <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} style={[styles.vsAmount, { color: colors.text }]} numberOfLines={1}>
@@ -957,15 +965,14 @@ const TrendsCard = ({
         animationType="fade"
         onRequestClose={() => setPickerMode(null)}
       >
-        <TouchableOpacity
+        <Pressable
           style={styles.modalOverlay}
-          activeOpacity={1}
           onPress={() => setPickerMode(null)}
         >
           <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
             {pickerContent}
           </View>
-        </TouchableOpacity>
+        </Pressable>
       </Modal>
 
       {/* Both series gate the chart: the primary can resolve to all zeros while

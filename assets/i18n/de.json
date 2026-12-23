@@ -484,6 +484,8 @@
   "split_amount": "Teilungsbetrag",
   "split_amount_error": "Betrag muss kleiner als das Original sein",
   "split_success": "Vorgang erfolgreich geteilt",
+  "balance_show_chart": "Diagramm anzeigen",
+  "balance_show_calendar": "Kalender anzeigen",
   "plain_avg": "Lin. Durchs.",
   "max": "Max",
   "current": "Aktuell",

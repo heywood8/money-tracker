@@ -3,7 +3,6 @@ import PropTypes from 'prop-types';
 import {
   View,
   Text,
-  Pressable,
   StyleSheet,
   ScrollView,
   Animated,
@@ -28,6 +27,8 @@ import { getDistinctLabels } from '../services/OperationsDB';
 import * as Currency from '../services/currency';
 import { formatDate } from '../services/BalanceHistoryDB';
 import FormInput from '../components/FormInput';
+import IconButton from '../components/IconButton';
+import Tappable from '../components/Tappable';
 import { SwitchCard, SwitchCardRow } from '../components/SwitchCard';
 import { SPACING, BORDER_RADIUS, FONT_SIZE, ICON_SIZE } from '../styles/designTokens';
 import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
@@ -518,16 +519,17 @@ export default function OperationModal({
   ];
 
   const splitExtraActions = canSplit ? (
-    <Pressable
+    <Tappable
       style={[styles.splitButtonContainer, { backgroundColor: colors.card }]}
       onPress={openSplit}
+      accessibilityRole="button"
       testID="split-button"
     >
       <Icon name="call-split" size={18} color={colors.primaryStrong} />
       <Text style={[styles.splitButtonText, { color: colors.primaryStrong }]}>
         {t('split_transaction')}
       </Text>
-    </Pressable>
+    </Tappable>
   ) : null;
 
   const panelWidth = Dimensions.get('window').width;
@@ -561,17 +563,17 @@ export default function OperationModal({
       ]}
     >
       <View style={styles.panelHeader}>
-        <Pressable
+        <IconButton
+          testID="operation-picker-back"
+          name="arrow-left"
+          size={ICON_SIZE.base}
+          box={32}
+          label={t('back')}
+          color={colors.text}
           onPress={handlePanelBack}
           style={styles.panelBack}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={t('back')}
-          testID="operation-picker-back"
-        >
-          <Icon name="arrow-left" size={ICON_SIZE.base} color={colors.text} />
-        </Pressable>
-        <Text style={[styles.panelTitle, { color: colors.text }]} numberOfLines={1}>
+        />
+        <Text accessibilityRole="header" style={[styles.panelTitle, { color: colors.text }]} numberOfLines={1}>
           {panelTitle}
         </Text>
       </View>
@@ -697,7 +699,7 @@ export default function OperationModal({
                 <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
                   {t('to_account') || 'To'}
                 </Text>
-                <Pressable
+                <Tappable
                   style={[
                     styles.pickerButtonHalf,
                     { backgroundColor: colors.inputBackground, borderColor: colors.inputBorder },
@@ -716,7 +718,7 @@ export default function OperationModal({
                   >
                     {values.toAccountId ? getAccountName(values.toAccountId) : t('to_account')}
                   </Text>
-                </Pressable>
+                </Tappable>
               </View>
             ) : (
               <View style={styles.halfFieldWrapper}>
@@ -727,7 +729,7 @@ export default function OperationModal({
                 <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
                   {t('category') || 'Category'}
                 </Text>
-                <Pressable
+                <Tappable
                   style={[
                     styles.pickerButtonHalf,
                     { backgroundColor: colors.inputBackground, borderColor: colors.inputBorder },
@@ -746,7 +748,7 @@ export default function OperationModal({
                   >
                     {getCategoryName(values.categoryId)}
                   </Text>
-                </Pressable>
+                </Tappable>
               </View>
             )}
 
@@ -754,7 +756,7 @@ export default function OperationModal({
               <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
                 {t('date') || 'Date'}
               </Text>
-              <Pressable
+              <Tappable
                 style={[
                   styles.pickerButtonHalf,
                   { backgroundColor: colors.inputBackground, borderColor: colors.inputBorder },
@@ -770,7 +772,7 @@ export default function OperationModal({
                 <Text style={[styles.pickerButtonText, { color: isShadowOperation ? colors.mutedText : colors.text }]}>
                   {formatDateForDisplay(values.date)}
                 </Text>
-              </Pressable>
+              </Tappable>
             </View>
           </View>
 
@@ -864,7 +866,6 @@ const styles = StyleSheet.create({
   },
   panelBack: {
     marginRight: SPACING.xs,
-    padding: SPACING.xs,
   },
   panelHeader: {
     alignItems: 'center',

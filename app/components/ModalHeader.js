@@ -10,7 +10,7 @@ const ModalHeader = ({ title, testID }) => {
   const { colors } = useThemeColors();
 
   return (
-    <Text testID={testID} style={[styles.title, { color: colors.text }]}>
+    <Text accessibilityRole="header" testID={testID} style={[styles.title, { color: colors.text }]}>
       {title}
     </Text>
   );

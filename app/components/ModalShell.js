@@ -443,7 +443,7 @@ export default function ModalShell({
 
                   {/* Header */}
                   <View style={styles.header}>
-                    <Text style={[styles.title, { color: colors.text }]}>{title}</Text>
+                    <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]}>{title}</Text>
                     {subtitle ? (
                       <Text style={[styles.subtitle, { color: colors.mutedText }]}>
                         {subtitle}

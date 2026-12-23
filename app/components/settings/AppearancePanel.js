@@ -1,6 +1,6 @@
 import React, { useCallback, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { Pressable, StyleSheet, ScrollView, View } from 'react-native';
+import { StyleSheet, ScrollView, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
@@ -9,6 +9,7 @@ import { useLocalization } from '../../contexts/LocalizationContext';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { SettingToggleRow, SETTINGS_LIST_CONTENT } from './SettingsRows';
 import SegmentedControl from '../SegmentedControl';
+import Tappable from '../Tappable';
 import { ACCENT_IDS, ACCENT_PRESETS, accentColors, resolveAccentId } from '../../styles/accentPresets';
 import { CARD_SURFACE, SECTION_LABEL } from '../../styles/componentStyles';
 import {
@@ -39,7 +40,7 @@ const AccentTile = ({ id, selected, scheme, label, colors, onSelect }) => {
   const swatch = accentColors(id, scheme);
 
   return (
-    <Pressable
+    <Tappable
       onPress={() => onSelect(id)}
       style={[
         styles.tile,
@@ -57,7 +58,7 @@ const AccentTile = ({ id, selected, scheme, label, colors, onSelect }) => {
       <Text style={[styles.tileLabel, { color: colors.text }]} numberOfLines={2}>
         {label}
       </Text>
-    </Pressable>
+    </Tappable>
   );
 };
 

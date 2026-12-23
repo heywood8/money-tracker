@@ -1,10 +1,12 @@
 import React, { useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, TouchableOpacity, ScrollView, useWindowDimensions, Modal } from 'react-native';
+import { View, StyleSheet, ScrollView, useWindowDimensions, Modal } from 'react-native';
 import { Text, Divider } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
+import IconButton from '../components/IconButton';
+import Tappable from '../components/Tappable';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../styles/designTokens';
 import { parseReleaseNotes, formatReleaseDateTime } from '../components/UpdateContentPanel';
 import { BUTTON, MODAL_TITLE } from '../styles/componentStyles';
@@ -80,22 +82,21 @@ export default function UpdateAvailableModal({ visible, onDismiss, onUpdate, upd
                 <Ionicons name="arrow-up-circle" size={24} color={colors.primary} />
               </View>
               <View style={styles.headerText}>
-                <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+                <Text accessibilityRole="header" style={[styles.title, { color: colors.text }]} numberOfLines={1}>
                   {t('update_available_title') || 'Update available'}
                 </Text>
                 <Text style={[styles.meta, { color: colors.mutedText }]} numberOfLines={1}>
                   {metaText}
                 </Text>
               </View>
-              <TouchableOpacity
+              <IconButton
+                iconSet="ionicons"
+                name="close"
+                label={t('later') || 'Later'}
+                color={colors.mutedText}
+                box={32}
                 onPress={onDismiss}
-                style={styles.closeButton}
-                accessibilityRole="button"
-                accessibilityLabel={t('later') || 'Later'}
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Ionicons name="close" size={22} color={colors.mutedText} />
-              </TouchableOpacity>
+              />
             </View>
 
             {currentVersion ? (
@@ -139,7 +140,7 @@ export default function UpdateAvailableModal({ visible, onDismiss, onUpdate, upd
             )}
 
             <View style={styles.actions}>
-              <TouchableOpacity
+              <Tappable
                 onPress={onDismiss}
                 style={[styles.button, styles.laterButton, { borderColor: colors.border }]}
                 accessibilityRole="button"
@@ -148,8 +149,8 @@ export default function UpdateAvailableModal({ visible, onDismiss, onUpdate, upd
                 <Text style={[styles.laterText, { color: colors.text }]}>
                   {t('later') || 'Later'}
                 </Text>
-              </TouchableOpacity>
-              <TouchableOpacity
+              </Tappable>
+              <Tappable
                 onPress={() => onUpdate(downloadUrl)}
                 style={[styles.button, styles.updateButton, { backgroundColor: colors.primaryFill }]}
                 accessibilityRole="button"
@@ -167,7 +168,7 @@ export default function UpdateAvailableModal({ visible, onDismiss, onUpdate, upd
                     ? (t('update_now') || 'Update now')
                     : (t('update_in_play') || 'Update in Google Play')}
                 </Text>
-              </TouchableOpacity>
+              </Tappable>
             </View>
           </View>
         </View>
@@ -216,12 +217,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     maxWidth: 480,
     width: '100%',
-  },
-  closeButton: {
-    alignItems: 'center',
-    height: 32,
-    justifyContent: 'center',
-    width: 32,
   },
   divider: {
     marginTop: SPACING.md,

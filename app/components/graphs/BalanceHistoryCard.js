@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, ActivityIndicator, Dimensions } from 'react-native';
+import { View, Text, StyleSheet, ActivityIndicator, Dimensions } from 'react-native';
 import PropTypes from 'prop-types';
 import {
   CartesianChart,
@@ -18,7 +18,7 @@ import {
   vec,
 } from '@shopify/react-native-skia';
 import { runOnJS, useAnimatedReaction, useDerivedValue } from 'react-native-reanimated';
-import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import IconButton from '../IconButton';
 import SimplePicker from '../SimplePicker';
 import * as Currency from '../../services/currency';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
@@ -47,6 +47,13 @@ const AXIS_FONT_SIZE = 11;
 // reaches over the amount, which is not itself tappable, so the whole title
 // block selects the account.
 const ACCOUNT_PICKER_HIT_SLOP = { bottom: 22, left: 8 };
+// The header's square buttons. 48dp to the finger vertically; sideways each one
+// takes half the gap to its neighbour, so no tap lands on the wrong button.
+const HEADER_BUTTON = {
+  size: 18,
+  box: 32,
+  hitSlop: { top: 8, bottom: 8, left: SPACING.sm / 2, right: SPACING.sm / 2 },
+};
 
 // What the y-axis labels and their gutter take out of the card before the plot
 // itself starts. The month pitch is derived from what is left, so the year
@@ -1262,63 +1269,50 @@ const BalanceHistoryCard = ({
           {/* Burndown-norm toggle. Month view only — the year chart never draws
               that line (see computeYearBalanceChart). */}
           {!calendarVisible && !isYearView && balanceHistoryData.actual && balanceHistoryData.actual.length > 0 && (
-            <TouchableOpacity
+            // One icon in both states, muted when off: the comparison toggle next
+            // to it already uses eye-off for its own "none" step, and two
+            // identical eye-off glyphs side by side say nothing about which line
+            // each button owns.
+            <IconButton
+              {...HEADER_BUTTON}
               testID="plain-avg-toggle-btn"
-              style={[styles.calendarToggleBtn, { backgroundColor: colors.surface }]}
+              name="trending-down"
+              label={t('plain_avg') || 'Plain avg'}
+              color={showPlainAvg ? chartLineColors.norm : colors.mutedText}
+              style={[styles.headerButton, { backgroundColor: colors.surface }]}
               onPress={() => setShowPlainAvg(prev => !prev)}
-              activeOpacity={0.7}
-              accessibilityRole="button"
               accessibilityState={{ selected: showPlainAvg }}
-              accessibilityLabel={t('plain_avg') || 'Plain avg'}
-            >
-              {/* One icon in both states, muted when off: the comparison toggle
-                  next to it already uses eye-off for its own "none" step, and two
-                  identical eye-off glyphs side by side say nothing about which
-                  line each button owns. */}
-              <Icon
-                name="trending-down"
-                size={18}
-                color={showPlainAvg ? chartLineColors.norm : colors.mutedText}
-              />
-            </TouchableOpacity>
+            />
           )}
           {/* Comparison line toggle: month view steps prev month → year average →
               off, year view steps prev year → off. */}
           {!calendarVisible && balanceHistoryData.actual && balanceHistoryData.actual.length > 0 && (
-            <TouchableOpacity
+            <IconButton
+              {...HEADER_BUTTON}
               testID="third-line-toggle-btn"
-              style={[styles.calendarToggleBtn, { backgroundColor: colors.surface }]}
+              name={THIRD_LINE_ICONS[effectiveThirdLine]}
+              label={thirdLineLabel}
+              color={effectiveThirdLine === 'none' ? colors.mutedText : colors.primary}
+              style={[styles.headerButton, { backgroundColor: colors.surface }]}
               onPress={() => setThirdLineFor(granularity, nextThirdLineMode(effectiveThirdLine, granularity))}
-              activeOpacity={0.7}
-              accessibilityRole="button"
-              accessibilityLabel={thirdLineLabel}
-            >
-              <Icon
-                name={THIRD_LINE_ICONS[effectiveThirdLine]}
-                size={18}
-                color={effectiveThirdLine === 'none' ? colors.mutedText : colors.primary}
-              />
-            </TouchableOpacity>
+            />
           )}
           {/* Calendar / Chart toggle. The calendar is a month grid, so the year
               view has nothing to switch to. */}
           {calendarOffered && balanceHistoryData.actual && balanceHistoryData.actual.length > 0 && (
-            <TouchableOpacity
+            <IconButton
+              {...HEADER_BUTTON}
               testID="calendar-toggle-btn"
-              style={[styles.calendarToggleBtn, { backgroundColor: colors.surface }]}
+              name={showCalendar ? 'chart-line' : 'calendar-month'}
+              label={t(showCalendar ? 'balance_show_chart' : 'balance_show_calendar')}
+              color={colors.primary}
+              style={[styles.headerButton, { backgroundColor: colors.surface }]}
               onPress={() => {
                 const next = !showCalendar;
                 setShowCalendar(next);
                 if (next) onShowCalendar();
               }}
-              activeOpacity={0.7}
-            >
-              <Icon
-                name={showCalendar ? 'chart-line' : 'calendar-month'}
-                size={18}
-                color={colors.primary}
-              />
-            </TouchableOpacity>
+            />
           )}
         </View>
       </View>
@@ -1629,18 +1623,14 @@ const styles = StyleSheet.create({
   calendarContainer: {
     minHeight: 340,
   },
-  calendarToggleBtn: {
-    alignItems: 'center',
-    borderRadius: BORDER_RADIUS.md,
-    height: 32,
-    justifyContent: 'center',
-    width: 32,
-  },
   headerActions: {
     alignItems: 'center',
     flexDirection: 'row',
     flexShrink: 0,
     gap: SPACING.sm,
+  },
+  headerButton: {
+    borderRadius: BORDER_RADIUS.md,
   },
   legendDot: {
     borderRadius: BORDER_RADIUS.pill,

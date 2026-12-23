@@ -1,7 +1,8 @@
 import React, { memo, useEffect, useRef, useCallback } from 'react';
-import { View, Text, TouchableOpacity, Animated, StyleSheet } from 'react-native';
+import { View, Text, Animated, StyleSheet } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
+import Tappable from '../Tappable';
 import {
   SPACING,
   FONT_SIZE,
@@ -138,10 +139,17 @@ const UndoSnackbar = ({
           size={ICON_SIZE.md}
           color={colors.primary}
         />
-        <Text style={[styles.message, { color: colors.text }]} numberOfLines={1}>
+        {/* Live region: the bar leaves on its own, so a screen reader has to say
+            it without the user going to look for it. */}
+        <Text
+          testID="undo-snackbar-message"
+          style={[styles.message, { color: colors.text }]}
+          numberOfLines={1}
+          accessibilityLiveRegion="polite"
+        >
           {message}
         </Text>
-        <TouchableOpacity
+        <Tappable
           onPress={handleUndoPress}
           style={styles.actionButton}
           accessibilityRole="button"
@@ -152,7 +160,7 @@ const UndoSnackbar = ({
           <Text style={[styles.actionText, { color: colors.primaryStrong }]}>
             {actionLabel}
           </Text>
-        </TouchableOpacity>
+        </Tappable>
       </View>
       <View style={[styles.progressTrack, { backgroundColor: colors.border }]}>
         <Animated.View

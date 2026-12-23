@@ -1,7 +1,8 @@
 import React from 'react';
-import { Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { Text, StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
+import Tappable from '../Tappable';
 import { CHIP, CHIP_TEXT } from '../../styles/componentStyles';
 
 /**
@@ -14,11 +15,10 @@ import { CHIP, CHIP_TEXT } from '../../styles/componentStyles';
  * way, since a button nested in a button reads as two controls to a screen reader.
  */
 const CategoryBackChip = ({ colors, label, backLabel, onPress, testID }) => (
-  <TouchableOpacity
+  <Tappable
     testID={testID}
     onPress={onPress}
     style={[styles.chip, { backgroundColor: colors.altRow, borderColor: colors.border }]}
-    activeOpacity={0.7}
     accessibilityRole="button"
     accessibilityLabel={backLabel}
   >
@@ -26,7 +26,7 @@ const CategoryBackChip = ({ colors, label, backLabel, onPress, testID }) => (
       {label}
     </Text>
     <Icon name="close-circle" size={14} color={colors.mutedText} />
-  </TouchableOpacity>
+  </Tappable>
 );
 
 CategoryBackChip.propTypes = {

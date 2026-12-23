@@ -483,6 +483,8 @@
   "split_amount": "Բաժին գումար",
   "split_amount_error": "Գումարի սխալ բաժանում",
   "split_success": "Գործարքը հաջողությամբ բաժանվեց",
+  "balance_show_chart": "Ցույց տալ գրաֆիկը",
+  "balance_show_calendar": "Ցույց տալ օրացույցը",
   "plain_avg": "Պարզ միջին",
   "max": "Մաքս",
   "current": "Ընթացիկ",

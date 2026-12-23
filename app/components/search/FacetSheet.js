@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, Pressable, TextInput, StyleSheet } from 'react-native';
+import { View, Text, TextInput, StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import PropTypes from 'prop-types';
@@ -8,6 +8,7 @@ import AccountGridSelector from '../AccountGridSelector';
 import CategoryGridSelector from '../CategoryGridSelector';
 import EmptyState from '../EmptyState';
 import FormInput from '../FormInput';
+import Tappable from '../Tappable';
 import currencies from '../../../assets/currencies.json';
 import { formatDate } from '../../services/BalanceHistoryDB';
 import * as haptics from '../../services/haptics';
@@ -90,7 +91,7 @@ const PeriodBody = ({ dateRange, onChange, colors, t, language }) => {
   };
 
   const dateButton = (side, value, placeholder) => (
-    <Pressable
+    <Tappable
       testID={`period-custom-${side}`}
       onPress={() => setPicking(side)}
       accessibilityRole="button"
@@ -101,7 +102,7 @@ const PeriodBody = ({ dateRange, onChange, colors, t, language }) => {
       <Text style={[styles.dateInputText, { color: value ? colors.text : colors.mutedText }]} numberOfLines={1}>
         {value ? formatDay(value) : placeholder}
       </Text>
-    </Pressable>
+    </Tappable>
   );
 
   return (
@@ -110,7 +111,7 @@ const PeriodBody = ({ dateRange, onChange, colors, t, language }) => {
         {PERIOD_PRESETS.map((preset) => {
           const selected = selectedPresets.includes(preset);
           return (
-            <Pressable
+            <Tappable
               key={preset}
               testID={`period-preset-${preset}`}
               onPress={() => {
@@ -124,7 +125,7 @@ const PeriodBody = ({ dateRange, onChange, colors, t, language }) => {
               <Text style={[styles.optionText, { color: selected ? colors.primaryStrong : colors.text }]}>
                 {t(`period_${preset}`)}
               </Text>
-            </Pressable>
+            </Tappable>
           );
         })}
       </View>
@@ -163,7 +164,7 @@ const TypeBody = ({ types, onChange, colors, t }) => {
         const selected = types.includes(key);
         const color = selected ? colors.primaryStrong : colors.text;
         return (
-          <Pressable
+          <Tappable
             key={key}
             testID={`type-option-${key}`}
             onPress={() => {
@@ -176,7 +177,7 @@ const TypeBody = ({ types, onChange, colors, t }) => {
           >
             <Icon name={icon} size={18} color={color} />
             <Text style={[styles.optionText, { color }]}>{t(key)}</Text>
-          </Pressable>
+          </Tappable>
         );
       })}
     </View>
@@ -341,7 +342,7 @@ const CategoryBody = ({ categories, selectedIds, onToggle, types, colors, t }) =
           const picked = pickedBySide[key];
           const label = picked > 0 ? `${t(key)} · ${picked}` : t(key);
           return (
-            <Pressable
+            <Tappable
               key={key}
               testID={`category-side-${key}`}
               onPress={() => switchSide(key)}
@@ -353,7 +354,7 @@ const CategoryBody = ({ categories, selectedIds, onToggle, types, colors, t }) =
               <Text style={[styles.optionText, { color: selected ? colors.primaryStrong : colors.text }]}>
                 {label}
               </Text>
-            </Pressable>
+            </Tappable>
           );
         })}
       </View>
@@ -559,7 +560,7 @@ const FacetSheet = ({
 
   const renderFooter = (dismiss) => (
     <>
-      <Pressable
+      <Tappable
         testID="facet-reset"
         onPress={active ? handleReset : undefined}
         disabled={!active}
@@ -569,8 +570,8 @@ const FacetSheet = ({
         style={[styles.button, styles.resetButton, !active && styles.disabled]}
       >
         <Text style={[styles.buttonText, { color: colors.primaryStrong || colors.primary }]}>{t('reset')}</Text>
-      </Pressable>
-      <Pressable
+      </Tappable>
+      <Tappable
         testID="facet-show"
         onPress={dismiss}
         accessibilityRole="button"
@@ -579,7 +580,7 @@ const FacetSheet = ({
         style={[styles.button, styles.showButton, { backgroundColor: colors.primaryFill || colors.primary }]}
       >
         <Text style={[styles.buttonText, { color: colors.onPrimaryFill || '#fff' }]}>{showLabel}</Text>
-      </Pressable>
+      </Tappable>
     </>
   );
 
