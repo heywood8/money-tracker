@@ -387,8 +387,8 @@ export default function SimpleTabs() {
   const translateX = useSharedValue(0);
   const activeIndex = useSharedValue(0);
   const startTranslateX = useSharedValue(0);
-  // False for a swipe that began during a jump or was cut into by one: its start
-  // position means nothing once the jump has moved the strip.
+  // False for a swipe that began during a jump, or that a tap or a deep link has
+  // cut into: its start position means nothing once the strip was sent elsewhere.
   const swipeOwnsStrip = useSharedValue(false);
   const tabBarWidthShared = useSharedValue(pageWidth);
   // pageWidth for the worklets (swipe, spring completions), which cannot read
@@ -534,7 +534,7 @@ export default function SimpleTabs() {
       if (a !== b) haptics.selection();
       break;
     case 'swipe-ignored':
-      diag.recordNav('swipe-end-ignored', { reason: 'transitioning' });
+      diag.recordNav('swipe-end-ignored', { reason: 'strip-sent-elsewhere' });
       break;
     case 'swipe-finalize':
       // Finalize also ends every plain tap that never became a swipe: only a
@@ -569,6 +569,8 @@ export default function SimpleTabs() {
     const position = -translateX.value / width;
     const jumping = isTransitioningShared.value;
     const oldIndex = activeIndex.value;
+    // A finger still on the pages must not pull the strip back.
+    swipeOwnsStrip.value = false;
     activeIndex.value = newIndex;
     pillPosition.value = withSpring(newIndex, TAB_SPRING);
 
@@ -613,7 +615,7 @@ export default function SimpleTabs() {
       if (finished) translateX.value = -newIndex * pageWidthShared.value;
       endJump();
     });
-  }, [activeIndex, translateX, pillPosition, isTransitioningShared, pageSlots, jumpLegs, transitionSeq,
+  }, [activeIndex, translateX, pillPosition, swipeOwnsStrip, isTransitioningShared, pageSlots, jumpLegs, transitionSeq,
     screenAdjust0, screenAdjust1, screenAdjust2, screenAdjust3, screenAdjust4,
     screenOpacity0, screenOpacity1, screenOpacity2, screenOpacity3, screenOpacity4,
     endJump, pageWidthShared, onNavWorkletEvent]);
@@ -626,7 +628,8 @@ export default function SimpleTabs() {
     // Both, because `active` can lag the strip: a swipe moves `activeIndex` the
     // moment the finger lifts, but calls setActive only once the spring lands.
     // Going by `active` alone would drop a tap back to the tab just left.
-    if (tabKey === active && activeIndex.value === newIndex) return 'already-active';
+    const isHeadingThere = activeIndex.value === newIndex;
+    if (tabKey === active && isHeadingThere) return 'already-active';
 
     markMotion();
     // The animation starts on the UI thread before the React update below, so it
@@ -637,7 +640,8 @@ export default function SimpleTabs() {
     // Only the tab highlight changes; all screens are already mounted, so the
     // destination content is on-screen and slides in together with the strip.
     setActive(tabKey);
-    return 'moved';
+    // A swipe was already bringing this tab: nothing new for the user to feel.
+    return isHeadingThere ? 'already-active' : 'moved';
   }, [TABS, active, activeIndex, slideToTab, markMotion]);
 
   // When the Accounts or Budget tab is toggled on/off the tab set changes size
@@ -786,8 +790,6 @@ export default function SimpleTabs() {
       })
       .onUpdate((event) => {
         'worklet';
-        // A jump that cuts in takes the strip for the rest of this swipe.
-        if (isTransitioningShared.value) swipeOwnsStrip.value = false;
         if (!swipeOwnsStrip.value) return;
         const newTranslateX = startTranslateX.value + event.translationX;
         const maxTranslateX = 0;
@@ -813,7 +815,7 @@ export default function SimpleTabs() {
       })
       .onEnd((event) => {
         'worklet';
-        if (isTransitioningShared.value || !swipeOwnsStrip.value) {
+        if (!swipeOwnsStrip.value) {
           runOnJS(onNavWorkletEvent)('swipe-ignored');
           return;
         }

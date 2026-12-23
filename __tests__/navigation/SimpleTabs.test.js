@@ -2438,21 +2438,33 @@ describe('SimpleTabs taps during a switch', () => {
     expect(isSelected(view, 'Operations')).toBe(true);
   });
 
-  it('gives a jump the strip for the rest of the swipe it cut into', async () => {
+  it('does not tick for the tab a swipe is already bringing', async () => {
     const view = await renderTabs();
-    await act(async () => { lastPanHandler('onStart')(); });
     global.__mockSpringPending = true;
-    await press(view, 'Settings');
-    await act(async () => { lastPanHandler('onUpdate')({ translationX: -80 }); });
-    delete global.__mockSpringPending;
-    await press(view, 'Budget');
+    await act(async () => {
+      lastPanHandler('onStart')();
+      lastPanHandler('onEnd')({ translationX: -120, velocityX: 0 });
+    });
     haptics.selection.mockClear();
-
-    // The finger lifts after the jump has landed.
-    await act(async () => { lastPanHandler('onEnd')({ translationX: -120, velocityX: 0 }); });
+    await press(view, 'Graphs');
 
     expect(haptics.selection).not.toHaveBeenCalled();
-    expect(isSelected(view, 'Budget')).toBe(true);
+    expect(isSelected(view, 'Graphs')).toBe(true);
+  });
+
+  it.each(['Graphs', 'Settings'])('ignores the rest of a swipe that a tap on %s cut into', async (tabKey) => {
+    const view = await renderTabs();
+    await act(async () => { lastPanHandler('onStart')(); });
+    // The switch lands before the finger moves again.
+    await press(view, tabKey);
+    haptics.selection.mockClear();
+    await act(async () => {
+      lastPanHandler('onUpdate')({ translationX: -80 });
+      lastPanHandler('onEnd')({ translationX: 120, velocityX: 0 });
+    });
+
+    expect(haptics.selection).not.toHaveBeenCalled();
+    expect(isSelected(view, tabKey)).toBe(true);
   });
 });
 
