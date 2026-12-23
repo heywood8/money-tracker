@@ -247,16 +247,46 @@ jobs:
             // Screens with light/dark variants
             const themedScreens = [
               { file: '01_operations', desc: 'Operations' },
+              { file: '10_action_menu', desc: 'Operation Action Menu' },
               { file: '11_operation_modal', desc: 'Operation Editor' },
               { file: '12_category_picker', desc: 'Category Picker (subpanel)' },
+              { file: '13_split', desc: 'Split Operation (subpanel)' },
+              { file: '05_transfer', desc: 'Transfer' },
+              { file: '06_multicurrency_transfer', desc: 'Multi-Currency Transfer' },
               { file: '09_filter_modal', desc: 'Filter Modal' },
-              { file: '05_transfer', desc: 'Multi-Currency Transfer' },
+              { file: '14_search_results', desc: 'Search Results' },
               { file: '02_graphs', desc: 'Graphs' },
-              { file: '03_accounts', desc: 'Accounts' },
-              { file: '04_categories', desc: 'Categories' },
+              { file: '15_expense_breakdown', desc: 'Expenses by Category' },
+              { file: '16_income_breakdown', desc: 'Income by Category' },
+              { file: '17_trends', desc: 'Trends' },
               { file: '08_budget', desc: 'Budget' },
+              { file: '18_budget_line', desc: 'Budget Line Editor' },
+              { file: '19_budget_target', desc: 'Budget Line Target' },
               { file: '07_settings', desc: 'Settings' },
+              { file: '03_accounts', desc: 'Accounts' },
+              { file: '20_account_form', desc: 'Account Form' },
+              { file: '21_account_currency', desc: 'Account Currency' },
+              { file: '04_categories', desc: 'Categories' },
+              { file: '22_category_form', desc: 'Category Form' },
+              { file: '23_icon_picker', desc: 'Icon Picker' },
+              { file: '24_settings_language', desc: 'Settings: Language' },
+              { file: '25_settings_appearance', desc: 'Settings: Appearance' },
+              { file: '26_settings_privacy', desc: 'Settings: Privacy' },
+              { file: '27_settings_graphs', desc: 'Settings: Graphs' },
+              { file: '28_settings_notifications', desc: 'Settings: Notifications' },
+              { file: '29_settings_export', desc: 'Settings: Export' },
+              { file: '30_settings_import', desc: 'Settings: Import' },
+              { file: '31_settings_logs', desc: 'Settings: Logs' },
+              { file: '32_settings_reset', desc: 'Settings: Reset Database' },
             ];
+
+            // Maestro stops at the first step it cannot do and the job carries on,
+            // so frames that never happened have to be named here to be noticed.
+            const expectedFiles = [
+              welcomeScreen.file,
+              ...themedScreens.flatMap(s => [`${s.file}_light`, `${s.file}_dark`]),
+            ];
+            const missingFiles = expectedFiles.filter(f => !fs.existsSync(`screenshots/${f}.png`));
 
             const lines = [
               '## App Screenshots',
@@ -272,6 +302,15 @@ jobs:
             );
 
             if (hasWelcome || availableThemed.length > 0) {
+              if (missingFiles.length > 0) {
+                lines.push(
+                  `> The flow did not finish: ${missingFiles.length} of ${expectedFiles.length} screenshots are missing. The failed step is in the run's artifact, under \`_debug\`.`,
+                  '>',
+                  `> Missing: ${missingFiles.map(f => `\`${f}\``).join(', ')}`,
+                  '',
+                );
+              }
+
               // Welcome screen section (single image, no light/dark)
               if (hasWelcome) {
                 const welcomeUrl = `${rawBase}/${welcomeScreen.file}.png`;

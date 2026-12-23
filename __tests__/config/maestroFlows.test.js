@@ -1,0 +1,73 @@
+const fs = require('fs');
+const path = require('path');
+
+/**
+ * The Maestro flows find elements by testID and only run on demand, so an id renamed
+ * in the app breaks them unnoticed: one flow once spent months tapping buttons that
+ * no longer existed. These checks tie the flows to the code on every test run.
+ */
+
+const ROOT = path.join(__dirname, '..', '..');
+const read = (file) => fs.readFileSync(path.join(ROOT, file), 'utf8');
+
+const filesUnder = (dir, extension) => fs.readdirSync(path.join(ROOT, dir), { recursive: true })
+  .filter((file) => file.endsWith(extension))
+  .map((file) => path.join(dir, file));
+
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+const flowFiles = filesUnder('.maestro', '.yaml');
+const flows = flowFiles.map((file) => ({ file, source: read(file) }));
+
+// Every quoted string in the app, and every template literal that starts with fixed
+// text (`calc-btn-${value}`) as a pattern.
+const appSource = filesUnder('app', '.js').map(read).join('\n');
+const literals = new Set([...appSource.matchAll(/["']([\w-]+)["']/g)].map((match) => match[1]));
+const patterns = [...appSource.matchAll(/`([\w-]+-\$\{[^`]*)`/g)].map((match) => {
+  const fixedParts = match[1].split(/\$\{.*?\}(?=[\w-]*(?:\$\{|$))/);
+  return new RegExp(`^${fixedParts.map(escapeRegExp).join('.+')}$`);
+});
+const existsInApp = (id) => literals.has(id) || patterns.some((pattern) => pattern.test(id));
+
+describe('Maestro flows', () => {
+  it('only look for testIDs that exist in the app', () => {
+    const missing = flows.flatMap(({ file, source }) => (
+      [...source.matchAll(/(?:\bid|\bROW): "([^"]+)"/g)]
+        .map((match) => match[1].replace('${THEME}', 'light'))
+        .filter((id) => id !== '${ROW}' && !existsInApp(id))
+        .map((id) => `${file}: ${id}`)
+    ));
+
+    expect(missing).toEqual([]);
+  });
+
+  it('would notice an id that is gone', () => {
+    expect(existsInApp('settings-close-button')).toBe(false);
+    expect(existsInApp('planned-add-fab')).toBe(false);
+  });
+
+  it('include only files that exist', () => {
+    const missing = flows.flatMap(({ file, source }) => (
+      [...source.matchAll(/\bfile: (\S+)/g)]
+        .map((match) => path.join(path.dirname(file), match[1]))
+        .filter((included) => !fs.existsSync(path.join(ROOT, included)))
+    ));
+
+    expect(missing).toEqual([]);
+  });
+
+  it('photograph exactly the screens the PR comment lists', () => {
+    const photographed = flows.flatMap(({ source }) => (
+      [...source.matchAll(/(?:takeScreenshot|SHOT): "?([^\s"]+)"?/g)].map((match) => match[1])
+    )).filter((name) => name !== '${SHOT}');
+    const themed = photographed
+      .filter((name) => name.endsWith('_${THEME}'))
+      .map((name) => name.replace('_${THEME}', ''));
+    const single = photographed.filter((name) => !name.endsWith('_${THEME}'));
+
+    const workflow = read('.github/workflows/emulator-screenshots.yml');
+    const listed = [...workflow.matchAll(/\{ file: '([^']+)', desc:/g)].map((match) => match[1]);
+
+    expect([...single, ...themed].sort()).toEqual(listed.sort());
+  });
+});

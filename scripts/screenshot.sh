@@ -1,12 +1,29 @@
 #!/usr/bin/env bash
-# Captures all 26 Penny app screens in light + dark themes using Maestro.
-# Prerequisites: emulator running, app installed and open.
+# Captures Penny's screens in light + dark themes with Maestro, by the same flow CI
+# runs (.maestro/take-screenshots.yaml).
+#
+# Prerequisites: Maestro installed, an emulator running, Penny freshly installed and
+# open on the welcome screen. The flow needs the English seed data, and neither it
+# nor this script clears the app's data for you.
+#
 # Output: local/screenshots/*.png
 # Run: bash scripts/screenshot.sh
 
+set -uo pipefail
+
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$REPO_ROOT"
+cd "$REPO_ROOT" || exit 1
 
 mkdir -p local/screenshots
 
-maestro test .maestro/local-screenshots.yaml
+# Maestro keeps takeScreenshot files inside its own output bundle, so they are lifted
+# out of it afterwards. A new directory per run keeps an older run's frames out.
+OUT="$(mktemp -d)"
+
+maestro test --test-output-dir "$OUT" .maestro/take-screenshots.yaml
+STATUS=$?
+
+find "$OUT" -type f -path '*takeScreenshot*' -name '*.png' -exec cp {} local/screenshots/ \;
+echo "Screenshots: local/screenshots, Maestro's log: $OUT"
+
+exit "$STATUS"
