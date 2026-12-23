@@ -1,8 +1,7 @@
 /**
  * Layout Constants Tests
  *
- * Tests for layout.js (backward compatibility re-exports)
- * and designTokens.js (source of truth for design system)
+ * Tests for designTokens.js (source of truth for design system)
  */
 
 import {
@@ -11,14 +10,6 @@ import {
   SPACING,
   BORDER_RADIUS,
   HEIGHTS,
-} from '../../app/styles/layout';
-
-import {
-  HORIZONTAL_PADDING as DT_HORIZONTAL_PADDING,
-  TOP_CONTENT_SPACING as DT_TOP_CONTENT_SPACING,
-  SPACING as DT_SPACING,
-  BORDER_RADIUS as DT_BORDER_RADIUS,
-  HEIGHTS as DT_HEIGHTS,
   FONT_SIZE,
   FONT_WEIGHT,
   ICON_SIZE,
@@ -31,28 +22,6 @@ import {
 import { SECTION_HEADING, SECTION_LABEL } from '../../app/styles/componentStyles';
 
 describe('Layout Constants', () => {
-  describe('Re-exports from designTokens', () => {
-    it('HORIZONTAL_PADDING matches designTokens', async () => {
-      expect(HORIZONTAL_PADDING).toBe(DT_HORIZONTAL_PADDING);
-    });
-
-    it('TOP_CONTENT_SPACING matches designTokens', async () => {
-      expect(TOP_CONTENT_SPACING).toBe(DT_TOP_CONTENT_SPACING);
-    });
-
-    it('SPACING matches designTokens', async () => {
-      expect(SPACING).toBe(DT_SPACING);
-    });
-
-    it('BORDER_RADIUS matches designTokens', async () => {
-      expect(BORDER_RADIUS).toBe(DT_BORDER_RADIUS);
-    });
-
-    it('HEIGHTS matches designTokens', async () => {
-      expect(HEIGHTS).toBe(DT_HEIGHTS);
-    });
-  });
-
   describe('SPACING scale (4px grid)', () => {
     it('has all expected size keys', async () => {
       expect(SPACING).toHaveProperty('xs');
@@ -142,7 +111,7 @@ describe('Layout Constants', () => {
     });
   });
 
-  describe('Backward compatibility exports', () => {
+  describe('Derived spacing', () => {
     it('HORIZONTAL_PADDING equals SPACING.lg (16px)', async () => {
       expect(HORIZONTAL_PADDING).toBe(SPACING.lg);
       expect(HORIZONTAL_PADDING).toBe(16);
