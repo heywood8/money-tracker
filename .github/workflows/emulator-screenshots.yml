@@ -1,8 +1,26 @@
 name: Emulator Screenshots
 
+# "/screenshots" on a PR photographs every screen of the PR merged into main and
+# compares it with the baseline: the same screens of main itself, taken on every push
+# there that can change them. Both live in the ci-screenshots branch, the baseline in
+# baseline/ and each PR in pr-<number>/.
 on:
   issue_comment:
     types: [created]
+  push:
+    branches: [main]
+    # package.json is left out on purpose: every release bumps the version there, and a
+    # new dependency changes bun.lock as well.
+    paths:
+      - 'app/**'
+      - 'assets/**'
+      - 'modules/**'
+      - 'plugins/**'
+      - 'patches/**'
+      - 'bun.lock'
+      - '.maestro/**'
+      - 'scripts/prepare-screenshot-device.sh'
+      - '.github/workflows/emulator-screenshots.yml'
   workflow_dispatch:
 
 permissions:
@@ -18,6 +36,7 @@ jobs:
   screenshots:
     if: |
       github.event_name == 'workflow_dispatch' ||
+      github.event_name == 'push' ||
       (github.event_name == 'issue_comment' &&
        github.event.issue.pull_request != null &&
        contains(github.event.comment.body, '/screenshots'))
@@ -51,14 +70,17 @@ jobs:
               repo: context.repo.repo,
               pull_number: context.issue.number,
             });
-            core.setOutput('head_sha', pr.data.head.sha);
-            core.setOutput('head_ref', pr.data.head.ref);
-            core.setOutput('pr_number', String(pr.data.number));
+            if (pr.data.mergeable === false) {
+              core.setFailed('The PR conflicts with main, so there is no merge result to photograph. Resolve the conflicts first.');
+            }
+            // The merge result rather than the branch itself: against a baseline of
+            // main, an older branch would show every change it has not picked up yet.
+            core.setOutput('ref', `refs/pull/${pr.data.number}/merge`);
 
       - name: Checkout code
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event_name == 'issue_comment' && steps.pr-info.outputs.head_sha || github.sha }}
+          ref: ${{ github.event_name == 'issue_comment' && steps.pr-info.outputs.ref || github.sha }}
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -114,6 +136,10 @@ jobs:
             # Enable gesture navigation (disables legacy 3-button nav bar)
             adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
 
+            # Pin the date, the status bar and the network, so that two runs of the
+            # same code give the same pictures
+            bash scripts/prepare-screenshot-device.sh
+
             # Install the APK
             adb install android/app/build/outputs/apk/release/app-release.apk
 
@@ -132,7 +158,9 @@ jobs:
             # bundle lands under ~/.maestro and `screenshots/` stays empty — which
             # is why every run since that Maestro change has posted "No
             # screenshots were captured".
-            maestro test --test-output-dir maestro-out .maestro/take-screenshots.yaml || true
+            #
+            # flow-finished marks a complete set: only that may become the baseline.
+            maestro test --test-output-dir maestro-out .maestro/take-screenshots.yaml && touch flow-finished || true
 
             # Lift the frames out of the bundle, flattened, so the steps below and
             # the comment body can keep addressing them by bare name. Scoped to the
@@ -176,59 +204,81 @@ jobs:
               core.setOutput('pr_number', '');
             }
 
-      - name: Push screenshots to ci-screenshots branch
-        if: steps.resolve-pr.outputs.pr_number != '' && always()
+      # Also on a manual run from a branch, where the result is only in the log and the
+      # artifact below.
+      - name: Compare with main
+        if: always() && github.event_name != 'push'
         run: |
-          PR_NUMBER=${{ steps.resolve-pr.outputs.pr_number }}
-          SCREENSHOT_DIR="pr-${PR_NUMBER}"
-          BACKUP_DIR="/tmp/screenshots-backup"
+          if ! ls screenshots/*.png 1>/dev/null 2>&1; then
+            echo "No screenshots to compare"
+            exit 0
+          fi
+          git fetch --depth=1 origin ci-screenshots
+          if ! git cat-file -e FETCH_HEAD:baseline 2>/dev/null; then
+            echo "No baseline yet: it is taken on the next push to main"
+            exit 0
+          fi
+          git archive FETCH_HEAD baseline | tar -x
+          node scripts/compare-screenshots.js baseline screenshots comparison
 
-          # Check if any screenshots exist
+      - name: Upload comparison
+        if: always() && github.event_name != 'push'
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-comparison
+          path: comparison/
+          retention-days: 30
+          if-no-files-found: ignore
+
+      - name: Push screenshots to ci-screenshots branch
+        if: always() && (steps.resolve-pr.outputs.pr_number != '' || github.ref == 'refs/heads/main')
+        id: publish
+        env:
+          PR_NUMBER: ${{ steps.resolve-pr.outputs.pr_number }}
+        run: |
           if ! ls screenshots/*.png 1>/dev/null 2>&1; then
             echo "No screenshot files found, skipping upload"
             exit 0
           fi
 
-          # Save screenshots outside the working tree (branch switches may clean it)
-          mkdir -p "$BACKUP_DIR"
-          cp screenshots/*.png "$BACKUP_DIR/"
+          if [ -n "$PR_NUMBER" ]; then
+            DIR="pr-${PR_NUMBER}"
+            MESSAGE="Update screenshots for PR #${PR_NUMBER}"
+          elif [ -f flow-finished ]; then
+            DIR="baseline"
+            MESSAGE="Update baseline to ${GITHUB_SHA}"
+          else
+            echo "::warning::The flow did not finish, the old baseline stays"
+            exit 0
+          fi
 
-          # Configure git for the push
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
 
-          # Create or switch to the ci-screenshots orphan branch.
-          #
-          # -f is load-bearing: `bun install` above rewrites bun.lock, which is
-          # tracked, so a plain checkout refuses to switch ("Your local changes
-          # to the following files would be overwritten by checkout: bun.lock")
-          # and the whole step exits 1 under `bash -e`. The screenshots are
-          # already copied to $BACKUP_DIR by this point and nothing else in the
-          # worktree is needed again, so discarding that edit is free.
-          git fetch origin ci-screenshots 2>/dev/null || true
-          if git rev-parse --verify origin/ci-screenshots >/dev/null 2>&1; then
-            git checkout -f ci-screenshots
-          else
-            git checkout --orphan ci-screenshots
-            git rm -rf . 2>/dev/null || true
-            git clean -fd 2>/dev/null || true
-            git commit --allow-empty -m "Initialize ci-screenshots branch"
-          fi
+          # A worktree of its own, so that this checkout is left alone.
+          SHOTS="$(mktemp -d)"
+          git fetch --depth=1 origin ci-screenshots
+          git worktree add --detach "$SHOTS" FETCH_HEAD
 
-          # Copy screenshots into a PR-specific directory
-          mkdir -p "${SCREENSHOT_DIR}"
-          cp "$BACKUP_DIR"/*.png "${SCREENSHOT_DIR}/"
+          # From the branch's tip every time: a PR and the baseline can be published at
+          # the same moment, and the later push is then refused and has to start over.
+          publish() {
+            git -C "$SHOTS" fetch --depth=1 origin ci-screenshots &&
+            git -C "$SHOTS" reset -q --hard FETCH_HEAD &&
+            rm -rf "${SHOTS:?}/${DIR}" &&
+            mkdir -p "$SHOTS/$DIR/diff" &&
+            cp screenshots/*.png "$SHOTS/$DIR/" &&
+            { cp comparison/*.png "$SHOTS/$DIR/diff/" 2>/dev/null || true; } &&
+            { [ "$DIR" != baseline ] || echo "$GITHUB_SHA" > "$SHOTS/$DIR/commit.txt"; } &&
+            git -C "$SHOTS" add -A "$DIR" &&
+            { git -C "$SHOTS" diff --cached --quiet || git -C "$SHOTS" commit -q -m "$MESSAGE"; } &&
+            git -C "$SHOTS" push origin HEAD:ci-screenshots
+          }
+          publish || publish || publish
 
-          # Commit and push
-          git add "${SCREENSHOT_DIR}"
-          git commit -m "Update screenshots for PR #${PR_NUMBER}" || echo "No changes to commit"
-          git push origin ci-screenshots
-
-          # Switch back to the PR branch and restore screenshots (-f for the
-          # same reason: the lockfile is dirty again on the way back).
-          git checkout -f - 2>/dev/null || true
-          mkdir -p screenshots
-          cp "$BACKUP_DIR"/*.png screenshots/
+          # The comment links to this commit, so that a later baseline cannot replace
+          # the "before" pictures under it.
+          echo "sha=$(git -C "$SHOTS" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Build PR comment body
         if: steps.resolve-pr.outputs.pr_number != '' && always()
@@ -239,7 +289,8 @@ jobs:
             const fs = require('fs');
             const prNumber = ${{ steps.resolve-pr.outputs.pr_number }};
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const rawBase = `https://raw.githubusercontent.com/${context.repo.owner}/${context.repo.repo}/ci-screenshots/pr-${prNumber}`;
+            const rawRoot = `https://raw.githubusercontent.com/${context.repo.owner}/${context.repo.repo}/${{ steps.publish.outputs.sha || 'ci-screenshots' }}`;
+            const rawBase = `${rawRoot}/pr-${prNumber}`;
 
             // Welcome screen (no light/dark variants)
             const welcomeScreen = { file: '00_language_selection', desc: 'Welcome / Language Selection' };
@@ -311,6 +362,38 @@ jobs:
                 );
               }
 
+              // What this PR changes, against the last baseline of main
+              const image = (url) => `<img src="${url}" width="200" />`;
+              const describe = (name) => {
+                const [, file, theme] = name.match(/^(.*?)(?:_(light|dark))?$/);
+                const screen = [welcomeScreen, ...themedScreens].find(s => s.file === file);
+                return `**${screen ? screen.desc : file}**${theme ? `, ${theme}` : ''}`;
+              };
+              if (fs.existsSync('comparison/result.json')) {
+                const { changed, unchanged, added } = JSON.parse(fs.readFileSync('comparison/result.json', 'utf8'));
+                const baseline = fs.readFileSync('baseline/commit.txt', 'utf8').trim();
+                lines.push(
+                  changed.length > 0
+                    ? `**${changed.length} of ${changed.length + unchanged.length} screens look different** from main at ${baseline}.`
+                    : `No screen looks different from main at ${baseline}.`,
+                  '',
+                );
+                if (changed.length > 0) {
+                  lines.push('| Screen | Before | After | Difference |', '|--------|--------|-------|------------|');
+                  for (const { name, hasDiff } of changed) {
+                    lines.push(`| ${describe(name)} | ${image(`${rawRoot}/baseline/${name}.png`)} | ${image(`${rawBase}/${name}.png`)} | ${hasDiff ? image(`${rawBase}/diff/${name}.png`) : 'another size'} |`);
+                  }
+                  lines.push('');
+                }
+                if (added.length > 0) {
+                  lines.push(`New, nothing to compare with: ${added.map(describe).join('; ')}.`, '');
+                }
+              } else {
+                lines.push('There is no baseline of main to compare with yet.', '');
+              }
+
+              lines.push('<details><summary>All screens</summary>', '');
+
               // Welcome screen section (single image, no light/dark)
               if (hasWelcome) {
                 const welcomeUrl = `${rawBase}/${welcomeScreen.file}.png`;
@@ -340,6 +423,8 @@ jobs:
                   lines.push(`| **${s.desc}** | ${lightImg} | ${darkImg} |`);
                 }
               }
+
+              lines.push('', '</details>');
             } else {
               lines.push('> No screenshots were captured for this run.');
             }

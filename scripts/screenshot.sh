@@ -6,6 +6,9 @@
 # open on the welcome screen. The flow needs the English seed data, and neither it
 # nor this script clears the app's data for you.
 #
+# To compare two runs, bring the emulator to the same state before each install with
+# scripts/prepare-screenshot-device.sh, then run scripts/compare-screenshots.js.
+#
 # Output: local/screenshots/*.png
 # Run: bash scripts/screenshot.sh
 

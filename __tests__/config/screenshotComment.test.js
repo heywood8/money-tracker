@@ -1,0 +1,107 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+/**
+ * The PR comment of "/screenshots" is built by a script inside the workflow, and
+ * GitHub runs that workflow from main only: a mistake in it shows up after the merge.
+ * So the script is run here, on folders laid out the way the job leaves them.
+ */
+
+const WORKFLOW = path.join(__dirname, '..', '..', '.github/workflows/emulator-screenshots.yml');
+const SHA = 'abc123';
+
+const commentScript = () => {
+  const [, step] = fs.readFileSync(WORKFLOW, 'utf8').split('id: set-screenshot-results');
+  const [, body] = step.split(/script: \|\n/);
+  return body.split(/\n {6}- uses:/)[0]
+    .replace(/\$\{\{ steps\.resolve-pr\.outputs\.pr_number \}\}/g, '7')
+    .replace(/\$\{\{ steps\.publish\.outputs\.sha \|\| 'ci-screenshots' \}\}/g, SHA);
+};
+
+describe('screenshots PR comment', () => {
+  let root;
+  const write = (file, content = '') => {
+    const full = path.join(root, file);
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, content);
+  };
+
+  const buildComment = () => {
+    const inRoot = {
+      existsSync: (file) => fs.existsSync(path.join(root, file)),
+      readFileSync: (file, encoding) => fs.readFileSync(path.join(root, file), encoding),
+    };
+    const outputs = {};
+    new Function('require', 'context', 'core', commentScript())(
+      () => inRoot,
+      { serverUrl: 'https://github.com', repo: { owner: 'o', repo: 'r' }, runId: 1 },
+      { setOutput: (key, value) => { outputs[key] = value; } },
+    );
+    return outputs.message;
+  };
+
+  const withResult = (result) => {
+    write('baseline/commit.txt', 'main-sha\n');
+    write('comparison/result.json', JSON.stringify({
+      changed: [], unchanged: [], skipped: [], added: [], removed: [], ...result,
+    }));
+  };
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'comment-'));
+    write('screenshots/00_language_selection.png');
+    write('screenshots/02_graphs_light.png');
+    write('screenshots/02_graphs_dark.png');
+  });
+  afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
+
+  it('has no unfilled workflow expression left', () => {
+    expect(commentScript()).not.toContain('${{');
+  });
+
+  it('shows a changed screen before, after and as a difference, pinned to one commit', () => {
+    withResult({
+      changed: [{ name: '02_graphs_dark', changedPixels: 900, hasDiff: true }],
+      unchanged: ['00_language_selection', '02_graphs_light'],
+    });
+
+    const comment = buildComment();
+    const raw = `https://raw.githubusercontent.com/o/r/${SHA}`;
+
+    expect(comment).toContain('**1 of 3 screens look different** from main at main-sha.');
+    const row = comment.split('\n').find((line) => line.startsWith('| **Graphs**, dark |'));
+    expect(row).toContain(`${raw}/baseline/02_graphs_dark.png`);
+    expect(row).toContain(`${raw}/pr-7/02_graphs_dark.png`);
+    expect(row).toContain(`${raw}/pr-7/diff/02_graphs_dark.png`);
+  });
+
+  it('says so when nothing changed, and names a screen that is new', () => {
+    withResult({ unchanged: ['02_graphs_light'], added: ['00_language_selection'] });
+
+    const comment = buildComment();
+
+    expect(comment).toContain('No screen looks different from main at main-sha.');
+    expect(comment).toContain('New, nothing to compare with: **Welcome / Language Selection**.');
+    expect(comment).not.toContain('| Before |');
+  });
+
+  it('still shows the screens when there is no baseline', () => {
+    const comment = buildComment();
+
+    expect(comment).toContain('There is no baseline of main to compare with yet.');
+    expect(comment).toContain('<details><summary>All screens</summary>');
+    expect(comment).toContain('pr-7/02_graphs_light.png');
+  });
+
+  it('fits into one GitHub comment even when every screen changed', () => {
+    const screens = [...commentScript().matchAll(/\{ file: '([^']+)', desc:/g)]
+      .flatMap(([, file]) => [`${file}_light`, `${file}_dark`]);
+    screens.forEach((name) => write(`screenshots/${name}.png`));
+    withResult({ changed: screens.map((name) => ({ name, changedPixels: 900, hasDiff: true })) });
+
+    // 60 extra characters per link stand in for a real commit id and repository name.
+    const links = (buildComment().match(/raw\.githubusercontent/g) || []).length;
+    expect(buildComment().length + links * 60).toBeLessThan(65536);
+  });
+});
