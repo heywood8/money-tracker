@@ -1,0 +1,116 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { PNG } = require('pngjs');
+const {
+  CHANNEL_TOLERANCE,
+  IGNORED,
+  MIN_CHANGED_PIXELS,
+  compareFolders,
+  comparePngs,
+} = require('../../scripts/compare-screenshots');
+
+const SIZE = 100;
+
+/** A light grey square, with `paint(x, y)` naming the grey of any pixel that differs. */
+const image = (paint = () => null, size = SIZE) => {
+  const png = new PNG({ width: size, height: size });
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const i = (y * size + x) * 4;
+      png.data.fill(paint(x, y) ?? 200, i, i + 3);
+      png.data[i + 3] = 255;
+    }
+  }
+  return png;
+};
+
+/** The first `count` pixels painted black. */
+const withDots = (count) => image((x, y) => (y * SIZE + x < count ? 0 : null));
+
+describe('compare-screenshots', () => {
+  describe('comparePngs', () => {
+    it('finds nothing in two equal images', () => {
+      expect(comparePngs(image(), image()).changedPixels).toBe(0);
+    });
+
+    it('counts the changed pixels and paints them red', () => {
+      const { changedPixels, diff } = comparePngs(image(), withDots(5));
+
+      expect(changedPixels).toBe(5);
+      expect([...diff.data.subarray(0, 3)]).toEqual([230, 0, 40]);
+      expect(diff.data[5 * 4]).toBe(diff.data[5 * 4 + 1]);
+    });
+
+    it('forgives a shade nobody could see', () => {
+      const slightlyDarker = image(() => 200 - CHANNEL_TOLERANCE);
+      const darker = image(() => 200 - CHANNEL_TOLERANCE - 1);
+
+      expect(comparePngs(image(), slightlyDarker).changedPixels).toBe(0);
+      expect(comparePngs(image(), darker).changedPixels).toBe(SIZE * SIZE);
+    });
+
+    it('leaves an ignored box out', () => {
+      const black = image(() => 0);
+
+      expect(comparePngs(image(), black, [[0, 0, 1, 0.5]]).changedPixels).toBe((SIZE * SIZE) / 2);
+    });
+
+    it('treats another size as a change, with no picture of it', () => {
+      const { changedPixels, diff } = comparePngs(image(), image(undefined, SIZE + 1));
+
+      expect(changedPixels).toBeGreaterThan(MIN_CHANGED_PIXELS);
+      expect(diff).toBeNull();
+    });
+  });
+
+  describe('compareFolders', () => {
+    let root;
+    const dir = (name) => path.join(root, name);
+    const save = (folder, name, png) => {
+      fs.mkdirSync(dir(folder), { recursive: true });
+      fs.writeFileSync(path.join(dir(folder), `${name}.png`), PNG.sync.write(png));
+    };
+
+    beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-')); });
+    afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
+
+    it('sorts the screens and draws the changed ones only', () => {
+      save('before', '01_operations_light', image());
+      save('after', '01_operations_light', withDots(MIN_CHANGED_PIXELS));
+      save('before', '02_graphs_light', image());
+      save('after', '02_graphs_light', withDots(MIN_CHANGED_PIXELS - 1));
+      save('before', '31_settings_logs_dark', image());
+      save('after', '31_settings_logs_dark', image(() => 0));
+      save('before', '08_budget_light', image());
+      save('after', '33_new_light', image());
+
+      const result = compareFolders(dir('before'), dir('after'), dir('out'));
+
+      expect(result).toEqual({
+        changed: [{ name: '01_operations_light', changedPixels: MIN_CHANGED_PIXELS, hasDiff: true }],
+        unchanged: ['02_graphs_light'],
+        skipped: ['31_settings_logs_dark'],
+        added: ['33_new_light'],
+        removed: ['08_budget_light'],
+      });
+      expect(fs.readdirSync(dir('out')).sort()).toEqual(['01_operations_light.png', 'result.json']);
+      expect(JSON.parse(fs.readFileSync(path.join(dir('out'), 'result.json'), 'utf8'))).toEqual(result);
+    });
+  });
+
+  it('leaves out the version in Settings, but not the row it is in', () => {
+    // Where the version stands in CI's frames, in hundredths of the width and height.
+    const version = image((x, y) => (x >= 78 && x < 90 && y >= 79 && y < 82 ? 0 : null));
+    const rowTitle = image((x, y) => (x >= 12 && x < 44 && y >= 79 && y < 82 ? 0 : null));
+
+    expect(comparePngs(image(), version, IGNORED['07_settings']).changedPixels).toBe(0);
+    expect(comparePngs(image(), rowTitle, IGNORED['07_settings']).changedPixels).toBeGreaterThan(MIN_CHANGED_PIXELS);
+  });
+
+  it('ignores only screens the flow photographs', () => {
+    const flow = fs.readFileSync(path.join(__dirname, '..', '..', '.maestro/flows/screens.yaml'), 'utf8');
+
+    expect(Object.keys(IGNORED).filter((screen) => !flow.includes(screen))).toEqual([]);
+  });
+});
