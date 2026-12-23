@@ -27,7 +27,7 @@
   "show_accounts_in_menu": "Afficher les comptes dans le menu principal",
   "show_accounts_in_menu_hint": "Ajoute un onglet Comptes à la barre de navigation inférieure",
   "show_budget_in_menu": "Afficher le budget dans le menu principal",
-  "show_budget_in_menu_hint": "Affiche l'onglet Budget (budgets et opérations planifiées) dans la barre de navigation inférieure",
+  "show_budget_in_menu_hint": "Affiche l'onglet Budget dans la barre de navigation inférieure",
   "show_quickadd_panel": "Afficher le panneau d'ajout rapide sur l'écran des opérations",
   "show_quickadd_panel_hint": "Garde le formulaire ouvert ; désactivé, il s'ouvre avec le bouton +",
   "notification_access": "Accès aux notifications",
