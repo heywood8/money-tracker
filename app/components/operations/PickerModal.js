@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
-import { Text, StyleSheet, ScrollView, Modal, Pressable } from 'react-native';
+import { Text, StyleSheet, ScrollView } from 'react-native';
 import PropTypes from 'prop-types';
-import ModalBlurOverlay from '../ModalBlurOverlay';
+import BottomSheet from '../BottomSheet';
 import CategoryGridSelector from '../CategoryGridSelector';
 import AccountGridSelector from '../AccountGridSelector';
 import Tappable from '../Tappable';
@@ -76,47 +76,35 @@ const PickerModal = ({
   }, [readAmount, onAutoAddWithCategory, onSelectCategory, onClose]);
 
   return (
-    <>
-      {visible && <ModalBlurOverlay />}
-      <Modal
-        visible={visible}
-        animationType="slide"
-        transparent
-        onRequestClose={onClose}
-      >
-        <Pressable style={styles.modalOverlay} onPress={onClose}>
-          <Pressable style={[styles.pickerModalContent, { backgroundColor: colors.card }]} onPress={() => {}}>
-            {pickerType === 'category' ? (
-              <ScrollView contentContainerStyle={styles.gridContent} keyboardShouldPersistTaps="handled">
-                <CategoryGridSelector
-                  categories={pickerData}
-                  categoryType={categoryType}
-                  selectedCategoryId={quickAddValues?.categoryId || null}
-                  onSelect={handleSelectCategory}
-                  colors={colors}
-                  t={t}
-                />
-              </ScrollView>
-            ) : (
-              <>
-                <ScrollView contentContainerStyle={styles.gridContent} keyboardShouldPersistTaps="handled">
-                  <AccountGridSelector
-                    accounts={pickerType === 'account' || pickerType === 'toAccount' ? pickerData : []}
-                    selectedAccountId={pickerType === 'account' ? quickAddValues?.accountId : quickAddValues?.toAccountId}
-                    onSelect={handleSelectAccount}
-                    colors={colors}
-                    t={t}
-                  />
-                </ScrollView>
-                <Tappable style={styles.closeButton} onPress={onClose} accessibilityRole="button">
-                  <Text style={[styles.closeButtonText, { color: colors.primaryStrong }]}>{t('close')}</Text>
-                </Tappable>
-              </>
-            )}
-          </Pressable>
-        </Pressable>
-      </Modal>
-    </>
+    <BottomSheet visible={visible} onDismiss={onClose}>
+      {pickerType === 'category' ? (
+        <ScrollView contentContainerStyle={styles.gridContent} keyboardShouldPersistTaps="handled">
+          <CategoryGridSelector
+            categories={pickerData}
+            categoryType={categoryType}
+            selectedCategoryId={quickAddValues?.categoryId || null}
+            onSelect={handleSelectCategory}
+            colors={colors}
+            t={t}
+          />
+        </ScrollView>
+      ) : (
+        <>
+          <ScrollView contentContainerStyle={styles.gridContent} keyboardShouldPersistTaps="handled">
+            <AccountGridSelector
+              accounts={pickerType === 'account' || pickerType === 'toAccount' ? pickerData : []}
+              selectedAccountId={pickerType === 'account' ? quickAddValues?.accountId : quickAddValues?.toAccountId}
+              onSelect={handleSelectAccount}
+              colors={colors}
+              t={t}
+            />
+          </ScrollView>
+          <Tappable style={styles.closeButton} onPress={onClose} accessibilityRole="button">
+            <Text style={[styles.closeButtonText, { color: colors.primaryStrong }]}>{t('close')}</Text>
+          </Tappable>
+        </>
+      )}
+    </BottomSheet>
   );
 };
 
@@ -131,17 +119,6 @@ const styles = StyleSheet.create({
   },
   gridContent: {
     padding: SPACING.sm,
-  },
-  modalOverlay: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'flex-end',
-  },
-  pickerModalContent: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '70%',
-    width: '100%',
   },
 });
 

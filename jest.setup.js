@@ -1008,8 +1008,10 @@ jest.mock('react-native-reanimated', () => {
     // animated path unless a test says otherwise.
     useReducedMotion: jest.fn(() => false),
     useWorkletCallback: jest.fn((fn) => fn),
-    withTiming: jest.fn((value) => value),
-    withSpring: jest.fn((value) => value),
+    // Both arrive at once, and say so: what waits for an animation to end (a sheet
+    // that tells its host only after it has left) runs in tests too.
+    withTiming: jest.fn((value, _config, onEnd) => { onEnd?.(true); return value; }),
+    withSpring: jest.fn((value, _config, onEnd) => { onEnd?.(true); return value; }),
     withDecay: jest.fn((value) => value),
     withDelay: jest.fn((delay, value) => value),
     withRepeat: jest.fn((value) => value),

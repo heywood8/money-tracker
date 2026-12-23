@@ -2,7 +2,6 @@ import React from 'react';
 import { Text, StyleSheet } from 'react-native';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import ModalShell from '../../app/components/ModalShell';
-import { __setReduceMotionForTests } from '../../app/utils/reducedMotion';
 
 jest.mock('../../app/components/ModalBlurOverlay', () => () => null);
 
@@ -26,14 +25,6 @@ const setup = (props = {}) => render(
 );
 
 describe('ModalShell footer', () => {
-  beforeEach(() => {
-    __setReduceMotionForTests(true);
-  });
-
-  afterEach(() => {
-    __setReduceMotionForTests(false);
-  });
-
   it('shows the Cancel / Save row without a footer', async () => {
     const { getByText, queryByText } = await setup({ onSave: jest.fn() });
 

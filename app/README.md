@@ -136,6 +136,7 @@ SimpleTabs was moved here from `components/` to resolve a circular dependency. N
 **Root files:**
 - `AddFAB.js` - Floating action button for adding items
 - `TabFabHost.js` - Draws the add button the tabs share, once, over the pages
+- `BottomSheet.js` - The bottom sheet itself, draggable; pickers render it directly
 - `Calculator.js` - Calculator widget for amount entry
 - `EmptyState.js` - Empty list placeholder
 - `ErrorBoundary.js` - React error boundary wrapper
@@ -146,7 +147,7 @@ SimpleTabs was moved here from `components/` to resolve a circular dependency. N
 - `LoadingView.js` - Loading spinner/placeholder
 - `MaterialDialog.js` - Material Design dialog/alert component
 - `ModalBlurOverlay.js` - Blur overlay for modals
-- `ModalHeader.js` - Consistent modal header
+- `ModalShell.js` - Bottom sheet for a form: title, scrolling body, Cancel / Save
 - `SimplePicker.js` - Custom picker component
 
 **Subdirectories:**

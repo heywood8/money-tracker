@@ -1,9 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, StyleSheet, Pressable, Modal, FlatList, Platform } from 'react-native';
+import { Text, StyleSheet, FlatList, Platform } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../styles/designTokens';
-import ModalBlurOverlay from './ModalBlurOverlay';
+import BottomSheet from './BottomSheet';
 import Tappable from './Tappable';
 
 // Module-level so the default `colors` prop keeps a stable identity across
@@ -102,47 +102,37 @@ const SimplePicker = ({ value, onValueChange, items = [], style, textStyle, colo
         </Tappable>
       )}
 
-
-      {modalVisible && <ModalBlurOverlay />}
-      <Modal
+      <BottomSheet
         visible={modalVisible}
-        transparent={true}
-        animationType="slide"
-        onRequestClose={() => setModalVisible(false)}
+        onDismiss={() => setModalVisible(false)}
+        style={{ backgroundColor: safeColors.card ?? safeColors.surface }}
       >
-        <Pressable
-          style={styles.modalOverlay}
-          onPress={() => setModalVisible(false)}
-        >
-          <Pressable style={[styles.modalContent, { backgroundColor: safeColors.card ?? safeColors.surface }]} onPress={() => {}}>
-            <FlatList
-              data={safeItems}
-              keyExtractor={(item) => String(item.value)}
-              renderItem={({ item }) => (
-                <Tappable
-                  style={[styles.modalItem, { borderColor: safeColors.border }]}
-                  onPress={() => {
-                    onValueChange(item.value);
-                    setModalVisible(false);
-                  }}
-                >
-                  <Text style={[styles.modalItemText, { color: safeColors.text }]} numberOfLines={1}>
-                    {item.label}
-                  </Text>
-                  {item.subLabel ? (
-                    <Text style={[styles.modalItemSubText, { color: safeColors.mutedText }]} numberOfLines={1}>
-                      {item.subLabel}
-                    </Text>
-                  ) : null}
-                </Tappable>
-              )}
-            />
-            <Tappable style={styles.closeButton} onPress={() => setModalVisible(false)}>
-              <Text style={[styles.closeButtonText, { color: safeColors.primary }]}>{closeLabel}</Text>
+        <FlatList
+          data={safeItems}
+          keyExtractor={(item) => String(item.value)}
+          renderItem={({ item }) => (
+            <Tappable
+              style={[styles.modalItem, { borderColor: safeColors.border }]}
+              onPress={() => {
+                onValueChange(item.value);
+                setModalVisible(false);
+              }}
+            >
+              <Text style={[styles.modalItemText, { color: safeColors.text }]} numberOfLines={1}>
+                {item.label}
+              </Text>
+              {item.subLabel ? (
+                <Text style={[styles.modalItemSubText, { color: safeColors.mutedText }]} numberOfLines={1}>
+                  {item.subLabel}
+                </Text>
+              ) : null}
             </Tappable>
-          </Pressable>
-        </Pressable>
-      </Modal>
+          )}
+        />
+        <Tappable style={styles.closeButton} onPress={() => setModalVisible(false)}>
+          <Text style={[styles.closeButtonText, { color: safeColors.primary }]}>{closeLabel}</Text>
+        </Tappable>
+      </BottomSheet>
     </>
   );
 };
@@ -190,13 +180,6 @@ const styles = StyleSheet.create({
     minWidth: 16,
     textAlign: 'center',
   },
-  // Modal styles
-  modalContent: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '70%',
-    width: '100%',
-  },
   modalItem: {
     alignItems: 'center',
     borderBottomWidth: 1,
@@ -213,11 +196,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: FONT_SIZE.base,
     marginRight: 4,
-  },
-  modalOverlay: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'flex-end',
   },
 });
 
