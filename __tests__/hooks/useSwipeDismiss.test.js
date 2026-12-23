@@ -146,6 +146,32 @@ describe('useSwipeDismiss', () => {
       expect(calls[0][1]).toMatchObject({ velocity: -400 });
     });
 
+    describe('held (the host asks before letting the panel go)', () => {
+      it('springs back and reports a completed swipe instead of dismissing', async () => {
+        const onHeld = jest.fn();
+        const calls = await release({ translationX: PAST_THRESHOLD, velocityX: 0, held: true, onHeld });
+
+        expect(calls).toHaveLength(1);
+        expect(calls[0][0]).toBe(0);
+        expect(onHeld).toHaveBeenCalledTimes(1);
+      });
+
+      it('reports nothing for a drag that falls short', async () => {
+        const onHeld = jest.fn();
+        await release({ translationX: SHORT_OF_THRESHOLD, velocityX: 0, held: true, onHeld });
+
+        expect(onHeld).not.toHaveBeenCalled();
+      });
+
+      it('does not report a swipe that dismisses', async () => {
+        const onHeld = jest.fn();
+        const calls = await release({ translationX: PAST_THRESHOLD, velocityX: 0, onHeld });
+
+        expect(calls[0][0]).toBe(WIDTH);
+        expect(onHeld).not.toHaveBeenCalled();
+      });
+    });
+
     describe('Regression: direction of travel outranks distance travelled', () => {
       it('recalls a panel released while heading back, despite being past the threshold', async () => {
         const calls = await release({ translationX: PAST_THRESHOLD, velocityX: -2000 });
