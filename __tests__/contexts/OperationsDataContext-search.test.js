@@ -632,6 +632,23 @@ describe('OperationsDataContext - Search API', () => {
       });
     });
 
+    describe('label filtering', () => {
+      it('keeps an operation carrying any one of the labels', async () => {
+        const result = await setupWithOperations();
+        await waitFor(() => {
+          expect(result.current.data.operations).toHaveLength(5);
+        });
+
+        await act(async () => {
+          result.current.actions.updateSearchFilters({ labels: ['bus ticket', 'Monthly salary'] });
+        });
+
+        await waitFor(() => {
+          expect(result.current.data.operations.map(op => op.id).sort()).toEqual(['op-2', 'op-3']);
+        });
+      });
+    });
+
     describe('date range filtering', () => {
       it('filters with both start and end date', async () => {
         const result = await setupWithOperations();

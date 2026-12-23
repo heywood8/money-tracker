@@ -5476,6 +5476,22 @@ describe('OperationsScreen - find by label or category', () => {
       expect(actions.updateSearchFilters).toHaveBeenCalledWith({ ...BLANK, categoryIds: ['cat-cafe'] });
     });
 
+    it('replaces the whole search with the one another tab asks for', async () => {
+      const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
+      const { search, actions } = setUp({ searchState: { ...BLANK, labels: ['coffee'], text: 'bean' } });
+      await render(<OperationsScreen />);
+      const filters = {
+        types: ['expense'],
+        categoryIds: ['cat-food'],
+        dateRange: { startDate: '2026-12-01', endDate: '2026-12-31' },
+      };
+
+      await act(async () => { appEvents.emit(EVENTS.OPEN_FILTERED_OPERATIONS, { filters }); });
+
+      expect(actions.updateSearchFilters).toHaveBeenCalledWith({ ...BLANK, ...filters });
+      expect(search.setSearchMode).toHaveBeenCalledWith('collapsed');
+    });
+
     it('a second label replaces the first rather than narrowing it', async () => {
       const { actions } = setUp({ searchState: { ...BLANK, labels: ['coffee'], text: 'bean' } });
       const { getByTestId } = await render(<OperationsScreen />);

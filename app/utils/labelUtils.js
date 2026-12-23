@@ -327,29 +327,14 @@ export const isProtectedOperation = (description) => {
 };
 
 /**
- * Whether `opDescription` contains every label in `filterLabels` (AND semantics).
- * Used by the label filter. An empty filter matches everything.
- * @param {*} opDescription
- * @param {string[]} filterLabels
- * @returns {boolean}
- */
-export const matchesAllLabels = (opDescription, filterLabels) => {
-  if (!Array.isArray(filterLabels) || filterLabels.length === 0) return true;
-  const opLabels = parseLabels(opDescription).map((l) => l.toLowerCase());
-  if (opLabels.length === 0) return false;
-  const opSet = new Set(opLabels);
-  return filterLabels.every((l) => opSet.has(normalizeLabel(l).toLowerCase()));
-};
-
-/**
  * Whether `opDescription` carries AT LEAST ONE of `filterLabels` (OR semantics).
- * Used by a budget plan line's label filter (migration 0028), where several
- * labels are alternatives — "count anything tagged Зарплата or Salary" — not a
- * conjunction the way the operations list's filter reads them.
+ * Used by a budget plan line's label filter (migration 0028) and by the
+ * operations search, which must list the operations that filter counts: several
+ * labels are alternatives — "anything tagged Зарплата or Salary".
  *
- * An empty filter matches NOTHING (the opposite of {@link matchesAllLabels}): a
- * line with no labels is not tracked by label at all, so callers gate on the set
- * being non-empty and this returns the answer consistent with "none of these".
+ * An empty filter matches NOTHING: a line with no labels is not tracked by label
+ * at all, so callers gate on the set being non-empty and this returns the answer
+ * consistent with "none of these".
  * @param {*} opDescription
  * @param {string[]} filterLabels
  * @returns {boolean}

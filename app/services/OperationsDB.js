@@ -38,26 +38,26 @@ const SQL_FOLD_SAFE_WORD = /^[\x20-\x7E\u0410-\u044F\u0401\u0451]+$/;
 /**
  * The words a label filter may narrow the SQL scan by.
  *
- * Labels are matched exactly in JS (matchesAllLabels, on the parsed list), so
+ * Labels are matched exactly in JS (matchesAnyLabel, on the parsed list), so
  * this only has to be a superset of that match and must never drop a row it
  * would keep. Each word of a label appears verbatim in the stored description
- * (normalizeLabel only collapses whitespace), so "every word is in it" holds
- * for every row the JS match keeps, once both sides are folded alike. Words
- * SQL cannot fold like JS are left to the JS pass alone; a label with none
- * narrows nothing, which is what every label filter did before.
+ * (normalizeLabel only collapses whitespace), so "every word of one of them is
+ * in it" holds for every row the JS match keeps, once both sides are folded
+ * alike. Words SQL cannot fold like JS are left to the JS pass alone; a label
+ * with no other words could be on any row, so the filter then narrows nothing.
  *
  * @param {string[]} labels
- * @returns {string[]} folded words, de-duplicated
+ * @returns {string[][]} folded words of each label, de-duplicated; empty when
+ *   the scan cannot be narrowed
  */
 const labelPrefilterWords = (labels) => {
   if (!Array.isArray(labels)) return [];
-  const words = new Set();
-  for (const label of labels) {
-    for (const word of normalizeLabel(label).split(' ')) {
-      if (word && SQL_FOLD_SAFE_WORD.test(word)) words.add(normalizeSearchQuery(word));
-    }
-  }
-  return [...words];
+  const byLabel = labels.map((label) => [...new Set(
+    normalizeLabel(label).split(' ')
+      .filter(word => word && SQL_FOLD_SAFE_WORD.test(word))
+      .map(normalizeSearchQuery),
+  )]);
+  return byLabel.every(words => words.length > 0) ? byLabel : [];
 };
 
 // Operation types currently supported. Used as the upper bound for the
@@ -342,9 +342,11 @@ const buildFilteredOperationsQuery = (baseCondition, baseParams, filters = {}, o
   // Narrow a label filter in SQL (see labelPrefilterWords); the exact match
   // is OperationsDataContext's. Without this a search by one label read the
   // whole ledger into memory to keep a handful of rows.
-  for (const word of labelPrefilterWords(filters.labels)) {
-    sql += ` AND ${searchNormExpr('o.description')} LIKE ? ${LIKE_ESCAPE}`;
-    params.push(`%${escapeLikePattern(word)}%`);
+  const labelWords = labelPrefilterWords(filters.labels);
+  if (labelWords.length > 0) {
+    const hasWord = `${searchNormExpr('o.description')} LIKE ? ${LIKE_ESCAPE}`;
+    sql += ` AND (${labelWords.map(words => `(${words.map(() => hasWord).join(' AND ')})`).join(' OR ')})`;
+    params.push(...labelWords.flat().map(word => `%${escapeLikePattern(word)}%`));
   }
 
   // Apply amount range filters

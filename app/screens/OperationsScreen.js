@@ -1163,6 +1163,15 @@ const OperationsScreen = () => {
     runFindBy({ categoryIds: [categoryId] });
   }, [runFindBy]);
 
+  // Another tab asking for the operations behind a figure (a budget line's
+  // actual). SimpleTabs switches to this tab on the same event.
+  useEffect(
+    () => appEvents.on(EVENTS.OPEN_FILTERED_OPERATIONS, (payload) => {
+      if (payload?.filters) runFindBy(payload.filters);
+    }),
+    [runFindBy],
+  );
+
   const handleDateSeparatorPress = useCallback((dateString) => {
     // Parse the date and set it as the selected date (T00:00:00 anchors the bare
     // YYYY-MM-DD string to local midnight; bare strings parse as UTC and open the

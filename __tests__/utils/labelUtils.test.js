@@ -11,7 +11,6 @@ import {
   hasLabel,
   addLabel,
   removeLabel,
-  matchesAllLabels,
   matchesAnyLabel,
   isSystemLabel,
   isHiddenLabel,
@@ -141,7 +140,7 @@ describe('labelUtils', () => {
     });
 
     it('matches a long legacy label in the filter without truncation mismatch', () => {
-      expect(matchesAllLabels(longNote, [longNote])).toBe(true);
+      expect(matchesAnyLabel(longNote, [longNote])).toBe(true);
     });
   });
 
@@ -252,30 +251,11 @@ describe('labelUtils', () => {
     });
   });
 
-  describe('matchesAllLabels', () => {
-    it('matches when all filter labels are present (AND)', () => {
-      expect(matchesAllLabels('work | food | lunch', ['work', 'food'])).toBe(true);
-    });
-    it('does not match when any filter label is missing', () => {
-      expect(matchesAllLabels('work | food', ['work', 'rest'])).toBe(false);
-    });
-    it('is case-insensitive', () => {
-      expect(matchesAllLabels('Work | Food', ['WORK'])).toBe(true);
-    });
-    it('matches everything for an empty filter', () => {
-      expect(matchesAllLabels('work', [])).toBe(true);
-      expect(matchesAllLabels(null, [])).toBe(true);
-    });
-    it('does not match an operation with no labels against a non-empty filter', () => {
-      expect(matchesAllLabels('', ['work'])).toBe(false);
-    });
-    it('matches a legacy [MoneyOK] segment as a filterable label', () => {
-      expect(matchesAllLabels('[MoneyOK] | groceries', ['[MoneyOK]'])).toBe(true);
-      expect(matchesAllLabels('[MoneyOK] | groceries', ['groceries'])).toBe(true);
-    });
-  });
-
   describe('matchesAnyLabel', () => {
+    it('matches a legacy [MoneyOK] segment as a filterable label', () => {
+      expect(matchesAnyLabel('[MoneyOK] | groceries', ['[MoneyOK]'])).toBe(true);
+      expect(matchesAnyLabel('[MoneyOK] | groceries', ['groceries'])).toBe(true);
+    });
     it('matches when at least one filter label is present (OR)', () => {
       expect(matchesAnyLabel('salary | november', ['advance', 'salary'])).toBe(true);
     });
@@ -285,7 +265,7 @@ describe('labelUtils', () => {
     it('is case-insensitive', () => {
       expect(matchesAnyLabel('Аванс | ноябрь', ['аванс'])).toBe(true);
     });
-    it('matches NOTHING for an empty filter (unlike matchesAllLabels)', () => {
+    it('matches NOTHING for an empty filter', () => {
       expect(matchesAnyLabel('salary', [])).toBe(false);
       expect(matchesAnyLabel('salary', null)).toBe(false);
     });

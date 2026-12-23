@@ -275,11 +275,12 @@ const BudgetScreen = () => {
         incomeCategories={incomeCategories}
         accounts={accounts}
         month={month}
+        convertAll={convertAllBudgets}
         onTotalsChange={handleTotalsChange}
       />
     </>
   ), [summaryCard, selectedCurrency, expenseCategories, incomeCategories, accounts, month,
-    handleTotalsChange]);
+    convertAllBudgets, handleTotalsChange]);
 
   // The list starts one gap below the header's solid part and scrolls under it
   // from there. Measured rather than assumed: the header is one line whatever
