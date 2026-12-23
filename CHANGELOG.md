@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.339.0](https://github.com/heywood8/money-tracker/compare/penny-v0.338.0...penny-v0.339.0) (2026-12-23)
+
+
+### Features
+
+* **ui:** one bottom sheet that follows the finger ([#2056](https://github.com/heywood8/money-tracker/issues/2056)) ([3790dab](https://github.com/heywood8/money-tracker/commit/3790dab331a1de0bc0251f42af2409f9a5548a94))
+
 ## [0.338.0](https://github.com/heywood8/money-tracker/compare/penny-v0.337.5...penny-v0.338.0) (2026-12-23)
 
 
