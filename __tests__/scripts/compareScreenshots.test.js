@@ -50,6 +50,20 @@ describe('compare-screenshots', () => {
       expect(comparePngs(image(), darker).changedPixels).toBe(SIZE * SIZE);
     });
 
+    it('forgives a shift by one pixel, but not by more', () => {
+      const barAt = (left) => image((x) => (x >= left && x < left + 10 ? 0 : null));
+
+      expect(comparePngs(barAt(40), barAt(41)).changedPixels).toBe(0);
+      expect(comparePngs(barAt(40), barAt(43)).changedPixels).toBeGreaterThan(MIN_CHANGED_PIXELS);
+    });
+
+    it('notices a hairline that appears or goes', () => {
+      const line = image((x, y) => (y === 50 ? 0 : null));
+
+      expect(comparePngs(image(), line).changedPixels).toBe(SIZE);
+      expect(comparePngs(line, image()).changedPixels).toBe(SIZE);
+    });
+
     it('leaves an ignored box out', () => {
       const black = image(() => 0);
 
@@ -99,10 +113,28 @@ describe('compare-screenshots', () => {
     });
   });
 
-  it('leaves out the version in Settings, but not the row it is in', () => {
-    // Where the version stands in CI's frames, in hundredths of the width and height.
-    const version = image((x, y) => (x >= 78 && x < 90 && y >= 79 && y < 82 ? 0 : null));
-    const rowTitle = image((x, y) => (x >= 12 && x < 44 && y >= 79 && y < 82 ? 0 : null));
+  it('leaves out the scrollbar on every screen', () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'screens-'));
+    const save = (folder, png) => {
+      fs.mkdirSync(path.join(root, folder));
+      fs.writeFileSync(path.join(root, folder, '20_account_form_light.png'), PNG.sync.write(png));
+    };
+    try {
+      save('before', image());
+      save('after', image((x) => (x === SIZE - 1 ? 0 : null)));
+
+      const result = compareFolders(path.join(root, 'before'), path.join(root, 'after'), path.join(root, 'out'));
+
+      expect(result.unchanged).toEqual(['20_account_form_light']);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // Where the row stands in CI's frames, in hundredths of the height.
+  it.each([['dark', 79], ['light', 84]])('leaves out the version in Settings, but not its row: %s', (_, top) => {
+    const version = image((x, y) => (x >= 78 && x < 90 && y >= top && y < top + 3 ? 0 : null));
+    const rowTitle = image((x, y) => (x >= 12 && x < 44 && y >= top && y < top + 3 ? 0 : null));
 
     expect(comparePngs(image(), version, IGNORED['07_settings']).changedPixels).toBe(0);
     expect(comparePngs(image(), rowTitle, IGNORED['07_settings']).changedPixels).toBeGreaterThan(MIN_CHANGED_PIXELS);
