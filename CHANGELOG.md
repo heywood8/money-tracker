@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.338.0](https://github.com/heywood8/money-tracker/compare/penny-v0.337.5...penny-v0.338.0) (2026-12-23)
+
+
+### Features
+
+* **accounts:** make net worth a row and name its currency switch ([#2053](https://github.com/heywood8/money-tracker/issues/2053)) ([6fd19e5](https://github.com/heywood8/money-tracker/commit/6fd19e5989b7b70f0fbaa9d6445fbf64c6d5da08))
+* **operations:** show labels as text under the category ([#2054](https://github.com/heywood8/money-tracker/issues/2054)) ([ca1aec0](https://github.com/heywood8/money-tracker/commit/ca1aec02e0963371cb4bb183c6860b4c0cbdd696))
+
+
+### Bug Fixes
+
+* **nav:** follow quick taps on the tab bar ([#2052](https://github.com/heywood8/money-tracker/issues/2052)) ([d31d870](https://github.com/heywood8/money-tracker/commit/d31d8703a51762b036361e3cf9999e699a4b4cc6))
+
 ## [0.337.5](https://github.com/heywood8/money-tracker/compare/penny-v0.337.4...penny-v0.337.5) (2026-12-23)
 
 
