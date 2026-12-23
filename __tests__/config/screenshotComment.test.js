@@ -10,13 +10,16 @@ const path = require('path');
 
 const WORKFLOW = path.join(__dirname, '..', '..', '.github/workflows/emulator-screenshots.yml');
 const SHA = 'abc123';
+const BASELINE_SHA = 'def456';
 
-const commentScript = () => {
+const commentScript = (compareOutcome = 'success') => {
   const [, step] = fs.readFileSync(WORKFLOW, 'utf8').split('id: set-screenshot-results');
   const [, body] = step.split(/script: \|\n/);
   return body.split(/\n {6}- uses:/)[0]
     .replace(/\$\{\{ steps\.resolve-pr\.outputs\.pr_number \}\}/g, '7')
-    .replace(/\$\{\{ steps\.publish\.outputs\.sha \|\| 'ci-screenshots' \}\}/g, SHA);
+    .replace(/\$\{\{ steps\.publish\.outputs\.sha \|\| 'ci-screenshots' \}\}/g, SHA)
+    .replace(/\$\{\{ steps\.compare\.outputs\.baseline_sha \}\}/g, BASELINE_SHA)
+    .replace(/\$\{\{ steps\.compare\.outcome \}\}/g, compareOutcome);
 };
 
 describe('screenshots PR comment', () => {
@@ -27,13 +30,13 @@ describe('screenshots PR comment', () => {
     fs.writeFileSync(full, content);
   };
 
-  const buildComment = () => {
+  const buildComment = (compareOutcome) => {
     const inRoot = {
       existsSync: (file) => fs.existsSync(path.join(root, file)),
       readFileSync: (file, encoding) => fs.readFileSync(path.join(root, file), encoding),
     };
     const outputs = {};
-    new Function('require', 'context', 'core', commentScript())(
+    new Function('require', 'context', 'core', commentScript(compareOutcome))(
       () => inRoot,
       { serverUrl: 'https://github.com', repo: { owner: 'o', repo: 'r' }, runId: 1 },
       { setOutput: (key, value) => { outputs[key] = value; } },
@@ -60,20 +63,20 @@ describe('screenshots PR comment', () => {
     expect(commentScript()).not.toContain('${{');
   });
 
-  it('shows a changed screen before, after and as a difference, pinned to one commit', () => {
+  it('shows a changed screen before, after and as a difference, pinned to commits', () => {
     withResult({
       changed: [{ name: '02_graphs_dark', changedPixels: 900, hasDiff: true }],
       unchanged: ['00_language_selection', '02_graphs_light'],
     });
 
     const comment = buildComment();
-    const raw = `https://raw.githubusercontent.com/o/r/${SHA}`;
+    const raw = 'https://raw.githubusercontent.com/o/r';
 
     expect(comment).toContain('**1 of 3 screens look different** from main at main-sha.');
     const row = comment.split('\n').find((line) => line.startsWith('| **Graphs**, dark |'));
-    expect(row).toContain(`${raw}/baseline/02_graphs_dark.png`);
-    expect(row).toContain(`${raw}/pr-7/02_graphs_dark.png`);
-    expect(row).toContain(`${raw}/pr-7/diff/02_graphs_dark.png`);
+    expect(row).toContain(`${raw}/${BASELINE_SHA}/baseline/02_graphs_dark.png`);
+    expect(row).toContain(`${raw}/${SHA}/pr-7/02_graphs_dark.png`);
+    expect(row).toContain(`${raw}/${SHA}/pr-7/diff/02_graphs_dark.png`);
   });
 
   it('says so when nothing changed, and names a screen that is new', () => {
@@ -81,7 +84,7 @@ describe('screenshots PR comment', () => {
 
     const comment = buildComment();
 
-    expect(comment).toContain('No screen looks different from main at main-sha.');
+    expect(comment).toContain('None of the 1 compared screens looks different from main at main-sha.');
     expect(comment).toContain('New, nothing to compare with: **Welcome / Language Selection**.');
     expect(comment).not.toContain('| Before |');
   });
@@ -92,6 +95,13 @@ describe('screenshots PR comment', () => {
     expect(comment).toContain('There is no baseline of main to compare with yet.');
     expect(comment).toContain('<details><summary>All screens</summary>');
     expect(comment).toContain('pr-7/02_graphs_light.png');
+  });
+
+  it('does not pass a failed comparison off as a missing baseline', () => {
+    const comment = buildComment('failure');
+
+    expect(comment).toContain('The comparison with main failed');
+    expect(comment).not.toContain('no baseline');
   });
 
   it('fits into one GitHub comment even when every screen changed', () => {

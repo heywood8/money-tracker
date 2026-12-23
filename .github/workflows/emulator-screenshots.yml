@@ -9,11 +9,14 @@ on:
     types: [created]
   push:
     branches: [main]
-    # package.json is left out on purpose: every release bumps the version there, and a
-    # new dependency changes bun.lock as well.
+    # package.json and app.config.js are left out on purpose: every release bumps the
+    # version there. A new dependency changes bun.lock as well.
     paths:
       - 'app/**'
+      - 'App.js'
+      - 'index.js'
       - 'assets/**'
+      - 'drizzle/**'
       - 'modules/**'
       - 'plugins/**'
       - 'patches/**'
@@ -65,13 +68,21 @@ jobs:
         uses: actions/github-script@v9
         with:
           script: |
-            const pr = await github.rest.pulls.get({
+            const getPr = () => github.rest.pulls.get({
               owner: context.repo.owner,
               repo: context.repo.repo,
               pull_number: context.issue.number,
             });
-            if (pr.data.mergeable === false) {
-              core.setFailed('The PR conflicts with main, so there is no merge result to photograph. Resolve the conflicts first.');
+            let pr = await getPr();
+            // GitHub works the merge out in the background: until it has, `mergeable`
+            // is null and the merge ref is missing or left from an earlier push.
+            for (let attempt = 0; pr.data.mergeable === null && attempt < 10; attempt += 1) {
+              await new Promise(resolve => setTimeout(resolve, 3000));
+              pr = await getPr();
+            }
+            if (!pr.data.mergeable) {
+              core.setFailed('GitHub has no merge of this PR into main to photograph. If there are conflicts, resolve them first.');
+              return;
             }
             // The merge result rather than the branch itself: against a baseline of
             // main, an older branch would show every change it has not picked up yet.
@@ -208,6 +219,7 @@ jobs:
       # artifact below.
       - name: Compare with main
         if: always() && github.event_name != 'push'
+        id: compare
         run: |
           if ! ls screenshots/*.png 1>/dev/null 2>&1; then
             echo "No screenshots to compare"
@@ -218,6 +230,7 @@ jobs:
             echo "No baseline yet: it is taken on the next push to main"
             exit 0
           fi
+          echo "baseline_sha=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
           git archive FETCH_HEAD baseline | tar -x
           node scripts/compare-screenshots.js baseline screenshots comparison
 
@@ -276,8 +289,8 @@ jobs:
           }
           publish || publish || publish
 
-          # The comment links to this commit, so that a later baseline cannot replace
-          # the "before" pictures under it.
+          # The comment links to commits rather than to the branch, so that a later run
+          # cannot replace the pictures under it.
           echo "sha=$(git -C "$SHOTS" rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Build PR comment body
@@ -289,8 +302,9 @@ jobs:
             const fs = require('fs');
             const prNumber = ${{ steps.resolve-pr.outputs.pr_number }};
             const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
-            const rawRoot = `https://raw.githubusercontent.com/${context.repo.owner}/${context.repo.repo}/${{ steps.publish.outputs.sha || 'ci-screenshots' }}`;
-            const rawBase = `${rawRoot}/pr-${prNumber}`;
+            const rawRoot = `https://raw.githubusercontent.com/${context.repo.owner}/${context.repo.repo}`;
+            const rawBase = `${rawRoot}/${{ steps.publish.outputs.sha || 'ci-screenshots' }}/pr-${prNumber}`;
+            const rawBaseline = `${rawRoot}/${{ steps.compare.outputs.baseline_sha }}/baseline`;
 
             // Welcome screen (no light/dark variants)
             const welcomeScreen = { file: '00_language_selection', desc: 'Welcome / Language Selection' };
@@ -375,19 +389,21 @@ jobs:
                 lines.push(
                   changed.length > 0
                     ? `**${changed.length} of ${changed.length + unchanged.length} screens look different** from main at ${baseline}.`
-                    : `No screen looks different from main at ${baseline}.`,
+                    : `None of the ${unchanged.length} compared screens looks different from main at ${baseline}.`,
                   '',
                 );
                 if (changed.length > 0) {
                   lines.push('| Screen | Before | After | Difference |', '|--------|--------|-------|------------|');
                   for (const { name, hasDiff } of changed) {
-                    lines.push(`| ${describe(name)} | ${image(`${rawRoot}/baseline/${name}.png`)} | ${image(`${rawBase}/${name}.png`)} | ${hasDiff ? image(`${rawBase}/diff/${name}.png`) : 'another size'} |`);
+                    lines.push(`| ${describe(name)} | ${image(`${rawBaseline}/${name}.png`)} | ${image(`${rawBase}/${name}.png`)} | ${hasDiff ? image(`${rawBase}/diff/${name}.png`) : 'another size'} |`);
                   }
                   lines.push('');
                 }
                 if (added.length > 0) {
                   lines.push(`New, nothing to compare with: ${added.map(describe).join('; ')}.`, '');
                 }
+              } else if ('${{ steps.compare.outcome }}' === 'failure') {
+                lines.push('> The comparison with main failed, see the run\'s log.', '');
               } else {
                 lines.push('There is no baseline of main to compare with yet.', '');
               }
