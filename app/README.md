@@ -87,7 +87,6 @@ app/
 - Modal-based user interactions
 
 **Files:**
-- `CategoryModal.js` - Add/edit category modal
 - `ImportProgressModal.js` - Import progress display modal
 - `OperationModal.js` - Add/edit financial operation modal
 - `SettingsModal.js` - App settings modal (theme, language, backup/restore)
