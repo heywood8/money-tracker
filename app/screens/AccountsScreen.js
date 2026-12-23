@@ -17,6 +17,8 @@ import Tappable from '../components/Tappable';
 import { SwitchCard, SwitchCardRow } from '../components/SwitchCard';
 import SegmentedControl from '../components/SegmentedControl';
 import DraggableFlatList from 'react-native-draggable-flatlist';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Reanimated from 'react-native-reanimated';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -40,6 +42,7 @@ import { parseCardMasks, serializeCardMasks, cardMaskLast4 } from '../utils/card
 import { normalizeDecimalComma } from '../utils/amountInput';
 import { hasFieldChanges } from '../utils/formChanges';
 import useDiscardDialog from '../hooks/useDiscardDialog';
+import useSwipeDismiss from '../hooks/useSwipeDismiss';
 import currencies from '../../assets/currencies.json';
 import { CARD_SURFACE } from '../styles/componentStyles';
 import { authenticateWithBiometrics, BiometricResult } from '../services/BiometricService';
@@ -562,6 +565,33 @@ AccountRow.propTypes = {
   isLast: PropTypes.bool,
 };
 
+/**
+ * The add/edit form's panel: an outer layer that slides in and out on a tap, and
+ * an inner one that follows a finger pulling the form away. `swipeGesture` is
+ * null where the screen around this one already has the gesture: a recognizer
+ * here would take the touch from it.
+ */
+function FormPanel({ slideStyle, swipeGesture, swipeStyle, backgroundColor, children }) {
+  const surface = (
+    <Reanimated.View testID="account-form-panel" style={[styles.formPanelSurface, { backgroundColor }, swipeStyle]}>
+      {children}
+    </Reanimated.View>
+  );
+  return (
+    <Animated.View style={[styles.formPanel, slideStyle]}>
+      {swipeGesture ? <GestureDetector gesture={swipeGesture}>{surface}</GestureDetector> : surface}
+    </Animated.View>
+  );
+}
+
+FormPanel.propTypes = {
+  slideStyle: PropTypes.object.isRequired,
+  swipeGesture: PropTypes.object,
+  swipeStyle: PropTypes.object,
+  backgroundColor: PropTypes.string,
+  children: PropTypes.node,
+};
+
 export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' }) {
 
   const [editingId, setEditingId] = useState(null);
@@ -640,7 +670,47 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
     outputRange: [0, 1],
   });
 
+  const resetForm = useCallback(() => {
+    setEditingId(null);
+    setEditValues({});
+    setErrors({});
+    setCurrencyPanelVisible(false);
+    setBalanceRevealed(false);
+  }, []);
+
+  // Whether closing the form would lose anything. A card number typed but not
+  // added yet counts.
+  const formDirty = editingId !== null && (
+    newCardMask.trim() !== '' || hasFieldChanges(initialValuesRef.current, editValues, ACCOUNT_FORM_FIELDS)
+  );
+
+  // Pulling the form away to the right. It is a layer of its own inside the
+  // panel, so the panel's own slide (a tap on a row, Cancel, back) stays as it
+  // is. In Settings the sub-panel around this screen has the same gesture and
+  // steps back here through `onBackStateChange`, so there it is left out.
+  const formSwipeable = !onBackStateChange;
+  const handleFormSwipedAway = useCallback(() => {
+    Keyboard.dismiss();
+    // The panel is parked off screen first, or the next opening would have no
+    // slide left to play.
+    formPanelAnim.setValue(0);
+    resetForm();
+  }, [formPanelAnim, resetForm]);
+  // Both are defined further down; the gesture reads them when it ends.
+  const requestCloseFormRef = useRef(null);
+  const closePickerRef = useRef(null);
+  const { gesture: formSwipeGesture, animatedStyle: formSwipeStyle, reset: resetFormSwipe } = useSwipeDismiss({
+    onDismiss: handleFormSwipedAway,
+    held: formDirty,
+    onHeld: useCallback(() => requestCloseFormRef.current?.(), []),
+    // With the currency list open, the swipe closes the list, as back does.
+    canStepBack: currencyPanelVisible,
+    onStepBack: useCallback(() => closePickerRef.current?.(), []),
+    enabled: !saving,
+  });
+
   const openFormPanel = useCallback((id, values) => {
+    resetFormSwipe();
     setCurrencyPanelVisible(false);
     currencySlideAnim.setValue(Dimensions.get('window').width);
     setBalanceRevealed(false);
@@ -654,7 +724,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [formPanelAnim, currencySlideAnim]);
+  }, [formPanelAnim, currencySlideAnim, resetFormSwipe]);
 
   const closeFormPanel = useCallback(() => {
     Animated.timing(formPanelAnim, {
@@ -664,14 +734,9 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
       useNativeDriver: true,
     }).start(({ finished }) => {
       // Interrupted: a form opened meanwhile, and its values must not be wiped.
-      if (!finished) return;
-      setEditingId(null);
-      setEditValues({});
-      setErrors({});
-      setCurrencyPanelVisible(false);
-      setBalanceRevealed(false);
+      if (finished) resetForm();
     });
-  }, [formPanelAnim]);
+  }, [formPanelAnim, resetForm]);
 
   const startEdit = useCallback((id) => {
     const acc = accounts.find(a => a.id === id);
@@ -781,15 +846,16 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
   }, [t, getOperationCount, accounts]);
 
   // Every way out of the form but Save and Delete: asks first when the user has
-  // changed something. A card number typed but not added yet counts.
+  // changed something.
   const requestCloseForm = useCallback(() => {
     Keyboard.dismiss();
-    if (newCardMask.trim() || hasFieldChanges(initialValuesRef.current, editValues, ACCOUNT_FORM_FIELDS)) {
+    if (formDirty) {
       askToDiscard(closeFormPanel);
       return;
     }
     closeFormPanel();
-  }, [newCardMask, editValues, askToDiscard, closeFormPanel]);
+  }, [formDirty, askToDiscard, closeFormPanel]);
+  requestCloseFormRef.current = requestCloseForm;
 
   const handleCloseModal = useCallback(() => {
     // Dismissing mid-save would let the resolving write close whatever panel is open
@@ -824,6 +890,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
       useNativeDriver: true,
     }).start(({ finished }) => { if (finished) setCurrencyPanelVisible(false); });
   }, [currencySlideAnim]);
+  closePickerRef.current = handleClosePicker;
 
   const handleNameChange = useCallback((text) => {
     setEditValues(v => ({ ...v, name: text }));
@@ -1230,15 +1297,11 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
 
       {/* Inline form panel — slides in from the right */}
       {editingId && (
-        <Animated.View
-          style={[
-            styles.formPanel,
-            {
-              backgroundColor: colors.background,
-              transform: [{ translateX: formPanelTranslateX }],
-              opacity: formPanelOpacity,
-            },
-          ]}
+        <FormPanel
+          slideStyle={{ transform: [{ translateX: formPanelTranslateX }], opacity: formPanelOpacity }}
+          swipeGesture={formSwipeable ? formSwipeGesture : null}
+          swipeStyle={formSwipeStyle}
+          backgroundColor={colors.background}
         >
           {/* Header */}
           <View style={[styles.formPanelHeader, { borderBottomColor: colors.border }]}>
@@ -1515,7 +1578,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
               />
             </Animated.View>
           )}
-        </Animated.View>
+        </FormPanel>
       )}
 
       <TransferAccountPickerModal
@@ -1827,6 +1890,9 @@ const styles = StyleSheet.create({
   // Stands in for the delete button of a new account, so the title stays centred.
   formPanelSpacer: {
     width: HEIGHTS.input,
+  },
+  formPanelSurface: {
+    flex: 1,
   },
   formPanelTitle: {
     flex: 1,

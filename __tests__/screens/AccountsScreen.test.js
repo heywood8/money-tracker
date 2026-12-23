@@ -2166,6 +2166,83 @@ describe('AccountsScreen — tab bar while the form is open', () => {
     }
   });
 
+  describe('pulling the form away', () => {
+    const { Gesture } = require('react-native-gesture-handler');
+    const { withSpring } = require('react-native-reanimated');
+    const build = Gesture.Pan.getMockImplementation();
+    let pans;
+
+    beforeEach(() => {
+      mockShowDialog.mockClear();
+      pans = [];
+      Gesture.Pan.mockImplementation(() => {
+        const pan = build();
+        pans.push(pan);
+        return pan;
+      });
+      // The spring lands at once, so a dismissal completes within the test.
+      withSpring.mockImplementation((value, config, callback) => {
+        callback?.(true);
+        return value;
+      });
+    });
+
+    afterEach(() => {
+      Gesture.Pan.mockImplementation(build);
+      withSpring.mockImplementation((value) => value);
+    });
+
+    // A full swipe to the right, through the gesture built last.
+    const swipeAway = () => act(async () => {
+      const pan = pans[pans.length - 1];
+      pan.onStart.mock.calls[0][0]({ x: 0, translationX: 0 });
+      pan.onEnd.mock.calls[0][0]({ x: 0, translationX: 2000, velocityX: 0 });
+    });
+
+    const openForm = async () => {
+      const utils = await renderInSlot('Accounts');
+      await fireEvent.press(utils.getByHintText('edit_account'));
+      await waitFor(() => expect(utils.getByTestId('account-name-input')).toBeTruthy());
+      return utils;
+    };
+
+    it('closes an untouched form, and it opens again', async () => {
+      const utils = await openForm();
+      await swipeAway();
+
+      expect(mockShowDialog).not.toHaveBeenCalled();
+      expect(utils.queryByTestId('account-name-input')).toBeNull();
+      expect(utils.release).toHaveBeenCalledTimes(1);
+
+      await fireEvent.press(utils.getByHintText('edit_account'));
+      await waitFor(() => expect(utils.getByTestId('account-name-input').props.value).toBe('Cash'));
+    });
+
+    it('asks first when something was changed, and keeps the form until then', async () => {
+      const utils = await openForm();
+      await fireEvent.changeText(utils.getByTestId('account-name-input'), 'Wallet');
+      await swipeAway();
+
+      expect(utils.getByTestId('account-name-input').props.value).toBe('Wallet');
+      expect(mockShowDialog).toHaveBeenCalledTimes(1);
+      const [title, , buttons] = mockShowDialog.mock.calls[0];
+      expect(title).toBe('discard_changes_title');
+
+      await act(async () => { buttons[1].onPress(); });
+      await waitFor(() => expect(utils.queryByTestId('account-name-input')).toBeNull());
+    });
+
+    it('closes only the currency list while it is open', async () => {
+      const utils = await openForm();
+      await fireEvent.press(utils.getByText(/ · /));
+      await waitFor(() => expect(utils.getByTestId('account-currency-list')).toBeTruthy());
+      await swipeAway();
+
+      await waitFor(() => expect(utils.queryByTestId('account-currency-list')).toBeNull());
+      expect(utils.getByTestId('account-name-input')).toBeTruthy();
+    });
+  });
+
   it('gives the bar back when it goes away with the form still open', async () => {
     const { getByTestId, requestHide, release, unmount } = await renderInSlot('Accounts');
 

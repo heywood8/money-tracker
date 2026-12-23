@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import {
@@ -39,6 +39,10 @@ const ACTIVE_OFFSET_X = 16;
  *   back to rest rather than sliding off, so the parent step's content takes over.
  * @param {boolean}  [options.canStepBack=false]  When true, a completed swipe steps
  *   one level up (onStepBack) instead of dismissing the whole panel.
+ * @param {boolean}  [options.held=false]  When true, a completed swipe springs back
+ *   and calls onHeld instead of dismissing: a form with unsaved input asks first.
+ *   Read from a shared value, like `enabled`, so typing never rebuilds the gesture.
+ * @param {Function} [options.onHeld]  See `held`. The host may call dismiss() later.
  * @param {boolean}  [options.enabled=true]  Gates the gesture (e.g. mid-operation).
  *   Read from a shared value inside the worklets so toggling it never rebuilds
  *   the native recognizer (which would jitter an in-flight gesture).
@@ -48,9 +52,13 @@ const ACTIVE_OFFSET_X = 16;
  *   this many px of the left edge dismiss. Use for panels that embed their own
  *   horizontal gestures (e.g. a drag-to-reorder list) so a body drag can't be
  *   stolen by the dismiss gesture. 0 = the whole surface is swipeable.
- * @returns {{ gesture: object, animatedStyle: object, open: () => void, dismiss: () => void }}
+ * @returns {{ gesture: object, animatedStyle: object, open: () => void, dismiss: () => void, reset: () => void }}
+ *   `reset` puts the panel at rest with no animation, for a host that plays its
+ *   own entry.
  */
-export function useSwipeDismiss({ onDismiss, onStepBack, canStepBack = false, enabled = true, width: widthProp, edgeWidth = 0 } = {}) {
+export function useSwipeDismiss({
+  onDismiss, onStepBack, canStepBack = false, held = false, onHeld, enabled = true, width: widthProp, edgeWidth = 0,
+} = {}) {
   const { width: windowWidth } = useWindowDimensions();
   const width = widthProp ?? windowWidth;
 
@@ -69,6 +77,15 @@ export function useSwipeDismiss({ onDismiss, onStepBack, canStepBack = false, en
   useEffect(() => {
     enabledShared.value = enabled;
   }, [enabled, enabledShared]);
+  const heldShared = useSharedValue(held);
+  useEffect(() => {
+    heldShared.value = held;
+  }, [held, heldShared]);
+  // Called through a ref: the host's handler usually closes over the form's
+  // values, and a new gesture per keystroke would be built for nothing.
+  const onHeldRef = useRef(onHeld);
+  onHeldRef.current = onHeld;
+  const notifyHeld = useCallback(() => onHeldRef.current?.(), []);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.value }],
@@ -79,6 +96,11 @@ export function useSwipeDismiss({ onDismiss, onStepBack, canStepBack = false, en
     translateX.value = width;
     translateX.value = withTiming(0, { duration: ENTER_DURATION, easing: ENTER_EASING });
   }, [translateX, dismissing, width]);
+
+  const reset = useCallback(() => {
+    dismissing.value = false;
+    translateX.value = 0;
+  }, [translateX, dismissing]);
 
   // A worklet so the swipe can call it straight from the gesture's onEnd (on the
   // UI thread, carrying the release velocity) while the back arrow / hardware
@@ -142,7 +164,7 @@ export function useSwipeDismiss({ onDismiss, onStepBack, canStepBack = false, en
           // Go one level up within the panel; the overlay never moved, so there is
           // nothing to spring back — the inner level animates itself.
           if (onStepBack) runOnJS(onStepBack)();
-        } else if (past) {
+        } else if (past && !heldShared.value) {
           // Reuse dismiss() so the completion + re-entrancy guard live in one
           // place. It's a worklet, so it runs here on the UI thread and the
           // finger's speed carries straight into the slide-off — a panel flicked
@@ -151,11 +173,13 @@ export function useSwipeDismiss({ onDismiss, onStepBack, canStepBack = false, en
           dismiss(event.velocityX);
         } else {
           translateX.value = withSpring(0, { ...SPRING_SETTLE, velocity: event.velocityX });
+          if (past) runOnJS(notifyHeld)();
         }
       });
-  }, [translateX, dragStart, valid, dismissing, enabledShared, width, edgeWidth, dismiss, canStepBack, onStepBack]);
+  }, [translateX, dragStart, valid, dismissing, enabledShared, heldShared, notifyHeld, width, edgeWidth, dismiss,
+    canStepBack, onStepBack]);
 
-  return { gesture, animatedStyle, open, dismiss };
+  return { gesture, animatedStyle, open, dismiss, reset };
 }
 
 export default useSwipeDismiss;
