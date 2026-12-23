@@ -11,9 +11,6 @@ import { add as addAmounts } from '../../services/currency';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HEIGHTS } from '../../styles/designTokens';
 import { AMOUNT_TEXT, CHIP, CHIP_TEXT } from '../../styles/componentStyles';
 
-// Chips beside the title, matching OperationListItem's cap on the same row.
-const MAX_VISIBLE_LABELS = 3;
-
 // Inset applied to the list's header, its sort control, each day header and
 // each row. The chart panel pads its own scroll content by only 3px on the left
 // and 9px on the right — tuned for the donut, which is centred — so without an
@@ -73,10 +70,10 @@ const formatOpDate = (dateStr, language) => {
  * its height — hence the row limit above rather than virtualisation.
  *
  * The row is the Operations tab's row (see OperationListItem), not a layout of
- * its own: category icon, a title with label chips beside it, a muted subtitle,
- * and the amount closing the row. Only the title differs, and only because the
- * category is a constant here — every row would carry the same word — so the
- * operation's first label takes the title and the rest stay chips. An operation
+ * its own: category icon, a title, a muted subtitle with the account and the
+ * labels, and the amount closing the row. Only the title differs, and only because
+ * the category is a constant here — every row would carry the same word — so the
+ * operation's first label takes the title and the rest stay below. An operation
  * with no labels falls back to the category name, so no row is anonymous.
  *
  * Days are separated the way the Operations tab separates them, by a header
@@ -205,31 +202,31 @@ const CategoryOperationsList = ({
     // Not the [MoneyOK] import marker though: it leads the description of every
     // imported operation, so titling with it would put the same word down the
     // whole list — the very thing the category could not be the title for. It
-    // stays a chip, as it is on the Operations tab.
+    // stays in the subtitle, as it does on the Operations tab.
     const titleIndex = labels.findIndex((label) => !isHiddenLabel(label));
     const titleLabel = titleIndex === -1 ? null : labels[titleIndex];
     const title = titleLabel ? displayLabel(titleLabel) : (categoryName || t('unknown_category'));
-    const restLabels = labels.filter((_, index) => index !== titleIndex);
-    const chips = restLabels.slice(0, MAX_VISIBLE_LABELS);
-    const overflowCount = restLabels.length - chips.length;
+    const restLabels = labels.filter((_, index) => index !== titleIndex).map(displayLabel);
     const amountColor = (op.type === 'income' ? colors.income : colors.expense) ?? colors.text;
     const accountName = getAccountName ? getAccountName(op.accountId) : '';
     // Sorted by amount the date has no header to live in, so it leads the
-    // subtitle — the same "context · account" shape the Operations tab uses.
-    const subtitle = sortBy === SORT_AMOUNT
-      ? [formatOpDate(op.date, language), accountName].filter(Boolean).join(' · ')
-      : accountName;
+    // subtitle; then the account and the labels, as on the Operations tab.
+    const subtitle = [
+      sortBy === SORT_AMOUNT ? formatOpDate(op.date, language) : '',
+      accountName,
+      restLabels.join(', '),
+    ].filter(Boolean).join(' · ');
     const shownAmount = amountOf(op);
     const formattedAmount = hideBalances
       ? '••••'
       : formatOpAmount(shownAmount, currency, language);
-    // The chips sit inside the row's accessibility group, so a screen reader
+    // The labels sit inside the row's accessibility group, so a screen reader
     // reads only what this label names: every label has to be in it, and the
     // date too, which in date order lives in the header rather than the row.
     const accessibilityLabel = [
       formatOpDate(op.date, language),
       title,
-      ...restLabels.map(displayLabel),
+      ...restLabels,
       accountName,
       hideBalances ? '' : formattedAmount,
     ].filter(Boolean).join(', ');
@@ -241,26 +238,9 @@ const CategoryOperationsList = ({
         </View>
 
         <View style={styles.textContainer}>
-          <View style={styles.titleRow}>
-            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-              {title}
-            </Text>
-            {chips.map((label) => (
-              <View
-                key={label}
-                style={[styles.labelChip, { backgroundColor: colors.altRow, borderColor: colors.border }]}
-              >
-                <Text style={[styles.labelChipText, { color: colors.mutedText }]} numberOfLines={1}>
-                  {displayLabel(label)}
-                </Text>
-              </View>
-            ))}
-            {overflowCount > 0 ? (
-              <View style={[styles.labelChip, { backgroundColor: colors.altRow, borderColor: colors.border }]}>
-                <Text style={[styles.labelChipText, { color: colors.mutedText }]}>{`+${overflowCount}`}</Text>
-              </View>
-            ) : null}
-          </View>
+          <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+            {title}
+          </Text>
           {subtitle ? (
             <Text style={[styles.subtitle, { color: colors.mutedText }]} numberOfLines={1}>
               {subtitle}
@@ -488,17 +468,6 @@ const styles = StyleSheet.create({
     marginRight: SPACING.md,
     width: 32,
   },
-  labelChip: {
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 1,
-  },
-  labelChipText: {
-    fontSize: FONT_SIZE.xs,
-    fontWeight: FONT_WEIGHT.medium,
-    maxWidth: 140,
-  },
   row: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -537,16 +506,9 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
-    flexShrink: 1,
     fontSize: FONT_SIZE.md + 1,
     fontWeight: FONT_WEIGHT.medium,
     includeFontPadding: false,
-  },
-  titleRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: SPACING.xs,
   },
 });
 

@@ -12,10 +12,6 @@ import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HEIGHTS } from '../../style
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
 import { formatMoney } from '../../services/currency';
 
-// Cap the chips shown per row so a heavily-labelled operation can't blow up the
-// row height; any remainder is summarised as a "+N" chip.
-const MAX_VISIBLE_LABELS = 6;
-
 const NOOP = () => {};
 
 const OperationListItem = ({
@@ -80,9 +76,10 @@ const OperationListItem = ({
     ? { icon: 'swap-horizontal' }
     : getCategoryInfo(operation.categoryId);
 
-  const { categoryName, parentName } = isTransfer
-    ? { categoryName: t('transfer'), parentName: null }
-    : getCategoryNames(operation.categoryId, categories, t);
+  // Always the category's name, or "Transfer".
+  const title = isTransfer
+    ? t('transfer')
+    : getCategoryNames(operation.categoryId, categories, t).categoryName;
 
   const accountName = getAccountName(operation.accountId);
 
@@ -95,22 +92,15 @@ const OperationListItem = ({
     () => visibleListLabels(parseLabels(operation.description)),
     [operation.description],
   );
-  const visibleLabels = labels.slice(0, MAX_VISIBLE_LABELS);
-  const overflowCount = labels.length - visibleLabels.length;
+  const labelsText = labels.map(displayLabel).join(', ');
 
-  // Title is always the category name (or "Transfer"); labels render as chips below.
-  const title = categoryName;
-
-  // Subtitle: account context. Labels carry the per-operation detail now.
-  let subtitle;
-  if (isTransfer) {
-    const toAccountName = getAccountName(operation.toAccountId);
-    subtitle = `${accountName} → ${toAccountName}`;
-  } else if (parentName) {
-    subtitle = `${parentName} · ${accountName}`;
-  } else {
-    subtitle = accountName;
-  }
+  // The account leads, so it stands in the same place on every row and a long run
+  // of labels is what gets cut. Labels are plain text: as chips they looked
+  // tappable and wrapped, which made the labelled rows taller than the rest.
+  const accountText = isTransfer
+    ? `${accountName} → ${getAccountName(operation.toAccountId)}`
+    : accountName;
+  const subtitle = [accountText, labelsText].filter(Boolean).join(' · ');
 
   const formattedAmount = formatCurrency(operation.accountId, operation.amount);
   const displayAmount = formattedAmount;
@@ -128,7 +118,7 @@ const OperationListItem = ({
     accessibilityLabel += ` → ${formatCurrency(operation.toAccountId, operation.destinationAmount)}`;
   }
   if (labels.length > 0) {
-    accessibilityLabel += `, ${t('labels')}: ${labels.map(displayLabel).join(', ')}`;
+    accessibilityLabel += `, ${t('labels')}: ${labelsText}`;
   }
   if (isHiddenFromCharts) {
     accessibilityLabel += `, ${t('hidden_from_charts')}`;
@@ -160,25 +150,9 @@ const OperationListItem = ({
           {/* Text */}
           <View style={styles.textContainer}>
             <View style={styles.titleRow}>
-              <Text style={[styles.title, { color: colors.text }]}>
+              <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
                 {title}
               </Text>
-              {visibleLabels.map((label) => (
-                <View
-                  key={label}
-                  style={[styles.labelChip, { backgroundColor: colors.altRow, borderColor: colors.border }]}
-                  testID={`op-label-${label}`}
-                >
-                  <Text style={[styles.labelChipText, { color: colors.mutedText }]} numberOfLines={1}>
-                    {displayLabel(label)}
-                  </Text>
-                </View>
-              ))}
-              {overflowCount > 0 && (
-                <View style={[styles.labelChip, { backgroundColor: colors.altRow, borderColor: colors.border }]}>
-                  <Text style={[styles.labelChipText, { color: colors.mutedText }]}>{`+${overflowCount}`}</Text>
-                </View>
-              )}
               {/* Marks an operation the user hid from the charts — otherwise the
                   flag is invisible until the graphs are opened and a total looks
                   wrong. Muted on purpose: it is a state, not a warning. */}
@@ -345,17 +319,6 @@ const styles = StyleSheet.create({
     marginRight: SPACING.md,
     width: 32,
   },
-  labelChip: {
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 1,
-  },
-  labelChipText: {
-    fontSize: FONT_SIZE.xs,
-    fontWeight: FONT_WEIGHT.medium,
-    maxWidth: 140,
-  },
   row: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -396,7 +359,6 @@ const styles = StyleSheet.create({
   titleRow: {
     alignItems: 'center',
     flexDirection: 'row',
-    flexWrap: 'wrap',
     gap: SPACING.xs,
   },
 });

@@ -274,7 +274,7 @@ describe('OperationListItem', () => {
   });
 
   describe('List Item Rendering', () => {
-    it('renders category as title, account as subtitle, and the note as a label chip', async () => {
+    it('renders the category as the title, the account and the label under it', async () => {
       const { getByText } = await render(
         <OperationListItem
           {...baseProps}
@@ -284,10 +284,27 @@ describe('OperationListItem', () => {
           }}
         />,
       );
-      // Title is the category; the description value renders as a label chip.
       expect(getByText('Transport')).toBeTruthy();
-      expect(getByText('Bus ticket')).toBeTruthy();
+      expect(getByText('Checking · Bus ticket')).toBeTruthy();
+    });
+
+    it('shows the account alone when there are no labels', async () => {
+      const { getByText } = await render(<OperationListItem {...baseProps} />);
+
       expect(getByText('Checking')).toBeTruthy();
+    });
+
+    // OperationsList computes scroll offsets from a fixed row height.
+    it('keeps the title and the subtitle to one line each', async () => {
+      const { getByText } = await render(
+        <OperationListItem
+          {...baseProps}
+          operation={{ ...baseOperation, description: 'a | b | c | d | e | f | g | h' }}
+        />,
+      );
+
+      expect(getByText('Transport').props.numberOfLines).toBe(1);
+      expect(getByText('Checking · a, b, c, d, e, f, g, h').props.numberOfLines).toBe(1);
     });
 
     it('renders multiple labels parsed from the delimited description', async () => {
@@ -300,13 +317,11 @@ describe('OperationListItem', () => {
           }}
         />,
       );
-      expect(getByText('work')).toBeTruthy();
-      expect(getByText('food')).toBeTruthy();
-      expect(getByText('lunch')).toBeTruthy();
+      expect(getByText('Checking · work, food, lunch')).toBeTruthy();
     });
 
     it('hides imported system metadata labels in the list', async () => {
-      const { getByText, queryByText } = await render(
+      const { getByText } = await render(
         <OperationListItem
           {...baseProps}
           operation={{
@@ -315,19 +330,12 @@ describe('OperationListItem', () => {
           }}
         />,
       );
-      // Ordinary labels and the [MoneyOK] marker remain visible...
-      expect(getByText('groceries')).toBeTruthy();
-      expect(getByText('[MoneyOK]')).toBeTruthy();
-      // ...but the imported metadata labels are hidden.
-      expect(queryByText('Account: Cash')).toBeNull();
-      expect(queryByText('Category: Food')).toBeNull();
-      expect(queryByText('Category group: Expenses')).toBeNull();
-      expect(queryByText('Date: 2025.11.03')).toBeNull();
-      expect(queryByText('Amount: 1172300 AMD')).toBeNull();
+      // Ordinary labels and the [MoneyOK] marker remain, the imported metadata does not.
+      expect(getByText('Checking · [MoneyOK], groceries')).toBeTruthy();
     });
 
     it('shows Note: labels with the prefix stripped', async () => {
-      const { getByText, queryByText } = await render(
+      const { getByText } = await render(
         <OperationListItem
           {...baseProps}
           operation={{
@@ -336,23 +344,7 @@ describe('OperationListItem', () => {
           }}
         />,
       );
-      expect(getByText('За очки')).toBeTruthy();
-      expect(queryByText('Note: За очки')).toBeNull();
-      expect(getByText('groceries')).toBeTruthy();
-    });
-
-    it('summarises overflow labels as +N', async () => {
-      const { getByText } = await render(
-        <OperationListItem
-          {...baseProps}
-          operation={{
-            ...baseOperation,
-            description: 'a | b | c | d | e | f | g | h',
-          }}
-        />,
-      );
-      // MAX_VISIBLE_LABELS = 6, so 8 labels -> "+2"
-      expect(getByText('+2')).toBeTruthy();
+      expect(getByText('Checking · За очки, groceries')).toBeTruthy();
     });
 
     it('renders amount with correct color for expense', async () => {
@@ -676,24 +668,18 @@ describe('OperationListItem', () => {
       expect(StyleSheet.flatten(getByText('$12.00').props.style).color).toBe(mockColors.transfer);
     });
 
-    it('shows parentName · accountName subtitle when no description but category has parent', async () => {
-      const categoriesWithParent = [
-        { id: 'parent1', name: 'Food', icon: 'food', parentId: null },
-        { id: 'cat2', name: 'Groceries', icon: 'cart', parentId: 'parent1' },
-      ];
+    it('shows the labels of a transfer after its accounts', async () => {
       const { getByText } = await render(
         <OperationListItem
           {...baseProps}
-          operation={{ ...baseOperation, categoryId: 'cat2', description: null }}
-          categories={categoriesWithParent}
-          getCategoryInfo={() => ({ name: 'Groceries', icon: 'cart' })}
+          operation={{ ...baseOperation, type: 'transfer', toAccountId: 'acc2', description: 'rent' }}
+          getAccountName={(id) => (id === 'acc1' ? 'Checking' : 'Savings')}
         />,
       );
-      // subtitle should be "Food · Checking" (parentName · accountName)
-      expect(getByText(/Food · Checking/)).toBeTruthy();
+      expect(getByText('Checking → Savings · rent')).toBeTruthy();
     });
 
-    it('shows parentName · accountName subtitle and the note as a label when category has parent', async () => {
+    it('does not repeat the parent category', async () => {
       const categoriesWithParent = [
         { id: 'parent1', name: 'Food', icon: 'food', parentId: null },
         { id: 'cat2', name: 'Groceries', icon: 'cart', parentId: 'parent1' },
@@ -706,10 +692,8 @@ describe('OperationListItem', () => {
           getCategoryInfo={() => ({ name: 'Groceries', icon: 'cart' })}
         />,
       );
-      // title = "Groceries" (category), subtitle = "Food · Checking", label chip = "Weekly shop"
       expect(getByText('Groceries')).toBeTruthy();
-      expect(getByText(/Food · Checking/)).toBeTruthy();
-      expect(getByText('Weekly shop')).toBeTruthy();
+      expect(getByText('Checking · Weekly shop')).toBeTruthy();
     });
   });
 

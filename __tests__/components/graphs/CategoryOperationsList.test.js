@@ -500,7 +500,7 @@ describe('CategoryOperationsList', () => {
       );
 
       expect(getByText('Gurman')).toBeTruthy();
-      // Still present, as a chip — the Operations tab shows it that way too.
+      // Still present, under the title, as on the Operations tab.
       expect(getByText('[MoneyOK]')).toBeTruthy();
     });
 
@@ -522,7 +522,17 @@ describe('CategoryOperationsList', () => {
       expect(getByText('Groceries')).toBeTruthy();
     });
 
-    // The chips are inside the row's accessibility group, so nothing announces
+    it('puts the other labels under the title, after the account', async () => {
+      const ops = [{ id: '1', accountId: 'a', amount: '10.00', date: '2024-03-05', description: 'Gurman | lunch | tea' }];
+      const { getByText } = await render(
+        <CategoryOperationsList operations={ops} currency="USD" colors={colors} language="en" t={t} getAccountName={() => 'Cash'} />,
+      );
+
+      expect(getByText('Gurman')).toBeTruthy();
+      expect(getByText('Cash · lunch, tea')).toBeTruthy();
+    });
+
+    // The labels are inside the row's accessibility group, so nothing announces
     // them unless the row's own label does.
     it('announces the date, every label, the account and the amount', async () => {
       const ops = [{ id: '1', accountId: 'a', amount: '10.00', date: '2024-03-05', description: 'Gurman | lunch' }];
