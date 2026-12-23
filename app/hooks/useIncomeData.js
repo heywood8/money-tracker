@@ -1,4 +1,4 @@
-import { useState, useCallback, useMemo, useEffect } from 'react';
+import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { getIncomeByCategoryAndCurrency } from '../services/OperationsDB';
 import { formatDate } from '../services/BalanceHistoryDB';
 import { appEvents, EVENTS } from '../services/eventEmitter';
@@ -17,8 +17,12 @@ const useIncomeData = (selectedYear, selectedMonth, selectedCurrency, selectedIn
   const [rawIncome, setRawIncome] = useState(null);
   const [loadingIncome, setLoadingIncome] = useState(false);
 
+  // Only the latest load may publish (see useExpenseData).
+  const loadSeqRef = useRef(0);
+
   const loadIncomeData = useCallback(async () => {
     if (!selectedCurrency) return;
+    const seq = ++loadSeqRef.current;
 
     try {
       setLoadingIncome(true);
@@ -39,11 +43,11 @@ const useIncomeData = (selectedYear, selectedMonth, selectedCurrency, selectedIn
         convertAllCurrencies,
       );
 
-      setRawIncome(income);
+      if (seq === loadSeqRef.current) setRawIncome(income);
     } catch (error) {
       console.error('Failed to load income data:', error);
     } finally {
-      setLoadingIncome(false);
+      if (seq === loadSeqRef.current) setLoadingIncome(false);
     }
   }, [selectedYear, selectedMonth, selectedCurrency, convertAllCurrencies]);
 
@@ -140,7 +144,8 @@ const useIncomeData = (selectedYear, selectedMonth, selectedCurrency, selectedIn
   );
 
   // Only while the Graphs tab is on screen; deferred to the next visit otherwise.
-  useTabFocusedEvent('Graphs', EVENTS.OPERATION_CHANGED, loadIncomeData);
+  // RELOAD_ALL covers operations written past the form (see useExpenseData).
+  useTabFocusedEvent('Graphs', [EVENTS.OPERATION_CHANGED, EVENTS.RELOAD_ALL], loadIncomeData);
 
   return {
     incomeChartData,
