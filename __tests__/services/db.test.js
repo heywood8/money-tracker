@@ -2,7 +2,7 @@
  * Tests for Database Service - SQLite connection and migration management using Drizzle ORM
  */
 
-import { getDatabase, getDrizzle, closeDatabase, resetDatabase, executeQuery, queryAll, queryFirst, executeTransaction } from '../../app/services/db';
+import { getDatabase, getDrizzle, closeDatabase, executeQuery, queryAll, queryFirst, executeTransaction } from '../../app/services/db';
 import * as SQLite from 'expo-sqlite';
 
 // Mock expo-sqlite is already set up in jest.setup.js
@@ -276,22 +276,6 @@ describe('Database Service', () => {
 
       expect(r1).toBe('first');
       expect(r2).toBe('second');
-    });
-  });
-
-  describe('resetDatabase', () => {
-    it('closes database and deletes file', async () => {
-      await getDatabase();
-
-      // Mock expo-file-system/legacy
-      const FileSystem = require('expo-file-system/legacy');
-      jest.mock('expo-file-system/legacy', () => ({
-        deleteAsync: jest.fn(() => Promise.resolve()),
-      }));
-
-      await resetDatabase();
-
-      expect(mockDb.closeAsync).toHaveBeenCalled();
     });
   });
 

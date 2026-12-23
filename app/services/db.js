@@ -1424,27 +1424,3 @@ export const dropAllTables = async () => {
     throw error;
   }
 };
-
-/**
- * Reset database (for testing/debugging only)
- * WARNING: This will delete all data!
- */
-export const resetDatabase = async () => {
-  console.warn('Resetting database - all data will be lost!');
-
-  // Close existing connection
-  await closeDatabase();
-
-  // Delete the database file
-  const dbPath = `${SQLite.documentDirectory}SQLite/${DB_NAME}`;
-  try {
-    const FileSystem = require('expo-file-system/legacy');
-    await FileSystem.deleteAsync(dbPath, { idempotent: true });
-    console.log('Database file deleted');
-  } catch (error) {
-    console.error('Failed to delete database file:', error);
-  }
-
-  // Reopen and initialize
-  return await getDatabase();
-};

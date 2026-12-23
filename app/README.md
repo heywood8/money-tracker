@@ -295,7 +295,6 @@ SimpleTabs was moved here from `components/` to resolve a circular dependency. N
 - `calculatorUtils.js` - Calculator logic utilities
 - `categoryUtils.js` - Category tree/hierarchy helpers
 - `emergencyReset.js` - Emergency full data wipe utility
-- `resetDatabase.js` - Database reset utility
 
 **Guidelines:**
 - Keep utilities pure and stateless
