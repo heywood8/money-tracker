@@ -799,6 +799,9 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
   }, [requestCloseForm]);
 
   const handleOpenPicker = useCallback(() => {
+    // A new account opens with the name field focused; left up, the keyboard
+    // covers half of the currency list.
+    Keyboard.dismiss();
     currencySlideAnim.setValue(Dimensions.get('window').width);
     setCurrencyPanelVisible(true);
     Animated.timing(currencySlideAnim, {
@@ -1493,8 +1496,10 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
                 </Text>
               </View>
               <FlatList
+                testID="account-currency-list"
                 data={CURRENCY_ENTRIES}
                 keyExtractor={([code]) => code}
+                keyboardShouldPersistTaps="handled"
                 renderItem={({ item: [code, cur] }) => (
                   <TouchableRipple
                     onPress={() => handleCurrencySelect(code)}
