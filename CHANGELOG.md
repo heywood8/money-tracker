@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.337.1](https://github.com/heywood8/money-tracker/compare/penny-v0.337.0...penny-v0.337.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **graphs:** reload the charts when data arrives past the form ([#2038](https://github.com/heywood8/money-tracker/issues/2038)) ([6da541b](https://github.com/heywood8/money-tracker/commit/6da541bf15f9352573fea401d60dfcbd1da11879))
+
+
+### Tests
+
+* **maestro:** one up-to-date screenshot flow for CI and local runs ([#2037](https://github.com/heywood8/money-tracker/issues/2037)) ([72f7cbc](https://github.com/heywood8/money-tracker/commit/72f7cbc481241a302b042ec5fc03df429e9f72b8))
+
 ## [0.337.0](https://github.com/heywood8/money-tracker/compare/penny-v0.336.0...penny-v0.337.0) (2026-12-23)
 
 
