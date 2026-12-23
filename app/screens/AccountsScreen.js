@@ -41,6 +41,7 @@ import { appEvents, EVENTS } from '../services/eventEmitter';
 import { parseCardMasks, serializeCardMasks, cardMaskLast4 } from '../utils/cardMask';
 import { normalizeDecimalComma } from '../utils/amountInput';
 import { hasFieldChanges } from '../utils/formChanges';
+import { getCurrencyName } from '../utils/currencyName';
 import useDiscardDialog from '../hooks/useDiscardDialog';
 import useSwipeDismiss from '../hooks/useSwipeDismiss';
 import currencies from '../../assets/currencies.json';
@@ -1348,7 +1349,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
               <View style={modalSharedStyles.pickerRowInner}>
                 <Text style={[modalSharedStyles.pickerRowValue, { color: colors.text }]}>
                   {editValues.currency
-                    ? `${currencies[editValues.currency]?.name} · ${currencies[editValues.currency]?.symbol}`
+                    ? `${getCurrencyName(t, editValues.currency)} · ${currencies[editValues.currency]?.symbol}`
                     : (t('select_currency') || 'Select currency')}
                 </Text>
                 <Icon name="chevron-right" size={22} color={colors.mutedText} />
@@ -1518,7 +1519,7 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
                     rippleColor="rgba(0,0,0,0.08)"
                   >
                     <Text style={[styles.currencyPanelItemText, { color: colors.text }]}>
-                      {cur.name} ({cur.symbol})
+                      {getCurrencyName(t, code)} ({cur.symbol})
                     </Text>
                   </TouchableRipple>
                 )}
