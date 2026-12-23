@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.337.2](https://github.com/heywood8/money-tracker/compare/penny-v0.337.1...penny-v0.337.2) (2026-12-23)
+
+
+### Code Refactoring
+
+* **i18n:** remove translation keys nothing uses ([#2041](https://github.com/heywood8/money-tracker/issues/2041)) ([b62fa28](https://github.com/heywood8/money-tracker/commit/b62fa2854d7ee216b2ac2edfbc1b1923102dc588))
+
+
+### Tests
+
+* **e2e:** bring the verify-pr scenarios up to the current app ([#2042](https://github.com/heywood8/money-tracker/issues/2042)) ([f7bf383](https://github.com/heywood8/money-tracker/commit/f7bf383ebce386a1ba7ef223f45118a1307c9629))
+
 ## [0.337.1](https://github.com/heywood8/money-tracker/compare/penny-v0.337.0...penny-v0.337.1) (2026-12-23)
 
 
