@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeConfig } from '../contexts/ThemeConfigContext';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
-import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, HORIZONTAL_PADDING, SPACING, TOP_CONTENT_SPACING, Z_INDEX, scrollClearanceWithFab } from '../styles/designTokens';
+import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, HEIGHTS, HORIZONTAL_PADDING, SPACING, TOP_CONTENT_SPACING, Z_INDEX, scrollClearanceWithFab } from '../styles/designTokens';
 import { useAccountsData } from '../contexts/AccountsDataContext';
 import { useAccountsActions } from '../contexts/AccountsActionsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
@@ -45,7 +45,7 @@ import { getCurrencyName } from '../utils/currencyName';
 import useDiscardDialog from '../hooks/useDiscardDialog';
 import useSwipeDismiss from '../hooks/useSwipeDismiss';
 import currencies from '../../assets/currencies.json';
-import { CARD_SURFACE } from '../styles/componentStyles';
+import { AMOUNT_TEXT, CARD_SURFACE, CHIP, CHIP_TEXT } from '../styles/componentStyles';
 import { authenticateWithBiometrics, BiometricResult } from '../services/BiometricService';
 
 // What Save writes from the account form. The default-account switch is not here:
@@ -234,8 +234,8 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
   // behaviour), which is the one case that needs no rate at all.
   const [convertAll, setConvertAll] = useState(true);
 
-  // The toggle is an icon with no visible label, so a long press says what the
-  // total currently covers (same ToastAndroid pattern as the tab bar's long
+  // The toggle's label is two words, so a long press says in full what the total
+  // currently covers (same ToastAndroid pattern as the tab bar's long
   // press). The text follows the toggle's state and names the currency, and is
   // kept short: from target SDK 31 a toast is clipped to two lines. The same
   // text is the accessibilityHint, which is how TalkBack users get it.
@@ -338,48 +338,54 @@ const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language,
       relativeDayLabel(current.since, { t, language, withWeekday: false, markOtherYears: true }),
     )
     : null;
+  const showsChange = change !== 0 && !!sinceLabel;
 
   return (
     <View style={[styles.netWorthCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      {hasMultipleCurrencies && !hideBalances && (
-        <Tappable
-          style={[
-            styles.netWorthConvertToggle,
-            {
-              backgroundColor: convertAll ? colors.primaryFill : colors.surface,
-              borderColor: convertAll ? colors.primaryFill : colors.border,
-            },
-          ]}
-          onPress={() => setConvertAll(v => !v)}
-          onLongPress={showConvertHint}
-          accessibilityRole="switch"
-          accessibilityState={{ checked: convertAll }}
-          accessibilityLabel={t('graphs_convert_currencies')}
-          accessibilityHint={convertHint}
-        >
-          <Icon name="cash-sync" size={16} color={convertAll ? colors.onPrimaryFill : colors.mutedText} />
-        </Tappable>
-      )}
-      <Text style={[styles.netWorthLabel, { color: colors.mutedText }]}>
-        {t('net_worth') || 'Net worth'}
-      </Text>
-      {hideBalances ? (
-        <View style={[styles.hiddenBalance, styles.hiddenBalanceLarge]} />
-      ) : (
-        <>
+      <View style={styles.netWorthRow}>
+        <Text style={[styles.netWorthLabel, { color: colors.text }]}>
+          {t('net_worth') || 'Net worth'}
+        </Text>
+        {hideBalances ? (
+          <View style={[styles.hiddenBalance, styles.hiddenBalanceLarge]} />
+        ) : (
           <Text style={[styles.netWorthAmount, { color: isNegative ? colors.expense : colors.text }]}>
             {formatMoney(totalBalance, displayCurrency, { language })}
           </Text>
-          {change !== 0 && sinceLabel && (
-            <View style={styles.monthlyChangeRow}>
-              <Icon
-                name={changeIsPositive ? 'arrow-top-right' : 'arrow-bottom-right'}
-                size={14}
-                color={changeIsPositive ? colors.income : colors.expense}
-              />
-              <Text style={[styles.monthlyChangeText, { color: changeIsPositive ? colors.income : colors.expense }]}>
-                {changeIsPositive ? '+' : '-'}{formatMoney(Math.abs(change), displayCurrency, { language })} {sinceLabel}
-              </Text>
+        )}
+      </View>
+      {!hideBalances && (
+        <>
+          {(showsChange || hasMultipleCurrencies) && (
+            <View style={[styles.netWorthRow, styles.netWorthDetails]}>
+              {showsChange && (
+                <Text style={[styles.netWorthChange, { color: changeIsPositive ? colors.income : colors.expense }]}>
+                  {changeIsPositive ? '+' : '-'}{formatMoney(Math.abs(change), displayCurrency, { language })} {sinceLabel}
+                </Text>
+              )}
+              {hasMultipleCurrencies && (
+                <Tappable
+                  style={[
+                    styles.netWorthConvertToggle,
+                    {
+                      backgroundColor: convertAll ? colors.primaryFill : colors.surface,
+                      borderColor: convertAll ? colors.primaryFill : colors.border,
+                    },
+                  ]}
+                  onPress={() => setConvertAll(v => !v)}
+                  onLongPress={showConvertHint}
+                  hitSlop={8}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: convertAll }}
+                  accessibilityLabel={t('net_worth_all_currencies')}
+                  accessibilityHint={convertHint}
+                >
+                  <Icon name="cash-sync" size={16} color={convertAll ? colors.onPrimaryFill : colors.mutedText} />
+                  <Text style={[CHIP_TEXT, { color: convertAll ? colors.onPrimaryFill : colors.text }]}>
+                    {t('net_worth_all_currencies')}
+                  </Text>
+                </Tappable>
+              )}
             </View>
           )}
           {unconvertible.length > 0 && (
@@ -1856,33 +1862,18 @@ const styles = StyleSheet.create({
     width: 80,
   },
   hiddenBalanceLarge: {
-    height: 36,
-    marginTop: SPACING.xs,
-    width: 160,
+    height: 24,
+    width: 120,
   },
   // DraggableFlatList wraps its scroll view in a plain View, so the fill has to
   // be handed to that wrapper — `style` alone stops at the inner list.
   listContainer: {
     flex: 1,
   },
-  monthlyChangeRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: SPACING.xs,
-    marginTop: SPACING.sm,
-  },
-  monthlyChangeText: {
-    fontSize: FONT_SIZE.md,
-    fontVariant: ['tabular-nums'],
-    fontWeight: '500',
-    letterSpacing: -0.1,
-  },
   netWorthAmount: {
-    fontSize: 32,
-    fontVariant: ['tabular-nums'],
-    fontWeight: '700',
-    letterSpacing: -0.5,
-    marginTop: SPACING.xs,
+    ...AMOUNT_TEXT,
+    fontSize: FONT_SIZE.xl,
+    fontWeight: FONT_WEIGHT.bold,
   },
   netWorthCard: {
     ...CARD_SURFACE,
@@ -1890,21 +1881,33 @@ const styles = StyleSheet.create({
     marginTop: SPACING.sm,
     padding: SPACING.lg,
   },
+  netWorthChange: {
+    ...AMOUNT_TEXT,
+    flexShrink: 1,
+    fontSize: FONT_SIZE.md,
+    fontWeight: FONT_WEIGHT.medium,
+  },
+  // Kept to the right when there is no change to show beside it.
   netWorthConvertToggle: {
-    alignItems: 'center',
-    borderRadius: BORDER_RADIUS.pill,
-    borderWidth: 1,
-    height: 32,
-    justifyContent: 'center',
-    position: 'absolute',
-    right: SPACING.md,
-    top: SPACING.md,
-    width: 32,
-    zIndex: Z_INDEX.dropdown,
+    ...CHIP,
+    marginLeft: 'auto',
+    minHeight: 32,
+  },
+  netWorthDetails: {
+    marginTop: SPACING.sm,
   },
   netWorthLabel: {
-    fontSize: FONT_SIZE.caption,
-    fontWeight: '600',
+    flexShrink: 1,
+    fontSize: FONT_SIZE.base,
+  },
+  // Wraps rather than squeezes: a total in the millions, or a long label.
+  netWorthRow: {
+    alignItems: 'center',
+    columnGap: SPACING.md,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    rowGap: SPACING.xs,
   },
   netWorthWarningRow: {
     alignItems: 'center',

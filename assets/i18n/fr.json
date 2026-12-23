@@ -435,6 +435,7 @@
   "graphs_convert_currencies": "Convertir les autres devises",
   "net_worth_convert_hint_on": "Total : tous les comptes, convertis en {currency} au taux actuel",
   "net_worth_convert_hint_off": "Total : uniquement les comptes en {currency}, sans conversion",
+  "net_worth_all_currencies": "Toutes les devises",
   "graphs_currencies_not_converted": "Certaines devises non converties",
   "no_trend_data": "Aucune donnée pour cette sélection",
   "split": "Diviser",

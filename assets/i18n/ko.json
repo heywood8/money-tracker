@@ -435,6 +435,7 @@
   "graphs_convert_currencies": "다른 통화 환산",
   "net_worth_convert_hint_on": "합계: 모든 계좌, 현재 환율로 {currency} 환산",
   "net_worth_convert_hint_off": "합계: {currency} 계좌만, 환산 없음",
+  "net_worth_all_currencies": "모든 통화",
   "graphs_currencies_not_converted": "일부 통화는 환산되지 않음",
   "no_trend_data": "이 선택에 대한 데이터가 없습니다",
   "split": "분할",
