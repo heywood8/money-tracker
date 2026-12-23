@@ -38,7 +38,17 @@ This describes the owner's Mac. On a Linux host `scripts/bootstrap-android-emula
 
 Dependencies install with `bun install` (the lockfile is `bun.lock`, CI uses bun too). The toolchain is JDK 17 and the SDK at `$ANDROID_HOME` (`~/Library/Android/sdk`) with platform 36, build-tools 36.0.0 and NDK 27.1.12297006 — the versions React Native 0.85 pins. `expo-updates` declares no NDK and builds with AGP's default 27.0.12077973, so the SDK holds both; Gradle downloads a missing one on its own.
 
-The AVD for agents is **`penny_agent`** (serial `emulator-5554`): Pixel 7 profile at 1080×2400, API 36 Google APIs arm64 image without the Play Store, so `adb root` works. It has a host GPU and a hardware keyboard, which keeps the soft keyboard from covering the form. It belongs to agents: reinstalling the app or wiping its data is fine. Do not touch `pixel_7_pro_api37`, which is the owner's personal AVD.
+The AVD for agents is **`penny_agent`** (serial `emulator-5554`): Pixel 7 profile at 1080×2400, API 36 Google APIs arm64 image without the Play Store, so `adb root` works. It has a host GPU and a hardware keyboard, which keeps the soft keyboard from covering the form. **Never wipe its data**: it holds a copy of the owner's real data. No `pm clear`, no uninstall, no `-wipe-data`, no "Reset database"; installing a build over the existing one is fine, and if Android refuses it (another signing key), ask the owner rather than uninstall.
+
+Anything that needs a fresh install or an empty database, the screenshot flow included, runs on **`penny_maestro`**, which holds nothing worth keeping. Run one emulator at a time, the machine is slow with two:
+
+```bash
+emulator -avd penny_maestro -port 5560 -no-window -no-boot-anim -noaudio -no-snapshot-save
+```
+
+Do not touch `pixel_7_pro_api37`, which is the owner's personal AVD.
+
+To work on `penny_agent`:
 
 ```bash
 emulator -avd penny_agent -no-boot-anim            # windowed; add -no-window for headless
