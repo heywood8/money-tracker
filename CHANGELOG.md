@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.337.4](https://github.com/heywood8/money-tracker/compare/penny-v0.337.3...penny-v0.337.4) (2026-12-23)
+
+
+### Documentation
+
+* keep agents from wiping the data on penny_agent ([#2047](https://github.com/heywood8/money-tracker/issues/2047)) ([2c95696](https://github.com/heywood8/money-tracker/commit/2c95696a60587e9937fd3d0deeacb91ea6172bed))
+
+
+### Continuous Integration
+
+* **screenshots:** show which screens a pull request changes ([#2046](https://github.com/heywood8/money-tracker/issues/2046)) ([996bca3](https://github.com/heywood8/money-tracker/commit/996bca3e81b1646bc807ee4d998fee8f1fa4e50e))
+
 ## [0.337.3](https://github.com/heywood8/money-tracker/compare/penny-v0.337.2...penny-v0.337.3) (2026-12-23)
 
 
