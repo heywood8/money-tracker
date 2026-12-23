@@ -30,8 +30,9 @@ const MIN_CHANGED_PIXELS = 30;
  * screen; a list holds boxes as shares of the width and height: [left, top, right, bottom].
  */
 const IGNORED = {
-  // The app's version beside "Check for updates".
-  '07_settings': [[0.7, 0.83, 0.94, 0.875]],
+  // The app's version beside "Check for updates", on CI's 1440x3120 emulator and on a
+  // 1080x2400 one alike. Measure it again when a row is added to Settings.
+  '07_settings': [[0.7, 0.785, 0.92, 0.83]],
   // Timestamps and whatever the run happened to log.
   '31_settings_logs': true,
 };
