@@ -5,13 +5,13 @@ import {
 } from 'react-native';
 import { Text, Switch } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Swipeable } from 'react-native-gesture-handler';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { useCategories } from '../contexts/CategoriesContext';
 import { getCategoryDisplayName } from '../utils/categoryUtils';
 import { withAlpha } from '../utils/colorUtils';
 import EmptyState from './EmptyState';
+import SwipeActionRow from './SwipeActionRow';
 import Tappable from './Tappable';
 import AppAvatar from './notifications/AppAvatar';
 import {
@@ -306,19 +306,13 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
     );
 
     return (
-      <Swipeable
+      <SwipeActionRow
         key={template.id}
-        ref={(ref) => { swipeRefs.current[template.id] = ref; }}
-        renderRightActions={() => renderDeleteAction(template)}
-        overshootRight={false}
-        friction={2}
-        rightThreshold={60}
-        // Leftward drags only: a rightward one passes through to the panel's
-        // own swipe gestures, as on the feed's rows.
-        dragOffsetFromLeftEdge={Number.MAX_SAFE_INTEGER}
+        swipeRef={(ref) => { swipeRefs.current[template.id] = ref; }}
+        renderAction={() => renderDeleteAction(template)}
       >
         {row}
-      </Swipeable>
+      </SwipeActionRow>
     );
   };
 

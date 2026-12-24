@@ -6,7 +6,7 @@
  */
 
 import React from 'react';
-import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, fireEvent, waitFor, within } from '@testing-library/react-native';
 
 // Mock all dependencies.
 // Charts are Victory Native XL now — victory-native and @shopify/react-native-skia
@@ -578,6 +578,52 @@ describe('GraphsScreen', () => {
         expect(screen.getByText('Groceries')).toBeTruthy();
         expect(screen.queryByText('Food')).toBeNull();
       });
+    });
+
+    it('walks out of the drill-down on Android back, and only then hands back on', async () => {
+      const { BackHandler } = require('react-native');
+      const GraphsScreen = require('../../app/screens/GraphsScreen').default;
+      const { useCategories } = require('../../app/contexts/CategoriesContext');
+      const { useAccountsData } = require('../../app/contexts/AccountsDataContext');
+      const { getSpendingByCategoryAndCurrency } = require('../../app/services/OperationsDB');
+      const listeners = new Set();
+      const backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_name, handler) => {
+        listeners.add(handler);
+        return { remove: () => listeners.delete(handler) };
+      });
+      const pressBack = async () => {
+        let handled = false;
+        await act(async () => { handled = [...listeners].some((listener) => listener()); });
+        return handled;
+      };
+
+      useAccountsData.mockReturnValue({
+        accounts: [{ id: 'account-1', name: 'Cash', currency: 'USD', balance: '0', displayOrder: 0 }],
+      });
+      const base = { categoryType: 'expense', isShadow: false, createdAt: '2026-01-01T00:00:00.000Z' };
+      useCategories.mockReturnValue({
+        categories: [
+          { ...base, id: 'food', name: 'Food', parentId: null },
+          { ...base, id: 'shop', name: 'Groceries', parentId: 'food' },
+        ],
+      });
+      getSpendingByCategoryAndCurrency.mockResolvedValue([{ category_id: 'shop', total: '42.00' }]);
+
+      const screen = await render(<GraphsScreen />);
+      await act(async () => { fireEvent.press(screen.getByTestId('expense-summary-card')); });
+      // Nothing to walk out of at the top level.
+      expect(await pressBack()).toBe(false);
+
+      await act(async () => { fireEvent.press(await screen.findByText('Food')); });
+      await act(async () => { fireEvent.press(await screen.findByText('Groceries')); });
+      expect(within(screen.getByTestId('expense-category-chip')).getByText('Groceries')).toBeTruthy();
+
+      expect(await pressBack()).toBe(true);
+      expect(within(screen.getByTestId('expense-category-chip')).getByText('Food')).toBeTruthy();
+      expect(await pressBack()).toBe(true);
+      expect(screen.queryByTestId('expense-category-chip')).toBeNull();
+      expect(await pressBack()).toBe(false);
+      backSpy.mockRestore();
     });
   });
 

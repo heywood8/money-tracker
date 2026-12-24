@@ -212,6 +212,12 @@ describe('TrendsCard', () => {
       expect(queryByTestId('trend-category-option-cat-food')).toBeFalsy();
     });
 
+    it('claims a tap between the chips, so it does not reach the backdrop', async () => {
+      const { getByTestId } = await render(<TrendsCard {...defaultProps} />);
+      await fireEvent.press(getByTestId('trend-primary-selector'));
+      expect(getByTestId('trend-picker').props.onStartShouldSetResponder()).toBe(true);
+    });
+
     it('switches the picker between expenses and income', async () => {
       const { getByTestId, queryByTestId } = await render(
         <TrendsCard {...defaultProps} />,
