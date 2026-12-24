@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.340.1](https://github.com/heywood8/money-tracker/compare/penny-v0.340.0...penny-v0.340.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ui:** let swipes, back and stray taps do what they look like ([#2060](https://github.com/heywood8/money-tracker/issues/2060)) ([1a8d124](https://github.com/heywood8/money-tracker/commit/1a8d12431e6033152083d6c846791e25033cdeb4))
+
 ## [0.340.0](https://github.com/heywood8/money-tracker/compare/penny-v0.339.0...penny-v0.340.0) (2026-12-24)
 
 
