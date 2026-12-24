@@ -18,7 +18,7 @@
  */
 
 import React from 'react';
-import { render, fireEvent, waitFor, within } from '@testing-library/react-native';
+import { act, render, fireEvent, waitFor, within } from '@testing-library/react-native';
 import OperationModal from '../../app/modals/OperationModal';
 
 // Mock dependencies
@@ -994,9 +994,38 @@ describe('OperationModal', () => {
         openPicker: jest.fn(),
         closePicker: jest.fn(),
       });
+      // Still on its way: the slide-out has not reported its end.
+      require('react-native-reanimated').withSpring.mockImplementationOnce((value) => value);
       await rerender(<OperationModal visible={true} onClose={mockOnClose} isNew={true} />);
 
       expect(getByTestId('operation-picker-panel').props.pointerEvents).toBe('none');
+    });
+
+    it('closes the picker when its panel is swiped away, and leaves the sheet open', async () => {
+      const { Gesture } = require('react-native-gesture-handler');
+      require('../../app/hooks/useOperationPicker').mockImplementation(
+        jest.requireActual('../../app/hooks/useOperationPicker').default,
+      );
+      const { getByTestId, queryByTestId } = await render(
+        <OperationModal visible={true} onClose={mockOnClose} isNew={true} />,
+      );
+      // The sheet builds a gesture of its own; only a sideways one is the panel's.
+      const swipeAway = () => act(() => {
+        const pan = Gesture.Pan.mock.results.map((r) => r.value)
+          .filter((g) => g.activeOffsetX.mock.calls.length > 0).at(-1);
+        pan.onStart.mock.calls.at(-1)[0]({ x: 100, translationX: 0 });
+        pan.onEnd.mock.calls.at(-1)[0]({ x: 900, translationX: 800, velocityX: 0 });
+      });
+
+      await fireEvent.press(getByTestId('category-input'));
+      expect(getByTestId('operation-picker-panel')).toBeTruthy();
+      await swipeAway();
+      expect(queryByTestId('operation-picker-panel')).toBeNull();
+      expect(mockOnClose).not.toHaveBeenCalled();
+
+      // The same picker opens again.
+      await fireEvent.press(getByTestId('category-input'));
+      expect(getByTestId('operation-picker-panel').props.pointerEvents).toBe('auto');
     });
 
     it('leaves the panel empty for an unrecognised picker type', async () => {
