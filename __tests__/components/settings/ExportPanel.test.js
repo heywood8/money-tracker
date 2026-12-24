@@ -66,9 +66,8 @@ const setup = (props = {}) => render(
   <ExportPanel
     step="list"
     onPushStep={noop}
-    onPopToRoot={noop}
+    onPopStep={noop}
     onBusyChange={noop}
-    onRegisterBack={noop}
     {...props}
   />,
 );
@@ -155,14 +154,14 @@ describe('ExportPanel', () => {
     it('unwinds to the list when the user cancels the Google sign-in', async () => {
       mockGetValidAccessToken.mockImplementation(() => Promise.reject(new Error('auth_failed')));
       mockSignIn.mockImplementation(() => Promise.reject(new Error('sign_in_cancelled')));
-      const onPopToRoot = jest.fn();
-      const { getByTestId } = await setup({ onPopToRoot });
+      const onPopStep = jest.fn();
+      const { getByTestId } = await setup({ onPopStep });
 
       await act(async () => {
         fireEvent.press(getByTestId('settings-export-google-sheets'));
       });
 
-      expect(onPopToRoot).toHaveBeenCalled();
+      expect(onPopStep).toHaveBeenCalled();
     });
 
     it('releases the back lock after a cancelled sign-in', async () => {
@@ -200,23 +199,6 @@ describe('ExportPanel', () => {
       expect(onBusyChange).toHaveBeenCalledWith(false);
       await act(async () => { unmount(); });
       expect(onBusyChange).toHaveBeenLastCalledWith(false);
-    });
-
-    it('registers a back hook and drops it on unmount', async () => {
-      const onRegisterBack = jest.fn();
-      const { unmount } = await setup({ onRegisterBack });
-
-      expect(typeof onRegisterBack.mock.calls[0][0]).toBe('function');
-      await act(async () => { unmount(); });
-      expect(onRegisterBack).toHaveBeenLastCalledWith(null);
-    });
-
-    it('never claims the back gesture — the host owns the stack', async () => {
-      const onRegisterBack = jest.fn();
-      await setup({ onRegisterBack, step: 'sheets-progress' });
-
-      const hook = onRegisterBack.mock.calls[0][0];
-      expect(hook()).toBe(false);
     });
   });
 });

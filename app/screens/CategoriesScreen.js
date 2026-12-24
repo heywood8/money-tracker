@@ -12,11 +12,12 @@ import {
   Keyboard,
 } from 'react-native';
 import { Text, TouchableRipple, TextInput as PaperTextInput } from 'react-native-paper';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Reanimated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { TOP_CONTENT_SPACING, SPACING, BORDER_RADIUS, FONT_SIZE, HEIGHTS, Z_INDEX } from '../styles/designTokens';
-import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
 import { motionDuration } from '../utils/reducedMotion';
 import AddFAB from '../components/AddFAB';
 import TabBarFade from '../components/TabBarFade';
@@ -31,7 +32,9 @@ import { useCategories } from '../contexts/CategoriesContext';
 import { countCategoryUsage } from '../services/CategoriesDB';
 import IconPicker from '../components/IconPicker';
 import { makeModalStyles, modalSharedStyles } from '../styles/modalStyles';
+import { useSettingsStepHost } from '../contexts/SettingsStepContext';
 import useDiscardDialog from '../hooks/useDiscardDialog';
+import useSwipeDismiss from '../hooks/useSwipeDismiss';
 import { hasFieldChanges } from '../utils/formChanges';
 
 const DEFAULT_FORM_VALUES = {
@@ -44,6 +47,29 @@ const DEFAULT_FORM_VALUES = {
 
 // What the user can change in the form, for telling whether closing it loses anything.
 const CATEGORY_FORM_FIELDS = ['name', 'type', 'parentId', 'icon', 'category_type'];
+
+const dismissKeyboard = () => Keyboard.dismiss();
+
+// The position is on a plain view: a stretched, transformed Reanimated view
+// collapses (see the panel in SettingsScreen).
+function FormPanel({ gesture, slideStyle, backgroundColor, children }) {
+  return (
+    <View style={styles.formPanel} pointerEvents="box-none">
+      <GestureDetector gesture={gesture}>
+        <Reanimated.View testID="category-form-panel" style={[styles.formPanelSurface, { backgroundColor }, slideStyle]}>
+          {children}
+        </Reanimated.View>
+      </GestureDetector>
+    </View>
+  );
+}
+
+FormPanel.propTypes = {
+  gesture: PropTypes.object.isRequired,
+  slideStyle: PropTypes.object.isRequired,
+  backgroundColor: PropTypes.string,
+  children: PropTypes.node,
+};
 
 const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
   const { colors } = useThemeColors();
@@ -78,9 +104,6 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
   const [iconPickerVisible, setIconPickerVisible] = useState(false);
   const [activePicker, setActivePicker] = useState(null); // null | 'type' | 'categoryType' | 'parent'
 
-  // Animation refs
-  const listAnim = useRef(new Animated.Value(0)).current;
-  const formAnim = useRef(new Animated.Value(0)).current;
   const pickerSlideAnim = useRef(new Animated.Value(Dimensions.get('window').width)).current;
 
   // Three cells to a grid row. Read per render, not in the StyleSheet: a width
@@ -89,13 +112,42 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
   const { width: windowWidth } = useWindowDimensions();
   const gridCellWidth = (windowWidth - SPACING.sm * 2 - SPACING.xs * 2 * 3) / 3;
 
-  // Interpolations for list layer
-  const listTranslateX = listAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -50] });
-  const listOpacity = listAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
+  // Whether closing the form would lose anything.
+  const formDirty = activePanel === 'form'
+    && hasFieldChanges(initialFormValuesRef.current, formValues, CATEGORY_FORM_FIELDS);
 
-  // Interpolations for form panel
-  const formTranslateX = formAnim.interpolate({ inputRange: [0, 1], outputRange: [300, 0] });
-  const formOpacity = formAnim.interpolate({ inputRange: [0, 1], outputRange: [0, 1] });
+  const handleClosePicker = useCallback(() => {
+    Animated.timing(pickerSlideAnim, {
+      toValue: Dimensions.get('window').width,
+      duration: motionDuration(180),
+      easing: Easing.in(Easing.quad),
+      useNativeDriver: true,
+    }).start(({ finished }) => { if (finished) setActivePicker(null); });
+  }, [pickerSlideAnim]);
+
+  // The form slides in over the list and is pulled away by the finger. The Settings
+  // panel around this screen has the same gesture, which waits for this one.
+  const { hostGesture } = useSettingsStepHost();
+  const handleFormClosed = useCallback(() => {
+    setActivePanel(null);
+    setFormErrors({});
+    setActivePicker(null);
+  }, []);
+  // Defined further down; the gesture reads it when it ends.
+  const cancelFormRef = useRef(null);
+  const {
+    gesture: formGesture, animatedStyle: formSlideStyle, open: slideFormIn, dismiss: slideFormOut,
+  } = useSwipeDismiss({
+    onDismiss: handleFormClosed,
+    onSwipedAway: dismissKeyboard,
+    held: formDirty,
+    onHeld: () => cancelFormRef.current(),
+    // With a picker open, the swipe closes the picker, as back does.
+    canStepBack: activePicker !== null,
+    onStepBack: handleClosePicker,
+    enabled: !saving,
+    overGesture: hostGesture,
+  });
 
   const openForm = useCallback((category) => {
     let initialValues;
@@ -128,29 +180,13 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
     setFormValues(initialValues);
     setFormErrors({});
     setActivePanel('form');
-    Animated.parallel([
-      Animated.timing(listAnim, { toValue: 1, duration: motionDuration(DURATION_EXIT), easing: Easing.in(Easing.quad), useNativeDriver: true }),
-      Animated.timing(formAnim, { toValue: 1, duration: motionDuration(DURATION_ENTER), easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-    ]).start();
-  }, [listAnim, formAnim, gridParentId, categories]);
+    slideFormIn();
+  }, [slideFormIn, gridParentId, categories]);
 
   const closeForm = useCallback(() => {
     Keyboard.dismiss();
-    Animated.parallel([
-      Animated.timing(formAnim, { toValue: 0, duration: motionDuration(180), easing: Easing.in(Easing.quad), useNativeDriver: true }),
-      Animated.timing(listAnim, { toValue: 0, duration: motionDuration(240), easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-    ]).start(({ finished }) => {
-      // Interrupted: a form opened meanwhile, and it must not be closed.
-      if (!finished) return;
-      setActivePanel(null);
-      setFormErrors({});
-      setActivePicker(null);
-    });
-  }, [listAnim, formAnim]);
-
-  // Whether closing the form would lose anything.
-  const formDirty = activePanel === 'form'
-    && hasFieldChanges(initialFormValuesRef.current, formValues, CATEGORY_FORM_FIELDS);
+    slideFormOut();
+  }, [slideFormOut]);
 
   // addCategory/updateCategory surface their own error dialog and rethrow. Awaiting
   // inside try/catch closes the form only once the write succeeded, so a failure no
@@ -167,6 +203,7 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
     }
     closeForm();
   }, [closeForm, formDirty, askToDiscard]);
+  cancelFormRef.current = handleCancelForm;
 
   const handleSave = useCallback(async () => {
     const error = validateCategory(formValues, t);
@@ -227,15 +264,6 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [pickerSlideAnim]);
-
-  const handleClosePicker = useCallback(() => {
-    Animated.timing(pickerSlideAnim, {
-      toValue: Dimensions.get('window').width,
-      duration: motionDuration(180),
-      easing: Easing.in(Easing.quad),
-      useNativeDriver: true,
-    }).start(({ finished }) => { if (finished) setActivePicker(null); });
   }, [pickerSlideAnim]);
 
   const potentialParents = useMemo(() => {
@@ -409,8 +437,12 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* Layer 1: Category list (fades/shifts left when form opens) */}
-      <Animated.View style={[styles.listLayer, { transform: [{ translateX: listTranslateX }], opacity: listOpacity }]}>
+      {/* Layer 1: the category list, which lies still under the form */}
+      <View
+        style={styles.listLayer}
+        pointerEvents={activePanel === 'form' ? 'none' : 'auto'}
+        importantForAccessibility={activePanel === 'form' ? 'no-hide-descendants' : 'auto'}
+      >
         {gridParentId !== null && (
           <View style={[styles.toggleBar, { borderBottomColor: colors.border }]}>
             <Tappable
@@ -450,16 +482,11 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
           accessibilityLabel={t('add_category')}
           accessibilityHint={t('add_category_hint') || 'Opens form to create a new category'}
         />
-      </Animated.View>
+      </View>
 
       {/* Layer 2: Form panel (slides in from right) */}
       {activePanel === 'form' && (
-        <Animated.View
-          style={[
-            styles.formPanel,
-            { backgroundColor: colors.background, transform: [{ translateX: formTranslateX }], opacity: formOpacity },
-          ]}
-        >
+        <FormPanel gesture={formGesture} slideStyle={formSlideStyle} backgroundColor={colors.background}>
           {/* Form header */}
           <View style={[styles.formPanelHeader, { borderBottomColor: colors.border }]}>
             <IconButton name="arrow-left" label={t('back')} color={colors.text} onPress={handleCancelForm} />
@@ -716,7 +743,7 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
               )}
             </Animated.View>
           )}
-        </Animated.View>
+        </FormPanel>
       )}
 
       {/* Icon Picker — rendered outside the form panel so it can cover everything */}
@@ -808,6 +835,9 @@ const styles = StyleSheet.create({
   // Stands in for the delete button of a new category, so the title stays centred.
   formPanelSpacer: {
     width: HEIGHTS.input,
+  },
+  formPanelSurface: {
+    flex: 1,
   },
   formPanelTitle: {
     flex: 1,

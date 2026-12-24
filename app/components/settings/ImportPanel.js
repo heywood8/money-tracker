@@ -22,6 +22,7 @@ import { restoreErrorText } from '../../utils/restoreErrorText';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 import SheetsProgressList, { sheetsErrorTextStyle } from './SheetsProgressList';
 import LocalBackupList, { formatBackupLabel } from './LocalBackupList';
+import SettingsStep, { SettingsStepParent } from './SettingsStep';
 import {
   CONFIRM_BUTTON_DESTRUCTIVE,
   CONFIRM_BUTTON_TEXT,
@@ -76,9 +77,8 @@ SourceRow.propTypes = {
 export default function ImportPanel({
   step,
   onPushStep,
-  onPopToRoot,
+  onPopStep,
   onBusyChange,
-  onRegisterBack,
   onRegisterRefresh,
   onDone,
   onSetUpSheetsExport,
@@ -94,6 +94,8 @@ export default function ImportPanel({
   const [selectedBackup, setSelectedBackup] = useState(null);
   const [sheetsSteps, setSheetsSteps] = useState(pendingSteps);
   const [sheetsError, setSheetsError] = useState(null);
+  // Why a Sheets import could not start. Shown on the source list, not in the run.
+  const [sheetsSetupMessage, setSheetsSetupMessage] = useState(null);
   const pickInProgress = useRef(false);
 
   const loadStoredBackups = useCallback(async () => {
@@ -138,19 +140,10 @@ export default function ImportPanel({
     return () => onRegisterRefresh(null);
   }, [step, loadStoredBackups, onRegisterRefresh]);
 
-  // Release what the step being left owns. Tied to the back gesture, not to the
-  // step changing: the "no spreadsheet configured" failure also returns to the
-  // source list and has to keep the message it just set.
-  const stepRef = useRef(step);
-  stepRef.current = step;
-  useEffect(() => {
-    onRegisterBack(() => {
-      if (stepRef.current === 'sheets-progress') setSheetsError(null);
-      if (stepRef.current === 'confirm-local') setSelectedBackup(null);
-      return false;
-    });
-    return () => onRegisterBack(null);
-  }, [onRegisterBack]);
+  const resetSheetsRun = useCallback(() => {
+    setSheetsSteps(pendingSteps());
+    setSheetsError(null);
+  }, []);
 
   const handleSourceSelect = useCallback((source) => {
     if (source === 'file') {
@@ -170,7 +163,7 @@ export default function ImportPanel({
     } catch (error) {
       pickInProgress.current = false;
       if (error.message === 'Import cancelled') {
-        onPopToRoot();
+        onPopStep();
         return;
       }
       console.error('Import file pick error:', error);
@@ -191,18 +184,18 @@ export default function ImportPanel({
       console.error('Import backup error:', error);
       showDialog(t('error'), restoreErrorText(error, t), [{ text: t('ok') }]);
     }
-  }, [onDone, onPopToRoot, startImport, completeImport, cancelImport, getCancelToken, t, showDialog]);
+  }, [onDone, onPopStep, startImport, completeImport, cancelImport, getCancelToken, t, showDialog]);
 
   const handleGoogleSheetsImport = useCallback(async () => {
-    setSheetsError(null);
+    setSheetsSetupMessage(null);
 
     const spreadsheetId = await getPreference(PREF_KEYS.GOOGLE_SHEETS_SPREADSHEET_ID);
     if (!spreadsheetId) {
-      setSheetsError(t('google_sheets_not_configured') || 'Export to Google Sheets first to set up your spreadsheet.');
+      setSheetsSetupMessage(t('google_sheets_not_configured') || 'Export to Google Sheets first to set up your spreadsheet.');
       return;
     }
 
-    setSheetsSteps(pendingSteps());
+    resetSheetsRun();
     onPushStep('sheets-progress');
 
     let backup;
@@ -221,13 +214,13 @@ export default function ImportPanel({
       // with them — otherwise its in-flight stage would outlive the view.
       if (error.message === 'sign_in_cancelled') {
         setSheetsSteps(pendingSteps());
-        onPopToRoot();
+        onPopStep();
         return;
       }
       if (error.message === 'no_spreadsheet_configured') {
         setSheetsSteps(pendingSteps());
-        onPopToRoot();
-        setSheetsError(t('google_sheets_not_configured') || 'Export to Google Sheets first to set up your spreadsheet.');
+        onPopStep();
+        setSheetsSetupMessage(t('google_sheets_not_configured') || 'Export to Google Sheets first to set up your spreadsheet.');
         return;
       }
       let msg;
@@ -252,10 +245,11 @@ export default function ImportPanel({
         showDialog(t('error'), restoreErrorText(restoreError, t), [{ text: t('ok') }]);
       }
     }
-  }, [t, onDone, onPushStep, onPopToRoot, startImport, completeImport, cancelImport, getCancelToken, showDialog]);
+  }, [t, resetSheetsRun, onDone, onPushStep, onPopStep, startImport, completeImport, cancelImport, getCancelToken,
+    showDialog]);
 
   const handleSetUpExport = useCallback(() => {
-    setSheetsError(null);
+    setSheetsSetupMessage(null);
     onSetUpSheetsExport();
   }, [onSetUpSheetsExport]);
 
@@ -291,60 +285,7 @@ export default function ImportPanel({
     }
   }, []);
 
-  if (step === 'local-list') {
-    return (
-      <LocalBackupList
-        backups={storedBackups}
-        loading={backupsLoading}
-        onRestore={handleLocalBackupSelect}
-        onDelete={deleteLocalBackup}
-        bottomInset={bottomInset}
-      />
-    );
-  }
-
-  if (step === 'confirm-file') {
-    return (
-      <View style={styles.confirmContent}>
-        <Ionicons name="warning-outline" size={48} color={colors.destructive} style={styles.confirmWarningIcon} />
-        <Text style={[styles.confirmText, { color: colors.text }]}>
-          {t('restore_confirm') || 'Are you sure you want to restore from backup? This will replace all current data.'}
-        </Text>
-        <TouchableRipple testID="confirm-import-file-btn" onPress={confirmImportBackup} style={[styles.confirmButtonDestructive, { backgroundColor: colors.destructive }]}>
-          <Text style={styles.confirmButtonText}>{t('restore_database') || 'Restore'}</Text>
-        </TouchableRipple>
-      </View>
-    );
-  }
-
-  if (step === 'confirm-local') {
-    return (
-      <View style={styles.confirmContent}>
-        <Ionicons name="warning-outline" size={48} color={colors.destructive} style={styles.confirmWarningIcon} />
-        {selectedBackup && (
-          <Text style={[styles.confirmText, { color: colors.mutedText }]}>
-            {formatBackupLabel(selectedBackup.filename, t, language)}
-          </Text>
-        )}
-        <Text style={[styles.confirmText, { color: colors.text }]}>
-          {t('restore_confirm') || 'Are you sure you want to restore from backup? This will replace all current data.'}
-        </Text>
-        <TouchableRipple onPress={confirmRestoreLocalBackup} style={[styles.confirmButtonDestructive, { backgroundColor: colors.destructive }]}>
-          <Text style={styles.confirmButtonText}>{t('restore_database') || 'Restore'}</Text>
-        </TouchableRipple>
-      </View>
-    );
-  }
-
-  if (step === 'sheets-progress') {
-    return (
-      <SheetsProgressList steps={sheetsSteps}>
-        {sheetsError && <Text style={[styles.sheetsErrorText, { color: colors.destructive }]}>{sheetsError}</Text>}
-      </SheetsProgressList>
-    );
-  }
-
-  return (
+  const sources = (
     <ScrollView style={styles.listContainer} contentContainerStyle={{ paddingBottom: bottomInset }}>
       <SourceRow
         icon="logo-google"
@@ -367,10 +308,10 @@ export default function ImportPanel({
       />
       {/* A Sheets import that dead-ends on "no spreadsheet configured" leaves its
         message here, with a shortcut to the export that would create one. */}
-      {sheetsError && (
+      {sheetsSetupMessage && (
         <View style={styles.sheetsSetupCta}>
           <Text testID="settings-import-no-spreadsheet" style={[styles.sheetsImportErrorInline, { color: colors.destructive }]}>
-            {sheetsError}
+            {sheetsSetupMessage}
           </Text>
           <TouchableRipple
             testID="settings-import-setup-export"
@@ -388,15 +329,74 @@ export default function ImportPanel({
       )}
     </ScrollView>
   );
+
+  return (
+    <>
+      <SettingsStepParent isCovered={step !== 'source'}>{sources}</SettingsStepParent>
+
+      {/* The confirmation is opened from the list and lies over it. */}
+      {(step === 'local-list' || step === 'confirm-local') && (
+        <SettingsStep isCovered={step === 'confirm-local'}>
+          <LocalBackupList
+            backups={storedBackups}
+            loading={backupsLoading}
+            onRestore={handleLocalBackupSelect}
+            onDelete={deleteLocalBackup}
+            bottomInset={bottomInset}
+          />
+        </SettingsStep>
+      )}
+
+      {step === 'confirm-local' && (
+        <SettingsStep onClosed={() => setSelectedBackup(null)}>
+          <View style={styles.confirmContent}>
+            <Ionicons name="warning-outline" size={48} color={colors.destructive} style={styles.confirmWarningIcon} />
+            {selectedBackup && (
+              <Text style={[styles.confirmText, { color: colors.mutedText }]}>
+                {formatBackupLabel(selectedBackup.filename, t, language)}
+              </Text>
+            )}
+            <Text style={[styles.confirmText, { color: colors.text }]}>
+              {t('restore_confirm') || 'Are you sure you want to restore from backup? This will replace all current data.'}
+            </Text>
+            <TouchableRipple onPress={confirmRestoreLocalBackup} style={[styles.confirmButtonDestructive, { backgroundColor: colors.destructive }]}>
+              <Text style={styles.confirmButtonText}>{t('restore_database') || 'Restore'}</Text>
+            </TouchableRipple>
+          </View>
+        </SettingsStep>
+      )}
+
+      {step === 'confirm-file' && (
+        <SettingsStep>
+          <View style={styles.confirmContent}>
+            <Ionicons name="warning-outline" size={48} color={colors.destructive} style={styles.confirmWarningIcon} />
+            <Text style={[styles.confirmText, { color: colors.text }]}>
+              {t('restore_confirm') || 'Are you sure you want to restore from backup? This will replace all current data.'}
+            </Text>
+            <TouchableRipple testID="confirm-import-file-btn" onPress={confirmImportBackup} style={[styles.confirmButtonDestructive, { backgroundColor: colors.destructive }]}>
+              <Text style={styles.confirmButtonText}>{t('restore_database') || 'Restore'}</Text>
+            </TouchableRipple>
+          </View>
+        </SettingsStep>
+      )}
+
+      {step === 'sheets-progress' && (
+        <SettingsStep onClosed={resetSheetsRun}>
+          <SheetsProgressList steps={sheetsSteps}>
+            {sheetsError && <Text style={[styles.sheetsErrorText, { color: colors.destructive }]}>{sheetsError}</Text>}
+          </SheetsProgressList>
+        </SettingsStep>
+      )}
+    </>
+  );
 }
 
 ImportPanel.propTypes = {
   // 'source' | 'local-list' | 'confirm-file' | 'confirm-local' | 'sheets-progress'
   step: PropTypes.string,
   onPushStep: PropTypes.func.isRequired,
-  onPopToRoot: PropTypes.func.isRequired,
+  onPopStep: PropTypes.func.isRequired,
   onBusyChange: PropTypes.func.isRequired,
-  onRegisterBack: PropTypes.func.isRequired,
   // Offers the host a refresh action for its header while the list is shown.
   onRegisterRefresh: PropTypes.func.isRequired,
   // Close the whole subpanel — a restore takes over the screen from here.

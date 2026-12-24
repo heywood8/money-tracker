@@ -15,6 +15,7 @@ import NotificationTemplatesContentPanel from '../NotificationTemplatesContentPa
 import NotificationTemplateEditorPanel from '../NotificationTemplateEditorPanel';
 import NotificationTabBar from './NotificationTabBar';
 import { SettingToggleRow } from './SettingsRows';
+import SettingsStep, { SettingsStepParent } from './SettingsStep';
 import {
   isBankNotificationsEnabled,
   setBankNotificationsEnabled,
@@ -23,7 +24,6 @@ import {
 import { syncBackgroundBankTaskRegistrationAsync } from '../../services/notifications/backgroundBankTask';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
-import useDiscardDialog from '../../hooks/useDiscardDialog';
 import { SPRING_SETTLE, clampWithRubberband, swipePageTarget } from '../../utils/motion';
 
 // The notification-processing subpanel.
@@ -36,8 +36,7 @@ import { SPRING_SETTLE, clampWithRubberband, swipePageTarget } from '../../utils
 //
 // The template editor is the exception and stays a pushed step on the host's
 // stack: it is a full-screen task with a draft attached, not a page you swipe
-// past. The draft is held here rather than inside the editor because the editor
-// is a sibling view — the page that launches it unmounts as it opens.
+// past. It slides in over the tabs, which stay as they were underneath.
 
 const TABS = [
   { key: 'feed', labelKey: 'notification_feed', fallback: 'Notifications' },
@@ -64,8 +63,8 @@ export default function NotificationPanel({
   step,
   onPushStep,
   onPopStep,
+  onBack,
   onRegisterBack,
-  onUnsavedChange = null,
   onCanStepBackChange = null,
   hostSwipeGesture = null,
   bottomInset,
@@ -73,9 +72,13 @@ export default function NotificationPanel({
   const { colors } = useThemeColors();
   const { t } = useLocalization();
   const { width: windowWidth } = useWindowDimensions();
-  const askToDiscard = useDiscardDialog();
 
   const [templateDraft, setTemplateDraft] = useState(null);
+  const [editorDirty, setEditorDirty] = useState(false);
+  // From the moment the editor starts to slide away the page under it is the
+  // active one again, and re-reads its list while it is being uncovered.
+  const [editorLeaving, setEditorLeaving] = useState(false);
+  const isEditorOpen = step === 'templateEditor';
   // Which tab is settled, and how wide one page is. The width starts at the
   // window width so the very first layout is already right on a full-bleed
   // panel; onLayout only corrects it (rotation, split screen).
@@ -102,17 +105,10 @@ export default function NotificationPanel({
   // activation slop the moment the swipe is recognized.
   const dragOrigin = useSharedValue(0);
 
-  // Staged again after the editor closes, not just on open: the pages unmount
-  // while the editor is showing, and remounting all four in the same commit is
-  // the burst this staging exists to avoid.
   useEffect(() => {
-    if (step === 'templateEditor') {
-      setAllMounted(false);
-      return undefined;
-    }
     const handle = requestIdleCallback(() => setAllMounted(true));
     return () => cancelIdleCallback(handle);
-  }, [step]);
+  }, []);
 
   // The switch the whole panel depends on. It sits above the tabs: on the last
   // of them it was out of sight of the feed it fills. `null` until it is read,
@@ -247,31 +243,16 @@ export default function NotificationPanel({
     transform: [{ translateX: translateX.value }],
   }));
 
-  const editorDirtyRef = useRef(false);
-  const handleEditorDirtyChange = useCallback((dirty) => {
-    editorDirtyRef.current = dirty;
-    onUnsavedChange?.(dirty);
-  }, [onUnsavedChange]);
-
-  const closeEditor = useCallback(() => {
-    onPopStep();
+  const handleEditorLeaving = useCallback(() => setEditorLeaving(true), []);
+  const handleEditorClosed = useCallback(() => {
     setTemplateDraft(null);
-  }, [onPopStep]);
+    setEditorLeaving(false);
+  }, []);
 
-  // Back and Cancel: both ask before they drop a changed template.
-  const requestCloseEditor = useCallback(() => {
-    if (editorDirtyRef.current) askToDiscard(closeEditor);
-    else closeEditor();
-  }, [askToDiscard, closeEditor]);
-
-  // Back navigation. The editor closes itself; on the tabs, anything but the
-  // first tab returns to the feed, and the feed lets the host close the panel.
+  // Back navigation on the tabs: anything but the first tab returns to the feed,
+  // and the feed lets the host close the panel. The editor is the host's to close.
   const backRef = useRef(null);
   backRef.current = () => {
-    if (step === 'templateEditor') {
-      requestCloseEditor();
-      return true;
-    }
     if (tab > 0) {
       goToTab(0);
       return true;
@@ -288,8 +269,8 @@ export default function NotificationPanel({
   // but without it a swipe the pager missed would close the panel from a tab
   // the user had stepped into.
   useEffect(() => {
-    onCanStepBackChange?.(step !== 'templateEditor' && tab > 0);
-  }, [onCanStepBackChange, step, tab]);
+    onCanStepBackChange?.(tab > 0);
+  }, [onCanStepBackChange, tab]);
   // Closing the panel leaves nothing to step back to.
   useEffect(() => () => onCanStepBackChange?.(false), [onCanStepBackChange]);
 
@@ -309,38 +290,22 @@ export default function NotificationPanel({
     onPushStep('templateEditor', { editing: true });
   }, [onPushStep]);
 
-  // Leaving the editor. Either way the host pops the step, putting the tabs
-  // back; a saved template additionally lands the user on the templates tab,
-  // because that is where it now lives and seeing it there confirms the save.
-  // No animation for that jump: the pop is already a transition, and two at
-  // once reads as a glitch.
+  // Leaving the editor. Cancel is the same as back, question included. A saved
+  // template lands the user on the templates tab, because that is where it now
+  // lives and seeing it there confirms the save. No animation for that jump: it
+  // happens under the editor, which slides away over it.
   const handleTemplateEditorDone = useCallback((saved) => {
     if (!saved) {
-      requestCloseEditor();
+      onBack();
       return;
     }
-    closeEditor();
     goToTab(TEMPLATES_TAB, { animated: false });
-  }, [closeEditor, goToTab, requestCloseEditor]);
-
-  if (step === 'templateEditor') {
-    return (
-      <View style={styles.fill}>
-        <NotificationTemplateEditorPanel
-          notification={templateDraft?.notification}
-          template={templateDraft?.template}
-          recentNotifications={templateDraft?.recent || []}
-          onDone={handleTemplateEditorDone}
-          onDirtyChange={handleEditorDirtyChange}
-          bottomInset={bottomInset}
-        />
-      </View>
-    );
-  }
+    onPopStep();
+  }, [goToTab, onBack, onPopStep]);
 
   const renderTab = (key, i) => {
     if (!allMounted && i !== tab) return null;
-    const active = i === tab;
+    const active = i === tab && (!isEditorOpen || editorLeaving);
     if (key === 'bindings') return <NotificationBindingsContentPanel active={active} bottomInset={bottomInset} />;
     if (key === 'templates') {
       return (
@@ -369,8 +334,8 @@ export default function NotificationPanel({
     );
   };
 
-  return (
-    <View style={styles.fill}>
+  const main = (
+    <SettingsStepParent isCovered={isEditorOpen}>
       <SettingToggleRow
         icon="notifications-outline"
         label={t('bank_notifications_enable') || 'Process bank notifications'}
@@ -399,7 +364,25 @@ export default function NotificationPanel({
           </Animated.View>
         </GestureDetector>
       </View>
-    </View>
+    </SettingsStepParent>
+  );
+
+  return (
+    <>
+      {main}
+      {isEditorOpen && (
+        <SettingsStep isDirty={editorDirty} onLeaving={handleEditorLeaving} onClosed={handleEditorClosed}>
+          <NotificationTemplateEditorPanel
+            notification={templateDraft?.notification}
+            template={templateDraft?.template}
+            recentNotifications={templateDraft?.recent}
+            onDone={handleTemplateEditorDone}
+            onDirtyChange={setEditorDirty}
+            bottomInset={bottomInset}
+          />
+        </SettingsStep>
+      )}
+    </>
   );
 }
 
@@ -408,9 +391,9 @@ NotificationPanel.propTypes = {
   step: PropTypes.string,
   onPushStep: PropTypes.func.isRequired,
   onPopStep: PropTypes.func.isRequired,
+  // The same as the header arrow: a step with unsaved input asks first.
+  onBack: PropTypes.func.isRequired,
   onRegisterBack: PropTypes.func.isRequired,
-  // Told whether the template editor holds unsaved input.
-  onUnsavedChange: PropTypes.func,
   // Reports whether a back gesture has a level to step up to inside the panel.
   onCanStepBackChange: PropTypes.func,
   // The host panel's swipe-to-dismiss gesture, so the pager can declare
@@ -420,9 +403,6 @@ NotificationPanel.propTypes = {
 };
 
 const styles = StyleSheet.create({
-  fill: {
-    flex: 1,
-  },
   page: {
     height: '100%',
   },

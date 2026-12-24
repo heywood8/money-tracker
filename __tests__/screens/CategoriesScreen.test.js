@@ -110,30 +110,79 @@ describe('CategoriesScreen', () => {
   });
 
   describe('Closing the form', () => {
-    it('keeps the form when its closing animation was interrupted by opening it again', async () => {
-      const { act } = require('@testing-library/react-native');
-      const { Animated } = require('react-native');
+    const { Gesture } = require('react-native-gesture-handler');
+    const { withSpring } = require('react-native-reanimated');
+    const build = Gesture.Pan.getMockImplementation();
+    const hostGesture = { name: 'the panel around the screen' };
+    let pans;
+
+    beforeEach(() => {
+      pans = [];
+      Gesture.Pan.mockImplementation(() => {
+        const pan = build();
+        pans.push(pan);
+        return pan;
+      });
+    });
+
+    afterEach(() => {
+      Gesture.Pan.mockImplementation(build);
+    });
+
+    // A full swipe to the right through the form's gesture: the one that goes ahead
+    // of the panel around the screen (the icon picker has its own).
+    const swipeAway = () => act(async () => {
+      const pan = pans.findLast((p) => p.blocksExternalGesture.mock.calls.some(([outer]) => outer === hostGesture));
+      pan.onStart.mock.calls[0][0]({ x: 0, translationX: 0 });
+      pan.onEnd.mock.calls[0][0]({ x: 0, translationX: 2000, velocityX: 0 });
+    });
+
+    const openForm = async () => {
       const CategoriesScreen = require('../../app/screens/CategoriesScreen').default;
-      const { getByTestId, getByText, queryByTestId } = await render(<CategoriesScreen />);
-      await fireEvent.press(getByTestId('categories-add-fab'));
-      await waitFor(() => expect(getByTestId('category-icon-picker')).toBeTruthy());
+      const SettingsStepContext = require('../../app/contexts/SettingsStepContext').default;
+      const utils = await render(
+        <SettingsStepContext.Provider value={{ hostGesture }}>
+          <CategoriesScreen />
+        </SettingsStepContext.Provider>,
+      );
+      await fireEvent.press(utils.getByTestId('categories-add-fab'));
+      await waitFor(() => expect(utils.getByTestId('category-icon-picker')).toBeTruthy());
+      return utils;
+    };
 
-      let onClosed;
-      const parallelSpy = jest.spyOn(Animated, 'parallel').mockImplementation(() => ({
-        start: (callback) => { onClosed = callback; },
-        stop: jest.fn(),
-      }));
-      try {
-        await fireEvent.press(getByText('cancel'));
+    it('keeps the form until it has slid away', async () => {
+      const { getByTestId, getByText, queryByTestId } = await openForm();
 
-        await act(async () => { onClosed({ finished: false }); });
-        expect(getByTestId('category-icon-picker')).toBeTruthy();
+      let land;
+      withSpring.mockImplementationOnce((value, _config, onEnd) => { land = onEnd; return value; });
+      await fireEvent.press(getByText('cancel'));
+      expect(getByTestId('category-icon-picker')).toBeTruthy();
 
-        await act(async () => { onClosed({ finished: true }); });
-        expect(queryByTestId('category-icon-picker')).toBeNull();
-      } finally {
-        parallelSpy.mockRestore();
-      }
+      await act(async () => { land(true); });
+      expect(queryByTestId('category-icon-picker')).toBeNull();
+    });
+
+    it('is pulled away by a swipe, ahead of the panel around the screen', async () => {
+      const { queryByTestId } = await openForm();
+
+      await swipeAway();
+
+      expect(queryByTestId('category-icon-picker')).toBeNull();
+    });
+
+    it('asks before a swipe drops a changed form', async () => {
+      const { useDialog } = require('../../app/contexts/DialogContext');
+      const showDialog = jest.fn();
+      useDialog.mockReturnValue({ showDialog });
+      const { getByPlaceholderText, getByTestId, queryByTestId } = await openForm();
+      await fireEvent.changeText(getByPlaceholderText('category_name'), 'Pets');
+
+      await swipeAway();
+      expect(getByTestId('category-icon-picker')).toBeTruthy();
+      expect(showDialog).toHaveBeenCalledTimes(1);
+
+      await act(async () => { showDialog.mock.calls[0][2][1].onPress(); });
+      expect(queryByTestId('category-icon-picker')).toBeNull();
     });
   });
 

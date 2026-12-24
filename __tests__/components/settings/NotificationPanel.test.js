@@ -7,8 +7,11 @@
  */
 
 import React from 'react';
+import { Text } from 'react-native';
+import { withSpring } from 'react-native-reanimated';
 import { render, fireEvent, act } from '@testing-library/react-native';
 import NotificationPanel from '../../../app/components/settings/NotificationPanel';
+import SettingsStepContext from '../../../app/contexts/SettingsStepContext';
 import * as pipeline from '../../../app/services/notifications/processBankNotifications';
 import { syncBackgroundBankTaskRegistrationAsync } from '../../../app/services/notifications/backgroundBankTask';
 
@@ -85,10 +88,51 @@ const setup = (props = {}) => render(
     step="main"
     onPushStep={noop}
     onPopStep={noop}
+    onBack={noop}
     onRegisterBack={noop}
     {...props}
   />,
 );
+
+// Drives the panel the way SettingsScreen does: it owns the step, closes the
+// editor through what it registered, and pops once the editor has slid away.
+const mockOnUnsavedChange = jest.fn();
+const Host = () => {
+  const [step, setStep] = React.useState('main');
+  const stepRef = React.useRef(null);
+  const stepHost = React.useMemo(() => ({
+    hostGesture: null,
+    isLocked: false,
+    registerStep: (handle) => {
+      stepRef.current = handle;
+      return () => { stepRef.current = null; };
+    },
+    onStepLeaving: noop,
+    onStepClosed: () => setStep('main'),
+    onUnsavedChange: mockOnUnsavedChange,
+  }), []);
+  const back = () => stepRef.current?.requestClose();
+  return (
+    <SettingsStepContext.Provider value={stepHost}>
+      <NotificationPanel
+        step={step}
+        onPushStep={setStep}
+        onPopStep={() => stepRef.current.close()}
+        onBack={back}
+        onRegisterBack={noop}
+      />
+      <Text testID="test-back" onPress={back}>back</Text>
+    </SettingsStepContext.Provider>
+  );
+};
+
+/** The panel with the editor opened from the feed. */
+const setupEditor = async () => {
+  const utils = await render(<Host />);
+  await act(async () => { fireEvent.press(utils.getByTestId('view-feed')); });
+  expect(utils.getByTestId('view-editor-new')).toBeTruthy();
+  return utils;
+};
 
 /** The tab whose page reports itself active. */
 const activeView = (queryByTestId) => ['feed', 'bindings', 'templates', 'filters']
@@ -261,101 +305,76 @@ describe('NotificationPanel', () => {
       expect(onPushStep).toHaveBeenCalledWith('templateEditor', { editing: true });
     });
 
-    it('replaces the tabs while the editor is open', async () => {
-      const { queryByTestId } = await setup({ step: 'templateEditor' });
+    it('covers the tabs while the editor is open: none of them is the active one', async () => {
+      const { queryByTestId } = await setupEditor();
 
-      expect(queryByTestId('view-editor-new')).toBeTruthy();
+      // Still mounted, but hidden: only queries that ask for hidden ones see them.
       expect(queryByTestId('notification-tab-bar')).toBeNull();
+      expect(queryByTestId('view-feed', { includeHiddenElements: true }).props.children).toBe('inactive');
     });
   });
 
   describe('leaving the editor', () => {
     it('lands a saved template on the templates tab', async () => {
-      const onPopStep = jest.fn();
-      const { getByTestId, queryByTestId, rerender } = await setup({
-        step: 'templateEditor', onPopStep,
-      });
+      const { getByTestId, queryByTestId } = await setupEditor();
 
       await act(async () => {
         fireEvent.press(getByTestId('view-editor-new'));
       });
-      expect(onPopStep).toHaveBeenCalled();
 
-      // The host pops the step it pushed, putting the tabs back.
-      await act(async () => {
-        rerender(
-          <NotificationPanel
-            step="main"
-            onPushStep={noop}
-            onPopStep={onPopStep}
-            onRegisterBack={noop}
-          />,
-        );
-      });
-
+      expect(queryByTestId('view-editor-new')).toBeNull();
       expect(activeView(queryByTestId)).toBe('templates');
     });
 
     it('leaves the tab alone when the edit was cancelled', async () => {
-      const onPopStep = jest.fn();
-      const { getByTestId, queryByTestId, rerender } = await setup({
-        step: 'templateEditor', onPopStep,
-      });
+      const { getByTestId, queryByTestId } = await setupEditor();
 
       await act(async () => {
         fireEvent(getByTestId('view-editor-new'), 'longPress');
       });
-      expect(onPopStep).toHaveBeenCalled();
 
-      await act(async () => {
-        rerender(
-          <NotificationPanel
-            step="main"
-            onPushStep={noop}
-            onPopStep={onPopStep}
-            onRegisterBack={noop}
-          />,
-        );
-      });
-
+      expect(queryByTestId('view-editor-new')).toBeNull();
       expect(activeView(queryByTestId)).toBe('feed');
     });
 
     it('closes an unchanged template on back without asking', async () => {
-      mockAskToDiscard.mockClear();
-      const onRegisterBack = jest.fn();
-      const onPopStep = jest.fn();
-      await setup({ step: 'templateEditor', onRegisterBack, onPopStep });
+      const { getByTestId, queryByTestId } = await setupEditor();
 
-      let claimed;
-      await act(async () => { claimed = onRegisterBack.mock.calls[0][0](); });
+      await act(async () => { fireEvent.press(getByTestId('test-back')); });
 
-      expect(claimed).toBe(true);
-      expect(onPopStep).toHaveBeenCalledTimes(1);
+      expect(queryByTestId('view-editor-new')).toBeNull();
       expect(mockAskToDiscard).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ['back', (back) => back()],
-      ['Cancel', (_back, editor) => fireEvent(editor, 'longPress')],
-    ])('asks on %s before it drops a changed template', async (_name, leave) => {
-      mockAskToDiscard.mockClear();
-      const onRegisterBack = jest.fn();
-      const onPopStep = jest.fn();
-      const onUnsavedChange = jest.fn();
-      const { getByTestId } = await setup({
-        step: 'templateEditor', onRegisterBack, onPopStep, onUnsavedChange,
-      });
-      const editor = getByTestId('view-editor-new');
-      await act(async () => { fireEvent(editor, 'layout'); });
-      expect(onUnsavedChange).toHaveBeenLastCalledWith(true);
+    it('wakes the page under the editor as soon as the editor starts to leave', async () => {
+      const { getByTestId, queryByTestId } = await setupEditor();
 
-      await act(async () => { leave(onRegisterBack.mock.calls[0][0], editor); });
+      let land;
+      withSpring.mockImplementationOnce((value, _config, onEnd) => { land = onEnd; return value; });
+      await act(async () => { fireEvent.press(getByTestId('test-back')); });
+
+      expect(getByTestId('view-editor-new')).toBeTruthy();
+      expect(queryByTestId('view-feed', { includeHiddenElements: true }).props.children).toBe('active');
+
+      await act(async () => { land(true); });
+      expect(queryByTestId('view-editor-new')).toBeNull();
+    });
+
+    it.each([
+      ['back', (getByTestId) => fireEvent.press(getByTestId('test-back'))],
+      ['Cancel', (getByTestId) => fireEvent(getByTestId('view-editor-new'), 'longPress')],
+    ])('asks on %s before it drops a changed template', async (_name, leave) => {
+      const { getByTestId, queryByTestId } = await setupEditor();
+      await act(async () => { fireEvent(getByTestId('view-editor-new'), 'layout'); });
+      expect(mockOnUnsavedChange).toHaveBeenLastCalledWith(true);
+
+      await act(async () => { leave(getByTestId); });
       expect(mockAskToDiscard).toHaveBeenCalledTimes(1);
-      expect(onPopStep).not.toHaveBeenCalled();
+      expect(getByTestId('view-editor-new')).toBeTruthy();
 
       await act(async () => { mockAskToDiscard.mock.calls[0][0](); });
-      expect(onPopStep).toHaveBeenCalledTimes(1);
+      expect(queryByTestId('view-editor-new')).toBeNull();
+      expect(mockOnUnsavedChange).toHaveBeenLastCalledWith(false);
     });
   });
 });

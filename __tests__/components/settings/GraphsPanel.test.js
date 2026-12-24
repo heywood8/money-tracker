@@ -6,8 +6,10 @@
 
 import React from 'react';
 import { render, fireEvent, waitFor, screen, act } from '@testing-library/react-native';
+import { withSpring } from 'react-native-reanimated';
 import GraphsPanel, { accountCurrencies, defaultNewChart } from '../../../app/components/settings/GraphsPanel';
 import { pickCurrency } from '../../../app/components/settings/RateChartEditor';
+import SettingsStepContext from '../../../app/contexts/SettingsStepContext';
 import { upsertRateChart, removeRateChart, loadRateCharts } from '../../../app/services/ExchangeRateCharts';
 import { fetchLiveExchangeRate } from '../../../app/services/currency';
 import { requestPinWidget } from 'react-native-android-widget';
@@ -56,23 +58,32 @@ const ACCOUNTS = [
 
 const USD_RUB = { id: 'c1', from: 'USD', to: 'RUB', amount: 1, range: 'month' };
 
-// Drives the panel the way SettingsScreen does: it owns the step and hands
-// push/pop to the panel, and the back hook the panel registers.
+// Drives the panel the way SettingsScreen does: it owns the step, closes the
+// nested one through what it registered, and pops once that one has slid away.
 const Host = () => {
   const [step, setStep] = React.useState('list');
-  const backRef = React.useRef(null);
+  const stepRef = React.useRef(null);
+  const stepHost = React.useMemo(() => ({
+    hostGesture: null,
+    isLocked: false,
+    registerStep: (handle) => {
+      stepRef.current = handle;
+      return () => { stepRef.current = null; };
+    },
+    onStepLeaving: () => {},
+    onStepClosed: () => setStep('list'),
+    onUnsavedChange: mockOnUnsavedChange,
+  }), []);
   return (
-    <>
+    <SettingsStepContext.Provider value={stepHost}>
       <GraphsPanel
         step={step}
         onPushStep={(next) => setStep(next)}
-        onPopStep={() => setStep('list')}
-        onRegisterBack={(fn) => { backRef.current = fn; }}
-        onUnsavedChange={mockOnUnsavedChange}
+        onPopStep={() => stepRef.current.close()}
         bottomInset={0}
       />
-      <TestBack onPress={() => { if (!backRef.current?.()) setStep('list'); }} />
-    </>
+      <TestBack onPress={() => stepRef.current?.requestClose()} />
+    </SettingsStepContext.Provider>
   );
 };
 
@@ -223,6 +234,43 @@ describe('GraphsPanel', () => {
     expect(screen.getByTestId('rate-chart-add')).toBeTruthy();
     expect(mockOnUnsavedChange).toHaveBeenLastCalledWith(false);
     expect(upsertRateChart).not.toHaveBeenCalled();
+  });
+
+  it('keeps the editor as it was while it slides away after a delete', async () => {
+    loadRateCharts.mockResolvedValue([USD_RUB]);
+    await render(<Host />);
+    await waitFor(() => expect(screen.getByTestId('rate-chart-row-c1')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('rate-chart-row-c1'));
+
+    let land;
+    withSpring.mockImplementationOnce((value, _config, onEnd) => { land = onEnd; return value; });
+    await fireEvent.press(screen.getByTestId('rate-editor-delete'));
+
+    // The chart is gone from the list already, the button is still on screen.
+    expect(screen.queryByTestId('rate-chart-row-c1')).toBeNull();
+    expect(screen.getByTestId('rate-editor-delete')).toBeTruthy();
+
+    await act(async () => { land(true); });
+    expect(screen.queryByTestId('rate-editor-delete')).toBeNull();
+  });
+
+  it('leaves another editor alone when a slow save of the previous one ends', async () => {
+    loadRateCharts.mockResolvedValue([USD_RUB]);
+    let finishSave;
+    upsertRateChart.mockImplementationOnce((chart) => new Promise((resolve) => {
+      finishSave = () => resolve([chart]);
+    }));
+    await render(<Host />);
+    await waitFor(() => expect(screen.getByTestId('rate-chart-row-c1')).toBeTruthy());
+    await fireEvent.press(screen.getByTestId('rate-chart-row-c1'));
+    await fireEvent.press(screen.getByTestId('rate-editor-save'));
+    await fireEvent.press(screen.getByTestId('test-back'));
+    await fireEvent.press(screen.getByTestId('rate-chart-add'));
+    expect(screen.getByTestId('rate-editor-save')).toBeTruthy();
+
+    await act(async () => { finishSave(); });
+
+    expect(screen.getByTestId('rate-editor-save')).toBeTruthy();
   });
 
   it('does not ask once the change is undone', async () => {

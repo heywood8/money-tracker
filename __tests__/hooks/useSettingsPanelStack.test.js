@@ -82,22 +82,6 @@ describe('settingsPanelStackReducer', () => {
     });
   });
 
-  describe('popToRoot', () => {
-    it('unwinds every nested step back to the panel root', () => {
-      const stack = [
-        { panel: 'import', step: 'source', params: null },
-        { panel: 'import', step: 'local-list', params: null },
-        { panel: 'import', step: 'confirm-local', params: null },
-      ];
-      expect(settingsPanelStackReducer(stack, { type: 'popToRoot' }))
-        .toEqual([{ panel: 'import', step: 'source', params: null }]);
-    });
-
-    it('is a no-op on an empty stack', () => {
-      expect(settingsPanelStackReducer(EMPTY_STACK, { type: 'popToRoot' })).toBe(EMPTY_STACK);
-    });
-  });
-
   describe('replace', () => {
     it('swaps the current view without deepening the stack', () => {
       const stack = [
@@ -226,16 +210,6 @@ describe('useSettingsPanelStack', () => {
     expect(result.current.parentStep).toBe('templates');
     await act(() => result.current.pop());
     expect(result.current.step).toBe('templates');
-  });
-
-  it('unwinds a deep flow straight to the panel root', async () => {
-    const { result } = await renderHook(() => useSettingsPanelStack());
-    await act(() => result.current.open('import'));
-    await act(() => result.current.push('local-list'));
-    await act(() => result.current.push('confirm-local'));
-    await act(() => result.current.popToRoot());
-    expect(result.current.step).toBe('source');
-    expect(result.current.canStepBack).toBe(false);
   });
 
   it('closes back to nothing', async () => {

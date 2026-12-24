@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import PropTypes from 'prop-types';
 import { View, StyleSheet, ScrollView, ActivityIndicator, Linking } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
@@ -17,6 +17,7 @@ import { BUTTON, BUTTON_TEXT } from '../../styles/componentStyles';
 import Tappable from '../Tappable';
 import SheetsProgressList, { sheetsErrorTextStyle } from './SheetsProgressList';
 import DriveBackupPanel from './DriveBackupPanel';
+import SettingsStep, { SettingsStepParent } from './SettingsStep';
 import {
   FORMAT_DESCRIPTION,
   FORMAT_ITEM_ROW,
@@ -200,9 +201,8 @@ function AutoBackupStatus() {
 export default function ExportPanel({
   step,
   onPushStep,
-  onPopToRoot,
+  onPopStep,
   onBusyChange,
-  onRegisterBack,
   bottomInset,
 }) {
   const { colors } = useThemeColors();
@@ -233,24 +233,12 @@ export default function ExportPanel({
   useEffect(() => () => onBusyChange(false), [onBusyChange]);
 
   // Leaving the progress view discards the run it was reporting on, so a later
-  // export starts from a clean list rather than the last one's ticks. This is
-  // tied to the back gesture rather than to the step changing, because the
-  // "no spreadsheet configured" path also lands back on the list and must keep
-  // the message it just set.
-  const stepRef = useRef(step);
-  stepRef.current = step;
-  useEffect(() => {
-    onRegisterBack(() => {
-      if (stepRef.current === 'sheets-progress') {
-        setSheetsSteps(pendingSteps());
-        setSheetsSuccessUrl(null);
-        setSheetsError(null);
-      }
-      // Never claims the gesture — the host owns the stack.
-      return false;
-    });
-    return () => onRegisterBack(null);
-  }, [onRegisterBack]);
+  // export starts from a clean list rather than the last one's ticks.
+  const resetSheetsRun = useCallback(() => {
+    setSheetsSteps(pendingSteps());
+    setSheetsSuccessUrl(null);
+    setSheetsError(null);
+  }, []);
 
   const updateSheetsStep = useCallback((stepId, status) => {
     setSheetsSteps(prev => prev.map(s => s.id === stepId ? { ...s, status } : s));
@@ -301,9 +289,7 @@ export default function ExportPanel({
   }, [t, showDialog]);
 
   const handleGoogleSheetsExport = useCallback(async () => {
-    setSheetsSteps(pendingSteps());
-    setSheetsSuccessUrl(null);
-    setSheetsError(null);
+    resetSheetsRun();
     onPushStep('sheets-progress');
     try {
       updateSheetsStep('auth', 'in_progress');
@@ -332,7 +318,7 @@ export default function ExportPanel({
         // Abandoned before it really began: drop the half-started run so the
         // next attempt opens on a clean list and nothing stays in flight.
         setSheetsSteps(pendingSteps());
-        onPopToRoot();
+        onPopStep();
         return;
       }
       setSheetsSteps(prev => prev.map(s => s.status === 'in_progress' ? { ...s, status: 'error' } : s));
@@ -350,34 +336,11 @@ export default function ExportPanel({
       }
       setSheetsError(errorMsg);
     }
-  }, [updateSheetsStep, onPushStep, onPopToRoot, t]);
-
-  if (step === 'drive-auto') {
-    return <DriveBackupPanel bottomInset={bottomInset} />;
-  }
-
-  if (step === 'sheets-progress') {
-    return (
-      <SheetsProgressList steps={sheetsSteps}>
-        {sheetsError && <Text style={[styles.sheetsErrorText, { color: colors.destructive }]}>{sheetsError}</Text>}
-        {sheetsSuccessUrl && (
-          <Tappable
-            onPress={() => Linking.openURL(sheetsSuccessUrl)}
-            style={[styles.sheetsOpenButton, { backgroundColor: colors.primaryFill }]}
-          >
-            <Ionicons name="open-outline" size={16} color={colors.onPrimaryFill} />
-            <Text style={[styles.sheetsOpenButtonText, { color: colors.onPrimaryFill }]}>
-              {t('google_sheets_open') || 'Open in Google Sheets'}
-            </Text>
-          </Tappable>
-        )}
-      </SheetsProgressList>
-    );
-  }
+  }, [updateSheetsStep, resetSheetsRun, onPushStep, onPopStep, t]);
 
   const fileRow = (format) => fileExport[format] || {};
 
-  return (
+  const destinations = (
     <ScrollView style={styles.listContainer} contentContainerStyle={{ paddingBottom: bottomInset }}>
       <AutoBackupStatus />
 
@@ -469,17 +432,46 @@ export default function ExportPanel({
       />
     </ScrollView>
   );
+
+  return (
+    <>
+      <SettingsStepParent isCovered={step !== 'list'}>{destinations}</SettingsStepParent>
+
+      {step === 'drive-auto' && (
+        <SettingsStep>
+          <DriveBackupPanel bottomInset={bottomInset} />
+        </SettingsStep>
+      )}
+
+      {step === 'sheets-progress' && (
+        <SettingsStep onClosed={resetSheetsRun}>
+          <SheetsProgressList steps={sheetsSteps}>
+            {sheetsError && <Text style={[styles.sheetsErrorText, { color: colors.destructive }]}>{sheetsError}</Text>}
+            {sheetsSuccessUrl && (
+              <Tappable
+                onPress={() => Linking.openURL(sheetsSuccessUrl)}
+                style={[styles.sheetsOpenButton, { backgroundColor: colors.primaryFill }]}
+              >
+                <Ionicons name="open-outline" size={16} color={colors.onPrimaryFill} />
+                <Text style={[styles.sheetsOpenButtonText, { color: colors.onPrimaryFill }]}>
+                  {t('google_sheets_open') || 'Open in Google Sheets'}
+                </Text>
+              </Tappable>
+            )}
+          </SheetsProgressList>
+        </SettingsStep>
+      )}
+    </>
+  );
 }
 
 ExportPanel.propTypes = {
   // 'list' | 'sheets-progress' | 'drive-auto'
   step: PropTypes.string,
   onPushStep: PropTypes.func.isRequired,
-  onPopToRoot: PropTypes.func.isRequired,
+  onPopStep: PropTypes.func.isRequired,
   // Reports whether back must be locked (a Sheets stage is mid-flight).
   onBusyChange: PropTypes.func.isRequired,
-  // Registers a pre-back hook so the panel can release state it owns.
-  onRegisterBack: PropTypes.func.isRequired,
   bottomInset: PropTypes.number,
 };
 

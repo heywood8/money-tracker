@@ -146,57 +146,6 @@ jest.mock('expo-sharing', () => ({
   isAvailableAsync: jest.fn().mockResolvedValue(false),
 }));
 
-jest.mock('react-native-gesture-handler', () => {
-  const React = require('react');
-  const { View } = require('react-native');
-  const PropTypes = require('prop-types');
-  function GestureDetector({ children }) {
-    return React.createElement(View, {}, children);
-  }
-  GestureDetector.propTypes = { children: PropTypes.node };
-  const gestureObj = {
-    onStart: jest.fn(),
-    onUpdate: jest.fn(),
-    onEnd: jest.fn(),
-    onFinalize: jest.fn(),
-    enabled: jest.fn(),
-    activeOffsetX: jest.fn(),
-    activeOffsetY: jest.fn(),
-    failOffsetX: jest.fn(),
-    failOffsetY: jest.fn(),
-    minDistance: jest.fn(),
-    minPointers: jest.fn(),
-    maxPointers: jest.fn(),
-    shouldCancelWhenOutside: jest.fn(),
-  };
-  Object.keys(gestureObj).forEach((key) => {
-    gestureObj[key].mockReturnValue(gestureObj);
-  });
-  const Gesture = { Pan: jest.fn(() => gestureObj) };
-  return { GestureDetector, Gesture, GestureHandlerRootView: View };
-});
-
-jest.mock('react-native-reanimated', () => {
-  const { View } = require('react-native');
-  const chainable = () => { const o = {}; o.duration = jest.fn(() => o); o.easing = jest.fn(() => o); return o; };
-  return {
-    __esModule: true,
-    default: { View, createAnimatedComponent: (C) => C },
-    useSharedValue: jest.fn((v) => ({ value: v })),
-    useAnimatedStyle: jest.fn(() => ({})),
-    withSpring: jest.fn((v) => v),
-    withTiming: jest.fn((v) => v),
-    runOnJS: jest.fn((fn) => fn),
-    Easing: {
-      linear: jest.fn(), ease: jest.fn(), quad: jest.fn(), cubic: jest.fn(),
-      in: jest.fn((e) => e), out: jest.fn((e) => e), inOut: jest.fn((e) => e),
-    },
-    SlideInRight: chainable(),
-    SlideOutRight: chainable(),
-    FadeIn: chainable(),
-  };
-});
-
 jest.mock('../../app/contexts/ThemeColorsContext', () => ({
   useThemeColors: () => ({
     colors: {
