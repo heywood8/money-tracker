@@ -525,11 +525,29 @@ describe('CategoriesScreen', () => {
         validateCategory: jest.fn(() => null),
       });
       const onBackStateChange = jest.fn();
-      const screen = await render(<CategoriesScreen onBackStateChange={onBackStateChange} />);
+      const onUnsavedChange = jest.fn();
+      const screen = await render(
+        <CategoriesScreen onBackStateChange={onBackStateChange} onUnsavedChange={onUnsavedChange} />,
+      );
       await fireEvent.press(screen.getByLabelText('Groceries category'));
       await waitFor(() => screen.getByText('save'));
-      return { ...screen, showDialog, onBackStateChange };
+      return { ...screen, showDialog, onBackStateChange, onUnsavedChange };
     };
+
+    it('tells the host whether the form holds unsaved input', async () => {
+      const { getByText, getByDisplayValue, queryByText, showDialog, onUnsavedChange } = await openForm();
+      expect(onUnsavedChange).toHaveBeenLastCalledWith(false);
+
+      await fireEvent.changeText(getByDisplayValue('Groceries'), 'Food');
+      expect(onUnsavedChange).toHaveBeenLastCalledWith(true);
+
+      await fireEvent.press(getByText('cancel'));
+      await act(async () => {
+        showDialog.mock.calls[0][2].find(b => b.style === 'destructive').onPress();
+      });
+      await waitFor(() => expect(queryByText('save')).toBeNull());
+      expect(onUnsavedChange).toHaveBeenLastCalledWith(false);
+    });
 
     it('closes an untouched form without asking', async () => {
       const { getByText, queryByText, showDialog } = await openForm();

@@ -130,7 +130,7 @@ jest.mock('../../app/screens/SettingsScreen', () => {
   const { View } = require('react-native');
   const PropTypes = require('prop-types');
   function SettingsScreen({ setSubPanelActive }) {
-    return React.createElement(View, { testID: 'settings-screen' });
+    return React.createElement(View, { testID: 'settings-screen', onLayout: () => setSubPanelActive(true) });
   }
   SettingsScreen.propTypes = { setSubPanelActive: PropTypes.func };
   return SettingsScreen;
@@ -2735,6 +2735,26 @@ describe('SimpleTabs tab bar under a full-screen form', () => {
     expect(utils.getByTestId('tab-bar-wrapper')).toBeTruthy();
     expect(utils.getByTestId('tab-gradient-Graphs')).toBeTruthy();
     expect(Gesture.Pan().enabled).toHaveBeenLastCalledWith(true);
+  });
+
+  it('holds the tab swipe for an open Settings sub-panel only while Settings is showing', async () => {
+    const utils = await render(<SimpleTabs />);
+    const goTo = async (tab) => {
+      await act(async () => { fireEvent.press(utils.getByTestId(`tab-${tab}`)); });
+      await waitFor(() => {
+        expect(utils.getByTestId(`tab-${tab}`).props.accessibilityState).toEqual({ selected: true });
+      });
+    };
+    await goTo('Settings');
+    await waitFor(() => expect(utils.getByTestId('settings-screen')).toBeTruthy());
+    await act(async () => { fireEvent(utils.getByTestId('settings-screen'), 'layout'); });
+    expect(Gesture.Pan().enabled).toHaveBeenLastCalledWith(false);
+
+    await goTo('Graphs');
+    expect(Gesture.Pan().enabled).toHaveBeenLastCalledWith(true);
+
+    await goTo('Settings');
+    expect(Gesture.Pan().enabled).toHaveBeenLastCalledWith(false);
   });
 
   it('shows the bar on another tab a deep link opens, and hides it again on the way back', async () => {

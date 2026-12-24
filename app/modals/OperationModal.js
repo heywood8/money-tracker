@@ -5,14 +5,11 @@ import {
   Text,
   StyleSheet,
   ScrollView,
-  Animated,
-  Easing,
   Keyboard,
-  Dimensions,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { useDialog } from '../contexts/DialogContext';
@@ -31,13 +28,13 @@ import IconButton from '../components/IconButton';
 import Tappable from '../components/Tappable';
 import { SwitchCard, SwitchCardRow } from '../components/SwitchCard';
 import { SPACING, BORDER_RADIUS, FONT_SIZE, ICON_SIZE } from '../styles/designTokens';
-import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
-import { motionDuration } from '../utils/reducedMotion';
 import currencies from '../../assets/currencies.json';
 import { hasOperation, evaluateExpression } from '../utils/calculatorUtils';
 import useDiscardDialog from '../hooks/useDiscardDialog';
 import useOperationForm from '../hooks/useOperationForm';
+import useSheetSubPanel from '../hooks/useSheetSubPanel';
 import ModalShell from '../components/ModalShell';
+import SheetSubPanel from '../components/SheetSubPanel';
 import CategoryGridSelector from '../components/CategoryGridSelector';
 import AccountGridSelector from '../components/AccountGridSelector';
 import { modalSharedStyles } from '../styles/modalStyles';
@@ -81,9 +78,6 @@ export default function OperationModal({
   const { t, language } = useLocalization();
   const { showDialog } = useDialog();
   const askToDiscard = useDiscardDialog();
-  // A subpanel covers the sheet edge to edge, including the strip ModalShell
-  // reserves for the system navigation bar — so it pads that back in itself.
-  const insets = useSafeAreaInsets();
   const { addOperation, splitOperation, updateOperation, validateOperation } = useOperationsActions();
   // Pickers offer the visible accounts; the operation's own accounts are looked
   // up among all of them. An archived account is still on its operations, and
@@ -156,50 +150,45 @@ export default function OperationModal({
   // panel still has an exit animation to play with something in it.
   const [panel, setPanel] = useState(null);
   const [pickerQuery, setPickerQuery] = useState('');
-  const mainAnim = useRef(new Animated.Value(0)).current;
-  const panelAnim = useRef(new Animated.Value(0)).current;
-  // Guards the close animation's completion against a picker reopened inside its
-  // 180ms window — the stale callback would otherwise unmount the new panel.
-  const panelTokenRef = useRef(0);
   // Whether a panel is currently up, readable synchronously inside the effect so
   // a closed picker does not start an exit animation it has nothing to play on —
   // these modals stay mounted for the whole session.
   const panelOpenRef = useRef(false);
+  // The split form has a step of its own, its category grid: the back arrow,
+  // Android back and a swipe leave the grid first and the split after it.
+  const [splitPickingCategory, setSplitPickingCategory] = useState(false);
+  const isInSplitStep = pickerState.type === 'split' && splitPickingCategory;
+  const leaveSplitStep = useCallback(() => setSplitPickingCategory(false), []);
+
+  // After a swipe the hook still holds the picker as open.
+  const handlePanelClosed = useCallback(() => {
+    panelOpenRef.current = false;
+    setPanel(null);
+    closePicker();
+  }, [closePicker]);
+  const { open: slidePanelIn, close: slidePanelOut, formStyle, panelProps } = useSheetSubPanel({
+    isMounted: panel !== null,
+    onClosed: handlePanelClosed,
+    canStepBack: isInSplitStep,
+    onStepBack: leaveSplitStep,
+  });
 
   useEffect(() => {
     if (pickerState.visible) {
       panelOpenRef.current = true;
-      panelTokenRef.current++;
       Keyboard.dismiss();
       setPickerQuery('');
       setPanel({ type: pickerState.type, data: pickerState.data });
-      Animated.parallel([
-        Animated.timing(mainAnim, {
-          toValue: 1, duration: motionDuration(DURATION_EXIT), easing: Easing.in(Easing.quad), useNativeDriver: true,
-        }),
-        Animated.timing(panelAnim, {
-          toValue: 1, duration: motionDuration(DURATION_ENTER), easing: Easing.out(Easing.cubic), useNativeDriver: true,
-        }),
-      ]).start();
+      slidePanelIn();
       return;
     }
     if (!panelOpenRef.current) return;
     panelOpenRef.current = false;
-    const token = ++panelTokenRef.current;
-    Animated.parallel([
-      Animated.timing(panelAnim, {
-        toValue: 0, duration: motionDuration(180), easing: Easing.in(Easing.quad), useNativeDriver: true,
-      }),
-      Animated.timing(mainAnim, {
-        toValue: 0, duration: motionDuration(240), easing: Easing.out(Easing.cubic), useNativeDriver: true,
-      }),
-    ]).start(() => {
-      if (panelTokenRef.current === token) setPanel(null);
-    });
-  }, [pickerState.visible, pickerState.type, pickerState.data, mainAnim, panelAnim]);
+    slidePanelOut();
+  }, [pickerState.visible, pickerState.type, pickerState.data, slidePanelIn, slidePanelOut]);
 
-  // Closing the sheet with a picker open must not leave the panel mid-animation
-  // for the next open — reset both to "no panel" outright.
+  // Closing the sheet with a picker open must not leave the panel up for the next
+  // open.
   //
   // `closePicker()` is the load-bearing line: ModalShell's backdrop dismisses the
   // sheet directly, without consulting `onBackIntercept`, so a tap there would
@@ -212,26 +201,17 @@ export default function OperationModal({
     if (visible) return;
     panelOpenRef.current = false;
     setPanel(null);
-    mainAnim.setValue(0);
-    panelAnim.setValue(0);
     closePicker();
-  }, [visible, mainAnim, panelAnim, closePicker]);
+  }, [visible, closePicker]);
 
   // Android back closes the picker first; only a sheet with none open is
   // dismissed (ModalShell plays its own exit for that). Keyed on the hook rather
   // than on `panel`, which outlives it by the length of the exit animation — a
   // back press in that window belongs to the sheet, not to a panel already gone.
-  //
-  // The split form has a step of its own, its category grid: back leaves the
-  // grid first and the split after it. The panel's back arrow does the same.
-  const [splitPickingCategory, setSplitPickingCategory] = useState(false);
   const handlePanelBack = useCallback(() => {
-    if (pickerState.type === 'split' && splitPickingCategory) {
-      setSplitPickingCategory(false);
-      return;
-    }
-    closePicker();
-  }, [pickerState.type, splitPickingCategory, closePicker]);
+    if (isInSplitStep) leaveSplitStep();
+    else closePicker();
+  }, [isInSplitStep, leaveSplitStep, closePicker]);
   const handleBackIntercept = useCallback(() => {
     if (!pickerState.visible) return false;
     handlePanelBack();
@@ -532,11 +512,6 @@ export default function OperationModal({
     </Tappable>
   ) : null;
 
-  const panelWidth = Dimensions.get('window').width;
-  const panelTranslateX = panelAnim.interpolate({ inputRange: [0, 1], outputRange: [panelWidth, 0] });
-  const mainTranslateX = mainAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -40] });
-  const mainOpacity = mainAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-
   const isCategoryPanel = panel?.type === 'category';
   const isAccountPanel = panel?.type === 'account' || panel?.type === 'toAccount';
   const isSplitPanel = panel?.type === 'split';
@@ -550,18 +525,7 @@ export default function OperationModal({
   const panelOptionCount = panel ? panel.data.length : 0;
 
   const pickerPanel = panel ? (
-    <Animated.View
-      testID="operation-picker-panel"
-      // The panel is still mounted for its ~180ms exit. A second tap inside that
-      // window is never intentional, and on a new operation the category grid
-      // auto-saves — so it would post the operation twice.
-      pointerEvents={pickerState.visible ? 'auto' : 'none'}
-      style={[
-        styles.panel,
-        { backgroundColor: colors.card, paddingBottom: insets.bottom + SPACING.md },
-        { opacity: panelAnim, transform: [{ translateX: panelTranslateX }] },
-      ]}
-    >
+    <SheetSubPanel testID="operation-picker-panel" {...panelProps}>
       <View style={styles.panelHeader}>
         <IconButton
           testID="operation-picker-back"
@@ -637,7 +601,7 @@ export default function OperationModal({
           />
         )}
       </ScrollView>
-    </Animated.View>
+    </SheetSubPanel>
   ) : null;
 
   return (
@@ -660,7 +624,7 @@ export default function OperationModal({
         onBackIntercept={handleBackIntercept}
         confirmDismiss={confirmDismiss}
       >
-        <Animated.View style={{ opacity: mainOpacity, transform: [{ translateX: mainTranslateX }] }}>
+        <Animated.View style={formStyle}>
           {/* Shared Form Fields: type selector, amount, account(s), category, multi-currency */}
           <OperationFormFields
             colors={colors}
@@ -858,11 +822,6 @@ const styles = StyleSheet.create({
   },
   halfFieldWrapper: {
     flex: 1,
-  },
-  panel: {
-    flex: 1,
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.md,
   },
   panelBack: {
     marginRight: SPACING.xs,

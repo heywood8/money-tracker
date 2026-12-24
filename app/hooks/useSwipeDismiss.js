@@ -34,6 +34,9 @@ const ACTIVE_OFFSET_X = 16;
  *
  * @param {object}   options
  * @param {Function} options.onDismiss  Called once the panel has slid fully away.
+ * @param {Function} [options.onSwipedAway]  Called as the finger lets go of a panel
+ *   that is leaving, before it has: `onDismiss` still follows. Keep it stable, the
+ *   gesture is rebuilt with it.
  * @param {Function} [options.onStepBack]  Called instead of onDismiss when the panel
  *   has a parent step (canStepBack). Navigates one level up; the surface springs
  *   back to rest rather than sliding off, so the parent step's content takes over.
@@ -52,12 +55,14 @@ const ACTIVE_OFFSET_X = 16;
  *   this many px of the left edge dismiss. Use for panels that embed their own
  *   horizontal gestures (e.g. a drag-to-reorder list) so a body drag can't be
  *   stolen by the dismiss gesture. 0 = the whole surface is swipeable.
- * @returns {{ gesture: object, animatedStyle: object, open: () => void, dismiss: () => void, reset: () => void }}
+ * @returns {{ gesture: object, animatedStyle: object, open: () => void, dismiss: () => void, reset: () => void, translateX: object }}
  *   `reset` puts the panel at rest with no animation, for a host that plays its
- *   own entry.
+ *   own entry. `translateX` is 0 when the panel is open and `width` when it is gone,
+ *   for a host that shows something along with it.
  */
 export function useSwipeDismiss({
-  onDismiss, onStepBack, canStepBack = false, held = false, onHeld, enabled = true, width: widthProp, edgeWidth = 0,
+  onDismiss, onSwipedAway, onStepBack, canStepBack = false, held = false, onHeld, enabled = true,
+  width: widthProp, edgeWidth = 0,
 } = {}) {
   const { width: windowWidth } = useWindowDimensions();
   const width = widthProp ?? windowWidth;
@@ -91,16 +96,27 @@ export function useSwipeDismiss({
     transform: [{ translateX: translateX.value }],
   }));
 
+  // Which opening the panel is on. The end of a dismissal reaches JS late when JS
+  // is busy, and by then the panel may be open again: that end is not its own.
+  const openingRef = useRef(0);
+  const opening = useSharedValue(0);
+
   const open = useCallback(() => {
+    opening.value = ++openingRef.current;
     dismissing.value = false;
     translateX.value = width;
     translateX.value = withTiming(0, { duration: ENTER_DURATION, easing: ENTER_EASING });
-  }, [translateX, dismissing, width]);
+  }, [translateX, dismissing, opening, width]);
 
   const reset = useCallback(() => {
+    opening.value = ++openingRef.current;
     dismissing.value = false;
     translateX.value = 0;
-  }, [translateX, dismissing]);
+  }, [translateX, dismissing, opening]);
+
+  const finishDismiss = useCallback((dismissedOpening) => {
+    if (dismissedOpening === openingRef.current) onDismiss?.();
+  }, [onDismiss]);
 
   // A worklet so the swipe can call it straight from the gesture's onEnd (on the
   // UI thread, carrying the release velocity) while the back arrow / hardware
@@ -110,16 +126,15 @@ export function useSwipeDismiss({
     'worklet';
     if (dismissing.value) return;
     dismissing.value = true;
+    const dismissedOpening = opening.value;
     translateX.value = withSpring(
       width,
       { ...SPRING_SETTLE, velocity },
       (finished) => {
-        if (finished && onDismiss) {
-          runOnJS(onDismiss)();
-        }
+        if (finished) runOnJS(finishDismiss)(dismissedOpening);
       },
     );
-  }, [translateX, dismissing, width, onDismiss]);
+  }, [translateX, dismissing, opening, width, finishDismiss]);
 
   const gesture = useMemo(() => {
     const DISTANCE_THRESHOLD = width * 0.32;
@@ -171,15 +186,16 @@ export function useSwipeDismiss({
           // away leaves fast, and one dragged 90% of the way no longer brakes to
           // spend a fixed 220ms on the last sliver.
           dismiss(event.velocityX);
+          if (onSwipedAway) runOnJS(onSwipedAway)();
         } else {
           translateX.value = withSpring(0, { ...SPRING_SETTLE, velocity: event.velocityX });
           if (past) runOnJS(notifyHeld)();
         }
       });
   }, [translateX, dragStart, valid, dismissing, enabledShared, heldShared, notifyHeld, width, edgeWidth, dismiss,
-    canStepBack, onStepBack]);
+    canStepBack, onStepBack, onSwipedAway]);
 
-  return { gesture, animatedStyle, open, dismiss, reset };
+  return { gesture, animatedStyle, open, dismiss, reset, translateX };
 }
 
 export default useSwipeDismiss;

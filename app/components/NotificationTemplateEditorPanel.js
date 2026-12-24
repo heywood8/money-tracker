@@ -154,6 +154,7 @@ export default function NotificationTemplateEditorPanel({
   template = null,
   recentNotifications = [],
   onDone,
+  onDirtyChange,
   bottomInset = 0,
 }) {
   const { colors } = useThemeColors();
@@ -201,6 +202,16 @@ export default function NotificationTemplateEditorPanel({
 
   const mountedRef = useRef(true);
   useEffect(() => () => { mountedRef.current = false; }, []);
+
+  // What the user has set, as text, against what the editor opened with.
+  const formSnapshot = useMemo(() => JSON.stringify([
+    name.trim(), type, categoryId, fixedCurrency, dateOrder, triggers,
+    MARKABLE_FIELDS.map(({ key }) => fields[key] ?? null),
+  ]), [name, type, categoryId, fixedCurrency, dateOrder, triggers, fields]);
+  const initialSnapshotRef = useRef(formSnapshot);
+  const isDirty = formSnapshot !== initialSnapshotRef.current;
+  useEffect(() => { onDirtyChange?.(isDirty); }, [isDirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange?.(false), [onDirtyChange]);
 
   const titleLines = useMemo(() => tokenLines(sample.title), [sample.title]);
   const bodyLines = useMemo(() => tokenLines(sample.text), [sample.text]);
@@ -739,6 +750,8 @@ NotificationTemplateEditorPanel.propTypes = {
   recentNotifications: PropTypes.array,
   // Called with true when a template was saved, false when the user cancelled.
   onDone: PropTypes.func.isRequired,
+  // Told whether closing the editor now would lose anything.
+  onDirtyChange: PropTypes.func,
   bottomInset: PropTypes.number,
 };
 

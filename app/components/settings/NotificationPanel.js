@@ -23,6 +23,7 @@ import {
 import { syncBackgroundBankTaskRegistrationAsync } from '../../services/notifications/backgroundBankTask';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
+import useDiscardDialog from '../../hooks/useDiscardDialog';
 import { SPRING_SETTLE, clampWithRubberband, swipePageTarget } from '../../utils/motion';
 
 // The notification-processing subpanel.
@@ -64,6 +65,7 @@ export default function NotificationPanel({
   onPushStep,
   onPopStep,
   onRegisterBack,
+  onUnsavedChange = null,
   onCanStepBackChange = null,
   hostSwipeGesture = null,
   bottomInset,
@@ -71,6 +73,7 @@ export default function NotificationPanel({
   const { colors } = useThemeColors();
   const { t } = useLocalization();
   const { width: windowWidth } = useWindowDimensions();
+  const askToDiscard = useDiscardDialog();
 
   const [templateDraft, setTemplateDraft] = useState(null);
   // Which tab is settled, and how wide one page is. The width starts at the
@@ -244,25 +247,41 @@ export default function NotificationPanel({
     transform: [{ translateX: translateX.value }],
   }));
 
-  // Back navigation. The editor discards its draft and lets the host pop the
-  // step it pushed; on the tabs, anything but the first tab returns to the feed
-  // (claiming the gesture), and the feed itself lets the host close the panel.
-  const stepRef = useRef(step);
-  stepRef.current = step;
+  const editorDirtyRef = useRef(false);
+  const handleEditorDirtyChange = useCallback((dirty) => {
+    editorDirtyRef.current = dirty;
+    onUnsavedChange?.(dirty);
+  }, [onUnsavedChange]);
+
+  const closeEditor = useCallback(() => {
+    onPopStep();
+    setTemplateDraft(null);
+  }, [onPopStep]);
+
+  // Back and Cancel: both ask before they drop a changed template.
+  const requestCloseEditor = useCallback(() => {
+    if (editorDirtyRef.current) askToDiscard(closeEditor);
+    else closeEditor();
+  }, [askToDiscard, closeEditor]);
+
+  // Back navigation. The editor closes itself; on the tabs, anything but the
+  // first tab returns to the feed, and the feed lets the host close the panel.
+  const backRef = useRef(null);
+  backRef.current = () => {
+    if (step === 'templateEditor') {
+      requestCloseEditor();
+      return true;
+    }
+    if (tab > 0) {
+      goToTab(0);
+      return true;
+    }
+    return false;
+  };
   useEffect(() => {
-    onRegisterBack(() => {
-      if (stepRef.current === 'templateEditor') {
-        setTemplateDraft(null);
-        return false;
-      }
-      if (tabRef.current > 0) {
-        goToTab(0);
-        return true;
-      }
-      return false;
-    });
+    onRegisterBack(() => backRef.current());
     return () => onRegisterBack(null);
-  }, [onRegisterBack, goToTab]);
+  }, [onRegisterBack]);
 
   // Tell the host whether a completed back-swipe has somewhere to go inside the
   // panel. It only matters as a fallback — the pager claims the gesture first —
@@ -296,10 +315,13 @@ export default function NotificationPanel({
   // No animation for that jump: the pop is already a transition, and two at
   // once reads as a glitch.
   const handleTemplateEditorDone = useCallback((saved) => {
-    onPopStep();
-    setTemplateDraft(null);
-    if (saved) goToTab(TEMPLATES_TAB, { animated: false });
-  }, [goToTab, onPopStep]);
+    if (!saved) {
+      requestCloseEditor();
+      return;
+    }
+    closeEditor();
+    goToTab(TEMPLATES_TAB, { animated: false });
+  }, [closeEditor, goToTab, requestCloseEditor]);
 
   if (step === 'templateEditor') {
     return (
@@ -309,6 +331,7 @@ export default function NotificationPanel({
           template={templateDraft?.template}
           recentNotifications={templateDraft?.recent || []}
           onDone={handleTemplateEditorDone}
+          onDirtyChange={handleEditorDirtyChange}
           bottomInset={bottomInset}
         />
       </View>
@@ -386,6 +409,8 @@ NotificationPanel.propTypes = {
   onPushStep: PropTypes.func.isRequired,
   onPopStep: PropTypes.func.isRequired,
   onRegisterBack: PropTypes.func.isRequired,
+  // Told whether the template editor holds unsaved input.
+  onUnsavedChange: PropTypes.func,
   // Reports whether a back gesture has a level to step up to inside the panel.
   onCanStepBackChange: PropTypes.func,
   // The host panel's swipe-to-dismiss gesture, so the pager can declare

@@ -214,10 +214,10 @@ See `docs/GOOGLE_PLAY_RELEASE.md` for the full setup and release procedure.
 
 When a row leads to a secondary view (a picker, export options, a confirmation, logs), that view slides in over the current one, inside the same surface: no `showDialog`, no nested `Modal`, no extra screen. Reference implementations:
 
-- **A form in a bottom sheet:** `BudgetPlanLineModal` and `OperationModal`, through `ModalShell`'s `overlayPanel` slot. Copy `openSubPanel`/`closeSubPanel` from `BudgetPlanLineModal`, including the token that stops a finished close from clearing a panel opened meanwhile.
+- **A form in a bottom sheet:** `BudgetPlanLineModal` and `OperationModal`, through `ModalShell`'s `overlayPanel` slot. The panel is a `SheetSubPanel` moved by `useSheetSubPanel`, which also gives it the swipe to the right; the host keeps what it shows and clears that in `onClosed`. A step inside the panel (the category grid of a split) goes through `canStepBack`/`onStepBack`.
 - **The Settings tab:** `SettingsScreen`. Navigation is a stack (`useSettingsPanelStack`), so the header arrow, hardware back and swipe (`useSwipeDismiss`) all ask one place. A new row adds a file in `components/settings/` and a branch in `SettingsScreen`; nested steps are `push`ed, never another panel.
 
-**Easing conventions** (constants in `app/utils/motion.js`; use them rather than numbers):
+**Easing conventions** for a panel that slides on the `Animated` API (a subpanel of a sheet moves by `useSheetSubPanel`, over a form that stays still, and needs none of this; constants in `app/utils/motion.js`, use them rather than numbers):
 - Exit (what was on screen moves away): `Easing.in(Easing.quad)`, 200ms (`DURATION_EXIT`)
 - Entry (subpanel slides in): `Easing.out(Easing.cubic)`, 260ms (`DURATION_ENTER`)
 - Reverse on close: 180ms exit for the subpanel, 240ms entry for what was under it

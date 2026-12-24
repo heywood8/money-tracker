@@ -25,6 +25,12 @@ jest.mock('../../../app/contexts/LocalizationContext', () => ({
   useLocalization: () => ({ t: (key) => key }),
 }));
 
+const mockAskToDiscard = jest.fn();
+jest.mock('../../../app/hooks/useDiscardDialog', () => ({
+  __esModule: true,
+  default: () => mockAskToDiscard,
+}));
+
 // Each content panel is stubbed down to a marker that reports whether it is the
 // showing tab, plus whatever callback the panel under test is expected to wire up.
 const stubPanel = (name) => {
@@ -60,12 +66,13 @@ jest.mock('../../../app/components/NotificationTemplatesContentPanel', () => {
 jest.mock('../../../app/components/NotificationTemplateEditorPanel', () => {
   const React = require('react');
   const { Text } = require('react-native');
-  return ({ onDone, template }) => React.createElement(
+  return ({ onDone, onDirtyChange, template }) => React.createElement(
     Text,
     {
       testID: template ? 'view-editor-existing' : 'view-editor-new',
       onPress: () => onDone(true),
       onLongPress: () => onDone(false),
+      onLayout: () => onDirtyChange(true),
     },
     'editor',
   );
@@ -314,12 +321,41 @@ describe('NotificationPanel', () => {
       expect(activeView(queryByTestId)).toBe('feed');
     });
 
-    it('discards the draft when the editor is backed out of', async () => {
+    it('closes an unchanged template on back without asking', async () => {
+      mockAskToDiscard.mockClear();
       const onRegisterBack = jest.fn();
-      await setup({ step: 'templateEditor', onRegisterBack });
+      const onPopStep = jest.fn();
+      await setup({ step: 'templateEditor', onRegisterBack, onPopStep });
 
-      // Never claims the gesture: the host pops the step it pushed.
-      expect(onRegisterBack.mock.calls[0][0]()).toBe(false);
+      let claimed;
+      await act(async () => { claimed = onRegisterBack.mock.calls[0][0](); });
+
+      expect(claimed).toBe(true);
+      expect(onPopStep).toHaveBeenCalledTimes(1);
+      expect(mockAskToDiscard).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['back', (back) => back()],
+      ['Cancel', (_back, editor) => fireEvent(editor, 'longPress')],
+    ])('asks on %s before it drops a changed template', async (_name, leave) => {
+      mockAskToDiscard.mockClear();
+      const onRegisterBack = jest.fn();
+      const onPopStep = jest.fn();
+      const onUnsavedChange = jest.fn();
+      const { getByTestId } = await setup({
+        step: 'templateEditor', onRegisterBack, onPopStep, onUnsavedChange,
+      });
+      const editor = getByTestId('view-editor-new');
+      await act(async () => { fireEvent(editor, 'layout'); });
+      expect(onUnsavedChange).toHaveBeenLastCalledWith(true);
+
+      await act(async () => { leave(onRegisterBack.mock.calls[0][0], editor); });
+      expect(mockAskToDiscard).toHaveBeenCalledTimes(1);
+      expect(onPopStep).not.toHaveBeenCalled();
+
+      await act(async () => { mockAskToDiscard.mock.calls[0][0](); });
+      expect(onPopStep).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -304,7 +304,8 @@ jest.mock('../../app/screens/AccountsScreen', () => {
   const React = require('react');
   const { View } = require('react-native');
   const PropTypes = require('prop-types');
-  function AccountsScreen({ embedded, onBackStateChange }) {
+  function AccountsScreen({ embedded, onBackStateChange, onUnsavedChange }) {
+    mockAccountsBack.setUnsaved = onUnsavedChange;
     // Simulate an internal level being open so the parent should step back here.
     React.useEffect(() => {
       mockAccountsBack.goBack = jest.fn();
@@ -313,7 +314,9 @@ jest.mock('../../app/screens/AccountsScreen', () => {
     }, [onBackStateChange]);
     return React.createElement(View, { testID: 'accounts-screen', accessibilityLabel: embedded ? 'embedded' : 'standalone' });
   }
-  AccountsScreen.propTypes = { embedded: PropTypes.bool, onBackStateChange: PropTypes.func };
+  AccountsScreen.propTypes = {
+    embedded: PropTypes.bool, onBackStateChange: PropTypes.func, onUnsavedChange: PropTypes.func,
+  };
   return AccountsScreen;
 });
 
@@ -562,6 +565,84 @@ describe('SettingsScreen', () => {
       });
 
       expect(mockSetSubPanelActive).toHaveBeenCalledWith(false);
+    });
+
+    describe('when the user goes elsewhere', () => {
+      const { AppState, BackHandler } = require('react-native');
+      const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
+      const { TabFocusProvider, useSetActiveTab } = require('../../app/contexts/TabFocusContext');
+      // Swapped by hand: restoring a spy empties the preset's mock for every
+      // later test in the file.
+      const originalAddEventListener = AppState.addEventListener;
+      let emitAppState;
+
+      beforeEach(() => {
+        AppState.addEventListener = jest.fn((_name, handler) => {
+          emitAppState = handler;
+          return { remove: jest.fn() };
+        });
+      });
+      afterEach(() => { AppState.addEventListener = originalAddEventListener; });
+
+      const openAccounts = async () => {
+        const utils = await render(<SettingsScreen setSubPanelActive={mockSetSubPanelActive} />);
+        await fireEvent.press(utils.getByTestId('settings-accounts-row'));
+        return utils;
+      };
+      const LEAVE = [
+        ['the app goes to the background', () => emitAppState('background')],
+        ['a notification opens the operations', () => appEvents.emit(EVENTS.OPEN_PENDING_OPERATIONS)],
+      ];
+
+      it.each(LEAVE)('goes back to the list when %s', async (_name, leave) => {
+        const { queryByTestId } = await openAccounts();
+        await act(async () => { leave(); });
+        expect(queryByTestId('accounts-screen')).toBeNull();
+      });
+
+      it.each(LEAVE)('keeps unsaved input when %s', async (_name, leave) => {
+        const { queryByTestId } = await openAccounts();
+        await act(async () => { mockAccountsBack.setUnsaved(true); });
+        await act(async () => { leave(); });
+        expect(queryByTestId('accounts-screen')).toBeTruthy();
+
+        // Saved or discarded, it no longer holds the panel.
+        await act(async () => { mockAccountsBack.setUnsaved(false); });
+        await act(async () => { leave(); });
+        expect(queryByTestId('accounts-screen')).toBeNull();
+      });
+
+      it('leaves the back button to the navigator while another tab is showing', async () => {
+        const handlers = [];
+        const backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_name, handler) => {
+          handlers.push(handler);
+          return { remove: () => handlers.splice(handlers.indexOf(handler), 1) };
+        });
+        let setActiveTab;
+        const Grab = () => {
+          setActiveTab = useSetActiveTab();
+          return null;
+        };
+        try {
+          const { getByTestId } = await render(
+            <TabFocusProvider>
+              <Grab />
+              <SettingsScreen setSubPanelActive={mockSetSubPanelActive} />
+            </TabFocusProvider>,
+          );
+          await act(async () => { setActiveTab('Settings'); });
+          await fireEvent.press(getByTestId('settings-accounts-row'));
+          expect(handlers).toHaveLength(1);
+
+          await act(async () => { setActiveTab('Operations'); });
+          expect(handlers).toHaveLength(0);
+
+          await act(async () => { setActiveTab('Settings'); });
+          expect(handlers).toHaveLength(1);
+        } finally {
+          backSpy.mockRestore();
+        }
+      });
     });
   });
 

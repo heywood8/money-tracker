@@ -45,7 +45,7 @@ const DEFAULT_FORM_VALUES = {
 // What the user can change in the form, for telling whether closing it loses anything.
 const CATEGORY_FORM_FIELDS = ['name', 'type', 'parentId', 'icon', 'category_type'];
 
-const CategoriesScreen = ({ onBackStateChange }) => {
+const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
   const { colors } = useThemeColors();
   const insets = useSafeAreaInsets();
   const { paperInputTheme } = makeModalStyles(colors);
@@ -148,6 +148,10 @@ const CategoriesScreen = ({ onBackStateChange }) => {
     });
   }, [listAnim, formAnim]);
 
+  // Whether closing the form would lose anything.
+  const formDirty = activePanel === 'form'
+    && hasFieldChanges(initialFormValuesRef.current, formValues, CATEGORY_FORM_FIELDS);
+
   // addCategory/updateCategory surface their own error dialog and rethrow. Awaiting
   // inside try/catch closes the form only once the write succeeded, so a failure no
   // longer discards what the user typed (nor escapes as an unhandled rejection). The
@@ -157,12 +161,12 @@ const CategoriesScreen = ({ onBackStateChange }) => {
   // cancel route goes through here; the save path calls closeForm directly.
   const handleCancelForm = useCallback(() => {
     if (savingRef.current) return;
-    if (hasFieldChanges(initialFormValuesRef.current, formValues, CATEGORY_FORM_FIELDS)) {
+    if (formDirty) {
       askToDiscard(closeForm);
       return;
     }
     closeForm();
-  }, [closeForm, formValues, askToDiscard]);
+  }, [closeForm, formDirty, askToDiscard]);
 
   const handleSave = useCallback(async () => {
     const error = validateCategory(formValues, t);
@@ -392,6 +396,8 @@ const CategoriesScreen = ({ onBackStateChange }) => {
   }, [internalCanGoBack, internalGoBack, onBackStateChange]);
 
   useEffect(() => () => onBackStateChange?.(null), [onBackStateChange]);
+
+  useEffect(() => { onUnsavedChange?.(formDirty); }, [formDirty, onUnsavedChange]);
 
   // The form fills the screen and has its own Cancel / Save, so the bottom tab
   // bar steps aside while it is open.
@@ -884,6 +890,8 @@ const styles = StyleSheet.create({
 
 CategoriesScreen.propTypes = {
   onBackStateChange: PropTypes.func,
+  // Told whether the open form holds unsaved input.
+  onUnsavedChange: PropTypes.func,
 };
 
 export default CategoriesScreen;
