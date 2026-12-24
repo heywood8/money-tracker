@@ -547,7 +547,7 @@ FormPanel.propTypes = {
   children: PropTypes.node,
 };
 
-export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' }) {
+export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tabKey = 'Accounts' }) {
 
   const [editingId, setEditingId] = useState(null);
   const [editValues, setEditValues] = useState({});
@@ -1173,6 +1173,8 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
 
   useEffect(() => () => onBackStateChange?.(null), [onBackStateChange]);
 
+  useEffect(() => { onUnsavedChange?.(formDirty); }, [formDirty, onUnsavedChange]);
+
   // The add/edit form fills the screen and has its own Cancel / Save, so the
   // bottom tab bar steps aside while it is open (whichever tab hosts it).
   useHideTabBar(editingId !== null);
@@ -1591,6 +1593,8 @@ export default function AccountsScreen({ onBackStateChange, tabKey = 'Accounts' 
 
 AccountsScreen.propTypes = {
   onBackStateChange: PropTypes.func,
+  // Told whether the open form holds unsaved input.
+  onUnsavedChange: PropTypes.func,
   // Which tab this instance lives on, so its refreshes can be deferred while
   // that tab is hidden. The screen is mounted twice: as the Accounts tab, and
   // as a Settings subpanel.

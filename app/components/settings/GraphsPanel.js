@@ -5,7 +5,9 @@ import { requestPinWidget } from 'react-native-android-widget';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useAccountsData } from '../../contexts/AccountsDataContext';
+import useDiscardDialog from '../../hooks/useDiscardDialog';
 import useExchangeRateCharts from '../../hooks/useExchangeRateCharts';
+import { hasFieldChanges } from '../../utils/formChanges';
 import { createRateChartId, rateChartTitle } from '../../services/ExchangeRateCharts';
 import { DEFAULT_RATE_RANGE, RANGE_LABEL_KEYS } from '../../services/ExchangeRateHistory';
 import EmptyState from '../EmptyState';
@@ -16,6 +18,9 @@ import {
 } from '../../widgets/widgetConstants';
 import { SECTION_LABEL } from '../../styles/componentStyles';
 import { FONT_SIZE, HORIZONTAL_PADDING, SPACING } from '../../styles/designTokens';
+
+// What the user can change in the editor.
+const RATE_CHART_FIELDS = ['from', 'to', 'amount', 'range'];
 
 /**
  * Account currencies, each once, in the order the accounts are listed — the
@@ -64,9 +69,12 @@ export const defaultNewChart = (currencies, charts) => {
  * The draft lives here rather than in the editor, the way the notification
  * panel holds its template draft: the list unmounts as the editor opens.
  */
-export default function GraphsPanel({ step, onPushStep, onPopStep, onRegisterBack, bottomInset }) {
+export default function GraphsPanel({
+  step, onPushStep, onPopStep, onRegisterBack, onUnsavedChange, bottomInset,
+}) {
   const { colors } = useThemeColors();
   const { t } = useLocalization();
+  const askToDiscard = useDiscardDialog();
   const { accounts } = useAccountsData();
   const { charts, loaded, upsertChart, removeChart } = useExchangeRateCharts();
 
@@ -76,47 +84,56 @@ export default function GraphsPanel({ step, onPushStep, onPopStep, onRegisterBac
   const canAdd = currencies.length >= 2;
   const editing = !!(draft && charts.some((chart) => chart.id === draft.id));
 
-  // Back from the editor drops the draft and lets the host pop the step.
-  const stepRef = useRef(step);
-  stepRef.current = step;
+  // What the editor opened with.
+  const initialDraftRef = useRef(null);
+  const draftDirty = step === 'rateEditor' && !!draft
+    && hasFieldChanges(initialDraftRef.current, draft, RATE_CHART_FIELDS);
+  useEffect(() => { onUnsavedChange?.(draftDirty); }, [draftDirty, onUnsavedChange]);
+
+  const closeEditor = useCallback(() => {
+    setDraft(null);
+    setSaveFailed(false);
+    onPopStep();
+  }, [onPopStep]);
+
+  // Back from the editor asks before it drops a changed draft.
+  const backRef = useRef(null);
+  backRef.current = () => {
+    if (step !== 'rateEditor') return false;
+    if (draftDirty) askToDiscard(closeEditor);
+    else closeEditor();
+    return true;
+  };
   useEffect(() => {
-    onRegisterBack(() => {
-      if (stepRef.current === 'rateEditor') {
-        setDraft(null);
-        setSaveFailed(false);
-      }
-      return false;
-    });
+    onRegisterBack(() => backRef.current());
     return () => onRegisterBack(null);
   }, [onRegisterBack]);
 
+  const openEditor = useCallback((chart, isExisting) => {
+    initialDraftRef.current = chart;
+    setDraft(chart);
+    setSaveFailed(false);
+    onPushStep('rateEditor', { editing: isExisting });
+  }, [onPushStep]);
+
   const handleAdd = useCallback(() => {
     const chart = defaultNewChart(currencies, charts);
-    if (!chart) return;
-    setDraft({ ...chart, id: createRateChartId() });
-    setSaveFailed(false);
-    onPushStep('rateEditor', { editing: false });
-  }, [currencies, charts, onPushStep]);
+    if (chart) openEditor({ ...chart, id: createRateChartId() }, false);
+  }, [currencies, charts, openEditor]);
 
-  const handleEdit = useCallback((chart) => {
-    setDraft({ ...chart });
-    setSaveFailed(false);
-    onPushStep('rateEditor', { editing: true });
-  }, [onPushStep]);
+  const handleEdit = useCallback((chart) => openEditor({ ...chart }, true), [openEditor]);
 
   // Saving closes the editor only once the list is stored: a failed write
   // keeps the form, and what was typed into it, on screen with a note.
   const persist = useCallback(async (write) => {
     try {
       await write();
-      setDraft(null);
-      setSaveFailed(false);
-      onPopStep();
+      closeEditor();
     } catch (error) {
       console.error('[GraphsPanel] Failed to save exchange-rate charts:', error);
       setSaveFailed(true);
     }
-  }, [onPopStep]);
+  }, [closeEditor]);
 
   const handleSave = useCallback(() => {
     if (draft) persist(() => upsertChart(draft));
@@ -244,6 +261,8 @@ GraphsPanel.propTypes = {
   onPopStep: PropTypes.func.isRequired,
   onPushStep: PropTypes.func.isRequired,
   onRegisterBack: PropTypes.func.isRequired,
+  // Told whether the editor holds unsaved input.
+  onUnsavedChange: PropTypes.func,
   step: PropTypes.string,
 };
 

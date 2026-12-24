@@ -279,7 +279,10 @@ export default function SimpleTabs() {
   const { showAccountsTab, showBudgetTab } = useDisplaySettings();
   const { isDownloading, downloadProgress, downloadPhase } = useUpdateDownload();
   const [active, setActive] = React.useState('Operations');
-  const [subPanelActive, setSubPanelActive] = React.useState(false);
+  const [settingsPanelOpen, setSettingsPanelOpen] = React.useState(false);
+  // A sub-panel can stay open while the user is on another tab (one with unsaved
+  // input does), and there it must not hold the swipe.
+  const subPanelActive = settingsPanelOpen && active === 'Settings';
   // Open hide requests per tab, from full-screen forms, and the tabs whose
   // screen places the bar's fade itself (see TabBarContext).
   const [tabBarHideRequests, requestTabBarHide] = useTabRequests();
@@ -1010,9 +1013,9 @@ export default function SimpleTabs() {
   );
   const settingsScreen = useMemo(
     () => (backgroundMounted
-      ? <SettingsScreen setSubPanelActive={setSubPanelActive} />
+      ? <SettingsScreen setSubPanelActive={setSettingsPanelOpen} />
       : backgroundPlaceholder),
-    [backgroundMounted, backgroundPlaceholder, setSubPanelActive],
+    [backgroundMounted, backgroundPlaceholder],
   );
 
   // Screens in strip order — matches TABS. Keyed by identity so instances are

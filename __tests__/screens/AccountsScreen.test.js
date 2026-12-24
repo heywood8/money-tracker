@@ -2306,6 +2306,21 @@ describe('AccountsScreen — tab bar while the form is open', () => {
       }
     });
 
+    it('tells the Settings sub-panel whether the form holds unsaved input', async () => {
+      const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+      const onUnsavedChange = jest.fn();
+      const { getByHintText, getByTestId } = await render(
+        <AccountsScreen tabKey="Settings" onBackStateChange={jest.fn()} onUnsavedChange={onUnsavedChange} />,
+      );
+
+      await fireEvent.press(getByHintText('edit_account'));
+      await waitFor(() => expect(getByTestId('account-name-input')).toBeTruthy());
+      expect(onUnsavedChange).toHaveBeenLastCalledWith(false);
+
+      await fireEvent.changeText(getByTestId('account-name-input'), 'Another name');
+      expect(onUnsavedChange).toHaveBeenLastCalledWith(true);
+    });
+
     it('leaves back to the Settings sub-panel that embeds it', async () => {
       const AccountsScreen = require('../../app/screens/AccountsScreen').default;
       const onBackStateChange = jest.fn();

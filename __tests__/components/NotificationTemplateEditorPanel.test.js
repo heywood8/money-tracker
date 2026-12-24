@@ -105,6 +105,40 @@ describe('rendering the sample', () => {
   });
 });
 
+describe('telling whether anything would be lost', () => {
+  it('is clean when opened, dirty once a word is marked, clean when it is unmarked', async () => {
+    const onDirtyChange = jest.fn();
+    await renderEditor({ onDirtyChange });
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+
+    await mark('merchant', [0], 'title');
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+    await mark('merchant', [0], 'title');
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('counts a typed name, and a saved template opens clean', async () => {
+    const onDirtyChange = jest.fn();
+    await renderEditor({
+      onDirtyChange,
+      template: { id: 't1', name: 'TB', type: 'expense', sample: NOTIFICATION, enabled: true },
+    });
+    expect(onDirtyChange).not.toHaveBeenCalledWith(true);
+
+    await fireEvent.changeText(screen.getByTestId('template-name-input'), 'TB payment');
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+  });
+
+  it('is clean again once it is gone', async () => {
+    const onDirtyChange = jest.fn();
+    await renderEditor({ onDirtyChange });
+    await fireEvent.changeText(screen.getByTestId('template-name-input'), 'TB');
+    await screen.unmount();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  });
+});
+
 describe('marking fields', () => {
   it('builds a template that reads the notification it was marked on', async () => {
     await renderEditor();
