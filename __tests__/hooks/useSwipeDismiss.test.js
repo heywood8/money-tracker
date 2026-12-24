@@ -80,6 +80,23 @@ describe('useSwipeDismiss', () => {
       const onDismiss = jest.fn();
       const { result } = await renderHook(() => useSwipeDismiss({ onDismiss }));
       await act(() => result.current.dismiss());
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['open', 'reset'])('ignores the late end of a dismissal once %s() has brought the panel back', async (bringBack) => {
+      const onDismiss = jest.fn();
+      const { result } = await renderHook(() => useSwipeDismiss({ onDismiss }));
+      let end;
+      withSpring.mockImplementationOnce((value, _config, onEnd) => { end = onEnd; return value; });
+      await act(() => result.current.dismiss());
+
+      await act(() => result.current[bringBack]());
+      await act(() => end(true));
+      expect(onDismiss).not.toHaveBeenCalled();
+
+      // The next dismissal is its own.
+      await act(() => result.current.dismiss());
+      expect(onDismiss).toHaveBeenCalledTimes(1);
     });
   });
 

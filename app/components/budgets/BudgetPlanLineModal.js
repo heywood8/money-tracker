@@ -6,17 +6,12 @@ import {
   FlatList,
   ScrollView,
   Keyboard,
-  Animated,
-  Easing,
-  Dimensions,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
 import { useLocalization } from '../../contexts/LocalizationContext';
-import { DURATION_ENTER, DURATION_EXIT } from '../../utils/motion';
-import { motionDuration } from '../../utils/reducedMotion';
 import { useDialog } from '../../contexts/DialogContext';
 import AmountInput from '../AmountInput';
 import FormInput from '../FormInput';
@@ -25,6 +20,7 @@ import Tappable from '../Tappable';
 import RowSwitch from '../RowSwitch';
 import SegmentedControl from '../SegmentedControl';
 import ModalShell from '../ModalShell';
+import SheetSubPanel from '../SheetSubPanel';
 import CategoryGridSelector from '../CategoryGridSelector';
 import AccountGridSelector from '../AccountGridSelector';
 import LabelInput from '../operations/LabelInput';
@@ -37,6 +33,7 @@ import * as Currency from '../../services/currency';
 import EmptyState from '../EmptyState';
 import { SECTION_LABEL } from '../../styles/componentStyles';
 import useDiscardDialog from '../../hooks/useDiscardDialog';
+import useSheetSubPanel from '../../hooks/useSheetSubPanel';
 import { hasFieldChanges } from '../../utils/formChanges';
 
 const KINDS = ['income', 'expense', 'transfer'];
@@ -266,9 +263,6 @@ export default function BudgetPlanLineModal({
   const { t, language } = useLocalization();
   const { showDialog } = useDialog();
   const askToDiscard = useDiscardDialog();
-  // A subpanel covers the sheet edge to edge, including the strip ModalShell
-  // reserves for the system navigation bar — so it pads that back in itself.
-  const insets = useSafeAreaInsets();
 
   const isEditingLine = line != null;
 
@@ -365,8 +359,11 @@ export default function BudgetPlanLineModal({
   const [pickerKind, setPickerKind] = useState('category'); // 'category' | 'account'
   // Filter for the open picker's list. Scoped to the panel, so it resets on open.
   const [query, setQuery] = useState('');
-  const mainAnim = useRef(new Animated.Value(0)).current;
-  const subPanelAnim = useRef(new Animated.Value(0)).current;
+  const clearSubPanel = useCallback(() => setActiveSubPanel(null), []);
+  const { open: slidePanelIn, close: slidePanelOut, formStyle, panelProps } = useSheetSubPanel({
+    isMounted: activeSubPanel !== null,
+    onClosed: clearSubPanel,
+  });
 
   // What the editor opened with, in `comparableForm`'s shape.
   const initialFormRef = useRef(null);
@@ -440,50 +437,22 @@ export default function BudgetPlanLineModal({
     return () => { cancelled = true; };
   }, [visible, kind, categoryIds]);
 
-  // Reset subpanel + animations whenever the modal is hidden.
+  // No panel is left up for the next time the sheet opens.
   useEffect(() => {
-    if (!visible) {
-      setActiveSubPanel(null);
-      mainAnim.setValue(0);
-      subPanelAnim.setValue(0);
-    }
-  }, [visible, mainAnim, subPanelAnim]);
-
-  // Guards the close animation's completion callback against a panel opened in
-  // the meantime: closing runs for 180ms, and a tap on the OTHER picker inside
-  // that window would otherwise be undone when the stale callback fires and
-  // clears activeSubPanel.
-  const subPanelTokenRef = useRef(0);
+    if (!visible) clearSubPanel();
+  }, [visible, clearSubPanel]);
 
   const openSubPanel = useCallback((panel) => {
     Keyboard.dismiss();
-    subPanelTokenRef.current++;
     setQuery('');
     setActiveSubPanel(panel);
-    Animated.parallel([
-      Animated.timing(mainAnim, {
-        toValue: 1, duration: motionDuration(DURATION_EXIT), easing: Easing.in(Easing.quad), useNativeDriver: true,
-      }),
-      Animated.timing(subPanelAnim, {
-        toValue: 1, duration: motionDuration(DURATION_ENTER), easing: Easing.out(Easing.cubic), useNativeDriver: true,
-      }),
-    ]).start();
-  }, [mainAnim, subPanelAnim]);
+    slidePanelIn();
+  }, [slidePanelIn]);
 
   const closeSubPanel = useCallback(() => {
     Keyboard.dismiss();
-    const token = ++subPanelTokenRef.current;
-    Animated.parallel([
-      Animated.timing(subPanelAnim, {
-        toValue: 0, duration: motionDuration(180), easing: Easing.in(Easing.quad), useNativeDriver: true,
-      }),
-      Animated.timing(mainAnim, {
-        toValue: 0, duration: motionDuration(240), easing: Easing.out(Easing.cubic), useNativeDriver: true,
-      }),
-    ]).start(() => {
-      if (subPanelTokenRef.current === token) setActiveSubPanel(null);
-    });
-  }, [subPanelAnim, mainAnim]);
+    slidePanelOut();
+  }, [slidePanelOut]);
 
   const openTargetPanel = useCallback(() => {
     // Open the picker on the tab matching the current selection. An income line
@@ -767,11 +736,6 @@ export default function BudgetPlanLineModal({
   // only true once there is at least one.
   const trackedLabelCount = useMemo(() => parseLabels(trackedLabelsText).length, [trackedLabelsText]);
 
-  const panelWidth = Dimensions.get('window').width;
-  const subPanelTranslateX = subPanelAnim.interpolate({ inputRange: [0, 1], outputRange: [panelWidth, 0] });
-  const mainTranslateX = mainAnim.interpolate({ inputRange: [0, 1], outputRange: [0, -40] });
-  const mainOpacity = mainAnim.interpolate({ inputRange: [0, 1], outputRange: [1, 0] });
-
   // Which of the two lists the target picker is showing. An income line tracks no
   // transfer target, so for one of those it is always the categories.
   const showingCategories = kind === 'income' || pickerKind === 'category';
@@ -780,14 +744,9 @@ export default function BudgetPlanLineModal({
   const targetOptionCount = showingCategories ? targetCategories.length : accounts.length;
 
   const title = isEditingLine ? t('edit_allocation') : t('add_allocation');
-  const panelStyle = [
-    styles.panel,
-    { backgroundColor: colors.card, paddingBottom: insets.bottom + SPACING.md },
-    { opacity: subPanelAnim, transform: [{ translateX: subPanelTranslateX }] },
-  ];
 
   const subPanel = activeSubPanel ? (
-    <Animated.View testID={`plan-${activeSubPanel}-subpanel`} style={panelStyle}>
+    <SheetSubPanel testID={`plan-${activeSubPanel}-subpanel`} {...panelProps}>
       {activeSubPanel === 'target' && (
         <>
           <PanelHeader
@@ -1021,7 +980,7 @@ export default function BudgetPlanLineModal({
           />
         </>
       )}
-    </Animated.View>
+    </SheetSubPanel>
   ) : null;
 
   return (
@@ -1043,7 +1002,7 @@ export default function BudgetPlanLineModal({
     >
       <Animated.View
         testID="plan-line-modal"
-        style={[styles.form, { opacity: mainOpacity, transform: [{ translateX: mainTranslateX }] }]}
+        style={[styles.form, formStyle]}
       >
         {/* What this line is: income declares expected income, expense and
             transfer allocate it. First, because it decides what everything
@@ -1406,11 +1365,6 @@ const styles = StyleSheet.create({
   optionText: {
     flex: 1,
     fontSize: FONT_SIZE.base,
-  },
-  panel: {
-    flex: 1,
-    paddingHorizontal: SPACING.lg,
-    paddingTop: SPACING.md,
   },
   panelBack: {
     marginRight: SPACING.xs,
