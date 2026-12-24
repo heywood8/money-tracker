@@ -969,7 +969,13 @@ const TrendsCard = ({
           style={styles.modalOverlay}
           onPress={() => setPickerMode(null)}
         >
-          <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+          {/* Claims the touch, so a tap between the chips does not reach the
+              backdrop around it and close the picker. */}
+          <View
+            style={[styles.modalContent, { backgroundColor: colors.surface }]}
+            onStartShouldSetResponder={() => true}
+            testID="trend-picker"
+          >
             {pickerContent}
           </View>
         </Pressable>

@@ -3,6 +3,7 @@ import {
   rubberband,
   clampWithRubberband,
   recommitSharedValue,
+  swipePageTarget,
   RUBBERBAND_CONSTANT,
   SPRING_SETTLE,
 } from '../../app/utils/motion';
@@ -108,6 +109,28 @@ describe('motion', () => {
         expect(moved).toBeGreaterThan(previous);
         previous = moved;
       }
+    });
+  });
+
+  describe('swipePageTarget', () => {
+    it.each([
+      ['a long drag left', -120, 0, 2],
+      ['a long drag right', 120, 0, 0],
+      ['a flick left', -20, -600, 2],
+      ['a flick right', 20, 600, 0],
+      ['a short, slow drag', -30, -200, 1],
+      ['a long drag let go on its way back', -120, 300, 1],
+      ['a long drag flicked back', -120, 900, 1],
+      ['the other way round', 120, -300, 1],
+      ['a finger that twitches back as it lifts', -120, 80, 2],
+      ['a flick that began with a wobble the other way', 3, -900, 2],
+    ])('%s', (_name, travelled, velocity, target) => {
+      expect(swipePageTarget(1, travelled, velocity, 3)).toBe(target);
+    });
+
+    it('stops at either end', () => {
+      expect(swipePageTarget(0, 120, 0, 3)).toBe(0);
+      expect(swipePageTarget(3, -120, 0, 3)).toBe(3);
     });
   });
 

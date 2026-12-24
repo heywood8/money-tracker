@@ -189,6 +189,38 @@ export function clampWithRubberband(value, min, max, dimension, constant) {
   return value;
 }
 
+// How far a pager's strip has to be dragged, or how fast let go, to turn the page.
+const PAGE_DISTANCE = 50;
+const PAGE_VELOCITY = 500;
+// Let go while moving back at least this fast, the page has been given up on.
+// Above what a finger does by itself as it lifts.
+const PAGE_RECALL_VELOCITY = 150;
+// Nearer to the start than this there is nothing to give up on: a quick flick can
+// begin with a wobble the other way.
+const PAGE_RECALL_DISTANCE = 10;
+
+/**
+ * The page a swipe over a strip of pages lands on. A strip let go on its way back
+ * stays where it was: the direction of travel outranks the distance, as in
+ * `useSwipeDismiss`.
+ *
+ * @param {number} current    Index of the page the swipe started on.
+ * @param {number} travelled  Signed distance of the finger; leftward is negative
+ *   and brings the next page.
+ * @param {number} velocity   Signed release speed, px/s.
+ * @param {number} last       Index of the last page.
+ * @returns {number} Index of the page to settle on.
+ */
+export function swipePageTarget(current, travelled, velocity, last) {
+  'worklet';
+  const isRecalled = travelled * velocity < 0
+    && Math.abs(travelled) > PAGE_RECALL_DISTANCE && Math.abs(velocity) > PAGE_RECALL_VELOCITY;
+  if (isRecalled) return current;
+  if (travelled < -PAGE_DISTANCE || velocity < -PAGE_VELOCITY) return Math.min(current + 1, last);
+  if (travelled > PAGE_DISTANCE || velocity > PAGE_VELOCITY) return Math.max(current - 1, 0);
+  return current;
+}
+
 /**
  * Re-commit a shared value's current target, so the view it drives is painted
  * with it. Moves nothing: the value ends where it already stood.

@@ -19,7 +19,7 @@ import Animated, {
   runOnUI,
 } from 'react-native-reanimated';
 import { Svg, Circle } from 'react-native-svg';
-import { SPRING_SETTLE, clampWithRubberband } from '../utils/motion';
+import { SPRING_SETTLE, clampWithRubberband, swipePageTarget } from '../utils/motion';
 import { planJump } from './tabJump';
 
 // One physics for a tab change, whichever way it was asked for.
@@ -823,17 +823,8 @@ export default function SimpleTabs() {
           return;
         }
         const { translationX: gestureTranslationX, velocityX } = event;
-        const SWIPE_THRESHOLD = 50;
-        const VELOCITY_THRESHOLD = 500;
-
         const currentIndex = activeIndex.value;
-        let newIndex = currentIndex;
-
-        if (gestureTranslationX < -SWIPE_THRESHOLD || velocityX < -VELOCITY_THRESHOLD) {
-          newIndex = Math.min(currentIndex + 1, TABS.length - 1);
-        } else if (gestureTranslationX > SWIPE_THRESHOLD || velocityX > VELOCITY_THRESHOLD) {
-          newIndex = Math.max(currentIndex - 1, 0);
-        }
+        const newIndex = swipePageTarget(currentIndex, gestureTranslationX, velocityX, TABS.length - 1);
 
         // Hand the finger's release speed to the spring so the strip keeps the
         // momentum of the flick instead of restarting from a standstill on a

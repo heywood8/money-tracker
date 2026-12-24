@@ -11,7 +11,6 @@ import {
   UIManager,
   AccessibilityInfo,
 } from 'react-native';
-import { Swipeable } from 'react-native-gesture-handler';
 import { Text } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
@@ -20,6 +19,7 @@ import { useAccountsData } from '../contexts/AccountsDataContext';
 import { useCategories } from '../contexts/CategoriesContext';
 import SimplePicker from './SimplePicker';
 import FormInput from './FormInput';
+import SwipeActionRow from './SwipeActionRow';
 import Tappable from './Tappable';
 import LabelInput from './operations/LabelInput';
 import CategoryGridSelector from './CategoryGridSelector';
@@ -981,21 +981,12 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
                   return <React.Fragment key={key}>{row}</React.Fragment>;
                 }
                 return (
-                  <Swipeable
+                  <SwipeActionRow
                     key={key}
-                    renderRightActions={() => renderDeactivateAction(notification.packageName)}
-                    overshootRight={false}
-                    friction={2}
-                    rightThreshold={60}
-                    // The row only reveals right actions (leftward drag). Leave
-                    // the rightward direction unrecognized so a rightward swipe
-                    // passes through to the panel's swipe-to-dismiss gesture
-                    // instead of being swallowed by this Swipeable's pan handler
-                    // (activeOffsetX positive threshold is dragOffsetFromLeftEdge).
-                    dragOffsetFromLeftEdge={Number.MAX_SAFE_INTEGER}
+                    renderAction={() => renderDeactivateAction(notification.packageName)}
                   >
                     {row}
-                  </Swipeable>
+                  </SwipeActionRow>
                 );
               })}
             </View>

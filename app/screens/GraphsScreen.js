@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView } from 'react-native';
+import { BackHandler, View, Text, StyleSheet, ScrollView } from 'react-native';
 import Animated, { useSharedValue, useAnimatedStyle, withTiming, withDelay, interpolate, Easing, LinearTransition, SlideInLeft, SlideInRight, SlideOutLeft, SlideOutRight } from 'react-native-reanimated';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { useLocalization } from '../contexts/LocalizationContext';
 import { useAccountsData } from '../contexts/AccountsDataContext';
 import { useCategories } from '../contexts/CategoriesContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
+import { useTabFocused } from '../contexts/TabFocusContext';
 import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING, TAB_BAR_CLEARANCE, TOP_CONTENT_SPACING } from '../styles/designTokens';
 import { getUnconvertibleCurrencies } from '../services/OperationsDB';
 import { formatMoney } from '../services/currency';
@@ -491,6 +492,21 @@ const GraphsScreen = () => {
   const handleBackToExpenseParent = useCallback(() => {
     setExpenseDrillReq({ dir: 'back', target: getParentCategoryId(selectedCategory) });
   }, [getParentCategoryId, selectedCategory]);
+
+  // Android back walks out of the open chart's drill-down, a level at a time like
+  // its chip, before it leaves the tab.
+  const tabFocused = useTabFocused('Graphs');
+  const drilledCard = (expandedCard === 'expense' && selectedCategory !== 'all')
+    || (expandedCard === 'income' && selectedIncomeCategory !== 'all') ? expandedCard : null;
+  useEffect(() => {
+    if (!drilledCard || !tabFocused) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (drilledCard === 'income') handleBackToIncomeParent();
+      else handleBackToExpenseParent();
+      return true;
+    });
+    return () => subscription.remove();
+  }, [drilledCard, tabFocused, handleBackToIncomeParent, handleBackToExpenseParent]);
 
   const resetExpenseCategory = useCallback(() => setExpenseDrillReq({ dir: 'none', target: 'all' }), []);
   const resetIncomeCategory = useCallback(() => setIncomeDrillReq({ dir: 'none', target: 'all' }), []);

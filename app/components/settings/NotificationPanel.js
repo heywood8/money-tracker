@@ -24,7 +24,7 @@ import { syncBackgroundBankTaskRegistrationAsync } from '../../services/notifica
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
 import useDiscardDialog from '../../hooks/useDiscardDialog';
-import { SPRING_SETTLE, clampWithRubberband } from '../../utils/motion';
+import { SPRING_SETTLE, clampWithRubberband, swipePageTarget } from '../../utils/motion';
 
 // The notification-processing subpanel.
 //
@@ -56,9 +56,6 @@ const TAB_COUNT = TABS.length;
 // tabs is a move the user makes constantly.
 const TAB_SPRING = { ...SPRING_SETTLE, duration: 280 };
 
-// Drag distance / release speed past which the swipe commits to the next tab.
-const DISTANCE_THRESHOLD = 50;
-const VELOCITY_THRESHOLD = 500;
 // Slop before the pager takes the gesture. Below the host panel's own 16px
 // dismiss slop, so on any tab but the first the pager claims a back-swipe first.
 const ACTIVE_OFFSET = 12;
@@ -217,12 +214,7 @@ export default function NotificationPanel({
         'worklet';
         const current = tabShared.value;
         const travelled = event.translationX - dragOrigin.value;
-        let target = current;
-        if (travelled < -DISTANCE_THRESHOLD || event.velocityX < -VELOCITY_THRESHOLD) {
-          target = Math.min(current + 1, TAB_COUNT - 1);
-        } else if (travelled > DISTANCE_THRESHOLD || event.velocityX > VELOCITY_THRESHOLD) {
-          target = Math.max(current - 1, 0);
-        }
+        const target = swipePageTarget(current, travelled, event.velocityX, TAB_COUNT - 1);
         tabShared.value = target;
         // Hand the release speed to both springs so the pages and the pill keep
         // the momentum of the flick. `target === current` when the swipe fell

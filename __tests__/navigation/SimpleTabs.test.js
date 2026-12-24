@@ -2438,6 +2438,16 @@ describe('SimpleTabs taps during a switch', () => {
     expect(isSelected(view, 'Operations')).toBe(true);
   });
 
+  it('stays on the tab when the strip is let go on its way back', async () => {
+    const view = await renderTabs();
+    await act(async () => {
+      lastPanHandler('onStart')();
+      lastPanHandler('onEnd')({ translationX: -120, velocityX: 400 });
+    });
+
+    expect(isSelected(view, 'Operations')).toBe(true);
+  });
+
   it('does not tick for the tab a swipe is already bringing', async () => {
     const view = await renderTabs();
     global.__mockSpringPending = true;
