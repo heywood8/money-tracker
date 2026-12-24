@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.341.0](https://github.com/heywood8/money-tracker/compare/penny-v0.340.1...penny-v0.341.0) (2026-12-24)
+
+
+### Features
+
+* **settings:** let the nested Settings steps follow the finger ([#2061](https://github.com/heywood8/money-tracker/issues/2061)) ([705b11f](https://github.com/heywood8/money-tracker/commit/705b11f1730503df75632f84f810a7fd5b25c099))
+
 ## [0.340.1](https://github.com/heywood8/money-tracker/compare/penny-v0.340.0...penny-v0.340.1) (2026-12-24)
 
 
