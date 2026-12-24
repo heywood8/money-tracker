@@ -26,6 +26,7 @@ import ResetPanel from '../components/settings/ResetPanel';
 import GraphsPanel from '../components/settings/GraphsPanel';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
+import { useTabFocused } from '../contexts/TabFocusContext';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import AccountsScreen from './AccountsScreen';
 import CategoriesScreen from './CategoriesScreen';
@@ -106,6 +107,13 @@ export default function SettingsScreen({ setSubPanelActive }) {
     setPanelCanStepBack(!!can);
   }, []);
 
+  // Whether the open panel holds input the user has not saved. Leaving the app or
+  // following a notification resets the screen to its list, but not over that.
+  const hasUnsavedInputRef = useRef(false);
+  const registerUnsavedInput = useCallback((hasUnsaved) => {
+    hasUnsavedInputRef.current = !!hasUnsaved;
+  }, []);
+
   // Resets all subpanel state and unmounts it. Called once the slide-away
   // animation has played (or immediately when another flow takes over).
   const closeSubPanel = useCallback(() => {
@@ -117,9 +125,11 @@ export default function SettingsScreen({ setSubPanelActive }) {
     registerPanelRefresh(null);
     registerPanelTitle(null);
     registerPanelCanStepBack(false);
+    registerUnsavedInput(false);
     setPanelBusy(false);
     setEmbeddedCanGoBack(false);
-  }, [closeStack, registerPanelBack, registerPanelRefresh, registerPanelTitle, registerPanelCanStepBack]);
+  }, [closeStack, registerPanelBack, registerPanelRefresh, registerPanelTitle, registerPanelCanStepBack,
+    registerUnsavedInput]);
 
   // The wipe finished: close the panel and say so. The toast lives here rather
   // than in ResetPanel because acknowledging a completed subpanel is the host's
@@ -193,47 +203,41 @@ export default function SettingsScreen({ setSubPanelActive }) {
 
   // Android hardware back: step one level up when possible (nested step / embedded
   // screen), otherwise close the panel — mirroring the swipe and the back arrow.
+  // Only while this tab is on screen: on another one back belongs to the navigator.
+  const tabFocused = useTabFocused('Settings');
   useEffect(() => {
-    if (!activeSubPanel) return;
+    if (!activeSubPanel || !tabFocused) return undefined;
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       if (isBackDisabled) return true;
       navigateBack();
       return true;
     });
     return () => subscription.remove();
-  }, [activeSubPanel, isBackDisabled, navigateBack]);
+  }, [activeSubPanel, isBackDisabled, navigateBack, tabFocused]);
 
-  // When the app is backgrounded while a subpanel is open, reset back to the main
-  // settings list so returning to the app lands on the settings root rather than
-  // mid-flow. Skipped while a long async step (Sheets export/import) is running so
-  // it isn't yanked out from under an in-flight operation.
-  const closeSubPanelRef = useRef(closeSubPanel);
-  closeSubPanelRef.current = closeSubPanel;
-  const isBackDisabledRef = useRef(isBackDisabled);
-  isBackDisabledRef.current = isBackDisabled;
-  const activeSubPanelRef = useRef(activeSubPanel);
-  activeSubPanelRef.current = activeSubPanel;
+  // Puts the screen back on its main list, for when the user has gone elsewhere.
+  // Not while a long async step (Sheets export/import) is running, and not over
+  // unsaved input: nobody is there to be asked about it.
+  const resetToListRef = useRef(null);
+  resetToListRef.current = () => {
+    if (!activeSubPanel || isBackDisabled || hasUnsavedInputRef.current) return;
+    closeSubPanel();
+  };
+
+  // Backgrounding the app, so that returning lands on the settings root rather
+  // than mid-flow.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState !== 'background') return;
-      if (!activeSubPanelRef.current || isBackDisabledRef.current) return;
-      closeSubPanelRef.current();
+      if (nextState === 'background') resetToListRef.current();
     });
     return () => subscription.remove();
   }, []);
 
-  // A tapped "transactions to review" notification now routes to the operations
-  // page, so a subpanel left open here would stay "active" behind the user's back:
-  // it keeps swipe navigation disabled and its hardware-back handler mounted while
-  // they are on another tab. Close it on the same event (with the in-flight-async
-  // guard the backgrounding reset uses), leaving Settings on its root list.
-  useEffect(() => {
-    const unsubscribe = appEvents.on(EVENTS.OPEN_PENDING_OPERATIONS, () => {
-      if (!activeSubPanelRef.current || isBackDisabledRef.current) return;
-      closeSubPanelRef.current();
-    });
-    return unsubscribe;
-  }, []);
+  // A tapped "transactions to review" notification, which routes to the
+  // operations page.
+  useEffect(() => (
+    appEvents.on(EVENTS.OPEN_PENDING_OPERATIONS, () => resetToListRef.current())
+  ), []);
 
   // When Sheets import dead-ends on "no spreadsheet configured", this CTA sends the user
   // straight to the export subpanel to set one up. The subpanel is already slid in, so we
@@ -369,9 +373,18 @@ export default function SettingsScreen({ setSubPanelActive }) {
             (activeSubPanel === 'accounts' || activeSubPanel === 'categories') && styles.subPanelBodyFlush,
           ]}>
             {activeSubPanel === 'accounts' && (
-              <AccountsScreen tabKey="Settings" onBackStateChange={handleEmbeddedBackStateChange} />
+              <AccountsScreen
+                tabKey="Settings"
+                onBackStateChange={handleEmbeddedBackStateChange}
+                onUnsavedChange={registerUnsavedInput}
+              />
             )}
-            {activeSubPanel === 'categories' && <CategoriesScreen onBackStateChange={handleEmbeddedBackStateChange} />}
+            {activeSubPanel === 'categories' && (
+              <CategoriesScreen
+                onBackStateChange={handleEmbeddedBackStateChange}
+                onUnsavedChange={registerUnsavedInput}
+              />
+            )}
 
             {activeSubPanel === 'language' && (
               <LanguagePanel onSelected={dismissPanel} bottomInset={scrollBottomInset} />
@@ -432,6 +445,7 @@ export default function SettingsScreen({ setSubPanelActive }) {
                 onPushStep={pushStep}
                 onPopStep={popStep}
                 onRegisterBack={registerPanelBack}
+                onUnsavedChange={registerUnsavedInput}
                 bottomInset={scrollBottomInset}
               />
             )}
@@ -442,6 +456,7 @@ export default function SettingsScreen({ setSubPanelActive }) {
                 onPushStep={pushStep}
                 onPopStep={popStep}
                 onRegisterBack={registerPanelBack}
+                onUnsavedChange={registerUnsavedInput}
                 onCanStepBackChange={registerPanelCanStepBack}
                 hostSwipeGesture={swipeGesture}
                 bottomInset={scrollBottomInset}

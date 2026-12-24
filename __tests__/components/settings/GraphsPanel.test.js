@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { render, fireEvent, waitFor, screen } from '@testing-library/react-native';
+import { render, fireEvent, waitFor, screen, act } from '@testing-library/react-native';
 import GraphsPanel, { accountCurrencies, defaultNewChart } from '../../../app/components/settings/GraphsPanel';
 import { pickCurrency } from '../../../app/components/settings/RateChartEditor';
 import { upsertRateChart, removeRateChart, loadRateCharts } from '../../../app/services/ExchangeRateCharts';
@@ -35,6 +35,12 @@ jest.mock('../../../app/services/ExchangeRateCharts', () => ({
   upsertRateChart: jest.fn(),
   removeRateChart: jest.fn(),
 }));
+const mockAskToDiscard = jest.fn();
+const mockOnUnsavedChange = jest.fn();
+jest.mock('../../../app/hooks/useDiscardDialog', () => ({
+  __esModule: true,
+  default: () => mockAskToDiscard,
+}));
 jest.mock('react-native-android-widget', () => ({ requestPinWidget: jest.fn() }));
 jest.mock('../../../app/services/currency', () => ({
   ...jest.requireActual('../../../app/services/currency'),
@@ -62,9 +68,10 @@ const Host = () => {
         onPushStep={(next) => setStep(next)}
         onPopStep={() => setStep('list')}
         onRegisterBack={(fn) => { backRef.current = fn; }}
+        onUnsavedChange={mockOnUnsavedChange}
         bottomInset={0}
       />
-      <TestBack onPress={() => { backRef.current?.(); setStep('list'); }} />
+      <TestBack onPress={() => { if (!backRef.current?.()) setStep('list'); }} />
     </>
   );
 };
@@ -187,15 +194,49 @@ describe('GraphsPanel', () => {
     console.error.mockRestore();
   });
 
-  it('discards the draft on back', async () => {
+  it('closes an untouched draft on back without asking', async () => {
     await render(<Host />);
     await waitFor(() => expect(loadRateCharts).toHaveBeenCalled());
 
     await fireEvent.press(screen.getByTestId('rate-chart-add'));
     await fireEvent.press(screen.getByTestId('test-back'));
 
+    expect(mockAskToDiscard).not.toHaveBeenCalled();
     expect(screen.getByTestId('rate-chart-add')).toBeTruthy();
     expect(upsertRateChart).not.toHaveBeenCalled();
+  });
+
+  it('asks on back before it drops a changed draft', async () => {
+    loadRateCharts.mockResolvedValue([USD_RUB]);
+    await render(<Host />);
+    await waitFor(() => expect(screen.getByTestId('rate-chart-row-c1')).toBeTruthy());
+
+    await fireEvent.press(screen.getByTestId('rate-chart-row-c1'));
+    await fireEvent.press(screen.getByTestId('rate-editor-amount-100'));
+    expect(mockOnUnsavedChange).toHaveBeenLastCalledWith(true);
+    await fireEvent.press(screen.getByTestId('test-back'));
+
+    expect(mockAskToDiscard).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('rate-editor-save')).toBeTruthy();
+
+    await act(async () => { mockAskToDiscard.mock.calls[0][0](); });
+    expect(screen.getByTestId('rate-chart-add')).toBeTruthy();
+    expect(mockOnUnsavedChange).toHaveBeenLastCalledWith(false);
+    expect(upsertRateChart).not.toHaveBeenCalled();
+  });
+
+  it('does not ask once the change is undone', async () => {
+    loadRateCharts.mockResolvedValue([USD_RUB]);
+    await render(<Host />);
+    await waitFor(() => expect(screen.getByTestId('rate-chart-row-c1')).toBeTruthy());
+
+    await fireEvent.press(screen.getByTestId('rate-chart-row-c1'));
+    await fireEvent.press(screen.getByTestId('rate-editor-reverse'));
+    await fireEvent.press(screen.getByTestId('rate-editor-reverse'));
+    await fireEvent.press(screen.getByTestId('test-back'));
+
+    expect(mockAskToDiscard).not.toHaveBeenCalled();
+    expect(screen.getByTestId('rate-chart-add')).toBeTruthy();
   });
 
   it('disables adding with fewer than two account currencies', async () => {
