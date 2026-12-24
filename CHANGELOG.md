@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.340.0](https://github.com/heywood8/money-tracker/compare/penny-v0.339.0...penny-v0.340.0) (2026-12-24)
+
+
+### Features
+
+* **ui:** swipe the panels inside a form's sheet away ([#2059](https://github.com/heywood8/money-tracker/issues/2059)) ([3f3a16a](https://github.com/heywood8/money-tracker/commit/3f3a16adf7b5f4c75b5131e8a82eee8448d28af2))
+
+
+### Bug Fixes
+
+* **settings:** keep unsaved input in the Settings forms ([#2058](https://github.com/heywood8/money-tracker/issues/2058)) ([6521514](https://github.com/heywood8/money-tracker/commit/6521514b040d7c59c4eeead76d6300a8886bbe37))
+
 ## [0.339.0](https://github.com/heywood8/money-tracker/compare/penny-v0.338.0...penny-v0.339.0) (2026-12-23)
 
 
