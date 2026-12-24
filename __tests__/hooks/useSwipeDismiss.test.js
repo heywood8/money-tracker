@@ -1,6 +1,6 @@
 import { renderHook, act } from '@testing-library/react-native';
 import { Gesture } from 'react-native-gesture-handler';
-import { withSpring } from 'react-native-reanimated';
+import { cancelAnimation, useAnimatedReaction, withSpring } from 'react-native-reanimated';
 import { useSwipeDismiss } from '../../app/hooks/useSwipeDismiss';
 
 // react-native-reanimated and react-native-gesture-handler are mocked globally
@@ -68,6 +68,58 @@ describe('useSwipeDismiss', () => {
     });
   });
 
+  describe('A panel lying in another one', () => {
+    it('makes the outer gesture wait for its own', async () => {
+      const outer = { name: 'outer' };
+      const panBuilder = Gesture.Pan();
+      Gesture.Pan.mockReturnValueOnce(panBuilder);
+
+      await renderHook(() => useSwipeDismiss({ onDismiss: jest.fn(), overGesture: outer }));
+
+      expect(panBuilder.blocksExternalGesture).toHaveBeenCalledWith(outer);
+    });
+
+    it('is off the edge from the first frame when it opens itself as it mounts', async () => {
+      const { result } = await renderHook(() => useSwipeDismiss({ width: 400, startsAway: true }));
+
+      expect(result.current.translateX.value).toBe(400);
+      await act(() => result.current.open());
+      expect(result.current.translateX.value).toBe(0);
+    });
+  });
+
+  describe('Caught while it is still moving', () => {
+    const grabAt = async (position) => {
+      const panBuilder = Gesture.Pan();
+      Gesture.Pan.mockReturnValueOnce(panBuilder);
+      const { result } = await renderHook(() => useSwipeDismiss({ onDismiss: jest.fn(), width: 400 }));
+      result.current.translateX.value = position;
+      const [onStart, onUpdate, onEnd] = ['onStart', 'onUpdate', 'onEnd']
+        .map((name) => panBuilder[name].mock.calls.at(-1)[0]);
+      // The finger has already travelled the activation slop.
+      await act(() => onStart({ x: 116, translationX: 16 }));
+      return { result, onUpdate, onEnd };
+    };
+
+    it('stops where the finger took it and moves on from there', async () => {
+      const { result, onUpdate } = await grabAt(150);
+      expect(cancelAnimation).toHaveBeenCalledWith(result.current.translateX);
+
+      await act(() => onUpdate({ translationX: 16 }));
+      expect(result.current.translateX.value).toBe(150);
+
+      await act(() => onUpdate({ translationX: 56 }));
+      expect(result.current.translateX.value).toBe(190);
+    });
+
+    it('decides by where the panel is, not by how far the finger went', async () => {
+      const { result, onEnd } = await grabAt(150);
+      await act(() => onEnd({ translationX: 36, velocityX: 0 }));
+
+      expect(result.current.translateX.value).toBe(400);
+    });
+  });
+
   describe('Controls', () => {
     it('open() runs without throwing', async () => {
       const { result } = await renderHook(() =>
@@ -80,6 +132,25 @@ describe('useSwipeDismiss', () => {
       const onDismiss = jest.fn();
       const { result } = await renderHook(() => useSwipeDismiss({ onDismiss }));
       await act(() => result.current.dismiss());
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it('is done as soon as the panel is off the edge, and once', async () => {
+      const onDismiss = jest.fn();
+      const { result } = await renderHook(() => useSwipeDismiss({ onDismiss, width: 400 }));
+      const [isGone, react] = useAnimatedReaction.mock.calls.at(-1);
+      let end;
+      withSpring.mockImplementationOnce((_value, _config, onEnd) => { end = onEnd; return 200; });
+      await act(() => result.current.dismiss());
+      expect(isGone()).toBe(false);
+
+      // The spring is still creeping towards its target.
+      result.current.translateX.value = 399.2;
+      expect(isGone()).toBe(true);
+      await act(() => react(true, false));
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+
+      await act(() => end(true));
       expect(onDismiss).toHaveBeenCalledTimes(1);
     });
 

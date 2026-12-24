@@ -69,12 +69,6 @@ export function settingsPanelStackReducer(stack, action) {
   case 'pop':
     return stack.length > 1 ? stack.slice(0, -1) : stack;
 
-  // Abandon every nested step and return to the panel's root. The cancel and
-  // error paths of the long Sheets flows land here: they unwind to the panel's
-  // starting view regardless of how deep the user had stepped.
-  case 'popToRoot':
-    return stack.length ? [rootEntry(stack[stack.length - 1].panel)] : stack;
-
   // Close the subpanel entirely.
   case 'close':
     return EMPTY_STACK;
@@ -107,7 +101,6 @@ export default function useSettingsPanelStack() {
   const push = useCallback((step, params) => dispatch({ type: 'push', step, params }), []);
   const replace = useCallback((step, params) => dispatch({ type: 'replace', step, params }), []);
   const pop = useCallback(() => dispatch({ type: 'pop' }), []);
-  const popToRoot = useCallback(() => dispatch({ type: 'popToRoot' }), []);
   const close = useCallback(() => dispatch({ type: 'close' }), []);
 
   const panel = selectPanel(stack);
@@ -131,7 +124,6 @@ export default function useSettingsPanelStack() {
     push,
     replace,
     pop,
-    popToRoot,
     close,
-  }), [stack, panel, step, params, parentStep, canStepBack, stepOf, open, swapPanel, push, replace, pop, popToRoot, close]);
+  }), [stack, panel, step, params, parentStep, canStepBack, stepOf, open, swapPanel, push, replace, pop, close]);
 }

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import {
+  cancelAnimation,
   useSharedValue,
+  useAnimatedReaction,
   useAnimatedStyle,
   withTiming,
   withSpring,
@@ -30,7 +32,8 @@ const ACTIVE_OFFSET_X = 16;
  * Only rightward movement is honoured (offset is clamped at 0) and vertical
  * movement yields to scrollables via `failOffsetY`, so lists inside the panel
  * keep scrolling normally. The translation is rebased at activation so the panel
- * tracks the finger from 0 instead of snapping by the `activeOffsetX` slop.
+ * tracks the finger from where it is instead of snapping by the `activeOffsetX`
+ * slop: from 0 at rest, from anywhere when it is caught still sliding in.
  *
  * @param {object}   options
  * @param {Function} options.onDismiss  Called once the panel has slid fully away.
@@ -55,6 +58,11 @@ const ACTIVE_OFFSET_X = 16;
  *   this many px of the left edge dismiss. Use for panels that embed their own
  *   horizontal gestures (e.g. a drag-to-reorder list) so a body drag can't be
  *   stolen by the dismiss gesture. 0 = the whole surface is swipeable.
+ * @param {boolean}  [options.startsAway=false]  The panel is off the right edge until
+ *   the first open(). For one that opens itself as it mounts: at rest it would show
+ *   for a frame before the slide.
+ * @param {object}   [options.overGesture]  The gesture of a panel this one lies in,
+ *   which then waits for this one instead of racing it.
  * @returns {{ gesture: object, animatedStyle: object, open: () => void, dismiss: () => void, reset: () => void, translateX: object }}
  *   `reset` puts the panel at rest with no animation, for a host that plays its
  *   own entry. `translateX` is 0 when the panel is open and `width` when it is gone,
@@ -62,16 +70,19 @@ const ACTIVE_OFFSET_X = 16;
  */
 export function useSwipeDismiss({
   onDismiss, onSwipedAway, onStepBack, canStepBack = false, held = false, onHeld, enabled = true,
-  width: widthProp, edgeWidth = 0,
+  width: widthProp, edgeWidth = 0, startsAway = false, overGesture = null,
 } = {}) {
   const { width: windowWidth } = useWindowDimensions();
   const width = widthProp ?? windowWidth;
 
   // 0 = panel fully open, `width` = panel fully off the right edge.
-  const translateX = useSharedValue(0);
+  const translateX = useSharedValue(startsAway ? width : 0);
   // Translation captured at activation; subtracted so the panel tracks the
-  // finger from 0 rather than jumping by the activation slop (activeOffsetX).
+  // finger from where it is rather than jumping by the activation slop
+  // (activeOffsetX).
   const dragStart = useSharedValue(0);
+  // Where the panel was when the finger took it.
+  const grabbedAt = useSharedValue(0);
   // Whether the active gesture is a valid dismiss (enabled, not mid-dismiss, and
   // — when edgeWidth is set — started within the left edge region).
   const valid = useSharedValue(false);
@@ -115,8 +126,21 @@ export function useSwipeDismiss({
   }, [translateX, dismissing, opening]);
 
   const finishDismiss = useCallback((dismissedOpening) => {
-    if (dismissedOpening === openingRef.current) onDismiss?.();
-  }, [onDismiss]);
+    if (dismissedOpening !== openingRef.current) return;
+    // Told twice, by the reaction below and by the end of the spring: once is enough.
+    opening.value = ++openingRef.current;
+    onDismiss?.();
+  }, [onDismiss, opening]);
+
+  // The panel is gone as soon as it is off the edge. The spring goes on for a while
+  // with nothing left to see, and what is under the panel would take no taps.
+  useAnimatedReaction(
+    () => dismissing.value && translateX.value >= width - 1,
+    (isGone, wasGone) => {
+      if (isGone && !wasGone) runOnJS(finishDismiss)(opening.value);
+    },
+    [width, finishDismiss],
+  );
 
   // A worklet so the swipe can call it straight from the gesture's onEnd (on the
   // UI thread, carrying the release velocity) while the back arrow / hardware
@@ -139,7 +163,7 @@ export function useSwipeDismiss({
   const gesture = useMemo(() => {
     const DISTANCE_THRESHOLD = width * 0.32;
     const VELOCITY_THRESHOLD = 800;
-    return Gesture.Pan()
+    const pan = Gesture.Pan()
       // Only a rightward drag (>16px) activates; vertical drags fail so inner
       // scroll views / lists keep working.
       .activeOffsetX(ACTIVE_OFFSET_X)
@@ -153,6 +177,9 @@ export function useSwipeDismiss({
           enabledShared.value &&
           !dismissing.value &&
           (edgeWidth <= 0 || startX <= edgeWidth);
+        if (!valid.value || canStepBack) return;
+        cancelAnimation(translateX);
+        grabbedAt.value = translateX.value;
       })
       .onUpdate((event) => {
         'worklet';
@@ -163,12 +190,12 @@ export function useSwipeDismiss({
         // swipe but leave the overlay in place; the inner level plays its own
         // transition when we trigger the step-back on release.
         if (canStepBack) return;
-        translateX.value = Math.max(0, event.translationX - dragStart.value);
+        translateX.value = Math.max(0, grabbedAt.value + event.translationX - dragStart.value);
       })
       .onEnd((event) => {
         'worklet';
         if (!valid.value) return;
-        const dx = event.translationX - dragStart.value;
+        const dx = (canStepBack ? 0 : grabbedAt.value) + event.translationX - dragStart.value;
         // Direction of travel outranks distance travelled: a panel dragged past
         // the threshold but released while heading back left has been recalled,
         // and dismissing it there fights the finger.
@@ -192,8 +219,9 @@ export function useSwipeDismiss({
           if (past) runOnJS(notifyHeld)();
         }
       });
-  }, [translateX, dragStart, valid, dismissing, enabledShared, heldShared, notifyHeld, width, edgeWidth, dismiss,
-    canStepBack, onStepBack, onSwipedAway]);
+    return overGesture ? pan.blocksExternalGesture(overGesture) : pan;
+  }, [translateX, dragStart, grabbedAt, valid, dismissing, enabledShared, heldShared, notifyHeld, width, edgeWidth,
+    dismiss, canStepBack, onStepBack, onSwipedAway, overGesture]);
 
   return { gesture, animatedStyle, open, dismiss, reset, translateX };
 }

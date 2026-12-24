@@ -1,17 +1,17 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
 import { StyleSheet, ScrollView, Text } from 'react-native';
 import { requestPinWidget } from 'react-native-android-widget';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useAccountsData } from '../../contexts/AccountsDataContext';
-import useDiscardDialog from '../../hooks/useDiscardDialog';
 import useExchangeRateCharts from '../../hooks/useExchangeRateCharts';
 import { hasFieldChanges } from '../../utils/formChanges';
 import { createRateChartId, rateChartTitle } from '../../services/ExchangeRateCharts';
 import { DEFAULT_RATE_RANGE, RANGE_LABEL_KEYS } from '../../services/ExchangeRateHistory';
 import EmptyState from '../EmptyState';
 import RateChartEditor from './RateChartEditor';
+import SettingsStep, { SettingsStepParent } from './SettingsStep';
 import { SettingsNavRow, SETTINGS_LIST_CONTENT } from './SettingsRows';
 import {
   BALANCE_FORECAST_WIDGET, EXCHANGE_RATE_PAIR_WIDGET, EXCHANGE_RATE_WIDGET,
@@ -67,51 +67,37 @@ export const defaultNewChart = (currencies, charts) => {
  * widget carrying the balance chart's month-end forecast out of the app.
  *
  * The draft lives here rather than in the editor, the way the notification
- * panel holds its template draft: the list unmounts as the editor opens.
+ * panel holds its template draft: the list is what opens the editor.
  */
-export default function GraphsPanel({
-  step, onPushStep, onPopStep, onRegisterBack, onUnsavedChange, bottomInset,
-}) {
+export default function GraphsPanel({ step, onPushStep, onPopStep, bottomInset }) {
   const { colors } = useThemeColors();
   const { t } = useLocalization();
-  const askToDiscard = useDiscardDialog();
   const { accounts } = useAccountsData();
   const { charts, loaded, upsertChart, removeChart } = useExchangeRateCharts();
 
   const [draft, setDraft] = useState(null);
+  // Kept from the opening rather than looked up in `charts`: those change on a save
+  // or a delete, while the editor is still sliding away.
+  const [editing, setEditing] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
   const currencies = useMemo(() => accountCurrencies(accounts), [accounts]);
   const canAdd = currencies.length >= 2;
-  const editing = !!(draft && charts.some((chart) => chart.id === draft.id));
 
   // What the editor opened with.
   const initialDraftRef = useRef(null);
-  const draftDirty = step === 'rateEditor' && !!draft
-    && hasFieldChanges(initialDraftRef.current, draft, RATE_CHART_FIELDS);
-  useEffect(() => { onUnsavedChange?.(draftDirty); }, [draftDirty, onUnsavedChange]);
+  const isEditorOpen = step === 'rateEditor' && !!draft;
+  const draftDirty = isEditorOpen && hasFieldChanges(initialDraftRef.current, draft, RATE_CHART_FIELDS);
 
-  const closeEditor = useCallback(() => {
+  const handleEditorClosed = useCallback(() => {
+    initialDraftRef.current = null;
     setDraft(null);
     setSaveFailed(false);
-    onPopStep();
-  }, [onPopStep]);
-
-  // Back from the editor asks before it drops a changed draft.
-  const backRef = useRef(null);
-  backRef.current = () => {
-    if (step !== 'rateEditor') return false;
-    if (draftDirty) askToDiscard(closeEditor);
-    else closeEditor();
-    return true;
-  };
-  useEffect(() => {
-    onRegisterBack(() => backRef.current());
-    return () => onRegisterBack(null);
-  }, [onRegisterBack]);
+  }, []);
 
   const openEditor = useCallback((chart, isExisting) => {
     initialDraftRef.current = chart;
     setDraft(chart);
+    setEditing(isExisting);
     setSaveFailed(false);
     onPushStep('rateEditor', { editing: isExisting });
   }, [onPushStep]);
@@ -125,15 +111,19 @@ export default function GraphsPanel({
 
   // Saving closes the editor only once the list is stored: a failed write
   // keeps the form, and what was typed into it, on screen with a note.
+  // The editor may be swiped away meanwhile, and another one opened: that one is
+  // not this write's to close.
   const persist = useCallback(async (write) => {
+    const savedFrom = initialDraftRef.current;
+    const isSameEditor = () => initialDraftRef.current === savedFrom;
     try {
       await write();
-      closeEditor();
+      if (isSameEditor()) onPopStep();
     } catch (error) {
       console.error('[GraphsPanel] Failed to save exchange-rate charts:', error);
-      setSaveFailed(true);
+      if (isSameEditor()) setSaveFailed(true);
     }
-  }, [closeEditor]);
+  }, [onPopStep]);
 
   const handleSave = useCallback(() => {
     if (draft) persist(() => upsertChart(draft));
@@ -161,22 +151,7 @@ export default function GraphsPanel({
   const handlePinPairWidget = useCallback(() => pinWidget(EXCHANGE_RATE_PAIR_WIDGET), [pinWidget]);
   const handlePinForecastWidget = useCallback(() => pinWidget(BALANCE_FORECAST_WIDGET), [pinWidget]);
 
-  if (step === 'rateEditor' && draft) {
-    return (
-      <RateChartEditor
-        draft={draft}
-        onChange={setDraft}
-        currencies={currencies}
-        editing={editing}
-        onSave={handleSave}
-        onDelete={handleDelete}
-        saveError={saveFailed ? t('rate_chart_save_failed') : null}
-        bottomInset={bottomInset}
-      />
-    );
-  }
-
-  return (
+  const list = (
     <ScrollView contentContainerStyle={[styles.content, { paddingBottom: bottomInset }]}>
       <Text style={[styles.sectionLabel, { color: colors.mutedText }]}>
         {t('exchange_rate_charts')}
@@ -254,15 +229,33 @@ export default function GraphsPanel({
       )}
     </ScrollView>
   );
+
+  return (
+    <>
+      <SettingsStepParent isCovered={isEditorOpen}>{list}</SettingsStepParent>
+
+      {isEditorOpen && (
+        <SettingsStep isDirty={draftDirty} onClosed={handleEditorClosed}>
+          <RateChartEditor
+            draft={draft}
+            onChange={setDraft}
+            currencies={currencies}
+            editing={editing}
+            onSave={handleSave}
+            onDelete={handleDelete}
+            saveError={saveFailed ? t('rate_chart_save_failed') : null}
+            bottomInset={bottomInset}
+          />
+        </SettingsStep>
+      )}
+    </>
+  );
 }
 
 GraphsPanel.propTypes = {
   bottomInset: PropTypes.number,
   onPopStep: PropTypes.func.isRequired,
   onPushStep: PropTypes.func.isRequired,
-  onRegisterBack: PropTypes.func.isRequired,
-  // Told whether the editor holds unsaved input.
-  onUnsavedChange: PropTypes.func,
   step: PropTypes.string,
 };
 

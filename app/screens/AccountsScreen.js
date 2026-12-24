@@ -37,6 +37,7 @@ import { formatMoney } from '../services/currency';
 import { relativeDayLabel, sameDayPreviousMonth } from '../utils/dateUtils';
 import { useTabFocused, useTabFocusedEvent } from '../contexts/TabFocusContext';
 import { useHideTabBar } from '../contexts/TabBarContext';
+import { useSettingsStepHost } from '../contexts/SettingsStepContext';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { parseCardMasks, serializeCardMasks, cardMaskLast4 } from '../utils/cardMask';
 import { normalizeDecimalComma } from '../utils/amountInput';
@@ -522,26 +523,23 @@ AccountRow.propTypes = {
 
 /**
  * The add/edit form's panel: an outer layer that slides in and out on a tap, and
- * an inner one that follows a finger pulling the form away. `swipeGesture` is
- * null where the screen around this one already has the gesture: a recognizer
- * here would take the touch from it.
+ * an inner one that follows a finger pulling the form away.
  */
 function FormPanel({ slideStyle, swipeGesture, swipeStyle, backgroundColor, children }) {
-  const surface = (
-    <Reanimated.View testID="account-form-panel" style={[styles.formPanelSurface, { backgroundColor }, swipeStyle]}>
-      {children}
-    </Reanimated.View>
-  );
   return (
     <Animated.View style={[styles.formPanel, slideStyle]}>
-      {swipeGesture ? <GestureDetector gesture={swipeGesture}>{surface}</GestureDetector> : surface}
+      <GestureDetector gesture={swipeGesture}>
+        <Reanimated.View testID="account-form-panel" style={[styles.formPanelSurface, { backgroundColor }, swipeStyle]}>
+          {children}
+        </Reanimated.View>
+      </GestureDetector>
     </Animated.View>
   );
 }
 
 FormPanel.propTypes = {
   slideStyle: PropTypes.object.isRequired,
-  swipeGesture: PropTypes.object,
+  swipeGesture: PropTypes.object.isRequired,
   swipeStyle: PropTypes.object,
   backgroundColor: PropTypes.string,
   children: PropTypes.node,
@@ -641,9 +639,9 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
 
   // Pulling the form away to the right. It is a layer of its own inside the
   // panel, so the panel's own slide (a tap on a row, Cancel, back) stays as it
-  // is. In Settings the sub-panel around this screen has the same gesture and
-  // steps back here through `onBackStateChange`, so there it is left out.
-  const formSwipeable = !onBackStateChange;
+  // is. In Settings the sub-panel around this screen has the same gesture, which
+  // waits for this one.
+  const { hostGesture } = useSettingsStepHost();
   const handleFormSwipedAway = useCallback(() => {
     Keyboard.dismiss();
     // The panel is parked off screen first, or the next opening would have no
@@ -662,6 +660,7 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
     canStepBack: currencyPanelVisible,
     onStepBack: useCallback(() => closePickerRef.current?.(), []),
     enabled: !saving,
+    overGesture: hostGesture,
   });
 
   const openFormPanel = useCallback((id, values) => {
@@ -1256,7 +1255,7 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
       {editingId && (
         <FormPanel
           slideStyle={{ transform: [{ translateX: formPanelTranslateX }], opacity: formPanelOpacity }}
-          swipeGesture={formSwipeable ? formSwipeGesture : null}
+          swipeGesture={formSwipeGesture}
           swipeStyle={formSwipeStyle}
           backgroundColor={colors.background}
         >

@@ -26,6 +26,7 @@ import ResetPanel from '../components/settings/ResetPanel';
 import GraphsPanel from '../components/settings/GraphsPanel';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
+import SettingsStepContext from '../contexts/SettingsStepContext';
 import { useTabFocused } from '../contexts/TabFocusContext';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import AccountsScreen from './AccountsScreen';
@@ -51,10 +52,34 @@ export default function SettingsScreen({ setSubPanelActive }) {
     swapPanel: swapStackPanel,
     push: pushStep,
     pop: popStep,
-    popToRoot: popToRootStep,
     close: closeStack,
   } = panelStack;
   const activeSubPanel = panelStack.panel;
+
+  // The nested steps on screen, the top one last (see SettingsStep). Going back
+  // slides the top one away, and the stack is popped once it is gone.
+  const stepsRef = useRef([]);
+  const [stepLeaving, setStepLeaving] = useState(false);
+  const registerStep = useCallback((step) => {
+    stepsRef.current = [...stepsRef.current, step];
+    return () => {
+      stepsRef.current = stepsRef.current.filter((other) => other !== step);
+      setStepLeaving(false);
+    };
+  }, []);
+  const handleStepLeaving = useCallback(() => setStepLeaving(true), []);
+  // Both at once: a render with only one of them would take the title of the wrong step.
+  const handleStepClosed = useCallback(() => {
+    setStepLeaving(false);
+    popStep();
+  }, [popStep]);
+  // For a step that is done: nothing left in it to ask about.
+  const closeStep = useCallback(() => {
+    const step = stepsRef.current.at(-1);
+    if (step) step.close();
+    // Pushed a moment ago and not mounted yet.
+    else popStep();
+  }, [popStep]);
   // Nested view within the notification-processing subpanel: 'main' is the
   // tabbed body (feed / bindings / templates / filters, which the panel swipes
   // between itself), and 'templateEditor' the field-marking editor it pushes.
@@ -76,10 +101,9 @@ export default function SettingsScreen({ setSubPanelActive }) {
   const [panelBusy, setPanelBusy] = useState(false);
   const isBackDisabled = panelBusy;
 
-  // A panel can hook the back gesture to release state its current step owns
-  // (a finished Sheets run, a chosen backup, a template draft). The hook runs
-  // before the host pops; returning true claims the gesture outright, which is
-  // what the embedded screens do when they still have a level of their own.
+  // A panel can hook the back gesture for a level of its own that is not a step:
+  // the notification tabs and the embedded screens do. The hook runs before the
+  // host closes the panel; returning true claims the gesture.
   const panelBackRef = useRef(null);
   const registerPanelBack = useCallback((fn) => {
     panelBackRef.current = typeof fn === 'function' ? fn : null;
@@ -190,6 +214,15 @@ export default function SettingsScreen({ setSubPanelActive }) {
       enabled: !isBackDisabled,
     });
 
+  const stepHost = useMemo(() => ({
+    hostGesture: swipeGesture,
+    isLocked: isBackDisabled,
+    registerStep,
+    onStepLeaving: handleStepLeaving,
+    onStepClosed: handleStepClosed,
+    onUnsavedChange: registerUnsavedInput,
+  }), [swipeGesture, isBackDisabled, registerStep, handleStepLeaving, handleStepClosed, registerUnsavedInput]);
+
   const openSubPanel = useCallback((panel) => {
     // Panels own their own entry state now: each mounts fresh at the step the
     // stack starts it on.
@@ -248,7 +281,10 @@ export default function SettingsScreen({ setSubPanelActive }) {
 
   // ─── Subpanel title resolver ───
   // A panel that named itself wins; the rest are named from their panel and step.
+  // A step sliding away gives its title up at once, to the one it uncovers.
+  const titleEntry = panelStack.stack.at(stepLeaving ? -2 : -1);
   const subPanelTitle = useMemo(() => {
+    const { step = null, params = null } = titleEntry ?? {};
     if (panelTitle) return panelTitle;
     if (activeSubPanel === 'accounts') return t('accounts') || 'Accounts';
     if (activeSubPanel === 'categories') return t('categories') || 'Categories';
@@ -256,22 +292,22 @@ export default function SettingsScreen({ setSubPanelActive }) {
     if (activeSubPanel === 'appearance') return t('appearance') || 'Appearance';
     if (activeSubPanel === 'privacy') return t('privacy') || 'Privacy';
     if (activeSubPanel === 'export') {
-      if (exportStep === 'sheets-progress') return 'Google Sheets';
-      if (exportStep === 'drive-auto') return t('drive_backup_row') || 'Auto-backup to Google Drive';
+      if (step === 'sheets-progress') return 'Google Sheets';
+      if (step === 'drive-auto') return t('drive_backup_row') || 'Auto-backup to Google Drive';
       return t('export_format') || 'Export Format';
     }
     if (activeSubPanel === 'import') {
-      if (importStep === 'source') return t('import') || 'Import';
-      if (importStep === 'sheets-progress') return t('google_sheets_import') || 'Import from Sheets';
-      if (importStep === 'local-list') return t('local_backups') || 'Local Backups';
+      if (step === 'source') return t('import') || 'Import';
+      if (step === 'sheets-progress') return t('google_sheets_import') || 'Import from Sheets';
+      if (step === 'local-list') return t('local_backups') || 'Local Backups';
       return t('restore_database') || 'Restore Database';
     }
     if (activeSubPanel === 'logs') return t('logs') || 'Logs';
     if (activeSubPanel === 'notificationProcessing') {
       // The tabs name themselves in the strip below the header, so only the
       // pushed editor overrides the panel's own title.
-      if (notificationView === 'templateEditor') {
-        return panelStack.params?.editing
+      if (step === 'templateEditor') {
+        return params?.editing
           ? (t('notification_template_edit') || 'Edit template')
           : (t('notification_template_new') || 'New template');
       }
@@ -279,30 +315,26 @@ export default function SettingsScreen({ setSubPanelActive }) {
     }
     if (activeSubPanel === 'reset') return t('reset_database') || 'Reset Database';
     if (activeSubPanel === 'graphs') {
-      if (graphsStep === 'rateEditor') {
-        return panelStack.params?.editing ? t('rate_chart_edit') : t('rate_chart_new');
+      if (step === 'rateEditor') {
+        return params?.editing ? t('rate_chart_edit') : t('rate_chart_new');
       }
       return t('graphs');
     }
     return '';
-  }, [panelTitle, activeSubPanel, exportStep, importStep, notificationView, graphsStep, panelStack.params, t]);
+  }, [panelTitle, activeSubPanel, titleEntry, t]);
 
   // Resolver behind navigateBack — the single answer for all three back paths
-  // (swipe, hardware back, header arrow). An embedded Accounts/Categories screen
-  // that can still pop a level (form, picker, subcategory) gets first refusal;
-  // otherwise a nested step steps up, and the panel's root step dismisses.
-  // Because the stack records how the user got here, the template editor returns
-  // to whichever view opened it without anyone having to remember which.
+  // (swipe, hardware back, header arrow). A nested step goes first: it asks if it
+  // holds unsaved input, and slides away. Then the panel's own levels (a form or a
+  // subcategory in Accounts/Categories, a notification tab), then the panel.
   subPanelBackRef.current = () => {
     if (isBackDisabled) return;
-    // The open panel gets first refusal. An embedded Accounts/Categories screen
-    // claims the gesture outright while it still has a level of its own; the
-    // extracted panels only release state and hand navigation back.
-    if (panelBackRef.current?.()) return;
-    if (panelStack.canStepBack) {
-      popStep();
+    const step = stepsRef.current.at(-1);
+    if (step) {
+      step.requestClose();
       return;
     }
+    if (panelBackRef.current?.()) return;
     dismissPanel();
   };
 
@@ -356,7 +388,7 @@ export default function SettingsScreen({ setSubPanelActive }) {
               disabled={isBackDisabled}
               onPress={navigateBack}
             />
-            <Text accessibilityRole="header" variant="titleLarge" numberOfLines={1} style={[styles.subPanelTitle, { color: colors.text }]}>
+            <Text testID="settings-subpanel-title" accessibilityRole="header" variant="titleLarge" numberOfLines={1} style={[styles.subPanelTitle, { color: colors.text }]}>
               {subPanelTitle}
             </Text>
             {headerRightSlot}
@@ -402,9 +434,8 @@ export default function SettingsScreen({ setSubPanelActive }) {
               <ExportPanel
                 step={exportStep}
                 onPushStep={pushStep}
-                onPopToRoot={popToRootStep}
+                onPopStep={closeStep}
                 onBusyChange={setPanelBusy}
-                onRegisterBack={registerPanelBack}
                 bottomInset={scrollBottomInset}
               />
             )}
@@ -417,9 +448,8 @@ export default function SettingsScreen({ setSubPanelActive }) {
               <ImportPanel
                 step={importStep}
                 onPushStep={pushStep}
-                onPopToRoot={popToRootStep}
+                onPopStep={closeStep}
                 onBusyChange={setPanelBusy}
-                onRegisterBack={registerPanelBack}
                 onRegisterRefresh={registerPanelRefresh}
                 onDone={closeSubPanel}
                 onSetUpSheetsExport={handleSetupSheetsExport}
@@ -443,9 +473,7 @@ export default function SettingsScreen({ setSubPanelActive }) {
               <GraphsPanel
                 step={graphsStep}
                 onPushStep={pushStep}
-                onPopStep={popStep}
-                onRegisterBack={registerPanelBack}
-                onUnsavedChange={registerUnsavedInput}
+                onPopStep={closeStep}
                 bottomInset={scrollBottomInset}
               />
             )}
@@ -454,9 +482,9 @@ export default function SettingsScreen({ setSubPanelActive }) {
               <NotificationPanel
                 step={notificationView}
                 onPushStep={pushStep}
-                onPopStep={popStep}
+                onPopStep={closeStep}
+                onBack={navigateBack}
                 onRegisterBack={registerPanelBack}
-                onUnsavedChange={registerUnsavedInput}
                 onCanStepBackChange={registerPanelCanStepBack}
                 hostSwipeGesture={swipeGesture}
                 bottomInset={scrollBottomInset}
@@ -478,7 +506,9 @@ export default function SettingsScreen({ setSubPanelActive }) {
       {/* These two place the bar's fade themselves, under their add button, which
           takes the page's own away: the list needs one while they slide over it. */}
       {(activeSubPanel === 'accounts' || activeSubPanel === 'categories') && <TabBarFade />}
-      {subPanelOverlay}
+      <SettingsStepContext.Provider value={stepHost}>
+        {subPanelOverlay}
+      </SettingsStepContext.Provider>
     </View>
   );
 }

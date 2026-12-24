@@ -81,9 +81,8 @@ const panel = (props = {}) => (
   <ImportPanel
     step="source"
     onPushStep={noop}
-    onPopToRoot={noop}
+    onPopStep={noop}
     onBusyChange={noop}
-    onRegisterBack={noop}
     onRegisterRefresh={noop}
     onDone={noop}
     onSetUpSheetsExport={noop}
@@ -162,15 +161,15 @@ describe('ImportPanel', () => {
 
     it('unwinds to the source list when the file picker is cancelled', async () => {
       mockPickImportFile.mockImplementationOnce(() => Promise.reject(new Error('Import cancelled')));
-      const onPopToRoot = jest.fn();
+      const onPopStep = jest.fn();
       const onDone = jest.fn();
-      const { getByTestId } = await setup({ step: 'confirm-file', onPopToRoot, onDone });
+      const { getByTestId } = await setup({ step: 'confirm-file', onPopStep, onDone });
 
       await act(async () => {
         fireEvent.press(getByTestId('confirm-import-file-btn'));
       });
 
-      expect(onPopToRoot).toHaveBeenCalled();
+      expect(onPopStep).toHaveBeenCalled();
       // A cancelled pick is not a restore: the panel stays put.
       expect(onDone).not.toHaveBeenCalled();
       expect(mockStartImport).not.toHaveBeenCalled();
@@ -178,9 +177,9 @@ describe('ImportPanel', () => {
 
     it('reports a file picker that failed for any other reason', async () => {
       mockPickImportFile.mockImplementationOnce(() => Promise.reject(new Error('no file manager')));
-      const onPopToRoot = jest.fn();
+      const onPopStep = jest.fn();
       const consoleError = jest.spyOn(console, 'error').mockImplementation(() => {});
-      const { getByTestId } = await setup({ step: 'confirm-file', onPopToRoot });
+      const { getByTestId } = await setup({ step: 'confirm-file', onPopStep });
 
       await act(async () => {
         fireEvent.press(getByTestId('confirm-import-file-btn'));
@@ -188,7 +187,7 @@ describe('ImportPanel', () => {
 
       expect(mockShowDialog).toHaveBeenCalled();
       // A failure is not a cancel: it stays on the confirmation, not the list.
-      expect(onPopToRoot).not.toHaveBeenCalled();
+      expect(onPopStep).not.toHaveBeenCalled();
       consoleError.mockRestore();
     });
 
@@ -279,9 +278,9 @@ describe('ImportPanel', () => {
       ['something unexpected', 'google_sheets_import_failed'],
     ])('stays on the progress view and explains a %s failure', async (thrown, message) => {
       mockImportFromSheets.mockImplementation(() => Promise.reject(new Error(thrown)));
-      const onPopToRoot = jest.fn();
+      const onPopStep = jest.fn();
       const onDone = jest.fn();
-      const { getByText, rerender } = await setup({ onPopToRoot, onDone });
+      const { getByText, rerender } = await setup({ onPopStep, onDone });
 
       await act(async () => {
         fireEvent.press(getByText('import_from_google_sheets'));
@@ -289,26 +288,26 @@ describe('ImportPanel', () => {
 
       // A failure the user can act on keeps the run on screen, unlike the
       // cancel and not-configured paths that unwind to the list.
-      expect(onPopToRoot).not.toHaveBeenCalled();
+      expect(onPopStep).not.toHaveBeenCalled();
       expect(onDone).not.toHaveBeenCalled();
 
       await act(async () => {
-        rerender(panel({ step: 'sheets-progress', onPopToRoot, onDone }));
+        rerender(panel({ step: 'sheets-progress', onPopStep, onDone }));
       });
       expect(getByText(message)).toBeTruthy();
     });
 
     it('unwinds to the source list when the Google sign-in is cancelled', async () => {
       mockImportFromSheets.mockImplementation(() => Promise.reject(new Error('sign_in_cancelled')));
-      const onPopToRoot = jest.fn();
+      const onPopStep = jest.fn();
       const onDone = jest.fn();
-      const { getByText } = await setup({ onPopToRoot, onDone });
+      const { getByText } = await setup({ onPopStep, onDone });
 
       await act(async () => {
         fireEvent.press(getByText('import_from_google_sheets'));
       });
 
-      expect(onPopToRoot).toHaveBeenCalled();
+      expect(onPopStep).toHaveBeenCalled();
       expect(onDone).not.toHaveBeenCalled();
     });
 
@@ -405,15 +404,6 @@ describe('ImportPanel', () => {
       onRegisterRefresh.mockClear();
       await setup({ step: 'local-list', onRegisterRefresh });
       expect(typeof onRegisterRefresh.mock.calls[0][0]).toBe('function');
-    });
-
-    it('releases the chosen backup when backing out of its confirmation', async () => {
-      const onRegisterBack = jest.fn();
-      await setup({ step: 'confirm-local', onRegisterBack });
-
-      const hook = onRegisterBack.mock.calls[0][0];
-      // Cleans up but hands navigation back to the host.
-      expect(hook()).toBe(false);
     });
 
     it('releases the busy flag on unmount', async () => {
