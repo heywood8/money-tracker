@@ -34,10 +34,6 @@ const SHIFT_TOLERANCE = 1;
  * screen; a list holds boxes as shares of the width and height: [left, top, right, bottom].
  */
 const IGNORED = {
-  // The app's version beside "Check for updates", on CI's 1440x3120 emulator and on a
-  // 1080x2400 one alike. The list is scrolled further in the dark frame (the first box)
-  // than in the light one. Measure both again when a row is added to Settings.
-  '07_settings': [[0.7, 0.785, 0.92, 0.83], [0.7, 0.835, 0.92, 0.87]],
   // Timestamps and whatever the run happened to log.
   '31_settings_logs': true,
 };

@@ -5,10 +5,12 @@ appId: com.heywood8.monkeep
     id: "tab-Settings"
 - waitForAnimationToEnd:
     timeout: 3000
-# The previous pass leaves the settings list scrolled to its end.
+# The previous pass leaves the settings list scrolled to its end. All the way back to its
+# first row: the screens tap that one too, and both themes then show the same part of the
+# list, with the app's version, which changes from release to release, behind the tab bar.
 - scrollUntilVisible:
     element:
-      id: "settings-appearance-row"
+      id: "settings-language-row"
     direction: UP
 - tapOn:
     id: "settings-appearance-row"
