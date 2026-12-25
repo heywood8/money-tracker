@@ -10,20 +10,27 @@ appId: com.heywood8.monkeep
 #
 # Like take-screenshots.yaml it expects a FRESH install on the first page of the tour, on
 # a phone set to English (United States). Over real records its first step fails.
+#
+# waitToSettleTimeoutMs: Penny never stands still, and by default Maestro waits before and
+# after every tap until the screen does. That took over a minute a tap.
 - extendedWaitUntil:
     visible:
       id: "tour-skip-all"
     timeout: 30000
 - tapOn:
     id: "tour-next"
+    waitToSettleTimeoutMs: 1000
 
 # A purchase.
 - tapOn:
     id: "tour-key-1"
+    waitToSettleTimeoutMs: 1000
 - tapOn:
     id: "tour-key-2"
+    waitToSettleTimeoutMs: 1000
 - tapOn:
     id: "tour-category-expense-food-coffee-cafe"
+    waitToSettleTimeoutMs: 1000
 - extendedWaitUntil:
     visible:
       id: "tour-undo"
@@ -32,12 +39,14 @@ appId: com.heywood8.monkeep
 # "Skip" leads to the balances, and the pages it skipped are there on the way back.
 - tapOn:
     id: "tour-skip"
+    waitToSettleTimeoutMs: 1000
 - extendedWaitUntil:
     visible:
       id: "tour-box-card"
     timeout: 10000
 - tapOn:
     id: "tour-back"
+    waitToSettleTimeoutMs: 1000
 
 # A finger on the panel rolls her, and the figure changes. If it turned the page instead,
 # there would be no figure to read.
@@ -54,12 +63,14 @@ appId: com.heywood8.monkeep
     from:
       id: "tour-plan"
     direction: RIGHT
+    waitToSettleTimeoutMs: 1000
 - copyTextFrom:
     id: "tour-plan-amount"
 - assertTrue: ${maestro.copiedText !== output.limit}
 
 - tapOn:
     id: "tour-back"
+    waitToSettleTimeoutMs: 1000
 - extendedWaitUntil:
     visible:
       id: "tour-ahead-amount"
@@ -73,14 +84,17 @@ appId: com.heywood8.monkeep
     from:
       id: "tour-ahead"
     direction: RIGHT
+    waitToSettleTimeoutMs: 1000
 - copyTextFrom:
     id: "tour-ahead-amount"
 - assertTrue: ${maestro.copiedText !== output.today}
 
 - tapOn:
     id: "tour-next"
+    waitToSettleTimeoutMs: 1000
 - tapOn:
     id: "tour-next"
+    waitToSettleTimeoutMs: 1000
 
 # What is on the card now, after that purchase.
 - extendedWaitUntil:
@@ -89,20 +103,26 @@ appId: com.heywood8.monkeep
     timeout: 10000
 - tapOn:
     id: "tour-key-1"
+    waitToSettleTimeoutMs: 1000
 - tapOn:
     id: "tour-key-5"
+    waitToSettleTimeoutMs: 1000
 - tapOn:
     id: "tour-key-0"
+    waitToSettleTimeoutMs: 1000
 - tapOn:
     id: "tour-key-0"
+    waitToSettleTimeoutMs: 1000
 - tapOn:
     id: "tour-next"
+    waitToSettleTimeoutMs: 1000
 - extendedWaitUntil:
     visible:
       id: "tour-done"
     timeout: 30000
 - tapOn:
     id: "tour-done"
+    waitToSettleTimeoutMs: 1000
 
 # The app: the first step is taken, the card holds what was typed, and the purchase is the
 # only record.
