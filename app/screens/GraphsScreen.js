@@ -162,6 +162,7 @@ const GraphsScreen = () => {
     chartData,
     loading,
     loadExpenseData,
+    currency: expenseCurrency = selectedCurrency,
     totalExpenses,
   } = useExpenseData(selectedYear, selectedMonth, selectedCurrency, selectedCategory, categories, colors, t, convertAllCurrencies);
 
@@ -169,6 +170,7 @@ const GraphsScreen = () => {
     incomeChartData,
     loadingIncome,
     loadIncomeData,
+    currency: incomeCurrency = selectedCurrency,
     totalIncome,
   } = useIncomeData(selectedYear, selectedMonth, selectedCurrency, selectedIncomeCategory, categories, colors, t, convertAllCurrencies);
 
@@ -188,6 +190,22 @@ const GraphsScreen = () => {
     accounts,
     targetCurrency: selectedCurrency,
   });
+
+  // The balance card draws the selection its data belongs to, which trails the
+  // screen's own for as long as the next one is loading (see useBalanceHistory).
+  const {
+    accountId: shownAccount,
+    year: shownYear,
+    month: shownMonth,
+    targetCurrency: shownNetWorthCurrency,
+  } = balanceHistoryData.shownFor ?? {
+    accountId: selectedAccount,
+    year: selectedYear,
+    month: selectedMonth,
+    targetCurrency: selectedCurrency,
+  };
+  const balanceTrails = shownAccount !== selectedAccount
+    || shownYear !== selectedYear || shownMonth !== selectedMonth;
 
   // Phase 2: apply the pending category change after the old component has
   // re-rendered with the correct exiting prop (useLayoutEffect fires before paint)
@@ -384,9 +402,9 @@ const GraphsScreen = () => {
   // The rate is rounded the way the account rounds its operations (none for net
   // worth), so the chart's End matches the home-screen forecast widget.
   const rateRounding = useMemo(() => {
-    if (isNetWorthSelection(selectedAccount)) return null;
-    return accountRateRounding(accounts.find(acc => String(acc.id) === String(selectedAccount)));
-  }, [accounts, selectedAccount]);
+    if (isNetWorthSelection(shownAccount)) return null;
+    return accountRateRounding(accounts.find(acc => String(acc.id) === String(shownAccount)));
+  }, [accounts, shownAccount]);
   const rateStep = rateRounding?.step ?? null;
   const rateMode = rateRounding?.mode ?? null;
 
@@ -396,16 +414,16 @@ const GraphsScreen = () => {
     recentDays: accountRecentDays,
     dailyExpenses: accountDailyExpenses,
     firstActivityDate: accountFirstOperationDate,
-    selectedYear,
-    selectedMonth,
+    selectedYear: shownYear,
+    selectedMonth: shownMonth,
     rounding: rateStep ? { step: rateStep, mode: rateMode } : null,
-  }), [accountTotalExpenses, accountRecentExpenses, accountRecentDays, accountDailyExpenses, accountFirstOperationDate, selectedYear, selectedMonth, rateStep, rateMode]);
+  }), [accountTotalExpenses, accountRecentExpenses, accountRecentDays, accountDailyExpenses, accountFirstOperationDate, shownYear, shownMonth, rateStep, rateMode]);
 
-  // Calculate if the selected period is the current month
+  // Whether the balance card shows the current month
   const isCurrentMonth = useMemo(() => {
     const now = new Date();
-    return selectedYear === now.getFullYear() && selectedMonth === now.getMonth();
-  }, [selectedYear, selectedMonth]);
+    return shownYear === now.getFullYear() && shownMonth === now.getMonth();
+  }, [shownYear, shownMonth]);
 
   // Derive display name for selected category (null when 'all')
   const selectedCategoryName = useMemo(() => {
@@ -435,6 +453,7 @@ const GraphsScreen = () => {
   const {
     operations: expenseOperations,
     loadingOperations: loadingExpenseOperations,
+    currency: expenseOperationsCurrency = selectedCurrency,
   } = useCategoryOperations(
     selectedYear,
     selectedMonth,
@@ -447,6 +466,7 @@ const GraphsScreen = () => {
   const {
     operations: incomeOperations,
     loadingOperations: loadingIncomeOperations,
+    currency: incomeOperationsCurrency = selectedCurrency,
   } = useCategoryOperations(
     selectedYear,
     selectedMonth,
@@ -713,7 +733,7 @@ const GraphsScreen = () => {
                   t={t}
                   loading={loading}
                   totalExpenses={totalExpenses}
-                  selectedCurrency={selectedCurrency}
+                  selectedCurrency={expenseCurrency}
                   language={language}
                   onPress={handleToggleExpense}
                   expanded={expandedCard === 'expense'}
@@ -724,7 +744,7 @@ const GraphsScreen = () => {
                   t={t}
                   loadingIncome={loadingIncome}
                   totalIncome={totalIncome}
-                  selectedCurrency={selectedCurrency}
+                  selectedCurrency={incomeCurrency}
                   language={language}
                   onPress={handleToggleIncome}
                   expanded={expandedCard === 'income'}
@@ -764,7 +784,7 @@ const GraphsScreen = () => {
                       language={language}
                       loadingIncome={loadingIncome}
                       incomeChartData={incomeChartData}
-                      selectedCurrency={selectedCurrency}
+                      selectedCurrency={incomeCategoryIsLeaf ? incomeOperationsCurrency : incomeCurrency}
                       onLegendItemPress={handleIncomeLegendItemPress}
                       isLeafCategory={incomeCategoryIsLeaf}
                       operations={incomeOperations}
@@ -810,7 +830,7 @@ const GraphsScreen = () => {
                       language={language}
                       loading={loading}
                       chartData={chartData}
-                      selectedCurrency={selectedCurrency}
+                      selectedCurrency={expenseCategoryIsLeaf ? expenseOperationsCurrency : expenseCurrency}
                       onLegendItemPress={handleExpenseLegendItemPress}
                       isLeafCategory={expenseCategoryIsLeaf}
                       operations={expenseOperations}
@@ -844,10 +864,12 @@ const GraphsScreen = () => {
                 accountItems={accountItems}
                 loadingBalanceHistory={loadingBalanceHistory}
                 balanceHistoryData={balanceHistoryData}
-                selectedYear={selectedYear}
-                selectedMonth={selectedMonth}
+                shownAccount={shownAccount}
+                trailing={balanceTrails}
+                selectedYear={shownYear}
+                selectedMonth={shownMonth}
                 accounts={accounts}
-                netWorthCurrency={selectedCurrency}
+                netWorthCurrency={shownNetWorthCurrency}
                 spendingPrediction={spendingPrediction}
                 isCurrentMonth={isCurrentMonth}
                 closeLabel={t('close')}

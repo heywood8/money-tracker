@@ -164,6 +164,29 @@ describe('TrendsCard', () => {
       expect(container.queryAll(n => n.type === 'ActivityIndicator')[0]).toBeTruthy();
     });
 
+    it('keeps the primary bars up while the comparison series loads', async () => {
+      useMonthlyTrendSeries
+        .mockReturnValueOnce({ monthlyData: generateMonthlyData(), loading: false, loadData: jest.fn() })
+        .mockReturnValueOnce({ monthlyData: [], loading: true, loadData: jest.fn() });
+
+      const { container, getAllByTestId } = await render(<TrendsCard {...defaultProps} />);
+
+      expect(getAllByTestId('vn-bar').length).toBeGreaterThan(0);
+      expect(container.queryAll(n => n.type === 'ActivityIndicator')).toHaveLength(0);
+    });
+
+    it('waits when the comparison series is still in the currency before', async () => {
+      const emptyData = generateMonthlyData().map(item => ({ ...item, total: 0 }));
+      useMonthlyTrendSeries
+        .mockReturnValueOnce({ monthlyData: emptyData, loading: false, currency: 'EUR' })
+        .mockReturnValueOnce({ monthlyData: generateMonthlyData(), loading: false, currency: 'USD' });
+
+      const { container, queryByText } = await render(<TrendsCard {...defaultProps} selectedCurrency="EUR" />);
+
+      expect(queryByText('no_trend_data')).toBeNull();
+      expect(container.queryAll(n => n.type === 'ActivityIndicator')).toHaveLength(1);
+    });
+
     it('still draws the chart when only the comparison series has data', async () => {
       // An empty income series next to a full expense one is still worth
       // drawing — the empty half is the answer, not a reason to hide the chart.
