@@ -15,6 +15,10 @@
  * month instead of three was not measurably better than the flat rate: it is
  * mostly its own accidents.
  *
+ * Every one of them is a ratio or a count of days, never an amount: what counts as
+ * a large payment, and the pace, are read off the account's own spending, whatever
+ * its currency and size.
+ *
  * The rate is averaged over the last 30 days, not over the month so far:
  * spending is lumpy (rent on the 1st, a big purchase on the 3rd), and averaged
  * over only the few days elapsed, one such day dominates the rate and the

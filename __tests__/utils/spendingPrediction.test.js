@@ -372,6 +372,31 @@ describe('spendingPrediction', () => {
       expect(ahead({ dailyExpenses: paid }).pop()).toBeLessThan(ahead({ dailyExpenses: unpaid }).pop() - 1500);
     });
 
+    it.each([0.01, 400, 1000000])('knows no amounts of its own: the same habits × %d forecast the same × %d', (scale) => {
+      // What counts as a large payment comes from the account's own days, so
+      // neither the currency nor how much the user spends may matter.
+      const habits = {
+        ...pastMonths(100, { extra: { 5: 700, 28: 3000 } }), ...month(12, 130, { to: 25, extra: { 5: 650, 22: 900 } }),
+      };
+      const scaled = Object.fromEntries(Object.entries(habits).map(([day, spent]) => [day, String(spent * scale)]));
+      const totals = ahead({ dailyExpenses: habits });
+      ahead({ dailyExpenses: scaled, dailyAverage: 100 * scale })
+        .forEach((total, i) => expect(total / scale).toBeCloseTo(totals[i], 6));
+    });
+
+    it('draws the large-payment line from each account’s own days', () => {
+      // 1000 on the 28th: a bill for who spends 100 a day, an ordinary day at 900.
+      // A month at double the usual pace scales the ordinary day, not the bill.
+      const next = (daily) => perDay(ahead({
+        dailyExpenses: {
+          ...pastMonths(daily, { extra: { 28: 1000 - daily } }), ...month(12, daily * 2, { to: 24 }),
+        },
+        dailyAverage: daily,
+      }))[3];
+      expect(next(900)).toBeGreaterThan(blend(1500, 900));
+      expect(next(100)).toBeLessThan(blend(1200));
+    });
+
     it('counts a month with no spending as one: an account used now and then', () => {
       const dailyExpenses = { ...month(10, 100), ...month(12, 100, { to: 25 }) };
       // Only October spent anything, so the shape is a third of its days.
