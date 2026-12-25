@@ -3,6 +3,9 @@ import { getOperationsByCategoryAndCurrency } from '../services/OperationsDB';
 import { formatDate } from '../services/BalanceHistoryDB';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { useTabFocusedEvent } from '../contexts/TabFocusContext';
+import useLateSpinner from './useLateSpinner';
+
+const NOTHING = { operations: [], categoryId: null, key: null, currency: null };
 
 /**
  * Load the individual operations of a single (leaf) category for the Graphs
@@ -19,8 +22,14 @@ import { useTabFocusedEvent } from '../contexts/TabFocusContext';
  *   converted to selectedCurrency (each op carries accountCurrency + convertedAmount)
  */
 const useCategoryOperations = (selectedYear, selectedMonth, selectedCurrency, categoryId, type, convertAllCurrencies = false) => {
-  const [operations, setOperations] = useState([]);
-  const [loadingOperations, setLoadingOperations] = useState(false);
+  // The operations, with what they were loaded for. Another period's list may
+  // stay up while the next one loads, another category's may not: it would come in
+  // under the wrong name.
+  const [loaded, setLoaded] = useState(NOTHING);
+  const [fetching, setFetching] = useState(false);
+  const wantedKey = `${selectedYear}|${selectedMonth}|${selectedCurrency}|${convertAllCurrencies}`;
+  const sameCategory = loaded.categoryId === categoryId;
+  const loadingOperations = useLateSpinner(fetching, sameCategory ? loaded.key : null, wantedKey);
 
   // Only the latest load may publish (see useExpenseData).
   const loadSeqRef = useRef(0);
@@ -28,13 +37,13 @@ const useCategoryOperations = (selectedYear, selectedMonth, selectedCurrency, ca
   const loadOperations = useCallback(async () => {
     const seq = ++loadSeqRef.current;
     if (!selectedCurrency || !categoryId) {
-      setOperations([]);
-      setLoadingOperations(false);
+      setLoaded(NOTHING);
+      setFetching(false);
       return;
     }
 
     try {
-      setLoadingOperations(true);
+      setFetching(true);
 
       let startDate, endDate;
       if (selectedMonth === null) {
@@ -54,14 +63,14 @@ const useCategoryOperations = (selectedYear, selectedMonth, selectedCurrency, ca
         convertAllCurrencies,
       );
 
-      if (seq === loadSeqRef.current) setOperations(ops);
+      if (seq === loadSeqRef.current) setLoaded({ operations: ops, categoryId, key: wantedKey, currency: selectedCurrency });
     } catch (error) {
       console.error('Failed to load category operations:', error);
-      if (seq === loadSeqRef.current) setOperations([]);
+      if (seq === loadSeqRef.current) setLoaded(NOTHING);
     } finally {
-      if (seq === loadSeqRef.current) setLoadingOperations(false);
+      if (seq === loadSeqRef.current) setFetching(false);
     }
-  }, [selectedYear, selectedMonth, selectedCurrency, categoryId, type, convertAllCurrencies]);
+  }, [selectedYear, selectedMonth, selectedCurrency, categoryId, type, convertAllCurrencies, wantedKey]);
 
   useEffect(() => {
     loadOperations();
@@ -73,8 +82,9 @@ const useCategoryOperations = (selectedYear, selectedMonth, selectedCurrency, ca
   useTabFocusedEvent('Graphs', [EVENTS.OPERATION_CHANGED, EVENTS.RELOAD_ALL], loadOperations);
 
   return {
-    operations,
+    operations: loaded.operations,
     loadingOperations,
+    currency: loaded.currency ?? selectedCurrency,
   };
 };
 

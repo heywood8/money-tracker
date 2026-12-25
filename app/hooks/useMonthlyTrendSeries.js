@@ -4,6 +4,7 @@ import * as Currency from '../services/currency';
 import { getAllDescendants } from '../services/CategoriesDB';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { useTabFocusedEvent } from '../contexts/TabFocusContext';
+import useLateSpinner from './useLateSpinner';
 
 /**
  * Sentinel category id meaning "every category on this side of the ledger", not
@@ -19,6 +20,8 @@ const MIN_MONTHS = 12;
 // A guard against a nonsense date (a typo'd year, a bad import) turning into a
 // chart with thousands of columns.
 const MAX_MONTHS = 240;
+
+const NOTHING = { monthlyData: [], key: null, series: null, currency: null };
 
 /**
  * Every month from `startYearMonth` (or 12 months back, whichever is earlier)
@@ -76,8 +79,15 @@ const useMonthlyTrendSeries = (
   convertAllCurrencies = false,
   operationType = 'expense',
 ) => {
-  const [monthlyData, setMonthlyData] = useState([]);
-  const [loading, setLoading] = useState(false);
+  // The totals, with what they were loaded for (see useExpenseData).
+  const [loaded, setLoaded] = useState(NOTHING);
+  const { monthlyData } = loaded;
+  const [fetching, setFetching] = useState(false);
+  const wantedKey = `${selectedCurrency}|${selectedCategoryId}|${convertAllCurrencies}|${operationType}`;
+  // Another category's bars never stand in for this one's: the card already names
+  // the new series over them.
+  const series = `${operationType}|${selectedCategoryId}`;
+  const loading = useLateSpinner(fetching, loaded.series === series ? loaded.key : null, wantedKey);
 
   // Only the latest load may publish (see useExpenseData).
   const loadSeqRef = useRef(0);
@@ -86,13 +96,13 @@ const useMonthlyTrendSeries = (
   const loadData = useCallback(async () => {
     const seq = ++loadSeqRef.current;
     if (!selectedCurrency || !selectedCategoryId) {
-      setMonthlyData([]);
-      setLoading(false);
+      setLoaded(NOTHING);
+      setFetching(false);
       return;
     }
 
     try {
-      setLoading(true);
+      setFetching(true);
 
       // Get all descendant category IDs including the selected category itself.
       // `null` tells the DB layer to skip the category filter entirely, which
@@ -132,14 +142,14 @@ const useMonthlyTrendSeries = (
         total: parseFloat(totalsMap.get(monthInfo.yearMonth) || '0') || 0,
       }));
 
-      if (seq === loadSeqRef.current) setMonthlyData(windowData);
+      if (seq === loadSeqRef.current) setLoaded({ monthlyData: windowData, key: wantedKey, series, currency: selectedCurrency });
     } catch (error) {
       console.error('Failed to load monthly trend series:', error);
-      if (seq === loadSeqRef.current) setMonthlyData([]);
+      if (seq === loadSeqRef.current) setLoaded(NOTHING);
     } finally {
-      if (seq === loadSeqRef.current) setLoading(false);
+      if (seq === loadSeqRef.current) setFetching(false);
     }
-  }, [selectedCurrency, selectedCategoryId, convertAllCurrencies, operationType]);
+  }, [selectedCurrency, selectedCategoryId, convertAllCurrencies, operationType, wantedKey, series]);
 
   // Total across the whole loaded window using Decimal-safe addition before the final float conversion
   const totalForWindow = useMemo(() => {
@@ -164,6 +174,7 @@ const useMonthlyTrendSeries = (
   return {
     monthlyData,
     loading,
+    currency: loaded.currency ?? selectedCurrency,
     totalForWindow,
     loadData,
   };

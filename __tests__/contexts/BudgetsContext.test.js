@@ -851,6 +851,22 @@ describe('BudgetsContext', () => {
       expect(result.current.budgetStatuses).toEqual(newStatuses);
     });
 
+    it('does not go back to loading on RELOAD_ALL, which would blank the Budgets screen', async () => {
+      let reloadAll;
+      appEvents.on.mockImplementation((event, callback) => {
+        if (event === EVENTS.RELOAD_ALL) reloadAll = callback;
+        return jest.fn();
+      });
+      const { result } = await renderHook(() => useBudgets(), { wrapper });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      let land;
+      BudgetsDB.getAllBudgets.mockReturnValue(new Promise((resolve) => { land = resolve; }));
+      await act(async () => { reloadAll(); });
+      expect(result.current.loading).toBe(false);
+      await act(async () => { land([]); });
+    });
+
     it('listens to RELOAD_ALL event', async () => {
       let reloadAllCallback;
       appEvents.on.mockImplementation((event, callback) => {

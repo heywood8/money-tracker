@@ -256,6 +256,10 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
     }
   }, [getLinesForMonth, getLineGroups, month]);
 
+  // Everything may have changed under the section: a restore, an import.
+  const [reloadCount, setReloadCount] = useState(0);
+  useEffect(() => appEvents.on(EVENTS.RELOAD_ALL, () => setReloadCount(count => count + 1)), []);
+
   // Load lines whenever the shown month changes (navigation, plan create/copy).
   useEffect(() => {
     let cancelled = false;
@@ -276,32 +280,35 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
       if (!cancelled) setLinesLoaded(true);
     })();
     return () => { cancelled = true; };
-  }, [month, getLinesForMonth, getLineGroups]);
+  }, [month, getLinesForMonth, getLineGroups, reloadCount]);
 
-  // Restore which envelopes were left open. Groups are global rather than
-  // month-scoped, so this is loaded once and survives month navigation — an
-  // envelope the user opened stays open as they page through the year, which is
-  // how they were reading it in the first place. A missing or unparseable
-  // preference simply leaves everything folded, the default.
+  // Restore which envelopes were left open, again when a backup may have replaced
+  // them. Groups are global rather than month-scoped, so this survives month
+  // navigation — an envelope the user opened stays open as they page through the
+  // year, which is how they were reading it in the first place. A missing or
+  // unparseable preference changes nothing, and at first nothing is open.
   //
   // `foldStateSettled` marks the point where what is on screen becomes the
   // authoritative fold state — either because the stored one has been read, or
   // because the user folded something themselves. Before that nothing is
   // written back, so the empty initial set can never overwrite a stored one by
-  // racing the read; after it, nothing is restored over.
+  // racing the read.
   const foldStateSettled = useRef(false);
+  const expandedGroupIdsRef = useRef(expandedGroupIds);
+  expandedGroupIdsRef.current = expandedGroupIds;
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      const before = expandedGroupIdsRef.current;
       const stored = await getJsonPreference(PREF_KEYS.BUDGET_EXPANDED_GROUPS, null);
       // A tap that landed while the read was in flight is the newer of the two
       // statements; restoring over it would undo what the user just did.
-      if (cancelled || foldStateSettled.current) return;
+      if (cancelled || expandedGroupIdsRef.current !== before) return;
       if (Array.isArray(stored)) setExpandedGroupIds(new Set(stored));
       foldStateSettled.current = true;
     })();
     return () => { cancelled = true; };
-  }, []);
+  }, [reloadCount]);
 
   // Fire-and-forget: the fold has already happened on screen by the time the
   // write lands, and a preference that fails to save is not worth interrupting

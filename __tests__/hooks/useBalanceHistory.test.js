@@ -466,6 +466,38 @@ describe('useBalanceHistory', () => {
       expect(BalanceHistoryDB.upsertBalanceHistory).toHaveBeenCalledWith(mockAccountId, '2024-01-15', '1500.00');
     });
 
+    it('reloads the account picked meanwhile, not the one it saved', async () => {
+      let written;
+      BalanceHistoryDB.getBalanceHistory.mockResolvedValue([]);
+      BalanceHistoryDB.upsertBalanceHistory.mockReturnValue(new Promise((resolve) => { written = resolve; }));
+      const { result, rerender } = await renderHook(
+        ({ account }) => useBalanceHistory(account, mockYear, mockMonth), { initialProps: { account: mockAccountId } },
+      );
+      await act(async () => { result.current.handleEditBalance('2024-01-05', '100'); });
+      let saving;
+      await act(async () => { saving = result.current.handleSaveBalance('2024-01-05'); });
+      await rerender({ account: 'account-2' });
+      await act(async () => { result.current.loadBalanceHistory(); });
+      await act(async () => { written(); await saving; });
+
+      expect(result.current.balanceHistoryData.shownFor.accountId).toBe('account-2');
+    });
+
+    it('leaves alone the day opened while the chart is still reloading', async () => {
+      BalanceHistoryDB.upsertBalanceHistory.mockResolvedValue();
+      const { result } = await renderHook(() => useBalanceHistory(mockAccountId, mockYear, mockMonth));
+      await act(async () => { result.current.handleEditBalance('2024-01-05', '100'); });
+
+      let land;
+      BalanceHistoryDB.getBalanceHistory.mockReturnValue(new Promise((resolve) => { land = resolve; }));
+      let saving;
+      await act(async () => { saving = result.current.handleSaveBalance('2024-01-05'); });
+      await act(async () => { result.current.handleEditBalance('2024-01-06', '200'); });
+      await act(async () => { land([]); await saving; });
+
+      expect(result.current.editingBalanceValue).toBe('200');
+    });
+
     // decimal-pad keyboards type "," in most locales. Stored as typed, the
     // snapshot charted as 1234, dropped out of net worth, and a later
     // back-dated operation rewrote it.

@@ -999,6 +999,8 @@ const BalanceHistoryCard = ({
   t,
   language,
   selectedAccount,
+  shownAccount = selectedAccount,
+  trailing = false,
   onAccountChange,
   accountItems,
   loadingBalanceHistory,
@@ -1096,7 +1098,7 @@ const BalanceHistoryCard = ({
   // The net-worth line is a sum across accounts, so there is no single snapshot
   // behind a given day to edit — the calendar (an editing grid) is not offered
   // for it, exactly as the year view doesn't offer it either.
-  const isNetWorth = isNetWorthSelection(selectedAccount);
+  const isNetWorth = isNetWorthSelection(shownAccount);
   // The calendar prints every day's balance in full and pre-fills the edit field
   // with it, so it is not offered while "Hide balances" is on — the chart's axis
   // and legend are already blanked for the same reason.
@@ -1109,7 +1111,7 @@ const BalanceHistoryCard = ({
   const thirdLine = thirdLines[granularity];
   const effectiveThirdLine = thirdLineModes.includes(thirdLine) ? thirdLine : thirdLineModes[0];
 
-  const selectedAccountData = accounts.find(acc => acc.id === selectedAccount);
+  const selectedAccountData = accounts.find(acc => acc.id === shownAccount);
   // Net worth is expressed in the screen's display currency — the accounts it
   // sums are in several, and the hook has already converted them all into it.
   const currency = (isNetWorth ? netWorthCurrency : selectedAccountData?.currency) || 'USD';
@@ -1206,7 +1208,9 @@ const BalanceHistoryCard = ({
   }, [isYearView, scrubDay, selectedYear, monthAbbreviations]);
 
   // Series composition drives the press-state shape; remount the canvas when it changes.
-  const chartKey = chartYKeys.join('|');
+  // So does another account or period: a chart zoomed into one month must not open
+  // the next one cropped to the same days. A refresh of the same one keeps the zoom.
+  const chartKey = [shownAccount, selectedYear, selectedMonth, ...chartYKeys].join('|');
 
   // The visible "BALANCE" eyebrow is gone — the picker holds that line now — so
   // the word only survives for a screen reader, which otherwise reads a bare
@@ -1240,7 +1244,7 @@ const BalanceHistoryCard = ({
             onValueChange={onAccountChange}
             items={accountItems}
             colors={colors}
-            leftIcon={isNetWorth ? 'earth' : 'bank'}
+            leftIcon={isNetWorthSelection(selectedAccount) ? 'earth' : 'bank'}
             iconSize={14}
             style={styles.accountPickerInner}
             textStyle={[styles.accountPickerText, { color: colors.mutedText }]}
@@ -1327,7 +1331,10 @@ const BalanceHistoryCard = ({
         </View>
       </View>
 
-      {loadingBalanceHistory ? (
+      {/* The chart may trail the selection, the calendar may not: it is edited, and
+          a save goes to the account that is picked. Leaving the tree also drops the
+          day it had open, which belongs to the month before. */}
+      {loadingBalanceHistory || (calendarVisible && trailing) ? (
         <View style={styles.balanceHistoryLoading}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>
@@ -1487,6 +1494,10 @@ BalanceHistoryCard.propTypes = {
   t: PropTypes.func.isRequired,
   language: PropTypes.string,
   selectedAccount: PropTypes.string,
+  // The account the data is for, while it trails the one picked.
+  shownAccount: PropTypes.string,
+  // The data is still for the account or period picked before.
+  trailing: PropTypes.bool,
   onAccountChange: PropTypes.func.isRequired,
   accountItems: PropTypes.array.isRequired,
   loadingBalanceHistory: PropTypes.bool.isRequired,

@@ -514,6 +514,23 @@ describe('MonthlyPlanSection', () => {
     });
   });
 
+  it('reads its lines again on RELOAD_ALL, without the host remounting it', async () => {
+    const line = (id, label) => ({
+      id, planId: 'p1', label, amount: '10', kind: 'expense', categoryId: 'cat1', isRecurring: false, currency: 'USD', sortOrder: 0,
+    });
+    setPlans({
+      plans: [{ id: 'p1', month: THIS_MONTH, currency: 'USD', expectedIncome: '1000' }],
+      lines: [line('l-old', 'Before restore')],
+    });
+    const { findByText, queryByText } = await renderSection();
+    await findByText('Before restore');
+
+    mockPlans.getLinesForMonth.mockResolvedValue([line('l-new', 'After restore')]);
+    await act(async () => { appEvents.emit(EVENTS.RELOAD_ALL); });
+    await findByText('After restore');
+    expect(queryByText('Before restore')).toBeNull();
+  });
+
   describe('A month with no plan row', () => {
     // A recurring line needs no plan, and adding one creates none, so a person
     // who budgets only with recurring lines has no plan in any month.
@@ -2208,6 +2225,11 @@ describe('MonthlyPlanSection', () => {
         const { getByTestId } = await renderSection();
         await waitFor(() => expect(getByTestId('plan-line-l-fuel')).toBeTruthy());
         expect(getByTestId('plan-group-g1').props.accessibilityState.expanded).toBe(true);
+
+        // A restored backup brings its own.
+        mockGetJsonPreference.mockResolvedValue([]);
+        await act(async () => { appEvents.emit(EVENTS.RELOAD_ALL); });
+        await waitFor(() => expect(getByTestId('plan-group-g1').props.accessibilityState.expanded).toBe(false));
       });
 
       it('writes nothing back before the stored state has been read', async () => {
