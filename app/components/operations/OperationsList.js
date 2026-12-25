@@ -569,12 +569,13 @@ const OperationsList = forwardRef(({
 
   // A first page with no rows, or none but upcoming ones, leaves the list bare, and
   // its end is not always reported again after a reload: page back from here, or
-  // the history before a quiet week would stay out of sight. `loadingMore` is left
+  // the history before a quiet week would stay out of sight. A page none of whose
+  // rows the search shows leaves it bare too: hence the deps. `loadingMore` is left
   // out of the deps on purpose: a load that fails must not start the next one.
   const listIsBare = sections.length === 0 && !showPlaceholder;
   useEffect(() => {
     if (listIsBare && hasMoreOperations) onLoadMore();
-  }, [listIsBare, hasMoreOperations, upcoming, onLoadMore]);
+  }, [listIsBare, hasMoreOperations, groupedOperations, upcoming, onLoadMore]);
 
   const sectionListRef = useRef(null);
   const upcomingTuck = useUpcomingTuck(upcomingDrawer, {

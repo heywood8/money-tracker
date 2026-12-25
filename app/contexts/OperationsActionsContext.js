@@ -772,7 +772,7 @@ export const OperationsActionsProvider = ({ children }) => {
     const requestId = ++loadRequestIdRef.current;
     const currentFilters = activeFiltersRef.current;
     jumpRef.current = { requestId, date, filters: currentFilters };
-    let owesReload = false;
+    let owedReload = null;
     try {
       claimLoading(requestId, true);
       const isFiltered = _hasActiveFilters(currentFilters);
@@ -819,13 +819,14 @@ export const OperationsActionsProvider = ({ children }) => {
     } catch (error) {
       console.error('Failed to jump to date:', error);
       // The list stays as it was, unless the jump cancelled a load that was to replace it.
-      owesReload = cancelsLoad && requestId === loadRequestIdRef.current;
+      // Started before the indicator is released below, so as to take it over.
+      if (cancelsLoad && requestId === loadRequestIdRef.current) owedReload = runInitialLoad(undefined, false);
     } finally {
       settledRequestIdRef.current = Math.max(settledRequestIdRef.current, requestId);
       if (jumpRef.current?.requestId === requestId) jumpRef.current = null;
       releaseLoading(requestId);
     }
-    if (owesReload) await runInitialLoad(undefined, false);
+    await owedReload;
   }, [
     _hasActiveFilters,
     runInitialLoad,

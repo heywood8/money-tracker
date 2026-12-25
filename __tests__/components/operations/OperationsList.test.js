@@ -1110,8 +1110,12 @@ describe('OperationsList', () => {
 
     it('pages back from an empty week', async () => {
       const onLoadMore = jest.fn();
-      await getSectionListProps({ groupedOperations: [], onLoadMore, hasMoreOperations: true });
+      const { rerender } = await getSectionListProps({ groupedOperations: [], onLoadMore, hasMoreOperations: true });
       expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+      // A page landed, and the search showed none of it.
+      await rerender(<OperationsList {...defaultProps} groupedOperations={[]} onLoadMore={onLoadMore} hasMoreOperations />);
+      expect(onLoadMore).toHaveBeenCalledTimes(2);
     });
 
     it('asks for more history well before the end is on screen', async () => {

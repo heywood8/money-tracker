@@ -896,6 +896,13 @@ const OperationsScreen = () => {
   }
   const searchInsight = lastSearchInsightRef.current;
 
+  // A search started while a jump is still loading takes its place: the results
+  // open at their top, not at the day the jump was after.
+  useEffect(() => {
+    setScrollToDateString(null);
+    setPendingScroll(false);
+  }, [activeFilters]);
+
   // Scroll to date after operations are loaded
   useEffect(() => {
     if (scrollToDateString && !listLoading) {
