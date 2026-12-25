@@ -53,19 +53,23 @@ const Pencil = () => (
   </G>
 );
 
-/** A bookkeeper's eyeshade: a green peak under a band round the head. */
-const Eyeshade = () => (
+/** A bookkeeper: round spectacles over her own eyes, and a bow tie. */
+const Bookkeeper = () => (
   <G stroke={BRAND.faceInk} strokeLinecap="round" strokeLinejoin="round">
+    <G fill="none" strokeWidth={9}>
+      <Path d="M174 246 a38 38 0 1 0 76 0 a38 38 0 1 0 -76 0 Z M262 246 a38 38 0 1 0 76 0 a38 38 0 1 0 -76 0 Z" />
+      <Path d="M174 240 L118 229 M338 240 L394 229 M249 240 Q256 233 263 240" />
+    </G>
     <Path
-      d="M136 184 C186 152 326 152 376 184 C400 212 384 226 356 220 C296 204 216 204 156 220 C128 226 112 212 136 184 Z"
+      d="M256 414 L206 388 C198 404 198 424 206 440 Z M256 414 L306 388 C314 404 314 424 306 440 Z"
       fill="#2f9e6e"
       strokeWidth={9}
     />
-    <Path d="M134 182 C184 146 328 146 378 182" fill="none" strokeWidth={20} />
+    <Path d="M244 402 H268 V426 H244 Z" fill="#2f9e6e" strokeWidth={9} />
   </G>
 );
 
-const WORN = { traveller: Sunglasses, taster: ChefHat, newcomer: Pencil, keeper: Eyeshade };
+const WORN = { traveller: Sunglasses, taster: ChefHat, newcomer: Pencil, keeper: Bookkeeper };
 
 /** Penny dressed as the year's character. Decorative, like PennyFace. */
 const PennyCharacter = ({ character, size }) => {
