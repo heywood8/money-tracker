@@ -279,6 +279,14 @@ describe('BudgetScreen', () => {
       expect(padding.paddingBottom).toBe(FAB_CLEARANCE);
     });
 
+    // The plan's forms are this list's children: by default it would swallow the
+    // first tap on their buttons while the keyboard is up.
+    it('leaves taps in the forms to the forms while the keyboard is up', async () => {
+      const { getByTestId } = await render(<BudgetScreen />);
+      await waitFor(() => expect(getByTestId('budget-plan-list')).toBeTruthy());
+      expect(getByTestId('budget-plan-list').props.keyboardShouldPersistTaps).toBe('handled');
+    });
+
     it('does not show a jump-to-current-month affordance while viewing the current month', async () => {
       const { getByTestId, queryByTestId } = await render(<BudgetScreen />);
       await waitFor(() => expect(getByTestId('budget-month-header')).toBeTruthy());
