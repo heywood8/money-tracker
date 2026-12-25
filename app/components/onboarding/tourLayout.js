@@ -2,7 +2,7 @@ import { ICON_SIZE, SPACING } from '../../styles/designTokens';
 import { COIN_CENTER, COIN_REACH } from '../PennyFace';
 import { MARK_SIZE } from '../startup/ColdStartScreen';
 import { MARK_VIEWBOX, toMarkDp } from '../startup/pennyPose';
-import { DAYS, TODAY, coinTrack, curveHeights } from './monthCurve';
+import { TODAY, coinTrack, curveHeights } from './monthCurve';
 
 /**
  * Where everything in the tour is, in dp from the top left corner of the screen.
@@ -156,10 +156,10 @@ export const bankLayout = ({ stage, isCompact }) => {
 const rollHeader = (isCompact) => (isCompact ? { top: SPACING.md, height: 56 } : { top: SPACING.xl, height: 84 });
 
 /**
- * The forecast page: a month as a line she rolls along. Everything in the panel is
- * counted from its corner, `spot` from the screen's.
+ * The forecast page: a month of `days` as a line she rolls along. Everything in the panel
+ * is counted from its corner, `spot` from the screen's.
  */
-export const aheadLayout = ({ stage, isCompact }) => {
+export const aheadLayout = ({ stage, isCompact }, days) => {
   const radius = coinRadius(SMALL_MARK);
   const header = rollHeader(isCompact);
   // At either end of the month she is still whole inside the panel.
@@ -172,7 +172,7 @@ export const aheadLayout = ({ stage, isCompact }) => {
   const top = stage.height - axisHeight - height;
   const heights = curveHeights(width, height);
   const track = coinTrack(heights, radius);
-  const dayWidth = width / (DAYS - 1);
+  const dayWidth = width / (days - 1);
   const todayX = (TODAY - 1) * dayWidth;
   return {
     header,
@@ -180,6 +180,7 @@ export const aheadLayout = ({ stage, isCompact }) => {
     axis: { left: inset, top: top + height, width, height: axisHeight },
     heights,
     track,
+    days,
     dayWidth,
     todayX,
     radius,

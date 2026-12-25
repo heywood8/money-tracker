@@ -29,7 +29,7 @@ import TourFinale from './TourFinale';
 import TourPage, { TourWords } from './TourPage';
 import TourPenny from './TourPenny';
 import TourSheet from './TourSheet';
-import { DAYS, TODAY } from './monthCurve';
+import { TODAY, daysInMonth } from './monthCurve';
 import { COFFEE } from './tourCategories';
 import {
   PLAN_FIXED_STEPS, PLAN_LEAST, PLAN_MOST, PLAN_START, aheadLayout, bankLayout, helloLayout, perchedOn, planLayout,
@@ -114,7 +114,8 @@ const Tour = ({
     width: window.width, height: window.height, top: insets.top, bottom: insets.bottom, fontScale,
   }), [window.width, window.height, insets.top, insets.bottom, fontScale]);
   const hello = useMemo(() => helloLayout(layout, fontScale), [layout, fontScale]);
-  const ahead = useMemo(() => aheadLayout(layout), [layout]);
+  const [days] = useState(() => daysInMonth());
+  const ahead = useMemo(() => aheadLayout(layout, days), [layout, days]);
   const plan = useMemo(() => planLayout(layout), [layout]);
 
   const [currency, setCurrency] = useState(() => ownCurrency ?? guessCurrency());
@@ -210,7 +211,7 @@ const Tour = ({
     // Counted from the first day, which is where the line starts.
     start: TODAY - 1,
     first: 0,
-    last: DAYS - 1,
+    last: days - 1,
     radius: ahead.radius,
     track: ahead.track,
     isCurrent: name === 'ahead',
@@ -399,8 +400,8 @@ const Tour = ({
       const isQuick = purchase.seconds !== null && purchase.seconds <= QUICK_RECORD_S;
       title = isQuick ? t('tour_record_done_in').replace('{seconds}', String(purchase.seconds)) : t('tour_record_done');
       body = t(isQuick ? 'tour_record_done_in_body' : 'tour_record_done_body');
-    } else if (key === 'ahead' && aheadRoll.step === DAYS - 1) {
-      body = t('tour_ahead_done').replace('{amount}', aheadAmount(DAYS, currency, language));
+    } else if (key === 'ahead' && aheadRoll.step === days - 1) {
+      body = t('tour_ahead_done').replace('{amount}', aheadAmount(1, currency, language));
     } else if (key === 'plan' && planRoll.isTouched) {
       body = t('tour_plan_done');
     }

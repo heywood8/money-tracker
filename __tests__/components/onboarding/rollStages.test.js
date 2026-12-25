@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render } from '@testing-library/react-native';
 import AheadStage, { aheadAmount } from '../../../app/components/onboarding/AheadStage';
 import PlanStage, { planAmounts } from '../../../app/components/onboarding/PlanStage';
-import { DAYS, TODAY } from '../../../app/components/onboarding/monthCurve';
+import { TODAY } from '../../../app/components/onboarding/monthCurve';
 import {
   PLAN_FIXED_STEPS, PLAN_LEAST, PLAN_MOST, PLAN_START, aheadLayout, planLayout, tourLayout,
 } from '../../../app/components/onboarding/tourLayout';
@@ -23,37 +23,43 @@ const decrement = { nativeEvent: { actionName: 'decrement' } };
 
 describe('AheadStage', () => {
   // The way is counted from 0, the days from 1.
-  const show = (day, { on = layout, isTouched, ...props } = {}) => {
+  const show = (day, { days = 30, isTouched } = {}) => {
     const roll = rollAt(day - 1, TODAY - 1, isTouched);
     return render(
-      <AheadStage layout={on} ahead={aheadLayout(on)} roll={roll} currency="USD" language="en" t={t} {...props} />,
+      <AheadStage layout={layout} ahead={aheadLayout(layout, days)} roll={roll} currency="USD" language="en" t={t} />,
     ).then((screen) => ({ ...screen, roll }));
   };
+  const today = aheadAmount((TODAY - 1) / 29, 'USD', 'en');
   afterEach(() => jest.useRealTimers());
 
   it('starts on today and says what there is', async () => {
     const { getByTestId, getAllByText } = await show(TODAY);
 
-    expect(getByTestId('tour-ahead-amount').props.children).toBe(aheadAmount(TODAY, 'USD', 'en'));
+    expect(getByTestId('tour-ahead-amount').props.children).toBe(today);
     // Over the figure and under the chart.
     expect(getAllByText(en.today)).toHaveLength(2);
   });
 
   it('names the day she has been rolled to, and what it will have left', async () => {
     jest.useFakeTimers({ now: new Date(2026, 8, 5, 12) });
-    const { getByTestId, getByText } = await show(DAYS);
+    const { getByTestId, getByText } = await show(25);
 
-    getByText('Sep 30');
+    getByText('Sep 25');
     const amount = getByTestId('tour-ahead-amount').props.children;
-    expect(numberIn(amount)).toBeLessThan(numberIn(aheadAmount(TODAY, 'USD', 'en')));
-    expect(numberIn(amount)).toBeGreaterThan(0);
+    expect(numberIn(amount)).toBeLessThan(numberIn(today));
+    expect(numberIn(amount)).toBeGreaterThan(numberIn(aheadAmount(1, 'USD', 'en')));
   });
 
-  it('takes March for the example in February, which has no 30th', async () => {
-    jest.useFakeTimers({ now: new Date(2027, 1, 10, 12) });
-    const { getByText } = await show(DAYS);
+  it.each([
+    ['Feb 28', 28, new Date(2027, 1, 10, 12)], ['Dec 31', 31, new Date(2026, 11, 25, 12)],
+  ])('ends on %s when that is the end of the month, with the same left', async (label, days, now) => {
+    jest.useFakeTimers({ now });
+    const { getByTestId, getByText } = await show(days, { days });
 
-    getByText('Mar 30');
+    getByText(label);
+    // On the axis.
+    getByText(String(days));
+    expect(getByTestId('tour-ahead-amount').props.children).toBe(aheadAmount(1, 'USD', 'en'));
   });
 
   it('is one adjustable thing for a screen reader, a few days at a time', async () => {
@@ -62,7 +68,7 @@ describe('AheadStage', () => {
 
     expect(panel.props.accessibilityRole).toBe('adjustable');
     expect(panel.props.accessibilityLabel).toBe(en.balance);
-    expect(panel.props.accessibilityValue).toEqual({ text: `${en.today}, ${aheadAmount(TODAY, 'USD', 'en')}` });
+    expect(panel.props.accessibilityValue).toEqual({ text: `${en.today}, ${today}` });
     await fireEvent(panel, 'accessibilityAction', increment);
     expect(roll.moveTo).toHaveBeenLastCalledWith(TODAY - 1 + 3);
     await fireEvent(panel, 'accessibilityAction', decrement);

@@ -5,7 +5,6 @@ import { Gesture } from 'react-native-gesture-handler';
 import { useReducedMotion } from 'react-native-reanimated';
 import Tour from '../../../app/components/onboarding/Tour';
 import { aheadAmount } from '../../../app/components/onboarding/AheadStage';
-import { DAYS } from '../../../app/components/onboarding/monthCurve';
 import { COFFEE, GROCERIES } from '../../../app/components/onboarding/tourCategories';
 import * as haptics from '../../../app/services/haptics';
 import { exampleAmount } from '../../../app/utils/tourFigures';
@@ -211,13 +210,18 @@ describe('Tour', () => {
       }
     });
 
-    it('tells the end of the month once she has been taken there', async () => {
+    it.each([
+      ['Dec 31', new Date(2026, 11, 25, 12), 5], ['Feb 28', new Date(2027, 1, 3, 12), 4],
+    ])('tells the end of the month once she has been taken there: %s', async (label, now, swipes) => {
+      jest.setSystemTime(now);
       const screen = await render(tour());
       await next(screen, 3);
+      for (let i = 1; i < swipes; i += 1) await swipeReader(screen, 'tour-ahead', 1);
       screen.getByText(en.tour_ahead_body);
-      for (let i = 0; i < 4; i += 1) await swipeReader(screen, 'tour-ahead', 1);
+      await swipeReader(screen, 'tour-ahead', 1);
 
-      screen.getByText(en.tour_ahead_done.replace('{amount}', aheadAmount(DAYS, 'USD', 'en')));
+      screen.getByText(label);
+      screen.getByText(en.tour_ahead_done.replace('{amount}', aheadAmount(1, 'USD', 'en')));
     });
 
     it('says what a limit does once one has been set', async () => {

@@ -1,21 +1,33 @@
-import { DAYS, TODAY, balanceAt, coinTrack, curveHeights, curvePath, trackAt } from '../../../app/components/onboarding/monthCurve';
+import {
+  TODAY, balanceAt, coinTrack, curveHeights, curvePath, daysInMonth, trackAt,
+} from '../../../app/components/onboarding/monthCurve';
 
-const everyDay = Array.from({ length: DAYS }, (_, index) => index + 1);
+// Tenths of a percent of the month.
+const parts = Array.from({ length: 1001 }, (_, index) => index / 1000);
 
 describe('the example month', () => {
   it('never dips under the least of its own figures', () => {
     // A spline that swings past its knots would show less money than there ever was.
-    const values = Array.from({ length: (DAYS - 1) * 10 + 1 }, (_, index) => balanceAt(1 + index / 10));
+    const values = parts.map(balanceAt);
 
-    expect(Math.min(...values)).toBeCloseTo(balanceAt(DAYS), 5);
-    expect(Math.max(...values)).toBeCloseTo(balanceAt(12), 5);
+    expect(Math.min(...values)).toBe(104);
+    expect(Math.max(...values)).toBeLessThanOrEqual(318);
+    expect(Math.max(...values)).toBeCloseTo(318, 2);
   });
 
-  it('only goes down from today on, and ends above zero', () => {
-    const ahead = everyDay.filter((day) => day >= TODAY).map(balanceAt);
+  it.each([28, 29, 30, 31])('only goes down from today on in a month of %s days, and ends above zero', (days) => {
+    const ahead = parts.filter((part) => part >= (TODAY - 1) / (days - 1)).map(balanceAt);
 
     ahead.slice(1).forEach((value, index) => expect(value).toBeLessThan(ahead[index]));
     expect(ahead[ahead.length - 1]).toBeGreaterThan(0);
+  });
+});
+
+describe('daysInMonth', () => {
+  it.each([
+    [new Date(2026, 11, 25), 31], [new Date(2026, 8, 30), 30], [new Date(2027, 1, 1), 28], [new Date(2028, 1, 29), 29],
+  ])('counts the days of the month %s is in', (now, days) => {
+    expect(daysInMonth(now)).toBe(days);
   });
 });
 

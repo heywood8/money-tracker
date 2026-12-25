@@ -10,7 +10,7 @@ import { StoryText } from '../yearReview/StoryText';
 import { GOLD, NAVY_FAINT, NAVY_LINE, NAVY_MUTED, NAVY_PANEL } from '../yearReview/palette';
 import RollHeader from './RollHeader';
 import RollPanel from './RollPanel';
-import { DAYS, TODAY, balanceAt, curvePath } from './monthCurve';
+import { TODAY, balanceAt, curvePath } from './monthCurve';
 
 const LINE = 4;
 const FORECAST_DASH = '1 10';
@@ -19,19 +19,18 @@ const STRIDE = 3;
 const LABEL_WIDTH = 80;
 const FIRST_DAY = '1';
 
-/** What the example month has left on a day, as the app would print a forecast. */
-export const aheadAmount = (day, currency, language) => Currency.formatMoney(
-  exampleAmount(currency, balanceAt(day), 3), currency, { language, whole: true },
+/**
+ * What the example month has left at a part of it (1 is its end), as the app would print
+ * a forecast.
+ */
+export const aheadAmount = (part, currency, language) => Currency.formatMoney(
+  exampleAmount(currency, balanceAt(part), 3), currency, { language, whole: true },
 );
-
-const FEBRUARY = 1;
 
 const dayLabel = (day, t, language) => {
   if (day === TODAY) return t('today');
   const now = new Date();
-  // This month, unless it is the one that is too short for the example.
-  const month = now.getMonth() === FEBRUARY ? FEBRUARY + 1 : now.getMonth();
-  return new Date(now.getFullYear(), month, day).toLocaleDateString(language, { month: 'short', day: 'numeric' });
+  return new Date(now.getFullYear(), now.getMonth(), day).toLocaleDateString(language, { month: 'short', day: 'numeric' });
 };
 
 /**
@@ -40,7 +39,7 @@ const dayLabel = (day, t, language) => {
  * forecast. The figure over the chart is the day under her.
  */
 const AheadStage = ({ layout, ahead, roll, currency, language, t }) => {
-  const { chart, axis, heights, todayX, dayWidth } = ahead;
+  const { chart, axis, heights, days, todayX, dayWidth } = ahead;
   const { width, height } = chart;
   const [past, future, pastArea, futureArea] = useMemo(() => {
     const before = curvePath(heights, 0, todayX);
@@ -63,7 +62,7 @@ const AheadStage = ({ layout, ahead, roll, currency, language, t }) => {
   const drawing = { left: chart.left - LINE, top: chart.top - LINE, width: width + 2 * LINE, height: height + LINE };
   const viewBox = `${-LINE} ${-LINE} ${drawing.width} ${drawing.height}`;
   // The steps of the way are counted from 0, the days of a month from 1.
-  const amount = aheadAmount(roll.step + 1, currency, language);
+  const amount = aheadAmount(roll.step / (days - 1), currency, language);
   const day = dayLabel(roll.step + 1, t, language);
   const stage = layout.stage;
 
@@ -131,7 +130,7 @@ const AheadStage = ({ layout, ahead, roll, currency, language, t }) => {
         >
           {t('today')}
         </StoryText>
-        <StoryText color={NAVY_MUTED} style={styles.axisText}>{DAYS}</StoryText>
+        <StoryText color={NAVY_MUTED} style={styles.axisText}>{days}</StoryText>
       </View>
     </RollPanel>
   );

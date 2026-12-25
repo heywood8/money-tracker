@@ -73,6 +73,8 @@ after a failed write, or an app closed half way, the next try finds nothing and 
   someone who has just decided to.
 - Examples are counted in cups of coffee, so that they make sense in dollars and in drams.
   Whatever adds up on the screen has to add up after rounding too (`planAmounts`).
+- The example month is the current one and as long as it really is (`daysInMonth`). A forecast
+  that ends on December 30 would not be believed.
 - The colours are the brand's and the same in both themes, like the Year in Review's
   (`yearReview/palette.js`).
 

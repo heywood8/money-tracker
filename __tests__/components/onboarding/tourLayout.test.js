@@ -2,7 +2,7 @@ import {
   PLAN_FIXED_STEPS, PLAN_LEAST, PLAN_MOST, PLAN_START, PLAN_STEPS, SMALL_MARK, aheadLayout, bankLayout, coinRadius,
   helloLayout, keyHeightIn, keypadPanel, perchedOn, planLayout, setupPanel, splashSpot, tourLayout,
 } from '../../../app/components/onboarding/tourLayout';
-import { DAYS, TODAY } from '../../../app/components/onboarding/monthCurve';
+import { TODAY } from '../../../app/components/onboarding/monthCurve';
 import { MARK_SIZE } from '../../../app/components/startup/ColdStartScreen';
 
 /**
@@ -76,15 +76,15 @@ describe.each(CASES)('the tour on %s', (_, screen) => {
     expect(bottomOf(penny)).toBeCloseTo(ledger.top, 5);
   });
 
-  it('keeps her inside the panel on every day of the month', () => {
-    const { header, chart, axis, track, dayWidth, radius, spot } = aheadLayout(layout);
+  it.each([28, 31])('keeps her inside the panel on every day of a month of %s', (days) => {
+    const { header, chart, axis, track, dayWidth, radius, spot } = aheadLayout(layout, days);
 
     expect(bottomOf(axis)).toBeLessThanOrEqual(stage.height);
     expect(chart.height).toBeGreaterThan(80);
-    expect((DAYS - 1) * dayWidth).toBeCloseTo(chart.width, 5);
+    expect((days - 1) * dayWidth).toBeCloseTo(chart.width, 5);
     // She stands on today, where the page's own spot for her is.
     expect(spot.x).toBeCloseTo(stage.left + chart.left + (TODAY - 1) * dayWidth, 5);
-    for (let day = 1; day <= DAYS; day += 1) {
+    for (let day = 1; day <= days; day += 1) {
       const x = chart.left + (day - 1) * dayWidth;
       const y = chart.top + track[Math.round((day - 1) * dayWidth)];
       expect(x - radius).toBeGreaterThan(0);
@@ -134,7 +134,7 @@ describe('the tour in half of a split screen', () => {
       setupPanel(layout).keyHeight,
       setupPanel(layout).boxHeight,
       bankLayout(layout).ledger.height,
-      aheadLayout(layout).chart.height,
+      aheadLayout(layout, 31).chart.height,
       planLayout(layout).legend.rowHeight,
       helloLayout(layout, 1.2).penny.size,
     ];
