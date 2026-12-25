@@ -7,6 +7,7 @@ import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import * as Currency from '../services/currency';
 import { SPACING, BORDER_RADIUS, FONT_SIZE, HEIGHTS } from '../styles/designTokens';
+import { groupAccountsByCurrency } from '../utils/accountGroups';
 import { selectionTint } from '../utils/colorUtils';
 import * as haptics from '../services/haptics';
 
@@ -91,14 +92,7 @@ export default function AccountGridSelector({
   // chunked into rows and padded with invisible spacers so chips keep an even
   // width on the last row.
   const groups = useMemo(() => {
-    const byCurrency = new Map();
-    visible.forEach((account) => {
-      const code = account.currency || '';
-      if (!byCurrency.has(code)) byCurrency.set(code, []);
-      byCurrency.get(code).push(account);
-    });
-
-    return Array.from(byCurrency.entries()).map(([code, items]) => {
+    return groupAccountsByCurrency(visible).map(({ currency: code, accounts: items }) => {
       const rows = [];
       for (let i = 0; i < items.length; i += COLUMNS) rows.push(items.slice(i, i + COLUMNS));
       const last = rows[rows.length - 1];

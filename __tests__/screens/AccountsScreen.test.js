@@ -5,7 +5,7 @@
  */
 
 import React from 'react';
-import { render, fireEvent, waitFor } from '@testing-library/react-native';
+import { act, render, fireEvent, waitFor } from '@testing-library/react-native';
 
 // Mock all dependencies
 /* eslint-disable react/prop-types */
@@ -446,7 +446,7 @@ describe('AccountsScreen', () => {
 
       await waitFor(() => {
         expect(OperationsDB.computeNetWorthSummary).toHaveBeenCalledWith(
-          accounts, 'USD', sameDayPreviousMonth(),
+          accounts, 'USD', sameDayPreviousMonth(), { convert: true },
         );
       });
     });
@@ -539,6 +539,192 @@ describe('AccountsScreen', () => {
         expect(getByText(/\+\$250\.00 since /)).toBeTruthy();
       });
       expect(() => getByText(/this_month/)).toThrow();
+    });
+  });
+
+  describe('What the net worth is made of', () => {
+    const OperationsDB = require('../../app/services/OperationsDB');
+    const ACCOUNTS = [
+      { id: 1, name: 'Card', balance: '300.00', currency: 'USD', order: 0 },
+      { id: 2, name: 'Trip', balance: '100.00', currency: 'EUR', order: 1 },
+      { id: 3, name: 'Cash', balance: '590.00', currency: 'USD', order: 2 },
+      { id: 4, name: 'Debt', balance: '-50.00', currency: 'USD', order: 3 },
+    ];
+    const SUMMARY = {
+      total: '950.00',
+      change: '80.00',
+      unconvertible: [],
+      byAccount: {
+        1: { value: '300.00', movement: '100.00' },
+        2: { value: '110.00', movement: '-20.00' },
+        3: { value: '590.00', movement: null },
+        4: { value: '-50.00', movement: null },
+      },
+    };
+
+    const renderScreen = async ({ accounts = ACCOUNTS, summary = SUMMARY, reorderAccounts = jest.fn() } = {}) => {
+      const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+      const { useAccountsData } = require('../../app/contexts/AccountsDataContext');
+      const { useAccountsActions } = require('../../app/contexts/AccountsActionsContext');
+      const { useLocalization } = require('../../app/contexts/LocalizationContext');
+      const t = (key) => (key === 'share_of_assets' ? '{percent} of assets' : key);
+      useLocalization.mockReturnValue({ t, language: 'en' });
+      useAccountsData.mockReturnValue(createAccountsDataMock({ accounts, displayedAccounts: accounts }));
+      useAccountsActions.mockReturnValue(createAccountsActionsMock({ reorderAccounts }));
+      OperationsDB.computeNetWorthSummary.mockResolvedValue(summary);
+      mockDraggableProps.length = 0;
+      return render(<AccountsScreen />);
+    };
+    const listProps = () => mockDraggableProps[mockDraggableProps.length - 1];
+    const names = () => listProps().data.map((item) => item.account?.name ?? item.currency);
+    // The bar is hidden from screen readers, and with it from plain queries.
+    const HIDDEN = { includeHiddenElements: true };
+    const bg = (node) => require('react-native').StyleSheet.flatten(node.props.style).backgroundColor;
+
+    afterAll(() => {
+      const { useLocalization } = require('../../app/contexts/LocalizationContext');
+      useLocalization.mockReturnValue({ t: jest.fn((key) => key), language: 'en' });
+    });
+
+    it('groups the accounts by currency under headers, with what a group adds up to', async () => {
+      const { getByTestId } = await renderScreen();
+      expect(names()).toEqual(['USD', 'Card', 'Cash', 'Debt', 'EUR', 'Trip']);
+
+      const { within } = require('@testing-library/react-native');
+      expect(within(getByTestId('account-group-USD')).getByText('$840.00')).toBeTruthy();
+      // One account: its own row says the figure.
+      expect(within(getByTestId('account-group-EUR')).queryByText('€100.00')).toBeNull();
+    });
+
+    it('draws no header over a single currency', async () => {
+      await renderScreen({ accounts: ACCOUNTS.filter(({ currency }) => currency === 'USD') });
+      expect(names()).toEqual(['Card', 'Cash', 'Debt']);
+    });
+
+    it('gives each account with money a segment of the bar in the colour of its row', async () => {
+      const { findByTestId, getByTestId, queryByTestId, getByText } = await renderScreen();
+
+      await findByTestId('net-worth-segment-1', HIDDEN);
+      ['1', '2', '3'].forEach((id) => {
+        expect(bg(getByTestId(`account-dot-${id}`))).toBe(bg(getByTestId(`net-worth-segment-${id}`, HIDDEN)));
+      });
+      expect(queryByTestId('net-worth-segment-4', HIDDEN)).toBeNull();
+      expect(queryByTestId('account-dot-4')).toBeNull();
+      // The first share says of what; the rest are bare figures.
+      expect(getByText('30% of assets')).toBeTruthy();
+      expect(getByText('59%')).toBeTruthy();
+      // Not in the net worth's currency: what it is worth there.
+      expect(getByText('11% · $110.00')).toBeTruthy();
+    });
+
+    it('shows how each account moved, in its own currency', async () => {
+      const { findByText, getByText, getByTestId } = await renderScreen();
+      expect(await findByText('+$100.00')).toBeTruthy();
+      expect(getByText('-€20.00')).toBeTruthy();
+      expect(getByTestId('account-row-card').props.accessibilityLabel)
+        .toMatch(/^Card, USD, \$300\.00, \+\$100\.00 since .+, 30% of assets$/);
+    });
+
+    it('keeps the movement of the other currencies when they are not counted', async () => {
+      const { findByText, getByText, getByLabelText, queryByText } = await renderScreen();
+      await findByText('-€20.00');
+      OperationsDB.computeNetWorthSummary.mockResolvedValue({
+        ...SUMMARY, byAccount: { ...SUMMARY.byAccount, 2: { value: null, movement: '-20.00' } },
+      });
+
+      await fireEvent.press(getByLabelText('net_worth_all_currencies'));
+
+      await waitFor(() => expect(OperationsDB.computeNetWorthSummary).toHaveBeenLastCalledWith(
+        ACCOUNTS, 'USD', expect.any(String), { convert: false },
+      ));
+      await waitFor(() => expect(getByText('-€20.00')).toBeTruthy());
+      expect(queryByText(/\$110\.00/)).toBeNull();
+    });
+
+    // The first account's currency is the total's, so a reorder can change it.
+    it('never prints the old currency’s figures under the new one’s symbol', async () => {
+      const { useAccountsData } = require('../../app/contexts/AccountsDataContext');
+      const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+      const { findByText, queryByText, getAllByText, rerender } = await renderScreen();
+      await findByText('$950.00');
+
+      const moved = [ACCOUNTS[1], ACCOUNTS[0], ACCOUNTS[2], ACCOUNTS[3]];
+      useAccountsData.mockReturnValue(createAccountsDataMock({ accounts: moved, displayedAccounts: moved }));
+      OperationsDB.computeNetWorthSummary.mockReturnValue(new Promise(() => {}));
+      await rerender(<AccountsScreen />);
+
+      expect(queryByText('€950.00')).toBeNull();
+      expect(queryByText(/€300\.00/)).toBeNull();
+      // The euro accounts alone, until the rate is in.
+      expect(getAllByText('€100.00').length).toBe(2);
+    });
+
+    it('names the day even when the accounts moved and the total did not', async () => {
+      const { findByText } = await renderScreen({ summary: { ...SUMMARY, change: '0' } });
+      expect(await findByText(/^\$0\.00 since /)).toBeTruthy();
+    });
+
+    it('hides all of it with the balances', async () => {
+      const { useDisplaySettings } = require('../../app/contexts/DisplaySettingsContext');
+      useDisplaySettings.mockReturnValue({ hideBalances: true });
+      try {
+        const { queryByTestId, queryByText, getByTestId } = await renderScreen();
+        await act(async () => {});
+        expect(getByTestId('account-group-USD')).toBeTruthy();
+        expect(queryByTestId('net-worth-bar', HIDDEN)).toBeNull();
+        expect(queryByTestId('account-dot-1')).toBeNull();
+        expect(queryByText(/[$€%]/)).toBeNull();
+        expect(getByTestId('account-row-card').props.accessibilityLabel).toBe('Card, USD');
+      } finally {
+        useDisplaySettings.mockReturnValue({ hideBalances: false });
+      }
+    });
+
+    describe('reordering', () => {
+      const drop = async (from, to) => {
+        const props = listProps();
+        const data = [...props.data];
+        data.splice(to, 0, ...data.splice(from, 1));
+        await act(async () => { props.onDragEnd({ data, from, to }); });
+      };
+      const orderOf = (reorderAccounts) => reorderAccounts.mock.calls[0][0].map(({ name }) => name);
+
+      it('returns an account dropped among another currency to its own', async () => {
+        const reorderAccounts = jest.fn();
+        await renderScreen({ reorderAccounts });
+        const keysBefore = listProps().data.map(listProps().keyExtractor);
+
+        await drop(1, 5); // Card, below Trip
+
+        expect(orderOf(reorderAccounts)).toEqual(['Cash', 'Debt', 'Card', 'Trip']);
+        // Mounted afresh: the list would keep the cells where the drag left them.
+        expect(listProps().data.map(listProps().keyExtractor)).not.toEqual(keysBefore);
+      });
+
+      it('moves the group of an account dropped above another one', async () => {
+        const reorderAccounts = jest.fn();
+        await renderScreen({ reorderAccounts });
+        await drop(5, 1);
+        expect(orderOf(reorderAccounts)).toEqual(['Trip', 'Card', 'Cash', 'Debt']);
+      });
+
+      it('writes nothing when the drop changes no order, and puts the rows back', async () => {
+        const accounts = [ACCOUNTS[0], ACCOUNTS[2], ACCOUNTS[3], ACCOUNTS[1]];
+        const reorderAccounts = jest.fn();
+        await renderScreen({ accounts, reorderAccounts });
+        const keysBefore = listProps().data.map(listProps().keyExtractor);
+        await drop(1, 0); // Card, above its own header
+        expect(reorderAccounts).not.toHaveBeenCalled();
+        expect(listProps().data.map(listProps().keyExtractor)).not.toEqual(keysBefore);
+      });
+
+      it('keeps the rows mounted after a drop inside a group', async () => {
+        await renderScreen();
+        const key = (name) => listProps().keyExtractor(listProps().data.find(({ account }) => account?.name === name));
+        const before = key('Card');
+        await drop(1, 2);
+        expect(key('Card')).toBe(before);
+      });
     });
   });
 
@@ -1739,6 +1925,8 @@ describe('AccountsScreen', () => {
   });
 
   describe('Scroll Structure', () => {
+    // The list's row for an account: its data holds the currency headers too.
+    const rowOf = (props, id) => props.data.find(({ account }) => account?.id === id);
     const mockAccounts = [
       { id: 'acc-1', name: 'First', balance: '100', currency: 'USD', order: 0 },
       { id: 'acc-2', name: 'Second', balance: '200', currency: 'USD', order: 1 },
@@ -1833,7 +2021,7 @@ describe('AccountsScreen', () => {
       await renderScreen();
 
       const props = mockDraggableProps[mockDraggableProps.length - 1];
-      props.onDragEnd({ data: mockAccounts, from: 1, to: 1 });
+      props.onDragEnd({ data: props.data, from: 1, to: 1 });
 
       expect(reorderAccounts).not.toHaveBeenCalled();
     });
@@ -1845,11 +2033,12 @@ describe('AccountsScreen', () => {
 
       await renderScreen();
 
-      const reordered = [mockAccounts[1], mockAccounts[0]];
       const props = mockDraggableProps[mockDraggableProps.length - 1];
-      props.onDragEnd({ data: reordered, from: 1, to: 0 });
+      await act(async () => {
+        props.onDragEnd({ data: [rowOf(props, 'acc-2'), rowOf(props, 'acc-1')], from: 1, to: 0 });
+      });
 
-      expect(reorderAccounts).toHaveBeenCalledWith(reordered);
+      expect(reorderAccounts).toHaveBeenCalledWith([mockAccounts[1], mockAccounts[0]]);
     });
 
     // The row has no drag handle: a long press on it is the only way to reorder.
@@ -1859,7 +2048,7 @@ describe('AccountsScreen', () => {
       const props = mockDraggableProps[mockDraggableProps.length - 1];
       const drag = jest.fn();
       // Render one row the way the list does mid-drag, with a real `drag`.
-      const row = await render(props.renderItem({ item: mockAccounts[1], drag, isActive: false }));
+      const row = await render(props.renderItem({ item: rowOf(props, 'acc-2'), drag, isActive: false }));
 
       fireEvent(row.getByTestId('account-row-second'), 'longPress');
 
@@ -1874,7 +2063,7 @@ describe('AccountsScreen', () => {
       await renderScreen();
       const props = mockDraggableProps[mockDraggableProps.length - 1];
 
-      const last = await render(props.renderItem({ item: mockAccounts[1], drag: jest.fn(), isActive: false }));
+      const last = await render(props.renderItem({ item: rowOf(props, 'acc-2'), drag: jest.fn(), isActive: false }));
       const row = last.getByTestId('account-row-second');
       expect(row.props.accessibilityActions.map((a) => a.name)).toEqual(['moveUp']);
 
@@ -1889,7 +2078,7 @@ describe('AccountsScreen', () => {
     const renderRow = async (currency) => {
       await renderScreen();
       const props = mockDraggableProps[mockDraggableProps.length - 1];
-      const item = { ...mockAccounts[1], currency };
+      const item = { ...rowOf(props, 'acc-2'), account: { ...mockAccounts[1], currency } };
       return render(props.renderItem({ item, drag: jest.fn(), isActive: false }));
     };
 

@@ -510,6 +510,7 @@
   "net_worth": "Զուտ արժողություն",
   "this_month": "այս ամիս",
   "net_worth_since": "{date}-ից",
+  "share_of_assets": "ակտիվների {percent}-ը",
   "biometric_prompt": "Հաստատեք ինքնությունը՝ մնացորդները ցուցադրելու համար",
   "tap_to_show_balance": "Հպեք՝ մնացորդը ցույց տալու համար",
   "biometric_failed": "Նույնականացումը ձախողվեց",

@@ -510,6 +510,7 @@
   "net_worth": "净资产",
   "this_month": "本月",
   "net_worth_since": "自{date}以来",
+  "share_of_assets": "占资产的{percent}",
   "biometric_prompt": "验证身份以显示余额",
   "tap_to_show_balance": "点按以显示余额",
   "biometric_failed": "验证失败",

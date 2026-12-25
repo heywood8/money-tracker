@@ -514,6 +514,7 @@
   "net_worth": "Valeur Nette",
   "this_month": "ce mois-ci",
   "net_worth_since": "depuis le {date}",
+  "share_of_assets": "{percent} des actifs",
   "biometric_prompt": "Authentifiez-vous pour afficher les soldes",
   "tap_to_show_balance": "Touchez pour afficher le solde",
   "biometric_failed": "Échec de l'authentification",

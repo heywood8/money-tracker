@@ -138,7 +138,7 @@ describe('Design Tokens', () => {
     // deliberate edit here.
     it('is exactly the enumerated scale', async () => {
       expect(FONT_SIZE).toEqual({
-        xs: 10, caption: 11, sm: 12, md: 14, row: 15, base: 16, lg: 18, xl: 20, xxl: 24,
+        xs: 10, caption: 11, sm: 12, md: 14, row: 15, base: 16, lg: 18, xl: 20, xxl: 24, display: 32,
       });
     });
 
@@ -156,6 +156,7 @@ describe('Design Tokens', () => {
       expect(FONT_SIZE.base).toBeLessThan(FONT_SIZE.lg);
       expect(FONT_SIZE.lg).toBeLessThan(FONT_SIZE.xl);
       expect(FONT_SIZE.xl).toBeLessThan(FONT_SIZE.xxl);
+      expect(FONT_SIZE.xxl).toBeLessThan(FONT_SIZE.display);
     });
   });
 

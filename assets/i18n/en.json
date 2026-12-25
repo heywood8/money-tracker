@@ -517,6 +517,7 @@
   "net_worth": "Net Worth",
   "this_month": "this month",
   "net_worth_since": "since {date}",
+  "share_of_assets": "{percent} of assets",
   "biometric_prompt": "Authenticate to show balances",
   "tap_to_show_balance": "Tap to show balance",
   "biometric_failed": "Authentication failed",

@@ -1344,6 +1344,48 @@ describe('OperationsDB Service', () => {
           );
         });
 
+        it('says what each account puts in: its converted balance and its own movement', async () => {
+          const accounts = [
+            { id: 1, currency: 'USD', balance: '1200' },
+            { id: 2, currency: 'EUR', balance: '100' },
+            { id: 3, currency: 'USD', balance: '5' },
+          ];
+          queryAll.mockResolvedValue([
+            { account_id: 2, type: 'expense', amount: '50' },
+            // In and out again: the account moved, and ended where it was.
+            { account_id: 3, type: 'income', amount: '10' },
+            { account_id: 3, type: 'expense', amount: '10' },
+          ]);
+
+          const { byAccount } = await OperationsDB.computeNetWorthSummary(accounts, 'USD', '2025-11-18');
+
+          expect(parseFloat(byAccount['1'].value)).toBe(1200);
+          expect(byAccount['1'].movement).toBeNull();
+          expect(parseFloat(byAccount['2'].value)).toBeCloseTo(110);
+          // In euros, as the account keeps it.
+          expect(parseFloat(byAccount['2'].movement)).toBe(-50);
+          expect(byAccount['3'].movement).toBeNull();
+        });
+
+        it('counts only the target currency without conversion, and still says how the rest moved', async () => {
+          const accounts = [
+            { id: 1, currency: 'USD', balance: '1200' },
+            { id: 2, currency: 'EUR', balance: '100' },
+          ];
+          queryAll.mockResolvedValue([
+            { account_id: 1, type: 'income', amount: '10' },
+            { account_id: 2, type: 'expense', amount: '50' },
+          ]);
+
+          const result = await OperationsDB.computeNetWorthSummary(accounts, 'USD', '2025-11-18', { convert: false });
+
+          expect(parseFloat(result.total)).toBe(1200);
+          expect(parseFloat(result.change)).toBe(10);
+          expect(result.unconvertible).toEqual([]);
+          expect(result.byAccount['2'].value).toBeNull();
+          expect(parseFloat(result.byAccount['2'].movement)).toBe(-50);
+        });
+
         it('nets a same-currency transfer to zero', async () => {
           const accounts = [
             { id: 'a', currency: 'USD', balance: '400' },

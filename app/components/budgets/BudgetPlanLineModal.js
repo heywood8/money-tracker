@@ -1283,7 +1283,7 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
   },
   amountInput: {
-    fontSize: 32,
+    fontSize: FONT_SIZE.display,
     fontWeight: '700',
     letterSpacing: -0.5,
     padding: 0,

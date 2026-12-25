@@ -514,6 +514,7 @@
   "net_worth": "Patrimônio Líquido",
   "this_month": "este mês",
   "net_worth_since": "desde {date}",
+  "share_of_assets": "{percent} dos ativos",
   "biometric_prompt": "Autentique-se para mostrar saldos",
   "tap_to_show_balance": "Toque para mostrar o saldo",
   "biometric_failed": "Autenticação falhou",

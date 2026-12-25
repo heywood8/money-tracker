@@ -514,6 +514,7 @@
   "net_worth": "순자산",
   "this_month": "이번 달",
   "net_worth_since": "{date} 이후",
+  "share_of_assets": "자산의 {percent}",
   "biometric_prompt": "잔액을 표시하려면 인증하세요",
   "tap_to_show_balance": "탭하여 잔액 표시",
   "biometric_failed": "인증에 실패했습니다",

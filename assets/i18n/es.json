@@ -510,6 +510,7 @@
   "net_worth": "Patrimonio Neto",
   "this_month": "este mes",
   "net_worth_since": "desde el {date}",
+  "share_of_assets": "{percent} de los activos",
   "biometric_prompt": "Autenticar para mostrar saldos",
   "tap_to_show_balance": "Toca para mostrar el saldo",
   "biometric_failed": "Autenticación fallida",

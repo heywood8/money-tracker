@@ -517,6 +517,7 @@
   "net_worth": "Чистый капитал",
   "this_month": "в этом месяце",
   "net_worth_since": "с {date}",
+  "share_of_assets": "{percent} активов",
   "biometric_prompt": "Аутентифицируйтесь, чтобы показать балансы",
   "tap_to_show_balance": "Нажмите, чтобы показать баланс",
   "biometric_failed": "Ошибка аутентификации",

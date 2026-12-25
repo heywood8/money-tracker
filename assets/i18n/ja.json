@@ -514,6 +514,7 @@
   "net_worth": "純資産",
   "this_month": "今月",
   "net_worth_since": "{date}から",
+  "share_of_assets": "資産の{percent}",
   "biometric_prompt": "残高を表示するために認証",
   "tap_to_show_balance": "タップして残高を表示",
   "biometric_failed": "認証に失敗しました",
