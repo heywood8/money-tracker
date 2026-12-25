@@ -129,6 +129,9 @@ function readConfig() {
   };
 }
 
+// What the SDK calls a tap, and several on one spot in a row.
+const TOUCH_CATEGORIES = new Set(['touch', 'ui.multiClick']);
+
 let initialized = false;
 
 /** Whether a DSN is configured (and therefore reporting is possible). */
@@ -182,9 +185,22 @@ export function initSentry() {
     // Sentry. Other low-risk breadcrumbs (navigation, lifecycle) are kept.
     // A request keeps its host only: breadcrumbs go out with traces as well as
     // errors, and the path may hold the id of the user's spreadsheet or backup.
+    // A touch keeps the names of the components only: the SDK reads the text and
+    // the accessibility label of what was tapped, amounts and accounts included.
     beforeBreadcrumb(breadcrumb) {
       if (breadcrumb && breadcrumb.category === 'console') {
         return null;
+      }
+      if (TOUCH_CATEGORIES.has(breadcrumb?.category)) {
+        const path = Array.isArray(breadcrumb.data?.path) ? breadcrumb.data.path : [];
+        return {
+          type: breadcrumb.type,
+          category: breadcrumb.category,
+          level: breadcrumb.level,
+          timestamp: breadcrumb.timestamp,
+          message: 'Touch event',
+          data: { path: path.map(({ name, file }) => ({ name, file })) },
+        };
       }
       if (typeof breadcrumb?.data?.url === 'string') {
         const [host = ''] = breadcrumb.data.url.match(/^[a-z]+:\/\/[^/?#]+/i) || [];

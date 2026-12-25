@@ -126,6 +126,25 @@ describe('services/sentry', () => {
       expect(beforeBreadcrumb(nav)).toBe(nav);
     });
 
+    it.each(['touch', 'ui.multiClick'])('leaves no text of what was tapped in a %s breadcrumb', (category) => {
+      const { mod, Sentry } = loadWith({ dsn: DSN });
+      mod.initSentry();
+      const { beforeBreadcrumb } = Sentry.init.mock.calls[0][0];
+      const text = 'Expense, Groceries, $54.20, Rent to John';
+
+      const sent = beforeBreadcrumb({
+        category,
+        type: 'user',
+        level: 'info',
+        message: `Touch event within element: ${text}`,
+        data: { clickCount: 3, label: text, node: { name: 'Pressable', label: text }, path: [{ name: 'OperationListItem', file: 'OperationListItem.js', label: text }] },
+      });
+
+      expect(JSON.stringify(sent)).not.toMatch(/Groceries|54|John/);
+      expect(sent).toMatchObject({ category, data: { path: [{ name: 'OperationListItem', file: 'OperationListItem.js' }] } });
+      expect(beforeBreadcrumb({ category }).data.path).toEqual([]);
+    });
+
     it('leaves only the host of a request in a breadcrumb', () => {
       const { mod, Sentry } = loadWith({ dsn: DSN });
       mod.initSentry();
