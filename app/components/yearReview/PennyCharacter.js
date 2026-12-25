@@ -8,10 +8,10 @@ import { CARD_COLORS, WHITE } from './palette';
 
 // Penny's own 512 artboard (see PennyFace), cropped a little wider than her face
 // to leave room for what she wears.
-const VIEWBOX = '62 62 392 392';
+const VIEWBOX = '52 48 408 408';
 const INK = CARD_COLORS.character.ink;
 
-/** Cat ears, behind the coin like the ponytail. */
+/** Cat ears, behind the coin. They take the ponytail's place: the two would overlap. */
 const Ears = () => (
   <G fill={BRAND.faceAccent} stroke={BRAND.faceInk} strokeWidth={10} strokeLinejoin="round">
     <Path d="M136 182 C122 118 134 88 152 74 C182 92 206 116 214 142 Z" />
@@ -53,11 +53,15 @@ const Pencil = () => (
   </G>
 );
 
-/** A bookkeeper's eyeshade: a band round the head and a green peak. */
+/** A bookkeeper's eyeshade: a green peak under a band round the head. */
 const Eyeshade = () => (
-  <G stroke={BRAND.faceInk} strokeWidth={8} strokeLinejoin="round">
-    <Path d="M128 196 C164 148 348 148 384 196 L378 216 C338 176 174 176 134 216 Z" fill={BRAND.faceInk} />
-    <Path d="M146 206 C184 172 328 172 366 206 C344 230 168 230 146 206 Z" fill="#2f9e6e" />
+  <G stroke={BRAND.faceInk} strokeLinecap="round" strokeLinejoin="round">
+    <Path
+      d="M136 184 C186 152 326 152 376 184 C400 212 384 226 356 220 C296 204 216 204 156 220 C128 226 112 212 136 184 Z"
+      fill="#2f9e6e"
+      strokeWidth={9}
+    />
+    <Path d="M134 182 C184 146 328 146 378 182" fill="none" strokeWidth={20} />
   </G>
 );
 
@@ -74,8 +78,7 @@ const PennyCharacter = ({ character, size }) => {
       testID={`penny-${character}`}
     >
       <Svg width={size} height={size} viewBox={VIEWBOX}>
-        {character === 'saver' ? <Ears /> : null}
-        <PennyPonytail />
+        {character === 'saver' ? <Ears /> : <PennyPonytail />}
         <PennyCoin />
         {Accessory ? <Accessory /> : null}
       </Svg>
