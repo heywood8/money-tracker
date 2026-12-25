@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.348.2](https://github.com/heywood8/money-tracker/compare/penny-v0.348.1...penny-v0.348.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **operations:** keep the place in the list on a background reload ([#2090](https://github.com/heywood8/money-tracker/issues/2090)) ([0ae958c](https://github.com/heywood8/money-tracker/commit/0ae958ccb4ca3d283223bab34f74ce878053600a))
+
 ## [0.348.1](https://github.com/heywood8/money-tracker/compare/penny-v0.348.0...penny-v0.348.1) (2026-12-25)
 
 
