@@ -3,7 +3,7 @@ import { useCategories } from '../contexts/CategoriesContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { formatMoney } from '../services/currency';
-import { pluralForm } from '../utils/yearReview';
+import { pluralForm } from '../utils/pluralUtils';
 import { parseLocalDay } from '../utils/dateUtils';
 
 const HIDDEN_SUM = '••••';
@@ -46,7 +46,7 @@ export default function useReviewText(currency) {
         return String(value);
       }
     };
-    const counted = (what, count) => t(COUNTED[what][pluralForm(count, language)]);
+    const counted = (what, count) => t(COUNTED[what][pluralForm(language, count)]);
     const percent = (value) => `${value < 0 ? '−' : ''}${number(Math.abs(value))}%`;
     const categoryOf = (id) => categories.find((category) => category.id === id);
     const categoryName = (id) => {

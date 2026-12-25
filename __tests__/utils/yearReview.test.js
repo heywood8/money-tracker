@@ -1,5 +1,5 @@
 import {
-  buildYearReview, coinMetal, coinUnit, isReviewOpen, offeredYear, percentOf, pluralForm, storyCards,
+  buildYearReview, coinMetal, coinUnit, isReviewOpen, offeredYear, percentOf, storyCards,
 } from '../../app/utils/yearReview';
 
 const CATEGORIES = [
@@ -55,18 +55,6 @@ describe('small helpers', () => {
     expect(percentOf('5', '0')).toBe(0);
     expect(percentOf('1', '3')).toBe(33);
     expect(percentOf('-50', '200')).toBe(-25);
-  });
-
-  it('picks the Russian plural forms', () => {
-    expect([1, 2, 4, 5, 11, 12, 14, 21, 22, 25, 111, 112, 0].map((n) => pluralForm(n, 'ru'))).toEqual([
-      'one', 'few', 'few', 'many', 'many', 'many', 'many', 'one', 'few', 'many', 'many', 'many', 'many',
-    ]);
-  });
-
-  it('knows two forms elsewhere, with a singular zero in French and Portuguese', () => {
-    expect([0, 1, 2, 21].map((n) => pluralForm(n, 'en'))).toEqual(['many', 'one', 'many', 'many']);
-    expect(pluralForm(0, 'fr')).toBe('one');
-    expect(pluralForm(0, 'pt')).toBe('one');
   });
 
   it('picks a coin unit that keeps the tallest stack within the limit', () => {

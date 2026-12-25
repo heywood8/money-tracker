@@ -1,5 +1,5 @@
-import React, { memo, useMemo, useCallback, forwardRef, useRef, useImperativeHandle } from 'react';
-import { View, Text, StyleSheet, SectionList, ActivityIndicator } from 'react-native';
+import React, { memo, useMemo, useCallback, useEffect, useState, forwardRef, useRef, useImperativeHandle } from 'react';
+import { View, Text, StyleSheet, SectionList, ActivityIndicator, RefreshControl } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
@@ -7,10 +7,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateSeparator from './DateSeparator';
 import OperationListItem from './OperationListItem';
 import OperationsListPlaceholder from './OperationsListPlaceholder';
+import UpcomingOperations, { OPEN_ROW_STEP, upcomingRowOffset } from './UpcomingOperations';
+import UpcomingPullArea from './UpcomingPullArea';
+import { useUpcomingDrawer } from '../../hooks/useUpcomingDrawer';
 import * as Currency from '../../services/currency';
 import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, SPACING, scrollClearanceWithFab } from '../../styles/designTokens';
 import EmptyState from '../EmptyState';
 import { relativeDayLabel } from '../../utils/dateUtils';
+import { DURATION_ENTER } from '../../utils/motion';
 import { offerableCategoryIds, visibleDefaultOffer, visibleHintAlternatives } from '../../utils/categoryHintUtils';
 import { CATEGORY_HINT_ROW_HEIGHT } from './CategoryHintRow';
 
@@ -46,6 +50,11 @@ const SECTION_HEADER_HEIGHT_FALLBACK = SPACING.sm + 17 + SPACING.xs + BORDER_RAD
 const NOOP = () => {};
 const NO_SUGGESTIONS = [];
 const NO_SECTIONS = [];
+const NO_OPERATIONS = [];
+const NO_SUMS = {};
+
+// The drawer has to be open before the list can scroll to a row far down in it.
+const REVEAL_DELAY = DURATION_ENTER + 40;
 const NO_HINTS = {};
 const NO_HINT_ROWS = new Map();
 const NO_OFFERS = {};
@@ -75,6 +84,10 @@ TopInsetSpacer.propTypes = {
  * that individual operation rows are properly virtualized. Each section
  * represents one date group; the section header is a DateSeparator and each
  * item is an OperationListItem rendered inside a shared card surface.
+ *
+ * `upcomingOperations`, dated after today, are not among the sections: they sit
+ * in a drawer under a strip at the end of the list's header (UpcomingOperations),
+ * which a tap or a pull from the top opens (UpcomingPullArea).
  */
 const OperationsList = forwardRef(({
   groupedOperations,
@@ -97,6 +110,12 @@ const OperationsList = forwardRef(({
   refreshing = false,
   onRefresh = null,
   headerComponent = null,
+  upcomingOperations = NO_OPERATIONS,
+  upcomingSpendingSums = NO_SUMS,
+  upcomingExpanded = false,
+  onUpcomingExpandedChange = NOOP,
+  upcomingPullEnabled = true,
+  upcomingPulse = 0,
   topInset = 0,
   topInsetExtra = null,
   pendingSuggestionId = null,
@@ -263,6 +282,16 @@ const OperationsList = forwardRef(({
       }))
   ), [groupedOperations, referenceDataLoading]);
 
+  // Withheld with the sections, and for the same reason.
+  const upcoming = referenceDataLoading ? NO_OPERATIONS : upcomingOperations;
+  const hasUpcoming = upcoming.length > 0;
+
+  // Every row that can carry a strip under it, wherever it is drawn.
+  const hintableOperations = useMemo(
+    () => [...sections.flatMap(section => section.data), ...upcoming],
+    [sections, upcoming],
+  );
+
   // The rows showing a category-hint strip, by operation id, with the
   // alternatives each offers. Computed once per change of the list, the hints or
   // the categories, so a row's `categoryHint` keeps its identity across renders
@@ -272,14 +301,12 @@ const OperationsList = forwardRef(({
     if (!categoryHints || Object.keys(categoryHints).length === 0) return NO_HINT_ROWS;
     const offerable = offerableCategoryIds(categories);
     const rows = new Map();
-    for (const section of sections) {
-      for (const op of section.data) {
-        const alternatives = visibleHintAlternatives(op, categoryHints[String(op.id)], offerable);
-        if (alternatives) rows.set(op.id, alternatives);
-      }
+    for (const op of hintableOperations) {
+      const alternatives = visibleHintAlternatives(op, categoryHints[String(op.id)], offerable);
+      if (alternatives) rows.set(op.id, alternatives);
     }
     return rows.size > 0 ? rows : NO_HINT_ROWS;
-  }, [sections, categoryHints, categories]);
+  }, [hintableOperations, categoryHints, categories]);
 
   // The rows offering to make their shop's new usual category its default, by
   // operation id, with that category. The same strip as a hint (a row never
@@ -289,14 +316,12 @@ const OperationsList = forwardRef(({
     if (!defaultOffers || Object.keys(defaultOffers).length === 0) return NO_HINT_ROWS;
     const offerable = offerableCategoryIds(categories);
     const rows = new Map();
-    for (const section of sections) {
-      for (const op of section.data) {
-        const categoryId = visibleDefaultOffer(op, defaultOffers[String(op.id)], offerable);
-        if (categoryId && !hintRows.has(op.id)) rows.set(op.id, categoryId);
-      }
+    for (const op of hintableOperations) {
+      const categoryId = visibleDefaultOffer(op, defaultOffers[String(op.id)], offerable);
+      if (categoryId && !hintRows.has(op.id)) rows.set(op.id, categoryId);
     }
     return rows.size > 0 ? rows : NO_HINT_ROWS;
-  }, [sections, defaultOffers, categories, hintRows]);
+  }, [hintableOperations, defaultOffers, categories, hintRows]);
 
   // Cumulative geometry per section, recomputed only when the sections change.
   // Keeps getItemLayout to an O(log n) binary search instead of an O(items) walk.
@@ -411,6 +436,15 @@ const OperationsList = forwardRef(({
     <View style={[styles.cardBottom, { backgroundColor: colors.surface }]} />
   ), [colors]);
 
+  // The drawer of upcoming operations is one card for all its days, so each of its
+  // rows names its own. Null for a row that stands under a day header.
+  const upcomingSet = useMemo(() => new Set(upcoming), [upcoming]);
+  const getRowDateLabel = useCallback((op) => (
+    upcomingSet.has(op)
+      ? relativeDayLabel(op.date, { t, language, withWeekday: false, markOtherYears: true })
+      : null
+  ), [upcomingSet, t, language]);
+
   // A static, non-interactive copy of a row, handed to the long-press action
   // menu so it can lift the pressed row above the blurred backdrop. Built here
   // because this is where the category/account/amount formatters live.
@@ -426,8 +460,9 @@ const OperationsList = forwardRef(({
       language={language}
       isLast
       onEdit={NOOP}
+      dateLabel={getRowDateLabel(op)}
     />
-  ), [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, language]);
+  ), [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, language, getRowDateLabel]);
 
   // Bridge OperationListItem's (operation, layout) long-press up to the screen,
   // attaching the lifted-row clone for the action menu.
@@ -435,37 +470,88 @@ const OperationsList = forwardRef(({
     onLongPressOperation({ operation: op, layout, row: renderClonedRow(op) });
   }, [onLongPressOperation, renderClonedRow]);
 
+  // One operation row, as the day cards and the upcoming drawer both draw it.
+  // Its props are plain values and stable callbacks: OperationListItem is
+  // memoized, and must stay so in either place.
+  const renderRow = useCallback((item, { testID, isLast }) => (
+    <OperationListItem
+      key={item.id}
+      testID={testID}
+      operation={item}
+      colors={colors}
+      t={t}
+      categories={categories}
+      getCategoryInfo={getCategoryInfo}
+      getAccountName={getAccountName}
+      formatCurrency={formatCurrency}
+      language={language}
+      isLast={isLast}
+      onEdit={onEditOperation}
+      onLongPress={handleItemLongPress}
+      suggestionChips={item.id === pendingSuggestionId ? pendingSuggestions : null}
+      onApplySuggestion={onApplySuggestion}
+      onDismissSuggestion={onDismissSuggestion}
+      categoryHint={hintRows.get(item.id) || null}
+      onApplyCategoryHint={onApplyCategoryHint}
+      onDismissCategoryHint={onDismissCategoryHint}
+      defaultOffer={offerRows.get(item.id) || null}
+      onAcceptDefaultOffer={onAcceptDefaultOffer}
+      onDeclineDefaultOffer={onDeclineDefaultOffer}
+      dateLabel={getRowDateLabel(item)}
+    />
+  ), [getRowDateLabel, colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, language, onEditOperation, handleItemLongPress, pendingSuggestionId, pendingSuggestions, onApplySuggestion, onDismissSuggestion, hintRows, onApplyCategoryHint, onDismissCategoryHint, offerRows, onAcceptDefaultOffer, onDeclineDefaultOffer]);
+
   // Render an individual operation row inside the card
-  const renderItem = useCallback(({ item, index, section }) => {
-    const isLast = index === section.data.length - 1;
-    return (
-      <View style={[styles.itemWrapper, { backgroundColor: colors.surface }]}>
-        <OperationListItem
-          testID={`operation-item-${index}`}
-          operation={item}
-          colors={colors}
-          t={t}
-          categories={categories}
-          getCategoryInfo={getCategoryInfo}
-          getAccountName={getAccountName}
-          formatCurrency={formatCurrency}
-          language={language}
-          isLast={isLast}
-          onEdit={onEditOperation}
-          onLongPress={handleItemLongPress}
-          suggestionChips={item.id === pendingSuggestionId ? pendingSuggestions : null}
-          onApplySuggestion={onApplySuggestion}
-          onDismissSuggestion={onDismissSuggestion}
-          categoryHint={hintRows.get(item.id) || null}
-          onApplyCategoryHint={onApplyCategoryHint}
-          onDismissCategoryHint={onDismissCategoryHint}
-          defaultOffer={offerRows.get(item.id) || null}
-          onAcceptDefaultOffer={onAcceptDefaultOffer}
-          onDeclineDefaultOffer={onDeclineDefaultOffer}
-        />
-      </View>
-    );
-  }, [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, language, onEditOperation, handleItemLongPress, pendingSuggestionId, pendingSuggestions, onApplySuggestion, onDismissSuggestion, hintRows, onApplyCategoryHint, onDismissCategoryHint, offerRows, onAcceptDefaultOffer, onDeclineDefaultOffer]);
+  const renderItem = useCallback(({ item, index, section }) => (
+    <View style={[styles.itemWrapper, { backgroundColor: colors.surface }]}>
+      {renderRow(item, {
+        testID: `operation-item-${index}`,
+        isLast: index === section.data.length - 1,
+      })}
+    </View>
+  ), [colors, renderRow]);
+
+  const renderUpcomingRow = useCallback(
+    (item, index, isLast) => renderRow(item, { testID: `upcoming-item-${index}`, isLast }),
+    [renderRow],
+  );
+
+  // ── Upcoming operations ───────────────────────────────────────────────────
+  const upcomingDrawer = useUpcomingDrawer(upcomingExpanded);
+  // A pull goes to the drawer while there is a closed one, and to the ordinary
+  // refresh otherwise.
+  const pullOpensDrawer = hasUpcoming && !upcomingExpanded && upcomingPullEnabled;
+  const handleReveal = useCallback(() => onUpcomingExpandedChange(true), [onUpcomingExpandedChange]);
+  // Grows by a portion at a time and starts over with the next opening.
+  const [upcomingRowLimit, setUpcomingRowLimit] = useState(OPEN_ROW_STEP);
+  useEffect(() => {
+    if (!upcomingExpanded) setUpcomingRowLimit(OPEN_ROW_STEP);
+  }, [upcomingExpanded]);
+  const handleShowMoreUpcoming = useCallback(
+    () => setUpcomingRowLimit(limit => limit + OPEN_ROW_STEP),
+    [],
+  );
+  const upcomingTopRef = useRef(0);
+  const handleUpcomingLayout = useCallback((event) => {
+    upcomingTopRef.current = event.nativeEvent.layout.y;
+  }, []);
+  const revealTimerRef = useRef(null);
+  useEffect(() => () => clearTimeout(revealTimerRef.current), []);
+
+  // A first page with nothing but upcoming rows leaves the list itself bare, and
+  // its end is not always reported again after a reload: page back from here, or
+  // the history before a quiet week would stay out of sight. `loadingMore` is left
+  // out of the deps on purpose: a load that fails must not start the next one.
+  const listIsBare = hasUpcoming && sections.length === 0 && !showPlaceholder;
+  useEffect(() => {
+    if (listIsBare && hasMoreOperations) onLoadMore();
+  }, [listIsBare, hasMoreOperations, upcoming, onLoadMore]);
+
+  const pullAreaRef = useRef(null);
+  const handleScroll = useCallback((event) => {
+    pullAreaRef.current?.reportOffset(event.nativeEvent.contentOffset.y);
+    onScroll(event);
+  }, [onScroll]);
 
   const keyExtractor = useCallback((item) => item.id, []);
 
@@ -495,97 +581,152 @@ const OperationsList = forwardRef(({
         viewPosition: viewPosition ?? 0,
       });
     },
-  }), [sections]);
+    // Opens the drawer at the first upcoming operation of `date` or later, or at
+    // the last one there is.
+    revealUpcoming: (date) => {
+      if (upcoming.length === 0) return;
+      const found = upcoming.findIndex(op => op.date >= date);
+      const index = found === -1 ? upcoming.length - 1 : found;
+      setUpcomingRowLimit(limit => Math.max(limit, index + 1));
+      onUpcomingExpandedChange(true);
+      clearTimeout(revealTimerRef.current);
+      revealTimerRef.current = setTimeout(() => {
+        // The nearest row shows from the top of the list, strip and all.
+        const rowTop = upcomingTopRef.current + upcomingRowOffset(index) - topInset;
+        sectionListRef.current?.getScrollResponder()?.scrollTo({
+          y: index === 0 ? 0 : Math.max(0, rowTop),
+          animated: true,
+        });
+      }, REVEAL_DELAY);
+    },
+  }), [sections, upcoming, onUpcomingExpandedChange, topInset]);
 
   return (
-    <SectionList
-      ref={sectionListRef}
-      contentInsetAdjustmentBehavior="automatic"
-      sections={sections}
-      renderItem={renderItem}
-      renderSectionHeader={renderSectionHeader}
-      renderSectionFooter={renderSectionFooter}
-      keyExtractor={keyExtractor}
-      extraData={listExtraData}
-      getItemLayout={getItemLayout}
-      ListHeaderComponent={
-        (topInset > 0 || headerComponent)
-          ? (
-            <View onLayout={handleListHeaderLayout}>
-              {/* Spacer so the first content sits below the floating search bar
-                  and scrolls up behind it. Measured as part of the header, so
-                  getItemLayout offsets stay correct. */}
-              {topInset > 0 ? <TopInsetSpacer height={topInset} extra={topInsetExtra} /> : null}
-              {headerComponent}
-            </View>
+    <UpcomingPullArea
+      ref={pullAreaRef}
+      drawer={upcomingDrawer}
+      active={pullOpensDrawer}
+      onReveal={handleReveal}
+      onRefresh={onRefresh}
+    >
+      <SectionList
+        ref={sectionListRef}
+        contentInsetAdjustmentBehavior="automatic"
+        sections={sections}
+        renderItem={renderItem}
+        renderSectionHeader={renderSectionHeader}
+        renderSectionFooter={renderSectionFooter}
+        keyExtractor={keyExtractor}
+        extraData={listExtraData}
+        getItemLayout={getItemLayout}
+        ListHeaderComponent={
+          (topInset > 0 || headerComponent || hasUpcoming)
+            ? (
+              <View onLayout={handleListHeaderLayout}>
+                {/* Spacer so the first content sits below the floating search bar
+                    and scrolls up behind it. Measured as part of the header, so
+                    getItemLayout offsets stay correct. */}
+                {topInset > 0 ? <TopInsetSpacer height={topInset} extra={topInsetExtra} /> : null}
+                {headerComponent}
+                {hasUpcoming ? (
+                  <UpcomingOperations
+                    operations={upcoming}
+                    spendingSums={upcomingSpendingSums}
+                    expanded={upcomingExpanded}
+                    onToggle={onUpcomingExpandedChange}
+                    drawer={upcomingDrawer}
+                    renderRow={renderUpcomingRow}
+                    rowLimit={upcomingRowLimit}
+                    onShowMore={handleShowMoreUpcoming}
+                    onLayout={handleUpcomingLayout}
+                    pulse={upcomingPulse}
+                    language={language}
+                    colors={colors}
+                    t={t}
+                  />
+                ) : null}
+              </View>
+            )
+            : null
+        }
+        ListFooterComponent={renderFooter}
+        ListEmptyComponent={
+          showPlaceholder ? (
+            <OperationsListPlaceholder colors={colors} t={t} />
+          ) : showFirstRun ? (
+            <EmptyState
+              testID="operations-first-run"
+              mascot
+              title={t('operations_empty_title')}
+              message={t('operations_empty_message')}
+              action={onAddFirstOperation ? {
+                label: t('operations_empty_action'),
+                onPress: onAddFirstOperation,
+                testID: 'operations-first-run-add',
+              } : undefined}
+            />
+          ) : hasUpcoming ? null : (
+            // "No operations" would contradict the strip above that counts some.
+            //
+            // The way out of a search that found nothing is the Reset on the card
+            // above it (SearchInsightCard), so the message needs no button.
+            <EmptyState
+              icon={searchActive ? 'magnify-close' : 'cash-multiple'}
+              iconSize={64}
+              message={searchActive ? t('no_results') : t('no_operations')}
+              // Under the card rather than centred: the search keyboard is usually up,
+              // and the middle of the list is behind it.
+              fill={!searchActive}
+              style={searchActive ? styles.noResults : styles.emptyContainer}
+            />
           )
-          : null
-      }
-      ListFooterComponent={renderFooter}
-      ListEmptyComponent={
-        showPlaceholder ? (
-          <OperationsListPlaceholder colors={colors} t={t} />
-        ) : showFirstRun ? (
-          <EmptyState
-            testID="operations-first-run"
-            mascot
-            title={t('operations_empty_title')}
-            message={t('operations_empty_message')}
-            action={onAddFirstOperation ? {
-              label: t('operations_empty_action'),
-              onPress: onAddFirstOperation,
-              testID: 'operations-first-run-add',
-            } : undefined}
+        }
+        contentContainerStyle={
+          showPlaceholder
+            ? listContentStyle
+            : sections.length === 0
+              ? (showFirstRun ? styles.firstRunList : styles.emptyList)
+              : listContentStyle
+        }
+        onScroll={handleScroll}
+        scrollEventThrottle={16}
+        // Swipe-down-to-update: re-runs the bank-notification ingestion and
+        // reloads the suggested-operations stack. progressViewOffset drops the
+        // spinner below the floating search pill that overlays the list top.
+        refreshing={onRefresh ? refreshing : undefined}
+        onRefresh={onRefresh || undefined}
+        progressViewOffset={onRefresh ? topInset : undefined}
+        // The control VirtualizedList would render itself, plus `enabled`: off
+        // while a pull belongs to the drawer of upcoming operations, except that
+        // a refresh already running keeps it (switching it off drops the spinner).
+        refreshControl={onRefresh ? (
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            progressViewOffset={topInset}
+            enabled={refreshing || !pullOpensDrawer}
           />
-        ) : (
-          // The way out of a search that found nothing is the Reset on the card
-          // above it (SearchInsightCard), so the message needs no button.
-          <EmptyState
-            icon={searchActive ? 'magnify-close' : 'cash-multiple'}
-            iconSize={64}
-            message={searchActive ? t('no_results') : t('no_operations')}
-            // Under the card rather than centred: the search keyboard is usually up,
-            // and the middle of the list is behind it.
-            fill={!searchActive}
-            style={searchActive ? styles.noResults : styles.emptyContainer}
-          />
-        )
-      }
-      contentContainerStyle={
-        showPlaceholder
-          ? listContentStyle
-          : sections.length === 0
-            ? (showFirstRun ? styles.firstRunList : styles.emptyList)
-            : listContentStyle
-      }
-      onScroll={onScroll}
-      scrollEventThrottle={16}
-      // Swipe-down-to-update: re-runs the bank-notification ingestion and
-      // reloads the suggested-operations stack. VirtualizedList renders its own
-      // RefreshControl when onRefresh is set; progressViewOffset drops the
-      // spinner below the floating search pill that overlays the list top.
-      refreshing={onRefresh ? refreshing : undefined}
-      onRefresh={onRefresh || undefined}
-      progressViewOffset={onRefresh ? topInset : undefined}
-      onEndReached={handleEndReached}
-      onEndReachedThreshold={0.5}
-      onScrollToIndexFailed={onScrollToIndexFailed}
-      onContentSizeChange={onContentSizeChange}
-      stickySectionHeadersEnabled={false}
-      windowSize={10}
-      maxToRenderPerBatch={5}
-      initialNumToRender={10}
-      updateCellsBatchingPeriod={50}
-      // NEVER toggle this at runtime. On Fabric (New Architecture, enabled for
-      // this app) flipping removeClippedSubviews on a mounted list desyncs the
-      // JS-side view list from SurfaceMountingManager's native one, crashing
-      // with "IllegalStateException: addViewAt: failed to insert view ... at
-      // index N" (IndexOutOfBoundsException) — see PENNY-16, caused by an
-      // earlier attempt to gate this on the (now removed) inline undo bar. The
-      // undo affordance now floats outside the list (OperationsScreen), so it is
-      // immune to this clipping entirely.
-      removeClippedSubviews={true}
-    />
+        ) : undefined}
+        onEndReached={handleEndReached}
+        onEndReachedThreshold={0.5}
+        onScrollToIndexFailed={onScrollToIndexFailed}
+        onContentSizeChange={onContentSizeChange}
+        stickySectionHeadersEnabled={false}
+        windowSize={10}
+        maxToRenderPerBatch={5}
+        initialNumToRender={10}
+        updateCellsBatchingPeriod={50}
+        // NEVER toggle this at runtime. On Fabric (New Architecture, enabled for
+        // this app) flipping removeClippedSubviews on a mounted list desyncs the
+        // JS-side view list from SurfaceMountingManager's native one, crashing
+        // with "IllegalStateException: addViewAt: failed to insert view ... at
+        // index N" (IndexOutOfBoundsException) — see PENNY-16, caused by an
+        // earlier attempt to gate this on the (now removed) inline undo bar. The
+        // undo affordance now floats outside the list (OperationsScreen), so it is
+        // immune to this clipping entirely.
+        removeClippedSubviews={true}
+      />
+    </UpcomingPullArea>
   );
 });
 
@@ -612,6 +753,15 @@ OperationsList.propTypes = {
   refreshing: PropTypes.bool,
   onRefresh: PropTypes.func,
   headerComponent: PropTypes.element,
+  // Dated after today, nearest day first; empty when there are none, and while a
+  // search shows them among its results instead.
+  upcomingOperations: PropTypes.arrayOf(PropTypes.object),
+  upcomingSpendingSums: PropTypes.objectOf(PropTypes.string),
+  upcomingExpanded: PropTypes.bool,
+  onUpcomingExpandedChange: PropTypes.func,
+  // False leaves the pull to what lies in the header (a card that scrolls).
+  upcomingPullEnabled: PropTypes.bool,
+  upcomingPulse: PropTypes.number,
   topInset: PropTypes.number,
   // A Reanimated shared value added to `topInset` on the UI thread, for a part of
   // the floating search area that grows and shrinks (the facet strip). The list

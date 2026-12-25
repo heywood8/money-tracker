@@ -242,6 +242,21 @@ describe('OperationListItem', () => {
     });
   });
 
+  describe('Day label', () => {
+    it('leads the subtitle and is read out where the row has no day header', async () => {
+      const { getByText, getByLabelText } = await render(<OperationListItem {...baseProps} dateLabel="Tomorrow" />);
+
+      expect(getByText('Tomorrow · Checking')).toBeTruthy();
+      expect(getByLabelText('expense_label, Transport, $12.00, Tomorrow')).toBeTruthy();
+    });
+
+    it('is absent by default', async () => {
+      const { getByText } = await render(<OperationListItem {...baseProps} />);
+
+      expect(getByText('Checking')).toBeTruthy();
+    });
+  });
+
   describe('Row separator', () => {
     it('is drawn in the quieter divider colour when the theme has one', async () => {
       const { getByTestId } = await render(

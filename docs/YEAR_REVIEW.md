@@ -53,7 +53,7 @@ There is no notification, on purpose: the offer waits in the app.
   transform. `makeImageFromView` photographs the inner view at its own size.
 - With "Remove animations" on, or a screen reader running, the cards do not turn by
   themselves.
-- Hermes has no `Intl.PluralRules`, so `pluralForm` picks among the `_one`, `_few` and
+- Hermes has no `Intl.PluralRules`, so `pluralForm` (`app/utils/pluralUtils.js`) picks among the `_one`, `_few` and
   `_many` keys.
 - The colours are the brand's and do not follow the theme (`palette.js`); only the album's
   page around the coins does.

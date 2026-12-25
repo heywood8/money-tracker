@@ -94,6 +94,11 @@ describe('palette contrast (#1710)', () => {
       }
     });
 
+    it('the upcoming-operations strip clears AA: accent text on its tint of the page', () => {
+      const fill = selectionTint(colors.primary, colors.background);
+      expect(contrast(colors.primaryStrong, fill)).toBeGreaterThanOrEqual(AA_NORMAL);
+    });
+
     // A selected chip must read as lit up, not dimmed: the tint composited over
     // `background` instead of the chip's own `inputBackground` came out darker
     // than its unselected neighbours in the dark theme.

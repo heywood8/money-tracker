@@ -67,24 +67,6 @@ export const percentOf = (part, whole) => {
   return total > 0 ? Math.round((Number(part) / total) * 100) : 0;
 };
 
-/**
- * Which plural form of a word goes with a number. Hermes has no
- * `Intl.PluralRules`; of the app's languages only Russian needs a third form, and
- * the ones without plurals repeat the same text in every form.
- * @returns {'one'|'few'|'many'}
- */
-export const pluralForm = (count, language) => {
-  if (language === 'ru') {
-    const tail = count % 100;
-    const last = count % 10;
-    if (last === 1 && tail !== 11) return 'one';
-    return last >= 2 && last <= 4 && (tail < 12 || tail > 14) ? 'few' : 'many';
-  }
-  // French and Portuguese count zero as singular.
-  if (count === 0 && (language === 'fr' || language === 'pt')) return 'one';
-  return count === 1 ? 'one' : 'many';
-};
-
 /** Every day of the year up to `lastDay`, as `YYYY-MM-DD`. */
 const daysThrough = (year, lastDay) => {
   const days = [];
