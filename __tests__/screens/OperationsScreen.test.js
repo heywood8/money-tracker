@@ -2135,6 +2135,17 @@ describe('OperationsScreen', () => {
       expect(scrollToTopButton).toBeTruthy();
       // and a background reload is told not to cut the list short.
       expect(reportListAtTop).toHaveBeenLastCalledWith(false);
+
+      // Coming back up it is at its top again; setting off down it no longer is.
+      const scrollTo = (y) => act(async () => {
+        getByTestId('operations-list').props.onScroll({ nativeEvent: { contentOffset: { y } } });
+      });
+      await scrollTo(100);
+      expect(reportListAtTop).toHaveBeenLastCalledWith(true);
+      await scrollTo(0);
+      expect(reportListAtTop).toHaveBeenLastCalledWith(true);
+      await scrollTo(40);
+      expect(reportListAtTop).toHaveBeenLastCalledWith(false);
     });
 
     it('handleScroll hides scroll button when scrolled up', async () => {

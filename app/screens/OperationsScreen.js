@@ -2051,6 +2051,7 @@ const OperationsScreen = () => {
   // Handle scroll event to show/hide scroll-to-top button
   const handleScroll = useCallback((event) => {
     const offsetY = event.nativeEvent.contentOffset.y;
+    const movesUp = offsetY < scrollOffsetRef.current;
     scrollOffsetRef.current = offsetY;
     const under = offsetY > 0;
     if (under !== scrolledUnderSearchRef.current) {
@@ -2058,7 +2059,9 @@ const OperationsScreen = () => {
       scrolledUnderSearch.value = withTiming(under ? 1 : 0, { ...TIMING_ENTER, duration: DURATION_EXIT });
     }
     setShowScrollToTop(offsetY > LIST_TOP_OFFSET);
-    reportListAtTop(offsetY <= LIST_TOP_OFFSET);
+    // On its way down it is leaving, from the first frame: the scroll to a day far
+    // below starts here too, and must not find the list cut short.
+    reportListAtTop(offsetY <= 0 || (movesUp && offsetY <= LIST_TOP_OFFSET));
   }, [scrolledUnderSearch, reportListAtTop]);
 
   // Scroll to top handler
