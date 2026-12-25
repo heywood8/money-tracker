@@ -67,7 +67,11 @@ export const initializeDefaultCategories = async (language = 'en') => {
       return 0;
     });
 
-    for (const category of sortedCategories) {
+    // Their order, and with it their colours in the charts (getCategoryColorSlot), is the
+    // time they were created at. Written in one transaction, many would share a
+    // millisecond, so each is given its own.
+    const start = Date.now();
+    for (const [index, category] of sortedCategories.entries()) {
       try {
         // Use translated name if nameKey exists, otherwise use default name
         const translatedName = category.nameKey
@@ -83,7 +87,7 @@ export const initializeDefaultCategories = async (language = 'en') => {
           icon: category.icon || null,
           color: category.color || null,
           isShadow: category.isShadow || false,
-        });
+        }, new Date(start + index).toISOString());
       } catch (err) {
         console.error('Failed to create default category:', category.id, err);
         // Continue with other categories
@@ -198,11 +202,11 @@ export const getChildCategories = async (parentId) => {
 /**
  * Create a new category
  * @param {Object} category - Category data
+ * @param {string} [createdAt] - Now, unless it is one of several written at once
  * @returns {Promise<Object>}
  */
-export const createCategory = async (category) => {
+export const createCategory = async (category, createdAt = new Date().toISOString()) => {
   try {
-    const now = new Date().toISOString();
     const categoryData = {
       id: category.id,
       name: category.name,
@@ -212,8 +216,8 @@ export const createCategory = async (category) => {
       icon: category.icon || null,
       color: category.color || null,
       is_shadow: category.isShadow || category.is_shadow ? 1 : 0,
-      created_at: now,
-      updated_at: now,
+      created_at: createdAt,
+      updated_at: createdAt,
     };
 
     await executeQuery(

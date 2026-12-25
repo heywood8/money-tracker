@@ -61,6 +61,9 @@ jest.mock('../../app/utils/dateUtils', () => ({
 const { migrations } = jest.requireActual('../../drizzle/migrations').default;
 const { hasOwnBooks, startWithOwnMoney, startWithSampleData } = require('../../app/services/firstRun');
 const AccountsDB = require('../../app/services/AccountsDB');
+const CategoriesDB = require('../../app/services/CategoriesDB');
+const defaultCategories = require('../../app/defaults/defaultCategories.json');
+const { getCategoryColorSlot } = require('../../app/utils/categoryUtils');
 const german = require('../../assets/i18n/de.json');
 
 const accounts = () => mockDb
@@ -103,6 +106,7 @@ beforeEach(() => {
 
 afterEach(() => {
   mockDb.close();
+  jest.useRealTimers();
   jest.restoreAllMocks();
 });
 
@@ -154,6 +158,24 @@ describe('startWithOwnMoney', () => {
   it('names the categories in the language of the user', async () => {
     await startWithOwnMoney({ ...OWN, language: 'de' });
     expect(categoryName('expense-food-coffee-cafe')).toBe(german.coffee_cafe);
+  });
+
+  it('gives each category the chart colour of its place in the list, however fast they are written', async () => {
+    // The colour goes by the time a category was created, and a transaction writes many in
+    // one millisecond. Here the clock does not move at all.
+    jest.useFakeTimers({ now: new Date('2026-12-25T12:00:00Z') });
+    await startWithOwnMoney(OWN);
+
+    const categories = await CategoriesDB.getAllCategories(true);
+    const groupOf = (category) => [category.category_type, category.parentId ?? null].join();
+    const listed = defaultCategories.filter(({ isShadow }) => !isShadow);
+    const places = listed.map((category) => [
+      category.id, listed.filter((other) => groupOf(other) === groupOf(category)).indexOf(category),
+    ]);
+    const slots = listed.map(({ id }) => [
+      id, getCategoryColorSlot(categories.find((category) => category.id === id), categories),
+    ]);
+    expect(slots).toEqual(places);
   });
 
   it.each([
