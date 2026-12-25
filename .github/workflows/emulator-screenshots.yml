@@ -315,6 +315,8 @@ jobs:
               { file: '37_tour_plan', desc: 'Tour: Plan' },
               { file: '38_tour_setup', desc: 'Tour: Balances' },
               { file: '39_sample_data_card', desc: 'Sample Data Card' },
+              { file: '40_tour_finale', desc: 'Tour: Finale' },
+              { file: '41_first_steps', desc: 'First Steps' },
             ];
 
             // Screens with light/dark variants

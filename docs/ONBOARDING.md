@@ -105,4 +105,6 @@ after a failed write, or an app closed half way, the next try finds nothing and 
 
 It needs a fresh install or a reset, so on an emulator use `penny_maestro` and never
 `penny_agent`, which holds real data; there "Settings → How Penny works" shows the story.
-The Maestro flow photographs every page (`.maestro/flows/tour.yaml`).
+The Maestro flow photographs every page (`.maestro/flows/tour.yaml`). At its end it resets
+the sample data and photographs the finale and the first steps as well
+(`.maestro/take-screenshots.yaml`).

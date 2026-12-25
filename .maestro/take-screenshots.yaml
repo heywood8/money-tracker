@@ -6,9 +6,9 @@ appId: com.heywood8.monkeep
 #
 # It expects a FRESH install left on the first page of the tour, on a phone set to
 # English: the screens are recognised by their English labels and by the sample data the
-# tour offers (Checking, EUR Cash, the five demo operations). It never clears the app's
-# data itself, so running it by mistake over a real database fails on the first step
-# instead of wiping it.
+# tour offers (Checking, EUR Cash, the five demo operations). That data it resets at the
+# end. Run by mistake over a real database it never gets that far: there is no tour for
+# its first step to find.
 #
 # The screens themselves are in flows/screens.yaml, run once per theme.
 
@@ -63,3 +63,36 @@ appId: com.heywood8.monkeep
     file: flows/screens.yaml
     env:
       THEME: dark
+
+# Last, the tour as most people finish it: with books of their own. They need an empty
+# database, so the sample data goes. A reset ends on the tour's last page, the balances.
+- tapOn:
+    id: "settings-reset-row"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: "settings-reset-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "tour-next"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: "tour-next"
+- extendedWaitUntil:
+    visible:
+      id: "tour-done"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 40_tour_finale
+- tapOn:
+    id: "tour-done"
+- extendedWaitUntil:
+    visible:
+      id: "getting-started-record"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 41_first_steps

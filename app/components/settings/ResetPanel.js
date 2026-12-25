@@ -64,6 +64,7 @@ export default function ResetPanel({ onDone, onBusyChange }) {
         onPress={confirmReset}
         disabled={resetInProgress}
         style={[styles.confirmButtonDestructive, { backgroundColor: colors.destructive }, resetInProgress && styles.confirmButtonBusy]}
+        testID="settings-reset-confirm"
       >
         {resetInProgress ? (
           <View style={styles.confirmButtonBusyRow}>
