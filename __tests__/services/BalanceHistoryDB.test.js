@@ -387,7 +387,7 @@ describe('BalanceHistoryDB', () => {
       const result = await BalanceHistoryDB.getAccountBalancesOnOrBeforeDate([1, 2], '2024-01-01');
 
       expect(queryAll).toHaveBeenCalledWith(
-        expect.stringContaining('MAX(date(h2.date))'),
+        expect.stringContaining('GROUP BY account_id'),
         [1, 2, '2024-01-01'],
       );
       expect(result.get('1')).toBe('1000.00');
