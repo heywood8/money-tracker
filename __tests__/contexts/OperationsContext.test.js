@@ -311,6 +311,67 @@ describe('OperationsContext', () => {
       expect(appEvents.emit).toHaveBeenCalledWith(EVENTS.OPERATION_CHANGED);
     });
 
+    // The form closes when these resolve. The balances and the other screens catch
+    // up after that, and nothing that goes wrong there is a failed save.
+    describe('a save does not wait for the rest of the app', () => {
+      const ROW = { id: 1, type: 'expense', amount: '100', accountId: 'acc1', categoryId: 'cat1', date: '2025-12-05' };
+      const setup = async () => {
+        OperationsDB.getOperationsByWeekOffset.mockResolvedValue([ROW]);
+        OperationsDB.updateOperation.mockResolvedValue(undefined);
+        OperationsDB.deleteOperation.mockResolvedValue(undefined);
+        OperationsDB.splitOperation.mockResolvedValue(undefined);
+        OperationsDB.createOperation.mockResolvedValue({ ...ROW, id: 2 });
+        const { result } = await renderHook(() => useOperations(), { wrapper });
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        appEvents.emit.mockClear();
+        mockShowDialog.mockClear();
+        return result;
+      };
+      afterEach(() => mockReloadAccounts.mockReset());
+
+      it.each([
+        ['addOperation', [{ ...ROW, id: undefined }]],
+        ['updateOperation', [1, { amount: '200' }]],
+        ['splitOperation', [1, { amount: '60' }, { amount: '40' }]],
+        ['deleteOperation', [1]],
+      ])('%s resolves while the balances are still loading, with the change announced', async (action, args) => {
+        const result = await setup();
+        mockReloadAccounts.mockReturnValue(new Promise(() => {}));
+
+        await act(async () => { await result.current[action](...args); });
+
+        // A screen that heard of it later would show the old row as current.
+        expect(mockReloadAccounts).toHaveBeenCalledTimes(1);
+        expect(appEvents.emit).toHaveBeenCalledWith(EVENTS.OPERATION_CHANGED);
+      });
+
+      it('reads the balances again after a failed save: an earlier read may hold what it took back', async () => {
+        const result = await setup();
+        OperationsDB.updateOperation.mockRejectedValueOnce(new Error('disk full'));
+        await act(async () => {
+          await expect(result.current.updateOperation(1, { amount: '200' })).rejects.toThrow('disk full');
+        });
+        expect(mockReloadAccounts).toHaveBeenCalledTimes(1);
+        expect(appEvents.emit).not.toHaveBeenCalledWith(EVENTS.OPERATION_CHANGED);
+      });
+
+      it('a failed reload of the balances is not a failed save', async () => {
+        const result = await setup();
+        mockReloadAccounts.mockRejectedValue(new Error('locked'));
+        await act(async () => { await result.current.updateOperation(1, { amount: '200' }); });
+        expect(mockShowDialog).not.toHaveBeenCalled();
+        expect(appEvents.emit).toHaveBeenCalledWith(EVENTS.OPERATION_CHANGED);
+      });
+
+      it('an update that cannot be read back still shows what was saved', async () => {
+        const result = await setup();
+        OperationsDB.getOperationById.mockRejectedValueOnce(new Error('locked'));
+        await act(async () => { await result.current.updateOperation(1, { amount: '200' }); });
+        expect(mockShowDialog).not.toHaveBeenCalled();
+        expect(result.current.operations.find((op) => op.id === 1).amount).toBe('200');
+      });
+    });
+
     it('handles add operation error and shows dialog', async () => {
       OperationsDB.getOperationsByWeekOffset.mockResolvedValue([]);
       const { result } = await renderHook(() => useOperations(), { wrapper });

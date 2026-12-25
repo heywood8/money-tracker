@@ -128,6 +128,28 @@ describe('useSwipeDismiss', () => {
       await act(() => result.current.open());
     });
 
+    it('waits off the edge until the panel is mounted, then slides in', async () => {
+      const { result } = await renderHook(() => useSwipeDismiss({ width: 400 }));
+      let atTap;
+      await act(() => {
+        result.current.open();
+        atTap = result.current.translateX.value;
+      });
+      expect(atTap).toBe(400);
+      expect(result.current.translateX.value).toBe(0);
+    });
+
+    it('stays away when it is told to leave before it got to move', async () => {
+      const { result } = await renderHook(() => useSwipeDismiss({ width: 400 }));
+      // The spring is on its way, so the panel still counts as leaving.
+      withSpring.mockImplementationOnce((value) => value);
+      await act(() => {
+        result.current.open();
+        result.current.dismiss();
+      });
+      expect(result.current.translateX.value).toBe(400);
+    });
+
     it('dismiss() runs without throwing and accepts an onDismiss', async () => {
       const onDismiss = jest.fn();
       const { result } = await renderHook(() => useSwipeDismiss({ onDismiss }));

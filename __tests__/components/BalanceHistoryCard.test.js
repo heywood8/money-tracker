@@ -2248,6 +2248,29 @@ describe('BalanceHistoryCard', () => {
       expect(getByTestId('calendar-toggle-btn')).toBeTruthy();
     });
 
+    // The chart may go on showing the month before while the next one loads. The
+    // calendar is edited, and would write what was typed into the month picked since.
+    it('takes the calendar down while the data trails the selection, and leaves the chart up', async () => {
+      const props = {
+        colors: mockColors, t: mockT, selectedAccount: 'acc1', onAccountChange: jest.fn(),
+        accountItems: mockAccountItems, loadingBalanceHistory: false, balanceHistoryData: mockBalanceHistoryData,
+        selectedYear: 2024, selectedMonth: 0, accounts: mockAccounts,
+        balanceHistoryTableData: [{ date: '2024-01-01', balance: '1000' }], editingBalanceValue: '',
+        onEditingBalanceValueChange: jest.fn(), onEditBalance: jest.fn(), onCancelEdit: jest.fn(),
+        onSaveBalance: jest.fn(), onDeleteBalance: jest.fn(), onShowCalendar: jest.fn(),
+      };
+      const spinners = (view) => view.container.queryAll(n => n.type === 'ActivityIndicator');
+      const view = await render(<BalanceHistoryCard {...props} trailing />);
+      expect(view.getByTestId('cartesian-chart')).toBeTruthy();
+      expect(spinners(view)).toHaveLength(0);
+
+      await fireEvent.press(view.getByTestId('calendar-toggle-btn'));
+      expect(spinners(view)).toHaveLength(1);
+      await view.rerender(<BalanceHistoryCard {...props} />);
+      expect(spinners(view)).toHaveLength(0);
+      expect(view.queryByTestId('cartesian-chart')).toBeNull();
+    });
+
     // The calendar prints every day's balance and pre-fills the edit field with
     // it, so "Hide balances" withholds it like the axis and legend.
     it('does not offer the calendar while balances are hidden', async () => {

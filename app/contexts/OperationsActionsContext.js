@@ -500,6 +500,22 @@ export const OperationsActionsProvider = ({ children }) => {
     return [...list.slice(0, index), operation, ...list.slice(index)];
   }, []);
 
+  // Read the balances again without making the caller wait: it held the form open
+  // behind its spinner, and an error in it was shown as a failed save of an
+  // operation that had been written.
+  const refreshBalances = useCallback(() => {
+    Promise.resolve(reloadAccounts()).catch((error) => {
+      console.error('Failed to reload accounts:', error);
+    });
+  }, [reloadAccounts]);
+
+  // Tell the rest of the app that a write has landed. The screens hear of it before
+  // the save resolves, so none is left showing the old row as if it were current.
+  const publishChange = useCallback(() => {
+    refreshBalances();
+    appEvents.emit(EVENTS.OPERATION_CHANGED);
+  }, [refreshBalances]);
+
   const addOperation = useCallback(async (operation) => {
     const tempId = `_temp_${Date.now()}`;
     const optimisticOp = { ...operation, id: tempId };
@@ -531,8 +547,9 @@ export const OperationsActionsProvider = ({ children }) => {
       if (outsideLoadedWindow) {
         await loadInitialOperations(activeFiltersRef.current, false);
       } else {
+        // A reload that ran since the write has brought the row already.
         _setOperations(prev => insertInOrder(
-          prev.filter(op => op.id !== tempId),
+          prev.filter(op => op.id !== tempId && op.id !== insertedOperation.id),
           insertedOperation,
         ));
         const newestLoaded = newestLoadedDateRef.current;
@@ -543,14 +560,15 @@ export const OperationsActionsProvider = ({ children }) => {
       }
 
       _setSaveError(null);
-      await reloadAccounts();
-      appEvents.emit(EVENTS.OPERATION_CHANGED);
+      publishChange();
 
       return createdOperation;
     } catch (error) {
       _setOperations(prev => prev.filter(op => op.id !== tempId));
       console.error('Failed to add operation:', error);
       _setSaveError(error.message);
+      // Balances read while the write was under way may hold what it took back.
+      refreshBalances();
       showDialog(
         t('error'),
         t('failed_to_create_operation'),
@@ -558,7 +576,7 @@ export const OperationsActionsProvider = ({ children }) => {
       );
       throw error;
     }
-  }, [t, reloadAccounts, showDialog, loadInitialOperations, _setSaveError, _setOperations, insertInOrder, _setNewestLoadedDate]);
+  }, [t, publishChange, refreshBalances, showDialog, loadInitialOperations, _setSaveError, _setOperations, insertInOrder, _setNewestLoadedDate]);
 
   // Insert a placeholder operation into the list immediately, before its DB write
   // completes. Used by the notification-suggestion flow so the binding card can
@@ -600,16 +618,17 @@ export const OperationsActionsProvider = ({ children }) => {
     try {
       await OperationsDB.splitOperation(id, updates, newOperationData);
 
+      // Waited for, unlike the balances: until it lands the list holds the row with
+      // the amount it had before the split, and that row can be opened and saved.
       await loadInitialOperations(activeFiltersRef.current, false);
 
       _setSaveError(null);
-
-      await reloadAccounts();
-
-      appEvents.emit(EVENTS.OPERATION_CHANGED);
+      publishChange();
     } catch (error) {
       console.error('Failed to split operation:', error);
       _setSaveError(error.message);
+      // Balances read while the write was under way may hold what it took back.
+      refreshBalances();
       showDialog(
         t('error'),
         t('failed_to_split_operation'),
@@ -617,7 +636,7 @@ export const OperationsActionsProvider = ({ children }) => {
       );
       throw error;
     }
-  }, [t, reloadAccounts, showDialog, loadInitialOperations, _setSaveError]);
+  }, [t, publishChange, refreshBalances, showDialog, loadInitialOperations, _setSaveError]);
 
   const updateOperation = useCallback(async (id, updates) => {
     try {
@@ -626,7 +645,13 @@ export const OperationsActionsProvider = ({ children }) => {
 
       // Refetch the persisted form so local state matches what the DB stored
       // (DB may normalize/format fields, e.g. dates, amounts, types).
-      const persisted = await OperationsDB.getOperationById(id);
+      // The write is done by now, so failing to read it back is no failed save.
+      let persisted = null;
+      try {
+        persisted = await OperationsDB.getOperationById(id);
+      } catch (error) {
+        console.error('Failed to read back an updated operation:', error);
+      }
 
       _setOperations(ops => {
         return ops.map(op => {
@@ -638,15 +663,12 @@ export const OperationsActionsProvider = ({ children }) => {
       });
 
       _setSaveError(null);
-
-      // Reload accounts to reflect balance changes
-      await reloadAccounts();
-
-      // Emit event to refresh budget statuses
-      appEvents.emit(EVENTS.OPERATION_CHANGED);
+      publishChange();
     } catch (error) {
       console.error('Failed to update operation:', error);
       _setSaveError(error.message);
+      // Balances read while the write was under way may hold what it took back.
+      refreshBalances();
       showDialog(
         t('error'),
         t('failed_to_update_operation'),
@@ -654,7 +676,7 @@ export const OperationsActionsProvider = ({ children }) => {
       );
       throw error;
     }
-  }, [t, reloadAccounts, showDialog, _setOperations, _setSaveError]);
+  }, [t, publishChange, refreshBalances, showDialog, _setOperations, _setSaveError]);
 
   const deleteOperation = useCallback(async (id) => {
     try {
@@ -664,15 +686,12 @@ export const OperationsActionsProvider = ({ children }) => {
       _setOperations(ops => ops.filter(op => op.id !== id));
 
       _setSaveError(null);
-
-      // Reload accounts to reflect balance changes
-      await reloadAccounts();
-
-      // Emit event to refresh budget statuses
-      appEvents.emit(EVENTS.OPERATION_CHANGED);
+      publishChange();
     } catch (error) {
       console.error('Failed to delete operation:', error);
       _setSaveError(error.message);
+      // Balances read while the write was under way may hold what it took back.
+      refreshBalances();
       showDialog(
         t('error'),
         t('failed_to_delete_operation'),
@@ -680,7 +699,7 @@ export const OperationsActionsProvider = ({ children }) => {
       );
       throw error;
     }
-  }, [t, reloadAccounts, showDialog, _setOperations, _setSaveError]);
+  }, [t, publishChange, refreshBalances, showDialog, _setOperations, _setSaveError]);
 
   // Update filters and reload operations
   const updateFilters = useCallback(async (newFilters) => {

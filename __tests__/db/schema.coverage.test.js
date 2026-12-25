@@ -349,7 +349,7 @@ describe('Database Schema Coverage', () => {
       expect(indexCalls).toContain('idx_operations_date');
       expect(indexCalls).toContain('idx_operations_account');
       expect(indexCalls).toContain('idx_operations_category');
-      expect(indexCalls).toContain('idx_operations_type');
+      expect(indexCalls).toContain('idx_operations_type_date');
     });
 
     it('executes budgets table index callback', async () => {

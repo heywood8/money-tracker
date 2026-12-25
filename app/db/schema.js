@@ -113,7 +113,9 @@ export const operations = sqliteTable('operations', {
   dateIdx: index('idx_operations_date').on(table.date),
   accountIdx: index('idx_operations_account').on(table.accountId),
   categoryIdx: index('idx_operations_category').on(table.categoryId),
-  typeIdx: index('idx_operations_type').on(table.type),
+  // One type inside a date window is what nearly every aggregate asks for. Took
+  // the place of an index on type alone in migration 0033.
+  typeDateIdx: index('idx_operations_type_date').on(table.type, table.date),
   // The other half of every transfer. Queries asking "did this account take
   // part" read `account_id = ? OR to_account_id = ?`, and SQLite only uses an
   // index for an OR when each disjunct has one, so without this the whole set

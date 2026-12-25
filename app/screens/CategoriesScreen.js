@@ -34,6 +34,7 @@ import IconPicker from '../components/IconPicker';
 import { makeModalStyles, modalSharedStyles } from '../styles/modalStyles';
 import { useSettingsStepHost } from '../contexts/SettingsStepContext';
 import useDiscardDialog from '../hooks/useDiscardDialog';
+import useAfterCommit from '../hooks/useAfterCommit';
 import useSwipeDismiss from '../hooks/useSwipeDismiss';
 import { hasFieldChanges } from '../utils/formChanges';
 
@@ -255,16 +256,19 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
     );
   }, [formEditingCategory, deleteCategory, closeForm, t, showDialog]);
 
-  const handleOpenPicker = useCallback((pickerKey) => {
-    pickerSlideAnim.setValue(Dimensions.get('window').width);
-    setActivePicker(pickerKey);
+  const slidePickerIn = useAfterCommit(() => {
     Animated.timing(pickerSlideAnim, {
       toValue: 0,
       duration: motionDuration(220),
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [pickerSlideAnim]);
+  });
+  const handleOpenPicker = useCallback((pickerKey) => {
+    pickerSlideAnim.setValue(Dimensions.get('window').width);
+    setActivePicker(pickerKey);
+    slidePickerIn();
+  }, [pickerSlideAnim, slidePickerIn]);
 
   const potentialParents = useMemo(() => {
     // Exclude the edited category AND all of its descendants — picking a

@@ -79,6 +79,9 @@ const mockSchemaComplete = (db, storedUserVersion) => {
     if (typeof q === 'string' && q.includes('idx_operations_account_date')) {
       return Promise.resolve({ name: 'idx_operations_account_date' });
     }
+    if (typeof q === 'string' && q.includes('idx_operations_type_date')) {
+      return Promise.resolve({ name: 'idx_operations_type_date' });
+    }
     return Promise.resolve(null);
   });
   db.getAllAsync.mockImplementation((q) => {

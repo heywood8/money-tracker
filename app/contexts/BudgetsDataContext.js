@@ -14,6 +14,9 @@ const currentMonthKey = () => {
 export const BudgetsDataProvider = ({ children }) => {
   const [budgets, setBudgets] = useState([]);
   const [budgetStatuses, setBudgetStatuses] = useState(new Map());
+  // The first load only. The Budgets screen draws a spinner in place of the whole
+  // plan for it, so raising it again on every RELOAD_ALL (each booked bank
+  // notification emits one) blanked the screen and closed a form being filled in.
   const [loading, setLoading] = useState(true);
   const [saveError, setSaveError] = useState(null);
   // Whether spending in other currencies counts toward each budget (converted
@@ -88,7 +91,6 @@ export const BudgetsDataProvider = ({ children }) => {
    */
   const reloadBudgets = useCallback(async () => {
     try {
-      setLoading(true);
       const budgetsData = await BudgetsDB.getAllBudgets();
       setBudgets(budgetsData);
 

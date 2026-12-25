@@ -3,6 +3,7 @@ import { getIncomeByCategoryAndCurrency } from '../services/OperationsDB';
 import { formatDate } from '../services/BalanceHistoryDB';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { useTabFocusedEvent } from '../contexts/TabFocusContext';
+import useLateSpinner from './useLateSpinner';
 import * as Currency from '../services/currency';
 import { seriesColorForSlot } from '../styles/chartPalette';
 import { getCategoryColorSlot } from '../utils/categoryUtils';
@@ -14,8 +15,13 @@ import { foldSliceTail, separateSliceColors } from '../utils/chartSlices';
  * re-aggregate the cached raw data synchronously (no DB hit).
  */
 const useIncomeData = (selectedYear, selectedMonth, selectedCurrency, selectedIncomeCategory, categories, colors, t, convertAllCurrencies = false) => {
-  const [rawIncome, setRawIncome] = useState(null);
-  const [loadingIncome, setLoadingIncome] = useState(false);
+  // The rows, with what they were loaded for: until another selection's rows land,
+  // these stay on screen and must keep their own currency.
+  const [loaded, setLoaded] = useState(null);
+  const rawIncome = loaded?.rows ?? null;
+  const [fetching, setFetching] = useState(false);
+  const wantedKey = `${selectedYear}|${selectedMonth}|${selectedCurrency}|${convertAllCurrencies}`;
+  const loadingIncome = useLateSpinner(fetching, loaded?.key ?? null, wantedKey);
 
   // Only the latest load may publish (see useExpenseData).
   const loadSeqRef = useRef(0);
@@ -25,7 +31,7 @@ const useIncomeData = (selectedYear, selectedMonth, selectedCurrency, selectedIn
     const seq = ++loadSeqRef.current;
 
     try {
-      setLoadingIncome(true);
+      setFetching(true);
 
       let startDate, endDate;
       if (selectedMonth === null) {
@@ -43,13 +49,13 @@ const useIncomeData = (selectedYear, selectedMonth, selectedCurrency, selectedIn
         convertAllCurrencies,
       );
 
-      if (seq === loadSeqRef.current) setRawIncome(income);
+      if (seq === loadSeqRef.current) setLoaded({ rows: income, key: wantedKey, currency: selectedCurrency });
     } catch (error) {
       console.error('Failed to load income data:', error);
     } finally {
-      if (seq === loadSeqRef.current) setLoadingIncome(false);
+      if (seq === loadSeqRef.current) setFetching(false);
     }
-  }, [selectedYear, selectedMonth, selectedCurrency, convertAllCurrencies]);
+  }, [selectedYear, selectedMonth, selectedCurrency, convertAllCurrencies, wantedKey]);
 
   // Aggregate cached raw income for the current category — no DB hit
   const incomeChartData = useMemo(() => {
@@ -151,6 +157,7 @@ const useIncomeData = (selectedYear, selectedMonth, selectedCurrency, selectedIn
     incomeChartData,
     loadingIncome,
     loadIncomeData,
+    currency: loaded?.currency ?? selectedCurrency,
     totalIncome,
   };
 };

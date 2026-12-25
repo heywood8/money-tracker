@@ -232,6 +232,13 @@
       "when": 1768600000000,
       "tag": "0032_merchant_rule_secondary_labels",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "6",
+      "when": 1768700000000,
+      "tag": "0033_operations_type_date_index",
+      "breakpoints": true
     }
   ]
 }

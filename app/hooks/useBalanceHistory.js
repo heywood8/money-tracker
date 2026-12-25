@@ -3,6 +3,7 @@ import { upsertBalanceHistory, deleteBalanceHistory, formatDate } from '../servi
 import { createBalanceHistorySource, isNetWorthSelection } from '../services/BalanceHistorySource';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { useTabFocusedEvent } from '../contexts/TabFocusContext';
+import useLateSpinner from './useLateSpinner';
 import * as Currency from '../services/currency';
 import { normalizeDecimalComma } from '../utils/amountInput';
 import { forecastHistoryStart, spendingWindowStart, spendingWindowDays } from '../utils/spendingPrediction';
@@ -275,7 +276,22 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
   // early-return in loadBalanceHistory() immediately resets this to false when no
   // account/month is selected, so "nothing selected" reads as a valid empty state
   // rather than an eternal spinner.
-  const [loadingBalanceHistory, setLoadingBalanceHistory] = useState(true);
+  const [fetching, setFetching] = useState(true);
+  // What a load is for. The data carries it, so that until the next selection's
+  // data lands the card goes on drawing this one as what it is: another month's
+  // line on this month's axis, or another account's balance under this account's
+  // currency sign, would be a figure nobody has.
+  const selection = useMemo(() => ({
+    accountId: selectedAccount,
+    year: selectedYear,
+    month: selectedMonth,
+    targetCurrency: sourceCurrency,
+  }), [selectedAccount, selectedYear, selectedMonth, sourceCurrency]);
+  const loadingBalanceHistory = useLateSpinner(
+    fetching,
+    balanceHistoryData.shownFor ? JSON.stringify(balanceHistoryData.shownFor) : null,
+    JSON.stringify(selection),
+  );
   const [balanceHistoryTableData, setBalanceHistoryTableData] = useState([]);
   const [editingBalanceRow, setEditingBalanceRow] = useState(null);
   const [editingBalanceValue, setEditingBalanceValue] = useState('');
@@ -308,7 +324,7 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
   const loadYearHistory = useCallback(async () => {
     const seq = ++loadSeqRef.current;
     try {
-      setLoadingBalanceHistory(true);
+      setFetching(true);
 
       const daysInYear = daysInYearOf(selectedYear);
       const prevDaysInYear = daysInYearOf(selectedYear - 1);
@@ -369,6 +385,7 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
       if (seq !== loadSeqRef.current) return; // superseded mid-flight
 
       setBalanceHistoryData({
+        shownFor: selection,
         granularity: 'year',
         labels: sampleDays,
         actual,
@@ -383,9 +400,9 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
       console.error('Failed to load balance history:', error);
       if (seq === loadSeqRef.current) setBalanceHistoryData({ labels: [] });
     } finally {
-      if (seq === loadSeqRef.current) setLoadingBalanceHistory(false);
+      if (seq === loadSeqRef.current) setFetching(false);
     }
-  }, [source, selectedYear]);
+  }, [source, selectedYear, selection]);
 
   // Load balance history data
   const loadBalanceHistory = useCallback(async () => {
@@ -394,7 +411,7 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
       // state the caller just asked for.
       loadSeqRef.current++;
       setBalanceHistoryData({ labels: [] });
-      setLoadingBalanceHistory(false);
+      setFetching(false);
       return;
     }
 
@@ -407,7 +424,7 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
     const seq = ++loadSeqRef.current;
 
     try {
-      setLoadingBalanceHistory(true);
+      setFetching(true);
 
       // Calculate start and end dates for the selected month
       const startDate = new Date(selectedYear, selectedMonth, 1);
@@ -652,6 +669,7 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
       if (seq !== loadSeqRef.current) return; // superseded mid-flight
 
       setBalanceHistoryData({
+        shownFor: selection,
         actual: actualData,
         actualForChart: actualForChart,
         trend: trendData,
@@ -676,9 +694,14 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
       console.error('Failed to load balance history:', error);
       if (seq === loadSeqRef.current) setBalanceHistoryData({ labels: [] });
     } finally {
-      if (seq === loadSeqRef.current) setLoadingBalanceHistory(false);
+      if (seq === loadSeqRef.current) setFetching(false);
     }
-  }, [source, selectedYear, selectedMonth, loadYearHistory]);
+  }, [source, selectedYear, selectedMonth, selection, loadYearHistory]);
+
+  // For a reload after a write: by then another account or month may be picked, and
+  // loading the old one again would push the new one's load aside.
+  const latestLoadRef = useRef(loadBalanceHistory);
+  latestLoadRef.current = loadBalanceHistory;
 
   // Open balance history modal with table data
   // The calendar grid is an editing surface for one account's snapshots, so the
@@ -765,15 +788,17 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
         ),
       );
 
-      // Reload the chart
-      await loadBalanceHistory();
-
+      // Before the reload, not after: the calendar stays up during it, and the user
+      // may already be typing into another day.
       setEditingBalanceRow(null);
       setEditingBalanceValue('');
+
+      // Reload the chart
+      await latestLoadRef.current();
     } catch (error) {
       console.error('Failed to save balance:', error);
     }
-  }, [selectedAccount, isNetWorth, editingBalanceValue, loadBalanceHistory]);
+  }, [selectedAccount, isNetWorth, editingBalanceValue]);
 
   // Delete balance entry
   const handleDeleteBalance = useCallback(async (date) => {
@@ -790,11 +815,11 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
       );
 
       // Reload the chart
-      await loadBalanceHistory();
+      await latestLoadRef.current();
     } catch (error) {
       console.error('Failed to delete balance:', error);
     }
-  }, [selectedAccount, isNetWorth, loadBalanceHistory]);
+  }, [selectedAccount, isNetWorth]);
 
   // Reload on an operation change, but only while the Graphs tab is on screen.
   // In net-worth mode this fans out to one query per account plus a possible

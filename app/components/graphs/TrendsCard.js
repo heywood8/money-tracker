@@ -745,13 +745,13 @@ const TrendsCard = ({
     setVsSeries(null);
   }, []);
 
-  const { monthlyData, loading } = useMonthlyTrendSeries(
+  const { monthlyData, loading, currency = selectedCurrency } = useMonthlyTrendSeries(
     selectedCurrency,
     primary.categoryId,
     convertAllCurrencies,
     primary.type,
   );
-  const { monthlyData: vsMonthlyData, loading: vsLoading } = useMonthlyTrendSeries(
+  const { monthlyData: vsMonthlyData, loading: vsLoading, currency: vsCurrency = selectedCurrency } = useMonthlyTrendSeries(
     selectedCurrency,
     vs ? vs.categoryId : null,
     convertAllCurrencies,
@@ -763,7 +763,10 @@ const TrendsCard = ({
   const monthAbbreviations = useMemo(() => getMonthAbbreviations(t), [t]);
   const monthKeys = ['month_january', 'month_february', 'month_march', 'month_april', 'month_may', 'month_june', 'month_july', 'month_august', 'month_september', 'month_october', 'month_november', 'month_december'];
 
-  const hasVsData = vs !== null && !vsLoading && vsMonthlyData.length > 0;
+  // The two series load apart, so on a currency switch one can be in the new
+  // currency before the other: they never share an axis until both are.
+  const vsPending = vs !== null && (vsLoading || vsCurrency !== currency);
+  const hasVsData = vs !== null && !vsPending && vsMonthlyData.length > 0;
   // A card showing two series has data when *either* of them does: an empty
   // income series next to a full expense one is still a chart worth drawing.
   const hasData = monthlyData.some(item => item.total > 0)
@@ -906,7 +909,7 @@ const TrendsCard = ({
             </Tappable>
             {!hideBalances && (
               <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} style={[styles.currentAmount, { color: colors.text }]} numberOfLines={1}>
-                {formatCurrency(displayedTotal, selectedCurrency, language)}
+                {formatCurrency(displayedTotal, currency, language)}
               </Text>
             )}
           </View>
@@ -950,7 +953,7 @@ const TrendsCard = ({
             )}
             {vs && !hideBalances && (
               <Text maxFontSizeMultiplier={HEADER_MAX_FONT_SCALE} style={[styles.vsAmount, { color: colors.text }]} numberOfLines={1}>
-                {vsLoading ? '...' : formatCurrency(vsDisplayedTotal, selectedCurrency, language)}
+                {vsLoading ? '...' : formatCurrency(vsDisplayedTotal, vsCurrency, language)}
               </Text>
             )}
           </View>
@@ -981,10 +984,10 @@ const TrendsCard = ({
         </Pressable>
       </Modal>
 
-      {/* Both series gate the chart: the primary can resolve to all zeros while
-          the comparison one is still in flight, and gating on the primary alone
-          flashed the empty state before the bars arrived. */}
-      {loading || vsLoading ? (
+      {/* The comparison series gates the chart only while there is nothing else to
+          draw: the primary can resolve to all zeros while the comparison is still
+          in flight, and the empty state would flash before its bars arrived. */}
+      {loading || (vsPending && !hasData) ? (
         <View style={styles.loadingContainer}>
           <ActivityIndicator size="large" color={colors.primary} />
         </View>

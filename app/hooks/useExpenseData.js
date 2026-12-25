@@ -3,6 +3,7 @@ import { getSpendingByCategoryAndCurrency } from '../services/OperationsDB';
 import { formatDate } from '../services/BalanceHistoryDB';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { useTabFocusedEvent } from '../contexts/TabFocusContext';
+import useLateSpinner from './useLateSpinner';
 import * as Currency from '../services/currency';
 import { adjustmentSliceColor, seriesColorForSlot } from '../styles/chartPalette';
 import { getCategoryColorSlot } from '../utils/categoryUtils';
@@ -14,8 +15,13 @@ import { foldSliceTail, separateSliceColors } from '../utils/chartSlices';
  * re-aggregate the cached raw data synchronously (no DB hit).
  */
 const useExpenseData = (selectedYear, selectedMonth, selectedCurrency, selectedCategory, categories, colors, t, convertAllCurrencies = false) => {
-  const [rawSpending, setRawSpending] = useState(null);
-  const [loading, setLoading] = useState(false);
+  // The rows, with what they were loaded for: until another selection's rows land,
+  // these stay on screen and must keep their own currency.
+  const [loaded, setLoaded] = useState(null);
+  const rawSpending = loaded?.rows ?? null;
+  const [fetching, setFetching] = useState(false);
+  const wantedKey = `${selectedYear}|${selectedMonth}|${selectedCurrency}|${convertAllCurrencies}`;
+  const loading = useLateSpinner(fetching, loaded?.key ?? null, wantedKey);
   // Only the latest load may publish: reloads can overlap, and an older read that
   // finishes last would put stale figures back.
   const loadSeqRef = useRef(0);
@@ -25,7 +31,7 @@ const useExpenseData = (selectedYear, selectedMonth, selectedCurrency, selectedC
     const seq = ++loadSeqRef.current;
 
     try {
-      setLoading(true);
+      setFetching(true);
 
       let startDate, endDate;
       if (selectedMonth === null) {
@@ -44,13 +50,13 @@ const useExpenseData = (selectedYear, selectedMonth, selectedCurrency, selectedC
         convertAllCurrencies,
       );
 
-      if (seq === loadSeqRef.current) setRawSpending(spending);
+      if (seq === loadSeqRef.current) setLoaded({ rows: spending, key: wantedKey, currency: selectedCurrency });
     } catch (error) {
       console.error('Failed to load expense data:', error);
     } finally {
-      if (seq === loadSeqRef.current) setLoading(false);
+      if (seq === loadSeqRef.current) setFetching(false);
     }
-  }, [selectedYear, selectedMonth, selectedCurrency, convertAllCurrencies]);
+  }, [selectedYear, selectedMonth, selectedCurrency, convertAllCurrencies, wantedKey]);
 
   // Aggregate cached raw spending for the current category — no DB hit
   const chartData = useMemo(() => {
@@ -182,6 +188,7 @@ const useExpenseData = (selectedYear, selectedMonth, selectedCurrency, selectedC
     chartData,
     loading,
     loadExpenseData,
+    currency: loaded?.currency ?? selectedCurrency,
     totalExpenses,
   };
 };

@@ -44,6 +44,7 @@ import { hasFieldChanges } from '../utils/formChanges';
 import { getCurrencyName } from '../utils/currencyName';
 import useNetWorthSummary from '../hooks/useNetWorthSummary';
 import useDiscardDialog from '../hooks/useDiscardDialog';
+import useAfterCommit from '../hooks/useAfterCommit';
 import useSwipeDismiss from '../hooks/useSwipeDismiss';
 import currencies from '../../assets/currencies.json';
 import { AMOUNT_TEXT, CARD_SURFACE } from '../styles/componentStyles';
@@ -363,8 +364,19 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
     overGesture: hostGesture,
   });
 
+  const slideFormIn = useAfterCommit(() => {
+    Animated.timing(formPanelAnim, {
+      toValue: 1,
+      duration: motionDuration(DURATION_ENTER),
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: true,
+    }).start();
+  });
+
   const openFormPanel = useCallback((id, values) => {
     resetFormSwipe();
+    // A form still leaving would end while this one mounts, and wipe its values.
+    formPanelAnim.stopAnimation();
     setCurrencyPanelVisible(false);
     currencySlideAnim.setValue(Dimensions.get('window').width);
     setBalanceRevealed(false);
@@ -372,13 +384,8 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
     initialValuesRef.current = values;
     setEditValues(values);
     setNewCardMask('');
-    Animated.timing(formPanelAnim, {
-      toValue: 1,
-      duration: motionDuration(DURATION_ENTER),
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start();
-  }, [formPanelAnim, currencySlideAnim, resetFormSwipe]);
+    slideFormIn();
+  }, [formPanelAnim, currencySlideAnim, resetFormSwipe, slideFormIn]);
 
   const closeFormPanel = useCallback(() => {
     Animated.timing(formPanelAnim, {
@@ -518,19 +525,22 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
     requestCloseForm();
   }, [requestCloseForm]);
 
-  const handleOpenPicker = useCallback(() => {
-    // A new account opens with the name field focused; left up, the keyboard
-    // covers half of the currency list.
-    Keyboard.dismiss();
-    currencySlideAnim.setValue(Dimensions.get('window').width);
-    setCurrencyPanelVisible(true);
+  const slidePickerIn = useAfterCommit(() => {
     Animated.timing(currencySlideAnim, {
       toValue: 0,
       duration: motionDuration(DURATION_ENTER),
       easing: Easing.out(Easing.cubic),
       useNativeDriver: true,
     }).start();
-  }, [currencySlideAnim]);
+  });
+  const handleOpenPicker = useCallback(() => {
+    // A new account opens with the name field focused; left up, the keyboard
+    // covers half of the currency list.
+    Keyboard.dismiss();
+    currencySlideAnim.setValue(Dimensions.get('window').width);
+    setCurrencyPanelVisible(true);
+    slidePickerIn();
+  }, [currencySlideAnim, slidePickerIn]);
 
   const handleClosePicker = useCallback(() => {
     // Accelerating and shorter than the entry, like closeFormPanel above it and
