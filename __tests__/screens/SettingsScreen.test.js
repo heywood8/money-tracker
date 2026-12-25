@@ -503,6 +503,52 @@ describe('SettingsScreen', () => {
       expect(mockSetSubPanelActive).toHaveBeenCalledWith(false);
     });
 
+    describe('when a panel is asked for from outside the tab', () => {
+      const screen = (panelRequest) => (
+        <SettingsScreen setSubPanelActive={mockSetSubPanelActive} panelRequest={panelRequest} />
+      );
+
+      it('opens it, in place of another one', async () => {
+        const { getByTestId, queryByTestId, rerender } = await render(screen({ panel: 'accounts' }));
+        expect(getByTestId('accounts-screen')).toBeTruthy();
+        expect(mockSetSubPanelActive).toHaveBeenLastCalledWith(true);
+
+        await rerender(screen({ panel: 'categories' }));
+        expect(getByTestId('categories-screen')).toBeTruthy();
+        expect(queryByTestId('accounts-screen')).toBeNull();
+      });
+
+      it('opens it once: closed, it stays closed until it is asked for again', async () => {
+        const request = { panel: 'categories' };
+        const { getByTestId, queryByTestId, rerender } = await render(screen(request));
+        await fireEvent.press(getByTestId('settings-subpanel-back'));
+        await rerender(screen(request));
+        expect(queryByTestId('categories-screen')).toBeNull();
+
+        await rerender(screen({ panel: 'categories' }));
+        expect(getByTestId('categories-screen')).toBeTruthy();
+      });
+
+      it('leaves the one that is open already its way back', async () => {
+        const { getByTestId, rerender } = await render(screen({ panel: 'accounts' }));
+        await rerender(screen({ panel: 'accounts' }));
+        await fireEvent.press(getByTestId('settings-subpanel-back'));
+
+        // A level inside the panel, which has told the screen of it when it was mounted.
+        expect(mockAccountsBack.goBack).toHaveBeenCalledTimes(1);
+        expect(getByTestId('accounts-screen')).toBeTruthy();
+      });
+
+      it('does not take the place of unsaved input', async () => {
+        const { getByTestId, queryByTestId, rerender } = await render(screen({ panel: 'accounts' }));
+        await act(async () => { mockAccountsBack.setUnsaved(true); });
+        await rerender(screen({ panel: 'reset' }));
+
+        expect(getByTestId('accounts-screen')).toBeTruthy();
+        expect(queryByTestId('categories-screen')).toBeNull();
+      });
+    });
+
     describe('when the user goes elsewhere', () => {
       const { AppState, BackHandler } = require('react-native');
       const { appEvents, EVENTS } = require('../../app/services/eventEmitter');

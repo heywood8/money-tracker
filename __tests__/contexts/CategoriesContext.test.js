@@ -152,10 +152,10 @@ describe('CategoriesContext', () => {
     });
 
     it('does not initialize defaults when RELOAD_ALL fires on first launch', async () => {
-      // Regression (#1701): AccountsDataContext seeds the default accounts and
-      // emits RELOAD_ALL while the language picker is still on screen. Language
-      // is still 'en' at that point and default category names are baked in at
-      // insert time, so initializing here would permanently seed English names.
+      // Regression (#1701): RELOAD_ALL also fires while the first launch is still
+      // on screen, at the end of a database reset. The user may yet change the
+      // language there, and default category names are baked in at insert time, so
+      // initializing here would permanently seed them in the wrong one.
       mockIsFirstLaunch.mockReturnValue(true);
 
       let reloadListener;
@@ -214,8 +214,8 @@ describe('CategoriesContext', () => {
     });
 
     it('seeds defaults in the chosen language once first launch completes', async () => {
-      // The full first-install sequence: the picker is up (no init), the user
-      // taps Russian, and only then are the defaults written - in Russian.
+      // The first launch is up (no init), the user picks Russian, and only then
+      // are the defaults written - in Russian.
       mockIsFirstLaunch.mockReturnValue(true);
       mockLanguage.mockReturnValue('en');
 

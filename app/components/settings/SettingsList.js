@@ -6,6 +6,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../../contexts/ThemeColorsContext';
 import { useThemeConfig } from '../../contexts/ThemeConfigContext';
 import { useLocalization } from '../../contexts/LocalizationContext';
+import { useTourActions } from '../../contexts/TourContext';
 import { useUpdateDownload } from '../../contexts/UpdateDownloadContext';
 import { languageLabel } from '../../utils/languages';
 import { SettingsNavRow, SETTINGS_LIST_CONTENT } from './SettingsRows';
@@ -17,7 +18,7 @@ const APP_VERSION = require('../../../package.json').version;
 
 // The settings root: the list you see before opening anything. Every row asks the
 // host to open a subpanel — the list has no opinion about how a panel is
-// presented, only which one it wants.
+// presented, only which one it wants. The tour is the exception: it covers the app.
 //
 // It holds no toggles of its own any more. Seven two-line preference rows used to
 // live here and the list ran well past a screen, so the frequently-read entries
@@ -29,6 +30,7 @@ export default function SettingsList({ onOpenPanel }) {
   const { colorScheme } = useThemeConfig();
   const { t, language } = useLocalization();
   const { isDownloading, downloadProgress, downloadPhase } = useUpdateDownload();
+  const { openTour } = useTourActions();
 
   // The update row shows the installed version, or the live download state while
   // an update is being fetched — the one row whose trailing slot is not a chevron.
@@ -110,6 +112,14 @@ export default function SettingsList({ onOpenPanel }) {
         hint={t('notification_processing_hint') || 'Read notifications and turn purchases into operations'}
         onPress={() => onOpenPanel('notificationProcessing')}
         testID="settings-notification-processing-row"
+      />
+
+      <SettingsNavRow
+        icon="play-circle-outline"
+        label={t('tour_replay')}
+        hint={t('tour_replay_hint')}
+        onPress={openTour}
+        testID="settings-tour-row"
       />
 
       <Divider style={styles.divider} />

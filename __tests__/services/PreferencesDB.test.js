@@ -82,6 +82,7 @@ describe('PreferencesDB', () => {
         'BALANCE_CHART_COMPARISON',
         'EXCHANGE_RATE_CHARTS',
         'YEAR_REVIEW_DISMISSED',
+        'GETTING_STARTED',
         'GOOGLE_SHEETS_SPREADSHEET_ID',
         'DRIVE_BACKUP_ENABLED',
         'DRIVE_BACKUP_FOLDER_ID',

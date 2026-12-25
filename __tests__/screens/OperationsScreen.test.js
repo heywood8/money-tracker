@@ -198,6 +198,7 @@ jest.mock('../../app/components/operations/QuickAddForm', () => {
       testID: 'quick-add-form',
       handleQuickAdd: props.handleQuickAdd,
       onAutoAddWithCategory: props.onAutoAddWithCategory,
+      flashError: props.flashError,
       saving: props.saving,
     });
   };
@@ -341,6 +342,9 @@ jest.mock('../../app/services/OperationsDB', () => {
 
 // Out of season unless a test says otherwise: the real one goes by today's date.
 jest.mock('../../app/hooks/useYearReviewOffer', () => jest.fn(() => ({ year: null, dismiss: jest.fn() })));
+
+// Not someone new unless a test says otherwise: the real one reads the database.
+jest.mock('../../app/hooks/useGettingStarted', () => jest.fn(() => ({ card: null, dismiss: jest.fn() })));
 
 const mockOpenStory = jest.fn();
 jest.mock('../../app/contexts/YearReviewContext', () => ({
@@ -5606,6 +5610,135 @@ describe('OperationsScreen - find by label or category', () => {
       setUp();
       const { queryByTestId } = await render(<OperationsScreen />);
       expect(queryByTestId('year-review-offer')).toBeNull();
+    });
+  });
+
+  describe('First steps', () => {
+    const useGettingStarted = require('../../app/hooks/useGettingStarted');
+    const useYearReviewOffer = require('../../app/hooks/useYearReviewOffer');
+    const { useDisplaySettings } = require('../../app/contexts/DisplaySettingsContext');
+    const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
+    const STEPS = ['record', 'bank', 'plan'].map((id) => ({ id, isDone: false }));
+    let dismiss;
+    let asked;
+    let unsubscribe;
+
+    beforeEach(() => {
+      dismiss = jest.fn();
+      useGettingStarted.mockImplementation(() => ({ card: { mode: 'own', steps: STEPS }, dismiss }));
+      asked = jest.fn();
+      const stops = [EVENTS.OPEN_SETTINGS_PANEL, EVENTS.OPEN_BUDGET].map((event) => (
+        appEvents.on(event, (payload) => asked(event, payload))
+      ));
+      unsubscribe = () => stops.forEach((stop) => stop());
+    });
+    afterEach(() => {
+      unsubscribe();
+      useGettingStarted.mockImplementation(() => ({ card: null, dismiss: jest.fn() }));
+      useYearReviewOffer.mockImplementation(() => ({ year: null, dismiss: jest.fn() }));
+      useDisplaySettings.mockReturnValue({});
+    });
+    const press = async (screen, id) => act(async () => { fireEvent.press(screen.getByTestId(id)); });
+
+    it.each([
+      ['bank', EVENTS.OPEN_SETTINGS_PANEL, { panel: 'notificationProcessing' }],
+      ['plan', EVENTS.OPEN_BUDGET, undefined],
+    ])('leads to where the %s step is taken', async (id, event, payload) => {
+      setUp();
+      const screen = await render(<OperationsScreen />);
+      await press(screen, `getting-started-${id}`);
+
+      expect(asked.mock.calls).toEqual([[event, payload]]);
+    });
+
+    it('points at the form for the first record, every time it is asked', async () => {
+      setUp();
+      const screen = await render(<OperationsScreen />);
+      mockScrollToOffset.mockClear();
+      const flash = () => screen.getByTestId('quick-add-form').props.flashError;
+      await press(screen, 'getting-started-record');
+      expect(mockScrollToOffset).toHaveBeenCalledWith({ offset: 0, animated: true });
+      expect(flash().field).toBe('start');
+      const { token } = flash();
+      await press(screen, 'getting-started-record');
+
+      expect(flash()).toEqual({ field: 'start', token: token + 1 });
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('opens the form where it is not pinned', async () => {
+      setUp();
+      useDisplaySettings.mockReturnValue({ showQuickAddPanel: false });
+      const screen = await render(<OperationsScreen />);
+      expect(screen.getByTestId('quick-add-fab').props.accessibilityLabel).not.toBe('close');
+      await press(screen, 'getting-started-record');
+
+      expect(screen.getByTestId('quick-add-fab').props.accessibilityLabel).toBe('close');
+    });
+
+    it('takes the place of the welcome, which says less', async () => {
+      setUp({ operations: [] });
+      const screen = await render(<OperationsScreen />);
+      const list = () => screen.getByTestId('operations-list').props;
+      expect(list().firstRun).toBe(false);
+
+      useGettingStarted.mockImplementation(() => ({ card: null, dismiss }));
+      await screen.rerender(<OperationsScreen />);
+      expect(list().firstRun).toBe(true);
+    });
+
+    it('leads from the sample data to the reset, which asks first', async () => {
+      useGettingStarted.mockImplementation(() => ({ card: { mode: 'sample', steps: [] }, dismiss }));
+      setUp();
+      const screen = await render(<OperationsScreen />);
+      await press(screen, 'getting-started-own');
+
+      expect(asked.mock.calls).toEqual([[EVENTS.OPEN_SETTINGS_PANEL, { panel: 'reset' }]]);
+    });
+
+    it('can be put away', async () => {
+      setUp();
+      const screen = await render(<OperationsScreen />);
+      await press(screen, 'getting-started-dismiss');
+
+      expect(dismiss).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the year go first, which is there for two weeks only', async () => {
+      useYearReviewOffer.mockImplementation(() => ({ year: 2026, dismiss: jest.fn() }));
+      setUp();
+      const { queryByTestId } = await render(<OperationsScreen />);
+
+      expect(queryByTestId('year-review-offer')).toBeTruthy();
+      expect(queryByTestId('getting-started')).toBeNull();
+    });
+
+    it('stays out of a search', async () => {
+      setUp({ searchState: { ...BLANK, labels: ['coffee'] } });
+      const { queryByTestId } = await render(<OperationsScreen />);
+
+      expect(queryByTestId('getting-started')).toBeNull();
+    });
+
+    // The deck is in the place of the form that the first step points to.
+    it('waits until the review deck is answered, and the welcome does not stand in for it', async () => {
+      const usePendingOperationSuggestions = require('../../app/hooks/usePendingOperationSuggestions').default;
+      const original = usePendingOperationSuggestions.getMockImplementation();
+      usePendingOperationSuggestions.mockImplementation(() => ({
+        ...original(), suggestions: [{ id: 's1', amount: '5', currency: 'USD', type: 'expense' }],
+      }));
+      setUp({ operations: [] });
+      const screen = await render(<OperationsScreen />);
+      try {
+        expect(screen.getByTestId('notification-binding-stack')).toBeTruthy();
+        expect(screen.queryByTestId('getting-started')).toBeNull();
+        expect(screen.getByTestId('operations-list').props.firstRun).toBe(false);
+      } finally {
+        usePendingOperationSuggestions.mockImplementation(original);
+      }
+      await screen.rerender(<OperationsScreen />);
+
+      expect(screen.getByTestId('getting-started')).toBeTruthy();
     });
   });
 

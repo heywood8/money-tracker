@@ -52,6 +52,7 @@ import useBalanceForecastWidgetSync from '../widgets/useBalanceForecastWidgetSyn
 import { useLocalization } from '../contexts/LocalizationContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
 import { useSetActiveTab } from '../contexts/TabFocusContext';
+import { useTourActions } from '../contexts/TourContext';
 import { useYearReviewActions } from '../contexts/YearReviewContext';
 import { useUpdateDownload } from '../contexts/UpdateDownloadContext';
 import { SwipeNavigationGestureProvider } from '../contexts/SwipeNavigationContext';
@@ -683,13 +684,15 @@ export default function SimpleTabs() {
   // up" looks like, and the log must tell that apart from a panel that arrived
   // and was not seen.
   const { leave: leaveYearReview } = useYearReviewActions();
+  const { closeTour } = useTourActions();
   const openTabFromOutside = useCallback((tabKey, label) => {
     const from = activeRef.current;
-    // It covers every tab, so the one asked for would open unseen under it.
+    // They cover every tab, so the one asked for would open unseen under them.
     leaveYearReview();
+    closeTour();
     const outcome = handleTabPress(tabKey);
     console.log(`[deck] ${label}: switching to ${tabKey}`, { from, outcome });
-  }, [handleTabPress, leaveYearReview]);
+  }, [handleTabPress, leaveYearReview, closeTour]);
 
   const openOperationsForNotification = useCallback(
     (label) => openTabFromOutside('Operations', label),
@@ -776,6 +779,22 @@ export default function SimpleTabs() {
       EVENTS.OPEN_GRAPHS_YEAR,
       () => openTabFromOutside('Graphs', 'open-graphs-year event'),
     ),
+    [openTabFromOutside],
+  );
+
+  React.useEffect(
+    () => appEvents.on(EVENTS.OPEN_BUDGET, () => openTabFromOutside('Budget', 'open-budget event')),
+    [openTabFromOutside],
+  );
+
+  // The panel of the Settings tab something else has asked for. A new object for every
+  // request, so that the same panel can be asked for twice.
+  const [settingsPanelRequest, setSettingsPanelRequest] = React.useState(null);
+  React.useEffect(
+    () => appEvents.on(EVENTS.OPEN_SETTINGS_PANEL, ({ panel }) => {
+      setSettingsPanelRequest({ panel });
+      openTabFromOutside('Settings', `open-settings-panel event (${panel})`);
+    }),
     [openTabFromOutside],
   );
 
@@ -1024,9 +1043,9 @@ export default function SimpleTabs() {
   );
   const settingsScreen = useMemo(
     () => (backgroundMounted
-      ? <SettingsScreen setSubPanelActive={setSettingsPanelOpen} />
+      ? <SettingsScreen setSubPanelActive={setSettingsPanelOpen} panelRequest={settingsPanelRequest} />
       : backgroundPlaceholder),
-    [backgroundMounted, backgroundPlaceholder],
+    [backgroundMounted, backgroundPlaceholder, settingsPanelRequest],
   );
 
   // Screens in strip order — matches TABS. Keyed by identity so instances are

@@ -329,7 +329,9 @@ const OperationFormFields = memo(({
   // each chip stays a single Tappable — wrapping a chip in an extra view to
   // host an animated border collapses its height and hides the label.
   // `flashError` carries { field, token }; the token changes on every failed
-  // attempt so repeating the same omission re-triggers the flash.
+  // attempt so repeating the same omission re-triggers the flash. The field 'start'
+  // is not an error: it is the amount in the accent colour, for whoever was sent here
+  // to record something and has to see where.
   const [flashingField, setFlashingField] = useState(null);
 
   useEffect(() => {
@@ -1181,6 +1183,7 @@ const OperationFormFields = memo(({
           currencyLabel={getCurrencySymbol(values.operationCurrency || sourceAccount?.currency)}
           onCurrencyPress={compact && values.type !== 'transfer' && onOperationCurrencyChange ? openCurrencyPicker : undefined}
           flashError={flashingField === 'amount'}
+          flashHint={flashingField === 'start'}
           addDisabled={addDisabled}
         />
       </View>
@@ -1292,7 +1295,7 @@ OperationFormFields.propTypes = {
   /** Muted text in the amount's place while it is empty (quick-add: '0'). Display only. */
   amountPlaceholder: PropTypes.string,
   flashError: PropTypes.shape({
-    field: PropTypes.oneOf(['category', 'account', 'toAccount', 'amount']),
+    field: PropTypes.oneOf(['category', 'account', 'toAccount', 'amount', 'start']),
     token: PropTypes.number,
   }),
   addDisabled: PropTypes.bool,

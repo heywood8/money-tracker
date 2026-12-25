@@ -36,6 +36,8 @@ const monthDots = (activeMonths, active) => activeMonths.map((isActive, month) =
 const YearCoin = ({ year, activeMonths, metal, icon, size }) => {
   const colors = COIN_METALS[metal];
   const isBlank = metal === 'blank';
+  // Neither of these two is minted yet: an outline to be filled.
+  const isOutline = isBlank || metal === 'started';
   const scale = size / ARTBOARD;
 
   return (
@@ -52,10 +54,10 @@ const YearCoin = ({ year, activeMonths, metal, icon, size }) => {
           r={144}
           fill={colors.rim}
           stroke={colors.ink}
-          strokeWidth={isBlank ? 3 : 8}
-          strokeDasharray={isBlank ? '10 9' : undefined}
+          strokeWidth={isOutline ? 3 : 8}
+          strokeDasharray={isOutline ? '10 9' : undefined}
         />
-        <Circle cx={CENTER} cy={CENTER} r={108} fill={colors.face} stroke={colors.ink} strokeWidth={isBlank ? 2 : 4} />
+        <Circle cx={CENTER} cy={CENTER} r={108} fill={colors.face} stroke={colors.ink} strokeWidth={isOutline ? 2 : 4} />
         <Path d={monthDots(activeMonths, false)} fill={colors.empty} />
         <Path d={monthDots(activeMonths, true)} fill={colors.ink} />
         <SvgText

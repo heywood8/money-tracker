@@ -1,0 +1,53 @@
+appId: com.heywood8.monkeep
+---
+# The tour of the first launch, up to the sample data. Penny does the typing and the
+# rolling is left out: a finger's work is not the same twice.
+- extendedWaitUntil:
+    visible:
+      id: "tour-skip-all"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 00_tour_hello
+
+- tapOn:
+    id: "tour-next"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: "tour-example"
+- extendedWaitUntil:
+    visible:
+      id: "tour-undo"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 34_tour_record
+
+- tapOn:
+    id: "tour-next"
+# Not waited for longer: the cursor in the notification it plays would never let it end.
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 35_tour_bank
+
+- tapOn:
+    id: "tour-next"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 36_tour_ahead
+
+- tapOn:
+    id: "tour-next"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 37_tour_plan
+
+- tapOn:
+    id: "tour-next"
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: 38_tour_setup
+
+- tapOn:
+    id: "tour-sample"

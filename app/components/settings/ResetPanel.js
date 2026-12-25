@@ -58,7 +58,7 @@ export default function ResetPanel({ onDone, onBusyChange }) {
     <View style={styles.confirmContent}>
       <Ionicons name="warning-outline" size={48} color={colors.destructive} style={styles.confirmWarningIcon} />
       <Text style={[styles.confirmText, { color: colors.text }]}>
-        {t('reset_database_confirm') || 'Are you sure you want to reset the database? This will delete all data and create default accounts.'}
+        {t('reset_database_confirm')}
       </Text>
       <TouchableRipple
         onPress={confirmReset}

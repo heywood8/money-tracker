@@ -15,6 +15,11 @@ jest.mock('../../app/contexts/YearReviewContext', () => ({
   useYearReviewActions: () => ({ leave: mockLeaveYearReview }),
 }));
 
+const mockCloseTour = jest.fn();
+jest.mock('../../app/contexts/TourContext', () => ({
+  useTourActions: () => ({ closeTour: mockCloseTour }),
+}));
+
 jest.mock('../../app/services/haptics', () => ({
   selection: jest.fn(),
   tapLight: jest.fn(),
@@ -129,15 +134,17 @@ jest.mock('../../app/components/Header', () => {
   return Header;
 });
 
-// Mock SettingsScreen component
+// Mock SettingsScreen component. Every panel it is asked to open is noted, once a request.
+const mockPanelsAskedFor = [];
 jest.mock('../../app/screens/SettingsScreen', () => {
   const React = require('react');
   const { View } = require('react-native');
   const PropTypes = require('prop-types');
-  function SettingsScreen({ setSubPanelActive }) {
+  function SettingsScreen({ setSubPanelActive, panelRequest }) {
+    React.useEffect(() => { if (panelRequest) mockPanelsAskedFor.push(panelRequest.panel); }, [panelRequest]);
     return React.createElement(View, { testID: 'settings-screen', onLayout: () => setSubPanelActive(true) });
   }
-  SettingsScreen.propTypes = { setSubPanelActive: PropTypes.func };
+  SettingsScreen.propTypes = { setSubPanelActive: PropTypes.func, panelRequest: PropTypes.object };
   return SettingsScreen;
 });
 
@@ -2334,6 +2341,36 @@ describe('SimpleTabs deep link to the review deck', () => {
     });
     // A story left open would cover the tab it leads to.
     expect(mockLeaveYearReview).toHaveBeenCalled();
+  });
+
+  it('switches to Budget when a first step leads to the plan, from under the tour', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+
+    await act(async () => { appEvents.emit(EVENTS.OPEN_BUDGET); });
+
+    await waitFor(() => {
+      expect(getByTestId('tab-Budget').props.accessibilityState).toEqual({ selected: true });
+    });
+    expect(mockCloseTour).toHaveBeenCalled();
+  });
+
+  it('switches to Settings and hands on the panel it is asked for, every time', async () => {
+    mockPanelsAskedFor.length = 0;
+    const { getByTestId } = await render(<SimpleTabs />);
+    // Asked for by the end of the first launch, before the screen is there to hear it.
+    await act(async () => { appEvents.emit(EVENTS.OPEN_SETTINGS_PANEL, { panel: 'import' }); });
+
+    await waitFor(() => {
+      expect(getByTestId('tab-Settings').props.accessibilityState).toEqual({ selected: true });
+    });
+    await waitFor(() => expect(mockPanelsAskedFor).toEqual(['import']));
+
+    await act(async () => { fireEvent.press(getByTestId('tab-Operations')); });
+    await act(async () => { appEvents.emit(EVENTS.OPEN_SETTINGS_PANEL, { panel: 'import' }); });
+    await waitFor(() => {
+      expect(getByTestId('tab-Settings').props.accessibilityState).toEqual({ selected: true });
+    });
+    expect(mockPanelsAskedFor).toEqual(['import', 'import']);
   });
 
   it('lands the "operations added" deep link while a transition is in flight', async () => {

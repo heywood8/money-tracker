@@ -29,7 +29,6 @@ export const AccountsActionsProvider = ({ children }) => {
     _setAccounts,
     _setLoading,
     _setShowHiddenAccounts,
-    _initializeDefaultAccounts,
   } = useAccountsData();
 
   // Ref mirroring `accounts` so updateAccount/reorderAccounts can read the latest list
@@ -231,7 +230,7 @@ export const AccountsActionsProvider = ({ children }) => {
     }
   }, [_setAccounts, reloadAccounts, showDialog, t]);
 
-  const resetDatabase = useCallback(async () => {
+  const recreateDatabase = useCallback(async () => {
     try {
       _setLoading(true);
 
@@ -265,38 +264,13 @@ export const AccountsActionsProvider = ({ children }) => {
 
       // Force re-initialization by getting database again
       // This will create all tables with proper schema
-      const db = await getDatabase();
+      await getDatabase();
       console.log('Database reinitialized successfully');
 
-      // NOTE: Categories will be initialized after language selection
-      // The AppInitializer will show the language selection screen
-      // and initialize categories with the selected language
-
-      // Create default accounts
-      const defaultAccounts = await _initializeDefaultAccounts();
-      _setAccounts(defaultAccounts);
-      console.log('Default accounts initialized');
-
-      // Create default operations only if categories exist
-      const OperationsDB = require('../services/OperationsDB');
-      const CategoriesDB = require('../services/CategoriesDB');
-      const categories = await CategoriesDB.getAllCategories();
-      if (categories && categories.length > 0) {
-        console.log('Creating default operations...');
-        await OperationsDB.initializeDefaultOperations();
-        console.log('Default operations initialized');
-      } else {
-        console.log('Skipping default operations - categories not initialized yet');
-      }
-
-      // Reload accounts to reflect balance changes from operations
-      await reloadAccounts();
-
-      showDialog(
-        t('success'),
-        t('database_reset_done'),
-        [{ text: t('ok') }],
-      );
+      // The tables stay empty: the first launch is on screen again by now (see
+      // LocalizationContext), and it creates what the user asks for. Everybody
+      // reads the empty tables, the first launch included.
+      appEvents.emit(EVENTS.RELOAD_ALL);
     } catch (err) {
       console.error('Failed to reset database:', err);
       showDialog(
@@ -308,7 +282,18 @@ export const AccountsActionsProvider = ({ children }) => {
     } finally {
       _setLoading(false);
     }
-  }, [_initializeDefaultAccounts, _setAccounts, _setLoading, reloadAccounts, showDialog, t]);
+  }, [_setLoading, showDialog, t]);
+
+  // The reset under way, or the last one. `loading` cannot say when it is over: any load of
+  // the accounts that ends in the middle of it clears that.
+  const resetRef = useRef(Promise.resolve());
+  const resetDatabase = useCallback(() => {
+    const reset = recreateDatabase();
+    resetRef.current = reset.catch(() => {});
+    return reset;
+  }, [recreateDatabase]);
+  /** Resolves once no reset is running, whichever way the last one went. */
+  const whenResetIsOver = useCallback(() => resetRef.current, []);
 
   const getOperationCount = useCallback(async (accountId) => {
     try {
@@ -330,11 +315,11 @@ export const AccountsActionsProvider = ({ children }) => {
     reloadAccounts,
     reorderAccounts,
     resetDatabase,
+    whenResetIsOver,
     validateAccount,
     getOperationCount,
     toggleShowHiddenAccounts,
-    initializeDefaultAccounts: _initializeDefaultAccounts,
-  }), [addAccount, updateAccount, deleteAccount, reloadAccounts, reorderAccounts, resetDatabase, getOperationCount, toggleShowHiddenAccounts, _initializeDefaultAccounts]);
+  }), [addAccount, updateAccount, deleteAccount, reloadAccounts, reorderAccounts, resetDatabase, whenResetIsOver, getOperationCount, toggleShowHiddenAccounts]);
 
   return (
     <AccountsActionsContext.Provider value={value}>

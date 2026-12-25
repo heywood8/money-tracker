@@ -1,10 +1,9 @@
 import React, { useEffect, useState, useCallback, useRef } from 'react';
-import { View, ActivityIndicator, StyleSheet, AppState } from 'react-native';
+import { AppState } from 'react-native';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { processBankNotifications } from '../services/notifications/processBankNotifications';
-import LanguageSelectionScreen from './LanguageSelectionScreen';
+import OnboardingScreen from './OnboardingScreen';
 import SimpleTabs from '../navigation/SimpleTabs';
-import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { performDailyBackupIfNeeded } from '../services/DailyBackupService';
 import { performDriveBackupIfNeeded } from '../services/GoogleDriveBackupService';
 import { getValidAccessToken } from '../services/GoogleSheetsService';
@@ -18,6 +17,7 @@ import useNotificationResponseRouter from '../hooks/useNotificationResponseRoute
 import { syncBackgroundBankTaskRegistrationAsync } from '../services/notifications/backgroundBankTask';
 import { registerAcknowledgeTaskAsync } from '../services/notifications/acknowledgeTask';
 import { useAppBlurControls } from '../contexts/AppBlurContext';
+import { appEvents, EVENTS } from '../services/eventEmitter';
 import { getPreference, setPreference, PREF_KEYS } from '../services/PreferencesDB';
 import UpdateAvailableModal from '../modals/UpdateAvailableModal';
 import ColdStartScreen, { hasColdStartPlayed } from '../components/startup/ColdStartScreen';
@@ -40,12 +40,11 @@ const UPDATE_CHECK_MIN_INTERVAL_MS = UPDATE_CHECK_INTERVAL_MS - 15 * 1000;
 const UPDATE_SNOOZE_MS = 24 * 60 * 60 * 1000;
 
 /**
- * AppInitializer handles first-time setup and app initialization
- * Shows language selection screen on first launch, then initializes categories
+ * Decides what the app opens on: the tour on the first launch (and after a database
+ * reset), the tabs on every other one, under the cold-start screen while they load.
  */
 const AppInitializer = () => {
-  const { isFirstLaunch, isLoading, setFirstLaunchComplete, t } = useLocalization();
-  const { colors } = useThemeColors();
+  const { isFirstLaunch, isLoading, language, setFirstLaunchComplete, t } = useLocalization();
   const { showDialog } = useDialog();
   const { startDownload, isDownloading } = useUpdateDownload();
   // Whether any blur-backed modal (operation editor, pickers, dialogs) is open. The
@@ -54,7 +53,6 @@ const AppInitializer = () => {
   // closing would otherwise re-render this component — and SimpleTabs with it — at the
   // exact frame the blur is applied or removed.
   const { blurCountRef } = useAppBlurControls();
-  const [isInitializing, setIsInitializing] = useState(false);
   const [pendingUpdate, setPendingUpdate] = useState(null);
   // The cold-start screen covers the first database reads of a launch. It is
   // mounted as an overlay rather than rendered instead of the app, so it can
@@ -114,7 +112,7 @@ const AppInitializer = () => {
 
   // Handle SQLite/backup files opened with the app (Android ACTION_VIEW).
   // Disabled during first launch so the import warning doesn't appear before
-  // the user has finished initial language setup.
+  // the user has finished the first launch.
   useSqliteFileImport({ enabled: !isFirstLaunch });
 
   // Deep-link a tapped "transactions to review" notification to the suggestion
@@ -388,40 +386,34 @@ const AppInitializer = () => {
     });
   }, [pendingUpdate, startDownload, showDialog, t]);
 
-  const handleLanguageSelected = async (selectedLanguage) => {
-    try {
-      setIsInitializing(true);
-
-      // Set the language preference (this marks first launch as complete)
-      // This will trigger CategoriesContext to automatically initialize categories
-      await setFirstLaunchComplete(selectedLanguage);
-
-      // Initialization complete, will automatically show main app
-    } catch (error) {
-      console.error('Failed to initialize app with selected language:', error);
-    } finally {
-      setIsInitializing(false);
-    }
-  };
+  // The settings panel the user has left the tour for. It is asked for once the tabs are
+  // there to open it.
+  const panelAfterTourRef = useRef(null);
+  const handleTourDone = useCallback(({ panel }) => {
+    panelAfterTourRef.current = panel;
+    // Penny is back where the cold-start screen draws her, so it takes over from the tour
+    // the way it does from the splash, also when it has already played in this launch.
+    setColdStartDone(false);
+    setFirstLaunchComplete(language);
+  }, [language, setFirstLaunchComplete]);
+  useEffect(() => {
+    const panel = panelAfterTourRef.current;
+    if (isFirstLaunch || !panel) return;
+    panelAfterTourRef.current = null;
+    appEvents.emit(EVENTS.OPEN_SETTINGS_PANEL, { panel });
+  }, [isFirstLaunch]);
 
   // While the stored language preference is still loading, render nothing so the
-  // native splash screen stays up. This avoids briefly flashing the language
-  // selection (welcome) screen before we know whether this is truly a first
-  // launch — isFirstLaunch defaults to true until the preference is read.
+  // native splash screen stays up. This avoids briefly flashing the tour before we
+  // know whether this is truly a first launch — isFirstLaunch defaults to true
+  // until the preference is read.
   if (isLoading) {
     return null;
   }
 
-  // If showing language selection or initializing, don't show main app yet
   if (isFirstLaunch) {
-    if (isInitializing) {
-      return (
-        <View style={[styles.loadingContainer, { backgroundColor: colors.background }]}>
-          <ActivityIndicator size="large" color={colors.primary} />
-        </View>
-      );
-    }
-    return <LanguageSelectionScreen onLanguageSelected={handleLanguageSelected} />;
+    // Once the app has been on screen, only a reset leads back here.
+    return <OnboardingScreen isReturning={coldStartDone} onDone={handleTourDone} />;
   }
 
   // Normal app flow - not first launch
@@ -438,13 +430,5 @@ const AppInitializer = () => {
     </>
   );
 };
-
-const styles = StyleSheet.create({
-  loadingContainer: {
-    alignItems: 'center',
-    flex: 1,
-    justifyContent: 'center',
-  },
-});
 
 export default AppInitializer;

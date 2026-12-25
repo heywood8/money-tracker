@@ -14,10 +14,6 @@ import * as AccountsDB from '../../app/services/AccountsDB';
 
 // Mock dependencies
 jest.mock('../../app/services/AccountsDB');
-jest.mock('../../app/services/OperationsDB', () => ({
-  initializeDefaultOperations: jest.fn().mockResolvedValue(undefined),
-}));
-
 // Mock DialogContext
 const mockShowDialog = jest.fn();
 jest.mock('../../app/contexts/DialogContext', () => ({
@@ -69,28 +65,18 @@ describe('AccountsContext', () => {
       expect(result.current.error).toBeNull();
     });
 
-    it('creates default accounts when none exist', async () => {
-      // First call returns empty (triggers default creation)
-      // Second call returns the created accounts (after operations init)
-      const createdAccounts = [
-        { id: 'acc-0', name: 'Checking', balance: '1000', currency: 'USD' },
-        { id: 'acc-1', name: 'Savings', balance: '5000', currency: 'USD' },
-        { id: 'acc-2', name: 'Cash', balance: '100', currency: 'USD' },
-        { id: 'acc-3', name: 'EUR Cash', balance: '100', currency: 'EUR' },
-      ];
-      AccountsDB.getAllAccounts
-        .mockResolvedValueOnce([])  // First call - triggers default creation
-        .mockResolvedValueOnce(createdAccounts);  // Second call - after operations init
-      AccountsDB.createAccount.mockResolvedValue(undefined);
-
+    it('leaves an empty table empty', async () => {
+      // The first accounts are created by the first launch, with the user's own
+      // figures; a user who deletes the last one must not get sample ones back.
       const { result } = await renderHook(() => useAccounts(), { wrapper });
 
       await waitFor(() => {
         expect(result.current.loading).toBe(false);
       });
 
-      expect(AccountsDB.createAccount).toHaveBeenCalledTimes(4);
-      expect(result.current.accounts).toHaveLength(4);
+      expect(AccountsDB.createAccount).not.toHaveBeenCalled();
+      expect(result.current.accounts).toEqual([]);
+      expect(result.current.error).toBeNull();
     });
 
     it('shows alert on load error', async () => {

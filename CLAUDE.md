@@ -71,7 +71,7 @@ adb shell am start -a android.intent.action.VIEW \
 The app follows a feature-based organization under the `app/` directory:
 
 - **contexts/** - React Context providers. Accounts, operations, budgets and budget plans are each split into a `*DataContext` and a `*ActionsContext`
-- **screens/** - One per tab or full-screen state (`AppInitializer.js` and `LanguageSelectionScreen.js` are start-up)
+- **screens/** - One per tab or full-screen state (`AppInitializer.js` and `OnboardingScreen.js` are start-up)
 - **modals/** - `OperationModal.js`, `UpdateAvailableModal.js`, `ImportProgressModal.js`
 - **components/** - Reusable UI, shared pieces in the root (`BottomSheet.js` is the one bottom sheet, moved by `hooks/useSheetMotion.js`; `ModalShell.js` puts a title and Cancel / Save on it and holds every form. Never build a sheet on a bare `Modal`: it would not drag, avoid the keyboard or slide out)
   - **components/operations/**, among them:
@@ -81,6 +81,7 @@ The app follows a feature-based organization under the `app/` directory:
   - **components/accounts/**: `NetWorthCard.js` and `AccountRow.js`. The bar on the card and the dot and share on each row come from one `computeNetWorthShares` (`utils/netWorthShares.js`), the figures from `hooks/useNetWorthSummary.js`. The Accounts list holds currency headers as well as accounts, so an account moves only within its currency, or with its whole group (`utils/accountGroups.js`)
   - **components/search/**: `SearchBar.js`, `FacetStrip.js`, `FacetStripReveal.js`, `FacetSheet.js`, `SearchBacking.js` (the opaque band behind the floating search, with a short fade under it while rows scroll beneath)
   - **components/settings/** (one panel per Settings row), **components/budgets/**, **components/graphs/**, **components/startup/** (the cold-start screen)
+  - **components/onboarding/** (the tour of the first launch, shown again from Settings → How Penny works by `TourHost`, opened through `TourContext`). The user's first accounts and records are written by `services/firstRun.js` when it is done, and by nothing else. Read `docs/ONBOARDING.md` before changing it
   - **components/yearReview/** (the Year in Review: the story, the album of coins, the picture to share). `YearReviewHost` draws it over the whole app, opened through `YearReviewContext`. Read `docs/YEAR_REVIEW.md` before changing it
 - **navigation/** - `SimpleTabs.js`, the custom tab container
 - **hooks/** - State shared between components, or too large for one
@@ -90,7 +91,7 @@ The app follows a feature-based organization under the `app/` directory:
   - `sentry.js` - Privacy-protective crash/error reporting
 - **widgets/** - Android home-screen widgets, see "Home-Screen Widgets"
 - **db/schema.js** - Drizzle ORM schema
-- **defaults/** - Seed data for a new database
+- **defaults/** - The categories of a new database, and the sample data the first launch offers
 - **utils/** - Pure helpers
 - **styles/** - `designTokens.js` (scalars), `componentStyles.js` (recurring elements), `semanticColors.js` (for consumers that cannot read the theme context), see "Shared Element Styles"
 
