@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.343.0](https://github.com/heywood8/money-tracker/compare/penny-v0.342.0...penny-v0.343.0) (2026-12-25)
+
+
+### Features
+
+* **budgets:** suggest limits to raise or lower for the next month ([#2069](https://github.com/heywood8/money-tracker/issues/2069)) ([d9151b8](https://github.com/heywood8/money-tracker/commit/d9151b8aae6242c8e47334533f739eedc45e1b4f))
+
 ## [0.342.0](https://github.com/heywood8/money-tracker/compare/penny-v0.341.1...penny-v0.342.0) (2026-12-25)
 
 
