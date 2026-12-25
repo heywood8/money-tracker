@@ -14,6 +14,17 @@ import { formatDate as formatLocalDate } from '../services/BalanceHistoryDB';
 // on, future-dated ones included (dates are YYYY-MM-DD strings).
 const LATEST_DATE = '9999-12-31';
 
+// How many of the newest rows a background reload leaves in a list that is at its
+// top: well past the first screens, so that nothing on them moves.
+const ROWS_KEPT_AT_TOP = 100;
+
+// The first day of what `getOperationsByWeekOffset(0)` returns.
+const currentWeekStart = () => {
+  const day = new Date();
+  day.setDate(day.getDate() - 6);
+  return formatLocalDate(day);
+};
+
 /**
  * OperationsActionsContext provides stable action functions for operations.
  * Split from OperationsContext to reduce unnecessary re-renders.
@@ -86,6 +97,7 @@ export const OperationsActionsProvider = ({ children }) => {
   // { filters, from }, null for the current week. A refresh reads all of it again;
   // the week alone would take the rows the user is looking at out from under them.
   const loadedWindowRef = useRef(null);
+  const listAtTopRef = useRef(false);
   // Whose end the loading indicator waits for. A load that overtakes that one takes
   // it over, however quiet it is itself: the list is not ready until it lands.
   const loadingOwnerRef = useRef(null);
@@ -170,6 +182,17 @@ export const OperationsActionsProvider = ({ children }) => {
     loadingNewerRef.current = loadingNewer;
   });
 
+  // The date a refresh has to read from for the list to stay as it is on the screen,
+  // null when the current week is enough. At the top only the first rows count: a
+  // jump to a date years back would otherwise have every later reload read them all.
+  const windowToKeep = useCallback((filters) => {
+    const loaded = loadedWindowRef.current;
+    if (loaded?.filters !== filters) return null;
+    const lastKept = listAtTopRef.current ? operationsRef.current[ROWS_KEPT_AT_TOP - 1]?.date : null;
+    const from = lastKept > loaded.from ? lastKept : loaded.from;
+    return from < currentWeekStart() ? from : null;
+  }, []);
+
   // Load initial week of operations, or with `keepWindow` everything the list already
   // reaches back to, provided it was loaded for the same filters.
   const runInitialLoad = useCallback(async (filters, showLoading = true, keepWindow = false) => {
@@ -183,9 +206,7 @@ export const OperationsActionsProvider = ({ children }) => {
       const isFiltered = _hasActiveFilters(effectiveFilters);
       const hasTextSearch = effectiveFilters.searchText && effectiveFilters.searchText.trim();
 
-      const keptFrom = keepWindow && loadedWindowRef.current?.filters === effectiveFilters
-        ? loadedWindowRef.current.from
-        : null;
+      const keptFrom = keepWindow ? windowToKeep(effectiveFilters) : null;
 
       let operationsData;
       let allDatesLoaded = false;
@@ -258,6 +279,7 @@ export const OperationsActionsProvider = ({ children }) => {
     _hasActiveFilters,
     claimLoading,
     releaseLoading,
+    windowToKeep,
     _setOperations,
     _setNewestLoadedDate,
     _setOldestLoadedDate,
@@ -830,6 +852,8 @@ export const OperationsActionsProvider = ({ children }) => {
       }
       oldestLoadedDateRef.current = operationsData[operationsData.length - 1]?.date ?? date;
       loadedWindowRef.current = { filters: currentFilters, from: date };
+      // The list scrolls to the date next.
+      listAtTopRef.current = false;
       hasMoreOperationsRef.current = true;
 
       // Assume there might be more older operations
@@ -867,6 +891,9 @@ export const OperationsActionsProvider = ({ children }) => {
     return jump;
   }, [runJump]);
   useEffect(() => { jumpToDateRef.current = jumpToDate; });
+
+  // Told by the list on every scroll, so a ref: nothing on the screen depends on it.
+  const reportListAtTop = useCallback((atTop) => { listAtTopRef.current = atTop; }, []);
 
   const validateOperation = useCallback((operation, t = (key) => key) => {
     if (!operation.type) {
@@ -943,6 +970,7 @@ export const OperationsActionsProvider = ({ children }) => {
     loadNewerOperations,
     loadInitialOperations,
     jumpToDate,
+    reportListAtTop,
     updateFilters,
     clearFilters,
     getActiveFilterCount,
@@ -967,6 +995,7 @@ export const OperationsActionsProvider = ({ children }) => {
     loadNewerOperations,
     loadInitialOperations,
     jumpToDate,
+    reportListAtTop,
     updateFilters,
     clearFilters,
     getActiveFilterCount,

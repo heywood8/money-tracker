@@ -2094,6 +2094,7 @@ describe('OperationsScreen', () => {
     const { act } = require('@testing-library/react-native');
 
     it('handleScroll updates showScrollToTop state when scrolled down', async () => {
+      const reportListAtTop = jest.fn();
       const OperationsScreen = require('../../app/screens/OperationsScreen').default;
       const { useOperationsData } = require('../../app/contexts/OperationsDataContext');
       const { useOperationsActions } = require('../../app/contexts/OperationsActionsContext');
@@ -2113,6 +2114,7 @@ describe('OperationsScreen', () => {
         validateOperation: jest.fn(() => null),
         loadMoreOperations: jest.fn(),
         jumpToDate: jest.fn(),
+        reportListAtTop,
         updateFilters: jest.fn(),
         clearFilters: jest.fn(),
         getActiveFilterCount: jest.fn(() => 0),
@@ -2131,6 +2133,8 @@ describe('OperationsScreen', () => {
       // After scrolling down past 250px, scroll-to-top button should be visible
       const scrollToTopButton = queryByLabelText('scroll_to_top');
       expect(scrollToTopButton).toBeTruthy();
+      // and a background reload is told not to cut the list short.
+      expect(reportListAtTop).toHaveBeenLastCalledWith(false);
     });
 
     it('handleScroll hides scroll button when scrolled up', async () => {
@@ -2153,6 +2157,7 @@ describe('OperationsScreen', () => {
         validateOperation: jest.fn(() => null),
         loadMoreOperations: jest.fn(),
         jumpToDate: jest.fn(),
+        reportListAtTop: jest.fn(),
         updateFilters: jest.fn(),
         clearFilters: jest.fn(),
         getActiveFilterCount: jest.fn(() => 0),
@@ -2194,6 +2199,7 @@ describe('OperationsScreen', () => {
           validateOperation: jest.fn(() => null),
           loadMoreOperations: jest.fn(),
           jumpToDate: jest.fn(),
+          reportListAtTop: jest.fn(),
           updateFilters: jest.fn(),
           clearFilters: jest.fn(),
           getActiveFilterCount: jest.fn(() => 0),

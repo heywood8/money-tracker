@@ -153,6 +153,7 @@ const OperationsScreen = () => {
     validateOperation,
     loadMoreOperations,
     jumpToDate,
+    reportListAtTop,
     setSearchText,
     updateSearchFilters,
     clearAllSearch,
@@ -2051,7 +2052,8 @@ const OperationsScreen = () => {
     }
     // Show button when scrolled down past the calculator (roughly 250px)
     setShowScrollToTop(offsetY > 250);
-  }, [scrolledUnderSearch]);
+    reportListAtTop(offsetY <= 250);
+  }, [scrolledUnderSearch, reportListAtTop]);
 
   // Scroll to top handler
   const scrollToTop = useCallback(() => {

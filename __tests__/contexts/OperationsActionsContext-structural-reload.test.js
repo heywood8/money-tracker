@@ -12,6 +12,7 @@ import { OperationsProvider } from '../../app/contexts/OperationsContext';
 import * as OperationsDB from '../../app/services/OperationsDB';
 import * as PreferencesDB from '../../app/services/PreferencesDB';
 import { appEvents, EVENTS } from '../../app/services/eventEmitter';
+import { formatLocalDate } from '../../app/utils/dateUtils';
 
 jest.mock('../../app/services/OperationsDB');
 jest.mock('../../app/services/PreferencesDB', () => ({
@@ -344,6 +345,58 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
       ledger = [...ledger, op('booked', '2025-03-02')];
       await reloadAll();
       expect(ids(result)).toEqual(['w0', 'w1', 'w2', 'booked']);
+    });
+
+    // A hundred rows on one day, so that the older ones are past what the top keeps.
+    const setupLongList = async () => {
+      ledger = [
+        op('w0', '2025-03-20'),
+        ...Array.from({ length: 100 }, (_, i) => op(`b${i}`, '2025-03-12')),
+        op('w2', '2025-03-04'),
+      ];
+      const { result } = await setupHook();
+      await waitFor(() => expect(ids(result)).toEqual(['w0']));
+      await act(async () => { await result.current.actions.jumpToDate('2025-03-01'); });
+      expect(ids(result)).toHaveLength(102);
+      return result;
+    };
+
+    it('lets go of the far history once the list is back at its top, never in the middle', async () => {
+      const result = await setupLongList();
+      await act(async () => { result.current.actions.reportListAtTop(false); });
+      await reloadAll();
+      expect(ids(result)).toHaveLength(102);
+
+      await act(async () => { result.current.actions.reportListAtTop(true); });
+      await reloadAll();
+      expect(ids(result)).toHaveLength(101);
+      expect(ids(result).at(-1)).toBe('b99');
+      await act(async () => { await result.current.actions.loadMoreOperations(); });
+      expect(ids(result).at(-1)).toBe('w2');
+    });
+
+    it('keeps the date jumped to from the top until the list has scrolled there', async () => {
+      const result = await setupLongList();
+      await act(async () => { result.current.actions.reportListAtTop(true); });
+      await act(async () => { await result.current.actions.jumpToDate('2025-03-01'); });
+      await reloadAll();
+      expect(ids(result)).toHaveLength(102);
+    });
+
+    it('shows the whole current week after a jump to a day inside it', async () => {
+      const day = (back) => {
+        const date = new Date();
+        date.setDate(date.getDate() - back);
+        return formatLocalDate(date);
+      };
+      ledger = [op('today', day(0)), op('earlier', day(5))];
+      OperationsDB.getOperationsByWeekOffset.mockImplementation(async () => ledger.filter(o => o.date >= day(6)));
+      const { result } = await setupHook();
+      await act(async () => { await result.current.actions.jumpToDate(day(2)); });
+      expect(ids(result)).toEqual(['today']);
+
+      await reloadAll();
+      expect(ids(result)).toEqual(['today', 'earlier']);
     });
 
     it('keeps the place after a split', async () => {
