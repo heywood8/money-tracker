@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.342.0](https://github.com/heywood8/money-tracker/compare/penny-v0.341.1...penny-v0.342.0) (2026-12-25)
+
+
+### Features
+
+* **graphs:** shape the balance forecast by the past three months ([#2067](https://github.com/heywood8/money-tracker/issues/2067)) ([3252de3](https://github.com/heywood8/money-tracker/commit/3252de38590096b3999d5a3a52d702ea7bf1bbc4))
+
 ## [0.341.1](https://github.com/heywood8/money-tracker/compare/penny-v0.341.0...penny-v0.341.1) (2026-12-25)
 
 
