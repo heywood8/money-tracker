@@ -45,11 +45,12 @@ const ChefHat = () => (
   />
 );
 
-/** A pencil behind the ear. */
-const Pencil = () => (
-  <G transform="rotate(-24 150 176)" stroke={BRAND.faceInk} strokeWidth={8} strokeLinejoin="round">
-    <Path d="M96 164 H206 V188 H96 Z" fill="#6A4DE0" />
-    <Path d="M206 164 L234 176 L206 188 Z" fill="#ffe2b8" />
+/** Two leaves on a stem that grows from behind the coin. */
+const Sprout = () => (
+  <G stroke={BRAND.faceInk} strokeWidth={9} strokeLinecap="round" strokeLinejoin="round">
+    <Path d="M250 124 C252 108 250 96 246 86" fill="none" strokeWidth={11} />
+    <Path d="M247 90 C222 96 196 84 190 56 C220 50 244 62 247 90 Z" fill="#3fae7a" />
+    <Path d="M247 90 C246 66 268 50 300 56 C298 82 274 96 247 90 Z" fill="#57c48f" />
   </G>
 );
 
@@ -69,7 +70,7 @@ const Bookkeeper = () => (
   </G>
 );
 
-const WORN = { traveller: Sunglasses, taster: ChefHat, newcomer: Pencil, keeper: Bookkeeper };
+const WORN = { traveller: Sunglasses, taster: ChefHat, keeper: Bookkeeper };
 
 /** Penny dressed as the year's character. Decorative, like PennyFace. */
 const PennyCharacter = ({ character, size }) => {
@@ -83,6 +84,7 @@ const PennyCharacter = ({ character, size }) => {
     >
       <Svg width={size} height={size} viewBox={VIEWBOX}>
         {character === 'saver' ? <Ears /> : <PennyPonytail />}
+        {character === 'newcomer' ? <Sprout /> : null}
         <PennyCoin />
         {Accessory ? <Accessory /> : null}
       </Svg>
