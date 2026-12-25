@@ -206,8 +206,7 @@ export const OperationsActionsProvider = ({ children }) => {
       const isFiltered = _hasActiveFilters(effectiveFilters);
       const hasTextSearch = effectiveFilters.searchText && effectiveFilters.searchText.trim();
 
-      const keptFrom = keepWindow ? windowToKeep(effectiveFilters) : null;
-
+      let keptFrom = null;
       let operationsData;
       let allDatesLoaded = false;
 
@@ -220,9 +219,18 @@ export const OperationsActionsProvider = ({ children }) => {
         operationsData = await OperationsDB.getFilteredOperationsAllDates(withLocalMatches(effectiveFilters));
         allDatesLoaded = true;
       } else {
-        operationsData = keptFrom
-          ? await OperationsDB.getOperationsByDateRange(keptFrom, LATEST_DATE)
-          : await OperationsDB.getOperationsByWeekOffset(0);
+        let isShort;
+        do {
+          keptFrom = keepWindow ? windowToKeep(effectiveFilters) : null;
+          operationsData = keptFrom
+            ? await OperationsDB.getOperationsByDateRange(keptFrom, LATEST_DATE)
+            : await OperationsDB.getOperationsByWeekOffset(0);
+          // The list may have left its top while this was read, and need more of it.
+          const neededFrom = keepWindow && requestId === loadRequestIdRef.current
+            ? windowToKeep(effectiveFilters)
+            : null;
+          isShort = neededFrom !== null && (keptFrom === null || neededFrom < keptFrom);
+        } while (isShort);
         // An empty current week says nothing about the ledger: it may start a
         // fortnight back. Ask once whether anything older exists, so a ledger
         // that is empty is KNOWN to be (hasMoreOperations false) from the first
@@ -892,7 +900,8 @@ export const OperationsActionsProvider = ({ children }) => {
   }, [runJump]);
   useEffect(() => { jumpToDateRef.current = jumpToDate; });
 
-  // Told by the list on every scroll, so a ref: nothing on the screen depends on it.
+  // Told by the list on every scroll, and before one it starts itself. A ref, since
+  // nothing on the screen depends on it.
   const reportListAtTop = useCallback((atTop) => { listAtTopRef.current = atTop; }, []);
 
   const validateOperation = useCallback((operation, t = (key) => key) => {

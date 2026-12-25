@@ -375,6 +375,20 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
       expect(ids(result).at(-1)).toBe('w2');
     });
 
+    it('reads the rest when the list leaves its top during the reload', async () => {
+      const result = await setupLongList();
+      await act(async () => { result.current.actions.reportListAtTop(true); });
+      const read = OperationsDB.getOperationsByDateRange.getMockImplementation();
+      let land;
+      OperationsDB.getOperationsByDateRange.mockImplementationOnce((from, to) => (
+        new Promise((resolve) => { land = () => resolve(read(from, to)); })
+      ));
+      await reloadAll();
+      await act(async () => { result.current.actions.reportListAtTop(false); });
+      await act(async () => { land(); });
+      expect(ids(result)).toHaveLength(102);
+    });
+
     it('keeps the date jumped to from the top until the list has scrolled there', async () => {
       const result = await setupLongList();
       await act(async () => { result.current.actions.reportListAtTop(true); });
