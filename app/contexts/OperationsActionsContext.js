@@ -82,6 +82,10 @@ export const OperationsActionsProvider = ({ children }) => {
   const settledRequestIdRef = useRef(0);
   const jumpRef = useRef(null);
   const jumpToDateRef = useRef(null);
+  // How far back the list goes once history has been paged in or a date jumped to:
+  // { filters, from }, null for the current week. A refresh reads all of it again;
+  // the week alone would take the rows the user is looking at out from under them.
+  const loadedWindowRef = useRef(null);
   // Whose end the loading indicator waits for. A load that overtakes that one takes
   // it over, however quiet it is itself: the list is not ready until it lands.
   const loadingOwnerRef = useRef(null);
@@ -166,8 +170,9 @@ export const OperationsActionsProvider = ({ children }) => {
     loadingNewerRef.current = loadingNewer;
   });
 
-  // Load initial week of operations
-  const runInitialLoad = useCallback(async (filters, showLoading = true) => {
+  // Load initial week of operations, or with `keepWindow` everything the list already
+  // reaches back to, provided it was loaded for the same filters.
+  const runInitialLoad = useCallback(async (filters, showLoading = true, keepWindow = false) => {
     const effectiveFilters = filters ?? activeFiltersRef.current;
     if (__DEV__) console.debug('[OperationsActionsContext] loadInitialOperations called, requestId:', loadRequestIdRef.current + 1);
     // Increment request ID to track this specific call
@@ -177,6 +182,10 @@ export const OperationsActionsProvider = ({ children }) => {
       claimLoading(requestId, showLoading);
       const isFiltered = _hasActiveFilters(effectiveFilters);
       const hasTextSearch = effectiveFilters.searchText && effectiveFilters.searchText.trim();
+
+      const keptFrom = keepWindow && loadedWindowRef.current?.filters === effectiveFilters
+        ? loadedWindowRef.current.from
+        : null;
 
       let operationsData;
       let allDatesLoaded = false;
@@ -190,7 +199,9 @@ export const OperationsActionsProvider = ({ children }) => {
         operationsData = await OperationsDB.getFilteredOperationsAllDates(withLocalMatches(effectiveFilters));
         allDatesLoaded = true;
       } else {
-        operationsData = await OperationsDB.getOperationsByWeekOffset(0);
+        operationsData = keptFrom
+          ? await OperationsDB.getOperationsByDateRange(keptFrom, LATEST_DATE)
+          : await OperationsDB.getOperationsByWeekOffset(0);
         // An empty current week says nothing about the ledger: it may start a
         // fortnight back. Ask once whether anything older exists, so a ledger
         // that is empty is KNOWN to be (hasMoreOperations false) from the first
@@ -218,20 +229,19 @@ export const OperationsActionsProvider = ({ children }) => {
       // Same commit as the rows, so nothing renders them under the wrong set.
       _setResultsFilters(effectiveFilters);
 
-      // Track the oldest and newest dates in the initial load
-      if (operationsData.length > 0) {
-        const newestOp = operationsData[0]; // Operations are sorted DESC by date
-        const oldestOp = operationsData[operationsData.length - 1];
-        _setNewestLoadedDate(newestOp.date);
-        _setOldestLoadedDate(oldestOp.date);
-        _setHasNewerOperations(false);
-      } else {
-        _setNewestLoadedDate(null);
-        _setOldestLoadedDate(null);
-        _setHasNewerOperations(false);
-      }
+      // A search answers with the whole ledger, and an emptied list has nothing to
+      // keep: both leave the next refresh to start from the current week.
+      const windowKept = operationsData.length > 0 && !allDatesLoaded ? keptFrom : null;
+      loadedWindowRef.current = windowKept ? { filters: effectiveFilters, from: windowKept } : null;
+
+      // Track the oldest and newest dates in the initial load (sorted DESC by date).
+      // A kept window reaches as far back as before, even if its oldest row is gone.
+      const oldestDate = windowKept ?? operationsData[operationsData.length - 1]?.date ?? null;
+      _setNewestLoadedDate(operationsData[0]?.date ?? null);
+      _setOldestLoadedDate(oldestDate);
+      _setHasNewerOperations(false);
       // At once, for a page of history waiting to go on from here.
-      oldestLoadedDateRef.current = operationsData[operationsData.length - 1]?.date ?? null;
+      oldestLoadedDateRef.current = oldestDate;
       hasMoreOperationsRef.current = !allDatesLoaded;
 
       // Text searches load all matching results at once — no further pagination needed.
@@ -260,17 +270,24 @@ export const OperationsActionsProvider = ({ children }) => {
 
   // The load that last replaced the list, for a page of history it overtook.
   const latestReplaceRef = useRef(Promise.resolve());
-  const loadInitialOperations = useCallback((filters, showLoading) => {
+  const loadInitialOperations = useCallback((filters, showLoading, keepWindow) => {
     // The same filters mean a refresh, not a search the user has just changed. It
     // leaves the user where they are going: the jump under way is read again.
     if (jumpRef.current && (filters ?? activeFiltersRef.current) === jumpRef.current.filters) {
       return jumpToDateRef.current(jumpRef.current.date);
     }
     jumpRef.current = null;
-    const load = runInitialLoad(filters, showLoading);
+    const load = runInitialLoad(filters, showLoading, keepWindow);
     latestReplaceRef.current = load;
     return load;
   }, [runInitialLoad]);
+
+  // Read the list again because something in the ledger has changed. The user asked
+  // for nothing, so it keeps its length and with it the place they have scrolled to.
+  // An empty list has no place to keep: the database was reset or restored under it.
+  const refreshLoadedOperations = useCallback((showLoading = false) => (
+    loadInitialOperations(activeFiltersRef.current, showLoading, operationsRef.current.length > 0)
+  ), [loadInitialOperations]);
 
   // Load more operations (next week with operations)
   const loadMoreOperations = useCallback(async () => {
@@ -337,6 +354,7 @@ export const OperationsActionsProvider = ({ children }) => {
 
           if (moreOperations.length > 0) {
             oldestLoadedDateRef.current = moreOperations[moreOperations.length - 1].date;
+            loadedWindowRef.current = { filters: currentFilters, from: oldestLoadedDateRef.current };
             _setOldestLoadedDate(moreOperations[moreOperations.length - 1].date);
           }
         }
@@ -485,7 +503,7 @@ export const OperationsActionsProvider = ({ children }) => {
       || prev.searchText !== activeFilters.searchText;
 
     if (filtersChanged || localMatchesChanged) {
-      loadInitialOperations(activeFilters, false);
+      loadInitialOperations(activeFilters, false, !filtersChanged);
     }
   }, [activeFilters, localMatchesKey, loadInitialOperations]);
 
@@ -499,11 +517,11 @@ export const OperationsActionsProvider = ({ children }) => {
       // screen yet — the first launch, where seeding the categories and the
       // default operations emits RELOAD_ALL — the skeleton is the right answer
       // and the empty state would be a lie.
-      loadInitialOperations(undefined, operationsRef.current.length === 0);
+      refreshLoadedOperations(operationsRef.current.length === 0);
     });
 
     return unsubscribe;
-  }, [loadInitialOperations]);
+  }, [refreshLoadedOperations]);
 
   // Note: Default operations are now created directly in AccountsDataContext
   // after default accounts are created, then RELOAD_ALL is emitted to refresh everything.
@@ -567,7 +585,7 @@ export const OperationsActionsProvider = ({ children }) => {
         || (oldestLoaded && insertedOperation.date < oldestLoaded);
 
       if (outsideLoadedWindow) {
-        await loadInitialOperations(activeFiltersRef.current, false);
+        await refreshLoadedOperations();
       } else {
         // A reload that ran since the write has brought the row already.
         _setOperations(prev => insertInOrder(
@@ -598,7 +616,7 @@ export const OperationsActionsProvider = ({ children }) => {
       );
       throw error;
     }
-  }, [t, publishChange, refreshBalances, showDialog, loadInitialOperations, _setSaveError, _setOperations, insertInOrder, _setNewestLoadedDate]);
+  }, [t, publishChange, refreshBalances, showDialog, refreshLoadedOperations, _setSaveError, _setOperations, insertInOrder, _setNewestLoadedDate]);
 
   // Insert a placeholder operation into the list immediately, before its DB write
   // completes. Used by the notification-suggestion flow so the binding card can
@@ -642,7 +660,7 @@ export const OperationsActionsProvider = ({ children }) => {
 
       // Waited for, unlike the balances: until it lands the list holds the row with
       // the amount it had before the split, and that row can be opened and saved.
-      await loadInitialOperations(activeFiltersRef.current, false);
+      await refreshLoadedOperations();
 
       _setSaveError(null);
       publishChange();
@@ -658,7 +676,7 @@ export const OperationsActionsProvider = ({ children }) => {
       );
       throw error;
     }
-  }, [t, publishChange, refreshBalances, showDialog, loadInitialOperations, _setSaveError]);
+  }, [t, publishChange, refreshBalances, showDialog, refreshLoadedOperations, _setSaveError]);
 
   const updateOperation = useCallback(async (id, updates) => {
     try {
@@ -811,6 +829,7 @@ export const OperationsActionsProvider = ({ children }) => {
         _setHasNewerOperations(false);
       }
       oldestLoadedDateRef.current = operationsData[operationsData.length - 1]?.date ?? date;
+      loadedWindowRef.current = { filters: currentFilters, from: date };
       hasMoreOperationsRef.current = true;
 
       // Assume there might be more older operations
@@ -820,7 +839,7 @@ export const OperationsActionsProvider = ({ children }) => {
       console.error('Failed to jump to date:', error);
       // The list stays as it was, unless the jump cancelled a load that was to replace it.
       // Started before the indicator is released below, so as to take it over.
-      if (cancelsLoad && requestId === loadRequestIdRef.current) owedReload = runInitialLoad(undefined, false);
+      if (cancelsLoad && requestId === loadRequestIdRef.current) owedReload = runInitialLoad(undefined, false, true);
     } finally {
       settledRequestIdRef.current = Math.max(settledRequestIdRef.current, requestId);
       if (jumpRef.current?.requestId === requestId) jumpRef.current = null;
