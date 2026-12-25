@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.348.1](https://github.com/heywood8/money-tracker/compare/penny-v0.348.0...penny-v0.348.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **graphs:** stop a lost query from emptying the balance chart ([#2088](https://github.com/heywood8/money-tracker/issues/2088)) ([dfa9517](https://github.com/heywood8/money-tracker/commit/dfa95176f4a041a8d72b8a44dedf6af2e4daad42))
+
 ## [0.348.0](https://github.com/heywood8/money-tracker/compare/penny-v0.347.2...penny-v0.348.0) (2026-12-25)
 
 
