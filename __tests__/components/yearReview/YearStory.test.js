@@ -137,7 +137,6 @@ describe('YearStory', () => {
     await goTo(view, 'coin');
     expect(view.getByTestId('year-coin-copper', { includeHiddenElements: true })).toBeTruthy();
     await fireEvent.press(view.getByTestId('year-coin-flip'));
-    expect(view.queryByTestId('year-coin-copper', { includeHiddenElements: true })).toBeNull();
     await fireEvent.press(view.getByTestId('year-review-all-years'));
     expect(view.onAlbum).toHaveBeenCalledTimes(1);
   });

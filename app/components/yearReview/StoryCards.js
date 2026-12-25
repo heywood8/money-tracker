@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import PropTypes from 'prop-types';
 import Svg, { Path, Rect, Text as SvgText } from 'react-native-svg';
@@ -6,11 +6,11 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PennyFace from '../PennyFace';
 import Tappable from '../Tappable';
 import * as Currency from '../../services/currency';
-import * as haptics from '../../services/haptics';
 import { monthShortLabels } from '../../utils/monthUtils';
 import { coinUnit } from '../../utils/yearReview';
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
 import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, HEIGHTS, SPACING } from '../../styles/designTokens';
+import CoinFlip from './CoinFlip';
 import PennyCharacter from './PennyCharacter';
 import YearCoin, { dotPath } from './YearCoin';
 import { StoryHeadline, StoryText, STORY_TEXT } from './StoryText';
@@ -473,27 +473,19 @@ export const reviewFacts = (review, text) => {
 
 const CoinCard = ({ review, text, onShare, onAlbum }) => {
   const { height } = useWindowDimensions();
-  const [isHeads, setIsHeads] = useState(true);
   const size = Math.round(Math.min(270, height * 0.3));
   const facts = [
     { key: 'character', label: text.t('year_review_character'), value: text.character(review) },
     ...reviewFacts(review, text),
   ];
-  const flip = () => {
-    haptics.selection();
-    setIsHeads((heads) => !heads);
-  };
 
   return (
     <View style={[styles.fill, styles.coinCard]} pointerEvents="box-none">
-      <Tappable
-        onPress={flip}
-        style={[styles.coinButton, { width: size, height: size }]}
-        accessibilityRole="button"
+      <CoinFlip
+        size={size}
         accessibilityLabel={text.t('year_review_flip')}
         testID="year-coin-flip"
-      >
-        {isHeads ? (
+        heads={(
           <YearCoin
             year={review.year}
             activeMonths={review.activeMonths}
@@ -501,8 +493,9 @@ const CoinCard = ({ review, text, onShare, onAlbum }) => {
             icon={text.categoryIcon(review.topCategories[0]?.id)}
             size={size}
           />
-        ) : <PennyFace size={size} testID="year-coin-tails" />}
-      </Tappable>
+        )}
+        tails={<PennyFace size={size} />}
+      />
       <StoryHeadline size={28} color={GOLD} style={styles.coinTitle}>
         {text.fill('year_review_coin_title', { year: review.year })}
       </StoryHeadline>
@@ -614,9 +607,6 @@ const styles = StyleSheet.create({
     flex: 1,
     marginVertical: SPACING.lg,
     minHeight: 0,
-  },
-  coinButton: {
-    borderRadius: BORDER_RADIUS.pill,
   },
   coinButtons: {
     alignSelf: 'stretch',
