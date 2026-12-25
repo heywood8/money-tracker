@@ -36,6 +36,19 @@ describe('useUpcomingDrawer', () => {
     expect(result.current.height.value).toBe(67);
   });
 
+  it('stays closed when its content changes before the host hears it was tucked away', async () => {
+    const { rerender, result: open } = await start(true);
+    await act(async () => open.current.onContentLayout(layout(116)));
+    // What useUpcomingTuck leaves behind.
+    open.current.heading.value = 0;
+    open.current.height.value = 0;
+
+    await act(async () => open.current.onContentLayout(layout(67)));
+    await rerender({ expanded: false });
+
+    expect(open.current.height.value).toBe(0);
+  });
+
   it('leaves a drawer the pull is already opening alone', async () => {
     const { result, rerender } = await start();
     await act(async () => result.current.onContentLayout(layout(116)));

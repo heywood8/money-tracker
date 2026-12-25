@@ -1006,7 +1006,12 @@ jest.mock('react-native-reanimated', () => {
     useAnimatedScrollHandler: jest.fn(() => () => {}),
     useAnimatedGestureHandler: jest.fn(() => () => {}),
     useAnimatedReaction: jest.fn(),
-    useAnimatedRef: jest.fn(() => ({ current: null })),
+    // Callable, as in the library: calling it with a view attaches the ref.
+    useAnimatedRef: jest.fn(() => React.useState(() => (
+      Object.assign(jest.fn(), { current: null })
+    ))[0]),
+    useScrollOffset: jest.fn(() => React.useState(() => ({ value: 0 }))[0]),
+    scrollTo: jest.fn(),
     // Reanimated reads the OS reduced-motion setting at startup and returns it
     // synchronously; under test there is no such setting, so components get the
     // animated path unless a test says otherwise.
