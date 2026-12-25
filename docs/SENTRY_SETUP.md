@@ -56,6 +56,16 @@ eas env:create --name SENTRY_AUTH_TOKEN --value "sntrys_…" --environment produ
 - `sendDefaultPii: false` — no IP addresses, cookies, or user identifiers.
 - `beforeBreadcrumb` drops **console breadcrumbs** — the app patches `console` via `LogService` and may log transaction/account details; those are never shipped to Sentry as breadcrumbs.
 - `tracesSampleRate: 0.2` — only a sample of performance traces is collected.
+- `shouldCreateSpanForRequest: () => false` and `tracePropagationTargets: []` — traces hold no request URLs, and no `sentry-trace` header is added to requests to Google or the exchange-rate API.
+
+## Performance traces
+
+Two kinds of transaction are sent, each sampled at `tracesSampleRate`:
+
+- **`App Start`** (`app.start`): how long a cold or warm start took. `_experiments.enableStandaloneAppStartTracing` sends it on its own; by default it hangs on the first navigation and is lost when there is none.
+- **A tab switch** (`navigation`, named after the tab key, e.g. `Graphs`): opened by `traceNavigation` when a tap switches the tab, or when a swipe that will switch it is released. It lasts about a second and carries the slow and frozen frames and the JS stalls of that second.
+
+The SDK measures frames only inside a transaction, and it opens transactions by itself only for the navigation libraries it knows. The tabs here are custom, so without `traceNavigation` every span is dropped on the device with the reason `no_parent_span`.
 
 ## Log forwarding (structured logs)
 

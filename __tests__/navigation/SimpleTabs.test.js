@@ -2629,6 +2629,58 @@ describe('SimpleTabs navigation diagnostics', () => {
   });
 });
 
+// Each trace is one transaction in Sentry: one per switch, none for the rest.
+describe('SimpleTabs performance traces', () => {
+  const sentry = require('../../app/services/sentry');
+  const { Gesture } = require('react-native-gesture-handler');
+  const lastPanHandler = (name) => {
+    const calls = Gesture.Pan()[name].mock.calls;
+    return calls[calls.length - 1][0];
+  };
+  const swipe = (translationX) => act(async () => {
+    lastPanHandler('onStart')();
+    lastPanHandler('onEnd')({ translationX, velocityX: 0 });
+  });
+  let trace;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockShowAccountsTab = false;
+    mockShowBudgetTab = true;
+    trace = jest.spyOn(sentry, 'traceNavigation').mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    trace.mockRestore();
+    global.__mockSpringPending = false;
+  });
+
+  it('traces a tap that switches tabs, and nothing else', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    expect(trace).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.press(getByTestId('tab-Graphs')); });
+    await act(async () => { fireEvent.press(getByTestId('tab-Graphs')); });
+
+    expect(trace.mock.calls).toEqual([['Graphs']]);
+  });
+
+  it('traces a swipe once, from its release, with a tap on the tab it brings', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+    global.__mockSpringPending = true;
+    await swipe(-120);
+    await act(async () => { fireEvent.press(getByTestId('tab-Graphs')); });
+
+    expect(trace.mock.calls).toEqual([['Graphs']]);
+  });
+
+  it('does not trace a swipe that springs back', async () => {
+    await render(<SimpleTabs />);
+    await swipe(-5);
+
+    expect(trace).not.toHaveBeenCalled();
+  });
+});
+
 describe('SimpleTabs haptics', () => {
   const { Gesture } = require('react-native-gesture-handler');
   const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
