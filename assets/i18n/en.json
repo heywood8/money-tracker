@@ -439,6 +439,7 @@
   "comparison_none": "No comparison",
   "no_balance_history": "No balance history available for this month",
   "no_balance_history_year": "No balance history available for this year",
+  "balance_history_load_failed": "Could not load the balance history",
   "actions": "Actions",
   "trends": "Trends",
   "graphs_convert_currencies": "Convert other currencies",

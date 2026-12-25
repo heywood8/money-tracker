@@ -436,6 +436,7 @@
   "comparison_none": "Aucune comparaison",
   "no_balance_history": "Aucun historique de solde disponible pour ce mois",
   "no_balance_history_year": "Aucun historique de solde disponible pour cette année",
+  "balance_history_load_failed": "Impossible de charger l'historique de solde",
   "actions": "Actions",
   "trends": "Tendances",
   "graphs_convert_currencies": "Convertir les autres devises",

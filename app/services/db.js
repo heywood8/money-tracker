@@ -78,6 +78,41 @@ let searchNormAvailable = false;
 
 export const isSearchNormAvailable = () => searchNormAvailable;
 
+// How many times a statement is prepared before its error is passed on.
+const PREPARE_ATTEMPTS = 3;
+
+const isReleasedObjectError = (error) => (
+  String(error?.message ?? error).includes('shared object that was already released')
+);
+
+/**
+ * Prepare a statement again when Expo loses it on the way to SQLite.
+ *
+ * `expo-modules-core` looks a native object up without a lock, so with several
+ * queries under way at once a statement just created can be reported as "already
+ * released". The query then failed at random, mostly at start-up, and whatever had
+ * asked for it came up empty: the balance chart, a budget month, the operations
+ * list. Expo fixed it in SDK 58 only (expo/expo#50939, #50513); once the app is on
+ * it, this can go.
+ *
+ * Every query goes through `prepareAsync`, those inside a transaction too, and
+ * nothing has run when it fails, so repeating it is safe for a write as well.
+ */
+const retryLostStatements = (rawDb) => {
+  if (typeof rawDb.prepareAsync !== 'function') return;
+  const prepare = rawDb.prepareAsync.bind(rawDb);
+  rawDb.prepareAsync = async (source) => {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await prepare(source);
+      } catch (error) {
+        if (attempt >= PREPARE_ATTEMPTS || !isReleasedObjectError(error)) throw error;
+        console.warn(`[DB] Statement lost before it was prepared, attempt ${attempt} of ${PREPARE_ATTEMPTS}`);
+      }
+    }
+  };
+};
+
 /**
  * Get or create the database instance
  * @returns {Promise<Object>} Object with both raw and drizzle instances
@@ -103,6 +138,8 @@ export const getDatabase = async () => {
       if (!dbInstance) {
         throw new Error('Database instance is null after opening');
       }
+
+      retryLostStatements(dbInstance);
 
       // Register a search-normalization function — SQLite's built-in LOWER() is ASCII-only,
       // so Cyrillic case-folding (and Russian ё/е equivalence) has to be done in JS. The

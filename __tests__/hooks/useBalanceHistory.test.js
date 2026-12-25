@@ -9,6 +9,7 @@ import useBalanceHistory, {
 } from '../../app/hooks/useBalanceHistory';
 import * as BalanceHistoryDB from '../../app/services/BalanceHistoryDB';
 import * as OperationsDB from '../../app/services/OperationsDB';
+import { TabFocusProvider, useSetActiveTab } from '../../app/contexts/TabFocusContext';
 import { formatLocalDate } from '../../app/utils/dateUtils';
 
 // Mock the BalanceHistoryDB service
@@ -266,9 +267,33 @@ describe('useBalanceHistory', () => {
 
       await waitFor(() => {
         expect(result.current.loadingBalanceHistory).toBe(false);
-        expect(result.current.balanceHistoryData).toEqual({ labels: [] });
+        // Marked, so the card does not call it a month without history.
+        expect(result.current.balanceHistoryData).toEqual({ labels: [], failed: true });
         expect(console.error).toHaveBeenCalledWith('Failed to load balance history:', expect.any(Error));
       });
+    });
+
+    it('loads again when the Graphs tab is opened after a failed load', async () => {
+      BalanceHistoryDB.getBalanceHistory.mockRejectedValueOnce(new Error('Database error'));
+      let openTab;
+      const { result } = await renderHook(() => {
+        openTab = useSetActiveTab();
+        return useBalanceHistory(mockAccountId, mockYear, mockMonth);
+      }, { wrapper: TabFocusProvider });
+      await act(async () => { await result.current.loadBalanceHistory(); });
+      expect(result.current.balanceHistoryData.failed).toBe(true);
+
+      BalanceHistoryDB.getBalanceHistory.mockResolvedValue([{ date: '2024-01-05', balance: '100' }]);
+      await act(async () => { openTab('Graphs'); });
+
+      expect(result.current.balanceHistoryData.failed).toBeUndefined();
+      expect(result.current.balanceHistoryData.actual).toEqual([{ x: 5, y: 100 }]);
+
+      // Nothing to repeat now: coming back reads nothing.
+      BalanceHistoryDB.getBalanceHistory.mockClear();
+      await act(async () => { openTab('Operations'); });
+      await act(async () => { openTab('Graphs'); });
+      expect(BalanceHistoryDB.getBalanceHistory).not.toHaveBeenCalled();
     });
   });
 

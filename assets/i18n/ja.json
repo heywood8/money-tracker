@@ -436,6 +436,7 @@
   "comparison_none": "比較なし",
   "no_balance_history": "今月の残高履歴がありません",
   "no_balance_history_year": "今年の残高履歴がありません",
+  "balance_history_load_failed": "残高履歴を読み込めませんでした",
   "actions": "アクション",
   "trends": "トレンド",
   "graphs_convert_currencies": "他の通貨を換算",

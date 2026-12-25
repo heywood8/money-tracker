@@ -874,6 +874,7 @@ const GraphsScreen = () => {
                 isCurrentMonth={isCurrentMonth}
                 closeLabel={t('close')}
                 onShowCalendar={handleShowCalendar}
+                onRetry={loadBalanceHistory}
                 balanceHistoryTableData={balanceHistoryTableData}
                 editingBalanceValue={editingBalanceValue}
                 onEditingBalanceValueChange={setEditingBalanceValue}

@@ -89,6 +89,68 @@ describe('Database Service', () => {
     });
   });
 
+  // expo-modules-core before SDK 58 can lose a statement between creating and
+  // preparing it. The error text is the one the phones report.
+  describe('a statement lost on its way to SQLite', () => {
+    const lost = () => new Error(
+      'Call to function \'NativeDatabase.prepareAsync\' has been rejected.\n'
+      + '→ Caused by: The 2nd argument cannot be cast to type class expo.modules.sqlite.NativeStatement (received class java.lang.Integer)\n'
+      + '→ Caused by: Cannot use shared object that was already released',
+    );
+    let prepare;
+
+    beforeEach(() => {
+      prepare = jest.fn(async (source) => ({ source }));
+      mockDb.prepareAsync = prepare;
+      // As expo-sqlite does it: the shorthands go through the instance's prepareAsync.
+      mockDb.getAllAsync = jest.fn(async (source) => [await mockDb.prepareAsync(source)]);
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      console.warn.mockRestore();
+      console.error.mockRestore();
+    });
+
+    it('is prepared again, and the query answers', async () => {
+      await getDatabase();
+      prepare.mockClear();
+      prepare.mockRejectedValueOnce(lost()).mockRejectedValueOnce(lost());
+
+      await expect(queryAll('SELECT 1')).resolves.toEqual([{ source: 'SELECT 1' }]);
+      expect(prepare).toHaveBeenCalledTimes(3);
+    });
+
+    it('is prepared again inside a transaction', async () => {
+      await getDatabase();
+      prepare.mockClear();
+      prepare.mockRejectedValueOnce(lost());
+
+      await expect(executeTransaction(db => db.getAllAsync('SELECT 2')))
+        .resolves.toEqual([{ source: 'SELECT 2' }]);
+      expect(prepare).toHaveBeenCalledTimes(2);
+    });
+
+    it('gives up after three attempts', async () => {
+      await getDatabase();
+      prepare.mockClear();
+      prepare.mockImplementation(async () => { throw lost(); });
+
+      await expect(queryAll('SELECT 1')).rejects.toThrow('already released');
+      expect(prepare).toHaveBeenCalledTimes(3);
+    });
+
+    it('does not repeat a query SQLite itself refused', async () => {
+      await getDatabase();
+      prepare.mockClear();
+      prepare.mockRejectedValueOnce(new Error('no such table: nope'));
+
+      await expect(queryAll('SELECT * FROM nope')).rejects.toThrow('no such table');
+      expect(prepare).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('getDrizzle', () => {
     it('returns Drizzle instance', async () => {
       const db = await getDrizzle();

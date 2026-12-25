@@ -318,6 +318,38 @@ describe('BalanceHistoryCard', () => {
       expect(getByText('No balance history available for this month')).toBeTruthy();
     });
 
+    it('says a load failed instead of calling the month empty, and offers to retry', async () => {
+      const onRetry = jest.fn();
+      const { getByText, getByTestId, queryByText } = await render(
+        <BalanceHistoryCard
+          colors={mockColors}
+          t={mockT}
+          selectedAccount="acc1"
+          onAccountChange={jest.fn()}
+          accountItems={mockAccountItems}
+          loadingBalanceHistory={false}
+          balanceHistoryData={{ labels: [], failed: true }}
+          selectedYear={2024}
+          selectedMonth={0}
+          accounts={mockAccounts}
+          balanceHistoryTableData={[]}
+          editingBalanceValue=""
+          onEditingBalanceValueChange={jest.fn()}
+          onEditBalance={jest.fn()}
+          onCancelEdit={jest.fn()}
+          onSaveBalance={jest.fn()}
+          onDeleteBalance={jest.fn()}
+          onShowCalendar={jest.fn()}
+          onRetry={onRetry}
+        />,
+      );
+
+      expect(getByText('balance_history_load_failed')).toBeTruthy();
+      expect(queryByText('No balance history available for this month')).toBeNull();
+      await fireEvent.press(getByTestId('balance-history-retry'));
+      expect(onRetry).toHaveBeenCalledTimes(1);
+    });
+
     it('shows no data when actual array is empty', async () => {
       const { getByText } = await render(
         <BalanceHistoryCard

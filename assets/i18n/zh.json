@@ -432,6 +432,7 @@
   "comparison_none": "无对比",
   "no_balance_history": "本月没有可用的余额历史",
   "no_balance_history_year": "今年没有可用的余额历史",
+  "balance_history_load_failed": "无法加载余额历史",
   "actions": "操作",
   "trends": "趋势",
   "graphs_convert_currencies": "换算其他货币",

@@ -439,6 +439,7 @@
   "comparison_none": "Без сравнения",
   "no_balance_history": "Нет истории баланса за этот месяц",
   "no_balance_history_year": "Нет истории баланса за этот год",
+  "balance_history_load_failed": "Не удалось загрузить историю баланса",
   "actions": "Действия",
   "trends": "Тренды",
   "graphs_convert_currencies": "Пересчитывать другие валюты",
