@@ -1011,6 +1011,18 @@ const convertLineAmount = async (rawAmount, fromCurrency, toCurrency) => {
 };
 
 /**
+ * Whether a change taking effect at `fromMonth` has earlier months to leave as
+ * they were: only a recurring line that started before it and is still open then.
+ * @param {?Object} row - Raw budget_plan_lines row (snake_case)
+ * @param {string} fromMonth - YYYY-MM
+ * @returns {boolean}
+ */
+const hasMonthsBehind = (row, fromMonth) => !!row
+  && row.is_recurring === 1
+  && (!row.effective_from || row.effective_from < fromMonth)
+  && !(row.effective_to && row.effective_to < fromMonth);
+
+/**
  * Every column of `budget_plan_lines` a version split carries over — everything
  * except the row's own identity (`id`), its effective range (the split is what
  * sets those) and its timestamps.
@@ -1316,11 +1328,7 @@ export const updateLine = async (id, updates, options = {}) => {
     // already closed BEFORE it has no month left to open a successor for (which
     // the UI cannot reach anyway: it only ever hands over the version effective in
     // the month on screen).
-    const splitsHistory = !!fromMonth
-      && !!row
-      && row.is_recurring === 1
-      && (!row.effective_from || row.effective_from < fromMonth)
-      && !(row.effective_to && row.effective_to < fromMonth);
+    const splitsHistory = !!fromMonth && hasMonthsBehind(row, fromMonth);
 
     if (splitsHistory && updates.isRecurring === false) {
       // The line stops recurring from this month on. Its successor is a one-off
@@ -1427,11 +1435,7 @@ export const deleteLine = async (id, options = {}) => {
         'SELECT is_recurring, effective_from, effective_to FROM budget_plan_lines WHERE id = ?',
         [id],
       );
-      const hasHistory = row
-        && row.is_recurring === 1
-        && (!row.effective_from || row.effective_from < fromMonth)
-        && !(row.effective_to && row.effective_to < fromMonth);
-      if (hasHistory) {
+      if (hasMonthsBehind(row, fromMonth)) {
         await executeQuery(
           'UPDATE budget_plan_lines SET effective_to = ?, updated_at = ? WHERE id = ?',
           [previousMonthKey(fromMonth), new Date().toISOString(), id],
@@ -1808,14 +1812,102 @@ export const getPlanTotals = async (planId) => {
 };
 
 /**
+ * Check a batch of `{ lineId, amount }` changes and read the rows they are about.
+ *
+ * A recurring version that ended before `fromMonth` is refused like a line that is
+ * gone: only past months are left in it, and the change is not about them.
+ * @param {Array<{lineId: string, amount: ?string}>} changes
+ * @param {string} fromMonth - YYYY-MM
+ * @returns {Promise<Array<{row: Object, amount: ?string}>>}
+ */
+const loadLineChanges = async (changes, fromMonth) => {
+  if (changes.length === 0) return [];
+  const rows = await queryAll(
+    `SELECT id, is_recurring, effective_from, effective_to FROM budget_plan_lines
+     WHERE id IN (${changes.map(() => '?').join(',')})`,
+    changes.map(c => c.lineId),
+  );
+  const rowById = new Map((rows || []).map(row => [row.id, row]));
+  return changes.map(({ lineId, amount }) => {
+    const row = rowById.get(lineId);
+    if (!row || (row.effective_to && row.effective_to < fromMonth)) {
+      throw new Error('Budget plan line not found');
+    }
+    return { row, amount };
+  });
+};
+
+const assertLineChanges = (changes) => {
+  for (const { amount } of changes) {
+    if (amount !== null && (!Currency.isValid(amount) || Currency.compare(amount, '0') <= 0)) {
+      throw new Error('Amount must be greater than zero');
+    }
+  }
+};
+
+/**
+ * Give one line a new amount, or end it (`amount` null), from `fromMonth` on. The
+ * months behind it keep the budget they had, as in {@link updateLine} and
+ * {@link deleteLine}.
+ */
+const changeLineInTx = async (db, { row, amount }, fromMonth, now) => {
+  const keepsPast = hasMonthsBehind(row, fromMonth);
+  if (keepsPast && amount !== null) {
+    const newId = uuid.v4();
+    await cloneLineVersionInTx(db, row.id, newId, fromMonth, now);
+    await db.runAsync('UPDATE budget_plan_lines SET amount = ?, updated_at = ? WHERE id = ?', [String(amount), now, newId]);
+  }
+  if (keepsPast) {
+    await db.runAsync(
+      'UPDATE budget_plan_lines SET effective_to = ?, updated_at = ? WHERE id = ?',
+      [previousMonthKey(fromMonth), now, row.id],
+    );
+  } else if (amount !== null) {
+    await db.runAsync('UPDATE budget_plan_lines SET amount = ?, updated_at = ? WHERE id = ?', [String(amount), now, row.id]);
+  } else {
+    await db.runAsync('DELETE FROM budget_plan_lines WHERE id = ?', [row.id]);
+  }
+};
+
+/**
+ * Change the amounts of several lines at once, all or none, from one month on.
+ * Amounts are in each line's own currency.
+ * @param {Array<{lineId: string, amount: ?string}>} changes - `amount` null ends the line
+ * @param {string} fromMonth - YYYY-MM
+ * @returns {Promise<void>}
+ */
+export const changeLineAmounts = async (changes, fromMonth) => {
+  try {
+    if (!asMonthKey(fromMonth)) {
+      throw new Error('A valid month (YYYY-MM) is required');
+    }
+    assertLineChanges(changes);
+    const loaded = await loadLineChanges(changes, fromMonth);
+    if (loaded.length === 0) return;
+    const now = new Date().toISOString();
+    await executeTransaction(async (db) => {
+      for (const change of loaded) await changeLineInTx(db, change, fromMonth, now);
+    });
+  } catch (error) {
+    console.error('Failed to change budget line amounts:', error);
+    throw error;
+  }
+};
+
+/**
  * Clone a plan and its lines from one month into a new month. Used by the
  * editor's "start from last month". Fails if the source month has no plan or the
  * target month already has one.
  * @param {string} fromMonth - YYYY-MM to copy from
  * @param {string} toMonth - YYYY-MM to copy into
+ * @param {Object} [options]
+ * @param {Array<{lineId: string, amount: ?string}>} [options.changes] - Amounts to
+ *   change on the way, in the same transaction. A line of the source plan is copied
+ *   with the new amount, or left out when it is null (the source keeps its own); a
+ *   recurring line changes from `toMonth` on, as in {@link changeLineAmounts}.
  * @returns {Promise<Object>} The newly created plan (camelCase).
  */
-export const copyPlan = async (fromMonth, toMonth) => {
+export const copyPlan = async (fromMonth, toMonth, { changes = [] } = {}) => {
   try {
     if (!MONTH_REGEX.test(toMonth)) {
       throw new Error('A valid month (YYYY-MM) is required');
@@ -1834,7 +1926,14 @@ export const copyPlan = async (fromMonth, toMonth) => {
     // getPlanLines only returns the month's own one-off lines — recurring ones
     // hang off plan_id IS NULL and already apply to every month, so cloning them
     // here would double them.
-    const sourceLines = await getPlanLines(source.id);
+    const allSourceLines = await getPlanLines(source.id);
+    assertLineChanges(changes);
+    const sourceIds = new Set(allSourceLines.map(line => line.id));
+    const copiedAmounts = new Map(
+      changes.filter(c => sourceIds.has(c.lineId)).map(c => [c.lineId, c.amount]),
+    );
+    const sourceLines = allSourceLines.filter(line => copiedAmounts.get(line.id) !== null);
+    const recurringChanges = await loadLineChanges(changes.filter(c => !sourceIds.has(c.lineId)), toMonth);
     const now = new Date().toISOString();
     const newPlanId = uuid.v4();
 
@@ -1851,7 +1950,7 @@ export const copyPlan = async (fromMonth, toMonth) => {
           await db.runAsync(
             'INSERT INTO budget_plan_lines (id, plan_id, label, amount, comment, category_id, to_account_id, sort_order, is_recurring, currency, kind, include_children, group_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)',
             [
-              clonedId, newPlanId, line.label, line.amount, line.comment,
+              clonedId, newPlanId, line.label, copiedAmounts.get(line.id) ?? line.amount, line.comment,
               line.categoryId, line.toAccountId, line.sortOrder ?? i,
               line.currency, line.kind,
               1, // include_children: always on, see mapLineFields
@@ -1871,6 +1970,8 @@ export const copyPlan = async (fromMonth, toMonth) => {
           await writeLineAccountsInTx(db, clonedId, line.sourceAccountIds || []);
           await writeLineLabelsInTx(db, clonedId, line.trackedLabels || []);
         }
+
+        for (const change of recurringChanges) await changeLineInTx(db, change, toMonth, now);
       });
     } catch (txError) {
       // Same double-tap race as createPlan (e.g. handleCopyLast fired twice):

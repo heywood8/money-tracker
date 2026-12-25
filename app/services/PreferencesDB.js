@@ -25,6 +25,10 @@ export const PREF_KEYS = {
   // JSON array of group ids. Absent means every envelope is folded, which is
   // the default a plan opens in.
   BUDGET_EXPANDED_GROUPS: 'budget_expanded_groups',
+  // Budget suggestions the user turned down, as JSON { [budget]: { direction,
+  // until } }: the same advice is not repeated before the month `until`. See
+  // utils/budgetSuggestions.js.
+  BUDGET_SUGGESTION_SNOOZES: 'budget_suggestion_snoozes',
   // Which comparison line the balance chart draws alongside the actual balance
   // ('prevMonth' | 'yearAvg' | 'prevYear' | 'none'). Remembered across restarts
   // so the reader's choice of baseline survives leaving the Graphs tab.

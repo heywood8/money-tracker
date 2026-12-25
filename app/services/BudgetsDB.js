@@ -850,6 +850,40 @@ const sumSpendingWhere = async (filterClause, filterParams, { currency, startDat
 };
 
 /**
+ * What {@link calculateSpendingForFilters} sums, left day by day and in the
+ * currencies it was spent in: several months of one budget in a single query.
+ * @param {Object} params
+ * @param {Array<string>} [params.categoryIds]
+ * @param {Array<string|number>} [params.accountIds]
+ * @param {string} params.startDate - YYYY-MM-DD
+ * @param {string} params.endDate - YYYY-MM-DD
+ * @returns {Promise<Array<{date: string, currency: string, total: string}>>} Only
+ *   days with spending. Empty when there is nothing to filter on.
+ */
+export const getDailySpendingForFilters = async ({
+  categoryIds = [], accountIds = [], startDate, endDate,
+}) => {
+  const filter = await buildSpendingFilter({ categoryIds, accountIds }, true);
+  if (!filter) return [];
+  const rows = await queryAll(
+    `SELECT o.date as date, a.currency as currency, ${sumMoneySql()} as total
+     FROM operations o
+     JOIN accounts a ON o.account_id = a.id
+     LEFT JOIN categories c ON o.category_id = c.id
+     WHERE ${filter.clause}
+       AND ${NOT_SHADOW_SQL}
+       AND o.type = 'expense'
+       AND o.date >= ?
+       AND o.date <= ?
+     GROUP BY o.date, a.currency`,
+    [...filter.params, startDate, endDate],
+  );
+  return (rows || []).map(row => ({
+    date: row.date, currency: row.currency, total: String(row.total ?? '0'),
+  }));
+};
+
+/**
  * Calculate spending across a SET of categories in a date range. The
  * multi-category form of {@link calculateSpendingForBudget} (migration 0021),
  * used by plan lines that track several categories at once. Delegates to

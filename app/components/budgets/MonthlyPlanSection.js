@@ -11,15 +11,21 @@ import { useBudgetPlans } from '../../contexts/BudgetPlansContext';
 import * as Currency from '../../services/currency';
 import { PREF_KEYS, getJsonPreference, setJsonPreference } from '../../services/PreferencesDB';
 import usePlanLineAmounts from '../../hooks/usePlanLineAmounts';
+import useBudgetSuggestions from '../../hooks/useBudgetSuggestions';
+import { loadBudgetSuggestions, snoozeBudgetSuggestions } from '../../services/BudgetSuggestions';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 import { envelopeHue, envelopeTint } from '../../styles/envelopePalette';
 import BudgetPlanLineModal from './BudgetPlanLineModal';
 import BudgetLineGroupModal from './BudgetLineGroupModal';
+import BudgetSuggestionsCard from './BudgetSuggestionsCard';
+import BudgetSuggestionsSheet from './BudgetSuggestionsSheet';
 import PlanLineRow from './PlanLineRow';
 import PlanGroupRow from './PlanGroupRow';
 import RowActionMenu, { NO_ACTIONS } from '../RowActionMenu';
 import { currentMonthKey, addMonths, formatMonthLabel } from '../../utils/monthUtils';
 import { budgetLineSearch } from '../../utils/budgetLineSearch';
+import { suggestionTargetMonth } from '../../utils/budgetSuggestions';
+import { groupAmountKey, groupAmountSources, planTotals } from '../../utils/planTotals';
 import { appEvents, EVENTS } from '../../services/eventEmitter';
 import { BUTTON, BUTTON_TEXT, CARD_SURFACE, SECTION_HEADING } from '../../styles/componentStyles';
 import EmptyState from '../EmptyState';
@@ -28,14 +34,11 @@ import Tappable from '../Tappable';
 
 const CLOSED_MODAL = { visible: false, line: null, kind: 'expense' };
 const CLOSED_GROUP_MODAL = { visible: false, group: null };
+const CLOSED_SUGGESTIONS = { visible: false, data: null };
 // The "list" a lifted copy belongs to: it stands alone, so its length is 1 and
 // its index is 0 — a constant rather than a fresh array per press.
 const SINGLE_ROW = { length: 1 };
 
-// Key under which a group's own (override) amount rides along in the shared
-// conversion map — see the `amountSources` memo. Groups and lines have separate
-// ID spaces, so the prefix is what keeps a group from ever shadowing a line.
-const groupAmountKey = (groupId) => `group:${groupId}`;
 // amountById key for the plan's stored expected income (see amountSources).
 const EXPECTED_INCOME_KEY = 'plan:expected-income';
 
@@ -69,6 +72,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
   month: monthProp = null,
   convertAll = true,
   onTotalsChange = null,
+  onShowMonth = null,
 }, ref) {
   const { colors } = useThemeColors();
   const { t, language } = useLocalization();
@@ -83,6 +87,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
     addRecurringLine,
     updateLine,
     deleteLine,
+    changeLineAmounts,
     reorderLines,
     reorderRecurringLines,
     getLinesForMonth,
@@ -339,11 +344,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
   // units. The array keeps `lines`' identity when no group overrides exist, so
   // the common case adds no work and no extra render.
   const amountSources = useMemo(() => {
-    const extras = groups
-      .filter(g => !g.isDerived && g.amount != null)
-      // A group belongs to no plan: one without a currency is read in the
-      // screen's, as calculatePlanStatus reads it, never in the plan's.
-      .map(g => ({ id: groupAmountKey(g.id), amount: g.amount, currency: g.currency || planCurrency }));
+    const extras = groupAmountSources(groups, planCurrency);
     // The stored expected income (the fallback below) is in the plan's own
     // currency, exactly like a one-off line.
     if (planExpectedIncome) {
@@ -363,42 +364,8 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
   // estimate — the render below prefers planStatus.totals once available, and
   // those flag the currency via the unconvertible warning.
   const totals = useMemo(() => {
-    let allocated = '0';
-    let income = '0';
-    let hasIncomeLine = false;
-    // Per-group child sums, so an override group can swap its own figure in for
-    // them below — the same correction calculatePlanStatus makes server-side.
-    const childSumByGroup = new Map();
-    for (const line of lines) {
-      const amount = amountById.get(line.id);
-      if (amount == null) continue;
-      if (line.kind === 'income') {
-        hasIncomeLine = true;
-        income = Currency.add(income, amount, planCurrency);
-        continue;
-      }
-      allocated = Currency.add(allocated, amount, planCurrency);
-      if (line.groupId != null) {
-        childSumByGroup.set(
-          line.groupId,
-          Currency.add(childSumByGroup.get(line.groupId) ?? '0', amount, planCurrency),
-        );
-      }
-    }
-    // An override REPLACES its children's sum: the user said the envelope is
-    // worth this much whatever its parts add up to (see the migration's note).
-    // A group with no line in this month contributes nothing either way.
-    for (const group of groups) {
-      if (group.isDerived) continue;
-      const childSum = childSumByGroup.get(group.id);
-      const groupAmount = amountById.get(groupAmountKey(group.id));
-      if (childSum == null || groupAmount == null) continue;
-      allocated = Currency.add(
-        Currency.subtract(allocated, childSum, planCurrency),
-        groupAmount,
-        planCurrency,
-      );
-    }
+    const { allocated, income: lineIncome, hasIncomeLine } = planTotals(lines, groups, amountById, planCurrency);
+    let income = lineIncome;
     // Fallback for a plan whose expected income was never bridged into lines
     // (migration 0020 only skips that when income templates already exist).
     // Until it is converted (or when no rate exists) it counts as no basis at
@@ -491,11 +458,79 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
     }
   }, [addPlan, month, currency]);
 
+  /* ── Budget suggestions ──────────────────────────────────────────────────── */
+
+  const [suggestionsSheet, setSuggestionsSheet] = useState(CLOSED_SUGGESTIONS);
+  // Bumped when the stored rejections change, which no plan status reflects.
+  const [snoozeVersion, setSnoozeVersion] = useState(0);
+  // Statuses are recomputed after every change to operations and budgets alike, but
+  // late; an edited line is a new version with a new id, so `lines` counts as well.
+  const suggestionsKey = useMemo(
+    () => ({ lines, planStatuses, snoozeVersion }),
+    [lines, planStatuses, snoozeVersion],
+  );
+  const suggestions = useBudgetSuggestions(suggestionTargetMonth(month), {
+    currency: planCurrency, convertAll, refreshKey: suggestionsKey,
+  });
+  const openSuggestions = useCallback(
+    () => setSuggestionsSheet({ visible: true, data: suggestions }),
+    [suggestions],
+  );
+  // `data` stays, so the sheet does not empty while it slides out.
+  const closeSuggestions = useCallback(() => setSuggestionsSheet(prev => ({ ...prev, visible: false })), []);
+
+  const handleApplySuggestions = useCallback(async ({ changes, rejected }) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    const { targetMonth, copyFrom } = suggestionsSheet.data;
+    try {
+      if (copyFrom) {
+        await copyPlan(copyFrom, targetMonth, { changes });
+      } else if (changes.length > 0) {
+        await changeLineAmounts(changes, targetMonth);
+      }
+    } catch (error) {
+      // A failed copy has shown its own dialog in the context.
+      if (!copyFrom) showDialog(t('error'), error.message, [{ text: t('ok') }]);
+      busyRef.current = false;
+      setBusy(false);
+      return;
+    }
+    try {
+      await snoozeBudgetSuggestions(rejected, targetMonth);
+    } catch (error) {
+      // The budgets are saved; the worst that follows is a repeated suggestion.
+      console.warn('Failed to remember rejected budget suggestions:', error);
+    }
+    setSnoozeVersion(version => version + 1);
+    await reloadLines();
+    setStatusStale(true);
+    refreshPlanStatuses?.();
+    busyRef.current = false;
+    setBusy(false);
+    closeSuggestions();
+    // The change is in the month ahead: show it.
+    if (changes.length > 0 && targetMonth !== month) onShowMonth?.(targetMonth);
+  }, [suggestionsSheet.data, copyPlan, changeLineAmounts, reloadLines, refreshPlanStatuses,
+    closeSuggestions, showDialog, t, month, onShowMonth]);
+
   const handleCopyLast = useCallback(async () => {
     if (busyRef.current) return;
     busyRef.current = true;
     setBusy(true);
     try {
+      // Copying is the moment to ask, but only about the month ahead or the one
+      // that has just begun; and advice that fails to load must not stop the copy.
+      const data = suggestionTargetMonth(month) === month
+        ? await loadBudgetSuggestions({
+          targetMonth: month, copyFrom: prevMonth, currency: planCurrency, convertAll,
+        }).catch(() => null)
+        : null;
+      if (data?.suggestions.length > 0) {
+        setSuggestionsSheet({ visible: true, data });
+        return;
+      }
       await copyPlan(prevMonth, month);
     } catch (error) {
       // Error dialog already shown by the context.
@@ -503,7 +538,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
       busyRef.current = false;
       setBusy(false);
     }
-  }, [copyPlan, prevMonth, month]);
+  }, [copyPlan, prevMonth, month, planCurrency, convertAll]);
 
   const openAddLine = useCallback(() => {
     setModal({ visible: true, line: null, kind: 'expense' });
@@ -1101,6 +1136,16 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
 
   return (
     <>
+      {suggestions && (
+        <BudgetSuggestionsCard
+          suggestions={suggestions.suggestions}
+          targetMonth={suggestions.targetMonth}
+          onPress={openSuggestions}
+          colors={colors}
+          t={t}
+          language={language}
+        />
+      )}
       <View style={[styles.card, { backgroundColor: colors.surface, borderColor: colors.border }]} testID="monthly-plan-section">
         {/* Month header with ‹ › navigation — rendered only when the section owns
             the month; when the host controls it a single shared header sits above. */}
@@ -1322,6 +1367,16 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
           onClose={closeModal}
         />
 
+        <BudgetSuggestionsSheet
+          visible={suggestionsSheet.visible}
+          data={suggestionsSheet.data}
+          currency={planCurrency}
+          lineName={lineDisplayName}
+          saving={busy}
+          onApply={handleApplySuggestions}
+          onClose={closeSuggestions}
+        />
+
         {/* Long-press menu for both kinds of row. It draws into the app-wide
             overlay layer, so it renders nothing in place here. */}
         <RowActionMenu
@@ -1358,6 +1413,8 @@ MonthlyPlanSection.propTypes = {
   // The multi-currency toggle: off, the budgets count only accounts of `currency`.
   convertAll: PropTypes.bool,
   onTotalsChange: PropTypes.func,
+  // Asked to move the host to another month, after a change that took effect there.
+  onShowMonth: PropTypes.func,
 };
 
 export default MonthlyPlanSection;

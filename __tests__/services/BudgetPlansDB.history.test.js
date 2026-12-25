@@ -367,4 +367,79 @@ describe('BudgetPlansDB recurring-line history (migration 0026)', () => {
       expect(recurringRead[1]).toEqual(['2026-05', '2026-05']);
     });
   });
+
+  describe('changing several amounts at once', () => {
+    const rows = (...list) => queryAll.mockResolvedValue(list);
+    const row = (id, extra = {}) => ({ id, is_recurring: 1, effective_from: null, effective_to: null, ...extra });
+
+    it('opens a new version from the month on and closes the old one before it', async () => {
+      rows(row('l1'));
+      await BudgetPlansDB.changeLineAmounts([{ lineId: 'l1', amount: '750' }], '2027-01');
+
+      expect(runCalls('INSERT INTO budget_plan_lines')).toHaveLength(1);
+      expect(runCalls('SET amount = ?').map(([, p]) => [p[0], p[2]])).toEqual([['750', 'uuid-1']]);
+      expect(runCalls('SET effective_to = ?').map(([, p]) => [p[0], p[2]])).toEqual([['2026-12', 'l1']]);
+    });
+
+    it('changes in place a line with no months behind it', async () => {
+      rows(row('new', { effective_from: '2027-01' }), row('once', { is_recurring: 0 }));
+      await BudgetPlansDB.changeLineAmounts([
+        { lineId: 'new', amount: '1' }, { lineId: 'once', amount: '2' },
+      ], '2027-01');
+
+      expect(runCalls('INSERT')).toHaveLength(0);
+      expect(runCalls('SET amount = ?').map(([, p]) => p[2])).toEqual(['new', 'once']);
+    });
+
+    it('ends a removed line at the month before, and deletes one without a past', async () => {
+      rows(row('l1'), row('once', { is_recurring: 0 }));
+      await BudgetPlansDB.changeLineAmounts([
+        { lineId: 'l1', amount: null }, { lineId: 'once', amount: null },
+      ], '2027-01');
+
+      expect(runCalls('INSERT')).toHaveLength(0);
+      expect(runCalls('SET effective_to = ?').map(([, p]) => p[2])).toEqual(['l1']);
+      expect(runCalls('DELETE FROM budget_plan_lines').map(([, p]) => p)).toEqual([['once']]);
+    });
+
+    it('refuses a version that ended before the month: only the past is in it', async () => {
+      rows(row('old', { effective_to: '2026-12' }));
+      await expect(BudgetPlansDB.changeLineAmounts([{ lineId: 'old', amount: null }], '2027-01'))
+        .rejects.toThrow('not found');
+      expect(executeTransaction).not.toHaveBeenCalled();
+    });
+
+    it('writes nothing when one of the changes cannot be made', async () => {
+      rows(row('l1'));
+      await expect(BudgetPlansDB.changeLineAmounts([
+        { lineId: 'l1', amount: '5' }, { lineId: 'gone', amount: '5' },
+      ], '2027-01')).rejects.toThrow('not found');
+      await expect(BudgetPlansDB.changeLineAmounts([{ lineId: 'l1', amount: '0' }], '2027-01'))
+        .rejects.toThrow('greater than zero');
+      await expect(BudgetPlansDB.changeLineAmounts([], 'soon')).rejects.toThrow('valid month');
+      expect(executeTransaction).not.toHaveBeenCalled();
+    });
+
+    it('copies a plan with changes: a new amount, a line left out, a recurring line from then on', async () => {
+      const once = (id, amount) => rawLine({ id, amount, is_recurring: 0, plan_id: 'p1' });
+      queryFirst.mockImplementation(async (_sql, params) => (
+        params[0] === '2026-12' ? { id: 'p1', month: '2026-12', currency: 'RUB', expected_income: '0' } : null
+      ));
+      queryAll.mockImplementation(async (_sql, params) => (
+        params[0] === 'p1' ? [once('a', '10'), once('b', '20'), once('c', '30')] : [row('l1')]
+      ));
+
+      await BudgetPlansDB.copyPlan('2026-12', '2027-01', {
+        changes: [{ lineId: 'a', amount: '15' }, { lineId: 'b', amount: null }, { lineId: 'l1', amount: '99' }],
+      });
+
+      expect(executeTransaction).toHaveBeenCalledTimes(1);
+      const copies = runCalls('INSERT INTO budget_plan_lines').filter(([sql]) => sql.includes('VALUES'));
+      expect(copies.map(call => boundValue(call, 'amount'))).toEqual(['15', '30']);
+      expect(runCalls('SET amount = ?').map(([, p]) => p[0])).toEqual(['99']);
+      expect(runCalls('SET effective_to = ?').map(([, p]) => p[2])).toEqual(['l1']);
+      // Last month keeps its own lines.
+      expect(runCalls('DELETE FROM budget_plan_lines ')).toHaveLength(0);
+    });
+  });
 });

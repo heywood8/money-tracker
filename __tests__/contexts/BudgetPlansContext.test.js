@@ -219,7 +219,7 @@ describe('BudgetPlansContext', () => {
         created = await result.current.copyPlan('2026-07', '2026-08');
       });
 
-      expect(BudgetPlansDB.copyPlan).toHaveBeenCalledWith('2026-07', '2026-08');
+      expect(BudgetPlansDB.copyPlan).toHaveBeenCalledWith('2026-07', '2026-08', undefined);
       expect(created.id).toBe('copied');
       expect(result.current.plans[0].id).toBe('copied');
     });

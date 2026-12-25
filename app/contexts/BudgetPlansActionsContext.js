@@ -95,11 +95,12 @@ export const BudgetPlansActionsProvider = ({ children }) => {
   }, [_setPlans, _setSaveError, reportError, t]);
 
   /**
-   * Clone a plan from one month into another.
+   * Clone a plan from one month into another, optionally changing some amounts on
+   * the way (`options.changes`, see BudgetPlansDB.copyPlan).
    */
-  const copyPlan = useCallback(async (fromMonth, toMonth) => {
+  const copyPlan = useCallback(async (fromMonth, toMonth, options) => {
     try {
-      const created = await BudgetPlansDB.copyPlan(fromMonth, toMonth);
+      const created = await BudgetPlansDB.copyPlan(fromMonth, toMonth, options);
       prependUnlessPresent(_setPlans, created);
       _setSaveError(null);
       return created;
@@ -121,6 +122,7 @@ export const BudgetPlansActionsProvider = ({ children }) => {
   // being re-rendered against a budget that did not exist when they were spent.
   const updateLine = useCallback((id, updates, options) => BudgetPlansDB.updateLine(id, updates, options), []);
   const deleteLine = useCallback((id, options) => BudgetPlansDB.deleteLine(id, options), []);
+  const changeLineAmounts = useCallback((changes, fromMonth) => BudgetPlansDB.changeLineAmounts(changes, fromMonth), []);
   const reorderLines = useCallback((planId, orderedIds) => BudgetPlansDB.reorderLines(planId, orderedIds), []);
   const reorderRecurringLines = useCallback((orderedIds) => BudgetPlansDB.reorderRecurringLines(orderedIds), []);
   const getPlanLines = useCallback((planId) => BudgetPlansDB.getPlanLines(planId), []);
@@ -174,6 +176,7 @@ export const BudgetPlansActionsProvider = ({ children }) => {
     addRecurringLine,
     updateLine,
     deleteLine,
+    changeLineAmounts,
     reorderLines,
     reorderRecurringLines,
     getPlanLines,
@@ -197,6 +200,7 @@ export const BudgetPlansActionsProvider = ({ children }) => {
     addRecurringLine,
     updateLine,
     deleteLine,
+    changeLineAmounts,
     reorderLines,
     reorderRecurringLines,
     getPlanLines,

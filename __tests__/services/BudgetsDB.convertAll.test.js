@@ -426,4 +426,25 @@ describe('BudgetsDB convert-all spending', () => {
       expect(params).toEqual(['food', 'fuel', 3, 'USD', '2026-07-01', '2026-07-31']);
     });
   });
+
+  describe('getDailySpendingForFilters', () => {
+    it('reads several months by day and currency, without balance adjustments', async () => {
+      queryAll.mockResolvedValue([{ date: '2026-07-02', currency: 'AMD', total: 1000 }]);
+
+      const days = await BudgetsDB.getDailySpendingForFilters({
+        categoryIds: ['cat1'], accountIds: [3], startDate: '2026-07-01', endDate: '2026-12-31',
+      });
+
+      expect(days).toEqual([{ date: '2026-07-02', currency: 'AMD', total: '1000' }]);
+      const [sql, params] = queryAll.mock.calls[0];
+      expect(sql).toContain('GROUP BY o.date, a.currency');
+      expect(sql).toContain(BudgetsDB.NOT_SHADOW_SQL);
+      expect(params).toEqual(['cat1', 3, '2026-07-01', '2026-12-31']);
+    });
+
+    it('reads nothing for a budget that tracks nothing', async () => {
+      expect(await BudgetsDB.getDailySpendingForFilters({ startDate: '2026-07-01', endDate: '2026-12-31' })).toEqual([]);
+      expect(queryAll).not.toHaveBeenCalled();
+    });
+  });
 });

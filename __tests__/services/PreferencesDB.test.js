@@ -78,6 +78,7 @@ describe('PreferencesDB', () => {
         'SHOW_BUDGET_TAB',
         'SHOW_QUICKADD_PANEL',
         'BUDGET_EXPANDED_GROUPS',
+        'BUDGET_SUGGESTION_SNOOZES',
         'BALANCE_CHART_COMPARISON',
         'EXCHANGE_RATE_CHARTS',
         'GOOGLE_SHEETS_SPREADSHEET_ID',

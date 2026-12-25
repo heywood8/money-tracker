@@ -53,6 +53,23 @@ jest.mock('../../../app/services/PreferencesDB', () => ({
   setJsonPreference: (...args) => mockSetJsonPreference(...args),
 }));
 
+// Budget suggestions have tests of their own; here, what the section does with them.
+const mockLoadSuggestions = jest.fn(async () => ({ suggestions: [] }));
+const mockSnoozeSuggestions = jest.fn(async () => {});
+jest.mock('../../../app/services/BudgetSuggestions', () => ({
+  loadBudgetSuggestions: (...args) => mockLoadSuggestions(...args),
+  snoozeBudgetSuggestions: (...args) => mockSnoozeSuggestions(...args),
+}));
+let mockSuggestionTarget = null;
+jest.mock('../../../app/utils/budgetSuggestions', () => ({
+  suggestionTargetMonth: (month) => (typeof mockSuggestionTarget === 'function' ? mockSuggestionTarget(month) : mockSuggestionTarget),
+}));
+let mockSuggestionsSheet = null;
+jest.mock('../../../app/components/budgets/BudgetSuggestionsSheet', () => function MockSuggestionsSheet(props) {
+  mockSuggestionsSheet = props;
+  return null;
+});
+
 // Stub the line editor modal: dedicated tests cover its internals. Here it just
 // exposes buttons to drive the section's save/income handlers.
 let capturedModalProps = null;
@@ -183,6 +200,7 @@ const setPlans = ({ plans = [], lines = [], planStatuses = new Map(), groups = [
     addRecurringLine: jest.fn(async () => {}),
     updateLine: jest.fn(async () => {}),
     deleteLine: jest.fn(async () => {}),
+    changeLineAmounts: jest.fn(async () => {}),
     reorderLines: jest.fn(async () => {}),
     reorderRecurringLines: jest.fn(async () => {}),
     getPlanLines: jest.fn(async () => lines),
@@ -291,6 +309,97 @@ describe('MonthlyPlanSection', () => {
     // Nothing stored: every envelope starts folded.
     mockGetJsonPreference.mockResolvedValue(null);
     capturedModalProps = null;
+    mockSuggestionTarget = null;
+    mockLoadSuggestions.mockResolvedValue({ suggestions: [] });
+  });
+
+  describe('Budget suggestions', () => {
+    const NEXT_MONTH = shift(THIS_MONTH, 1);
+    const suggestion = { direction: 'raise', line: { id: 'l1' } };
+    const changes = [{ lineId: 'l1', amount: '150' }];
+    const offer = (targetMonth, copyFrom = null) => ({ targetMonth, copyFrom, suggestions: [suggestion] });
+    const apply = (payload) => act(async () => { await mockSuggestionsSheet.onApply(payload); });
+    const pressId = (screen, id) => act(async () => { fireEvent.press(screen.getByTestId(id)); });
+
+    it('has no card when there is nothing to adjust', async () => {
+      setPlans();
+      mockSuggestionTarget = THIS_MONTH;
+      const { queryByTestId } = await renderSection();
+      expect(mockLoadSuggestions).toHaveBeenCalled();
+      expect(queryByTestId('budget-suggestions-card')).toBeNull();
+    });
+
+    it('applies the choice to the month ahead, remembers the rest and goes there', async () => {
+      setPlans();
+      mockSuggestionTarget = NEXT_MONTH;
+      mockLoadSuggestions.mockResolvedValue(offer(NEXT_MONTH));
+      const onShowMonth = jest.fn();
+      const screen = await renderSection(undefined, { month: THIS_MONTH, onShowMonth });
+
+      await pressId(screen, 'budget-suggestions-card');
+      expect(mockSuggestionsSheet.visible).toBe(true);
+      await apply({ changes, rejected: [suggestion] });
+
+      expect(mockPlans.changeLineAmounts).toHaveBeenCalledWith(changes, NEXT_MONTH);
+      expect(mockPlans.copyPlan).not.toHaveBeenCalled();
+      expect(mockSnoozeSuggestions).toHaveBeenCalledWith([suggestion], NEXT_MONTH);
+      expect(mockSuggestionsSheet.visible).toBe(false);
+      expect(onShowMonth).toHaveBeenCalledWith(NEXT_MONTH);
+    });
+
+    it('changes nothing and stays put when everything is turned down', async () => {
+      setPlans();
+      mockSuggestionTarget = NEXT_MONTH;
+      mockLoadSuggestions.mockResolvedValue(offer(NEXT_MONTH));
+      const onShowMonth = jest.fn();
+      const screen = await renderSection(undefined, { month: THIS_MONTH, onShowMonth });
+      await pressId(screen, 'budget-suggestions-card');
+      await apply({ changes: [], rejected: [suggestion] });
+
+      expect(mockPlans.changeLineAmounts).not.toHaveBeenCalled();
+      expect(mockSnoozeSuggestions).toHaveBeenCalled();
+      expect(onShowMonth).not.toHaveBeenCalled();
+    });
+
+    it('keeps the sheet open, and forgets nothing, when saving fails', async () => {
+      setPlans();
+      mockSuggestionTarget = THIS_MONTH;
+      mockLoadSuggestions.mockResolvedValue(offer(THIS_MONTH));
+      mockPlans.changeLineAmounts.mockRejectedValue(new Error('disk full'));
+      const screen = await renderSection();
+      await pressId(screen, 'budget-suggestions-card');
+      await apply({ changes, rejected: [] });
+
+      expect(mockShowDialog).toHaveBeenCalledWith('error', 'disk full', expect.anything());
+      expect(mockSnoozeSuggestions).not.toHaveBeenCalled();
+      expect(mockSuggestionsSheet).toMatchObject({ visible: true, saving: false });
+    });
+
+    it('asks before copying last month, then copies with the changes', async () => {
+      setPlans({ plans: [{ id: 'p0', month: PREV_MONTH, currency: 'USD', expectedIncome: '5000' }] });
+      mockSuggestionTarget = THIS_MONTH;
+      mockLoadSuggestions.mockResolvedValue(offer(THIS_MONTH, PREV_MONTH));
+      const screen = await renderSection();
+      await pressId(screen, 'plan-copy-last');
+
+      expect(mockLoadSuggestions).toHaveBeenLastCalledWith(expect.objectContaining({
+        targetMonth: THIS_MONTH, copyFrom: PREV_MONTH,
+      }));
+      expect(mockPlans.copyPlan).not.toHaveBeenCalled();
+      expect(mockSuggestionsSheet.visible).toBe(true);
+      await apply({ changes, rejected: [] });
+      expect(mockPlans.copyPlan).toHaveBeenCalledWith(PREV_MONTH, THIS_MONTH, { changes });
+    });
+
+    it('copies anyway when the suggestions cannot be loaded', async () => {
+      jest.spyOn(console, 'warn').mockImplementation(() => {});
+      setPlans({ plans: [{ id: 'p0', month: PREV_MONTH, currency: 'USD', expectedIncome: '5000' }] });
+      mockSuggestionTarget = THIS_MONTH;
+      mockLoadSuggestions.mockRejectedValue(new Error('nope'));
+      const screen = await renderSection();
+      await pressId(screen, 'plan-copy-last');
+      expect(mockPlans.copyPlan).toHaveBeenCalledWith(PREV_MONTH, THIS_MONTH);
+    });
   });
 
   describe('Empty state', () => {
