@@ -307,7 +307,11 @@ const BudgetScreen = () => {
           on every render of this screen. It is rendered before the header
           because the header is an overlay the plan passes under. */}
       <Animated.View style={[styles.planLayer, monthTransitionStyle]} testID="budget-plan-transition">
+        {/* The plan's forms are rendered inside this list, and touches in them go
+            through it, their own window or not: without "handled" it takes the
+            first tap on Save for itself, to put the keyboard away. */}
         <FlatList
+          keyboardShouldPersistTaps="handled"
           testID="budget-plan-list"
           data={EMPTY_LIST}
           keyExtractor={(item) => item.id}

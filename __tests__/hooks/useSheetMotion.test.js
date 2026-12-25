@@ -2,7 +2,13 @@ import { act, renderHook } from '@testing-library/react-native';
 import { Dimensions, Keyboard } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import { useAnimatedReaction, useAnimatedStyle, withSpring } from 'react-native-reanimated';
+import PennyKeyboard from '../../modules/penny-keyboard';
 import useSheetMotion, { isDismissingRelease, sheetMaxHeight } from '../../app/hooks/useSheetMotion';
+
+jest.mock('../../modules/penny-keyboard', () => ({
+  __esModule: true,
+  default: { addListener: jest.fn() },
+}));
 
 const SCREEN_HEIGHT = Dimensions.get('window').height;
 const CARD_HEIGHT = 400;
@@ -63,10 +69,12 @@ describe('useSheetMotion', () => {
       return value;
     });
     useAnimatedStyle.mockImplementation((style) => style());
-    jest.spyOn(Keyboard, 'addListener').mockImplementation((event, handler) => {
+    const addListener = (event, handler) => {
       listeners.set(event, handler);
       return { remove: () => listeners.delete(event) };
-    });
+    };
+    jest.spyOn(Keyboard, 'addListener').mockImplementation(addListener);
+    PennyKeyboard.addListener.mockImplementation(addListener);
     jest.spyOn(Keyboard, 'metrics').mockReturnValue(undefined);
   });
 
@@ -378,7 +386,8 @@ describe('useSheetMotion', () => {
       const { update } = await setup({ visible: false });
       expect(listeners.size).toBe(0);
       await update({ visible: true });
-      expect([...listeners.keys()].sort()).toEqual(['keyboardDidHide', 'keyboardDidShow']);
+      expect([...listeners.keys()].sort())
+        .toEqual(['keyboardDidHide', 'keyboardDidShow', 'onHeightChange']);
       await update({ visible: false });
       await settle();
       expect(listeners.size).toBe(0);
@@ -402,6 +411,22 @@ describe('useSheetMotion', () => {
       await emit('keyboardDidHide', {});
       await update({});
       expect(lift(result)).toBe(0);
+    });
+
+    // Digits give way to letters without the keyboard going away in between.
+    it('follows a keyboard that changes its height while it is up', async () => {
+      const { result, update } = await setup();
+      await emit('keyboardDidShow', { endCoordinates: { height: 240 } });
+      await emit('onHeightChange', { height: 300 });
+      await update({});
+      expect(lift(result)).toBe(300);
+      expect(result.current.cardStyle.maxHeight).toBe(sheetMaxHeight({
+        screenHeight: SCREEN_HEIGHT, topInset: 0, keyboardHeight: 300, share: 0.7,
+      }));
+
+      await emit('onHeightChange', { height: 240 });
+      await update({});
+      expect(lift(result)).toBe(240);
     });
 
     it('lifts a sheet that opens with the keyboard already up', async () => {

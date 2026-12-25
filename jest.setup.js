@@ -237,6 +237,10 @@ jest.mock('./app/services/marketRate', () => ({
 // module themselves (see __tests__/widgets/widgetColors.test.js).
 jest.mock('./modules/penny-system-colors', () => ({ __esModule: true, default: null }));
 
+// The keyboard's change of height (modules/penny-keyboard): no native side
+// either. Sheets then follow React Native's own keyboard events alone.
+jest.mock('./modules/penny-keyboard', () => ({ __esModule: true, default: null }));
+
 jest.mock('./app/contexts/ThemeColorsContext', () => {
   const React = require('react');
   const PropTypes = require('prop-types');

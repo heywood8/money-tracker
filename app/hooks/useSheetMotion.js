@@ -11,6 +11,7 @@ import {
   withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import PennyKeyboard from '../../modules/penny-keyboard';
 import { useBackShrink } from './useBackShrink';
 import { BORDER_RADIUS } from '../styles/designTokens';
 import { SPRING_SETTLE, rubberband } from '../utils/motion';
@@ -224,11 +225,16 @@ export default function useSheetMotion({
         duration: event?.duration || KEYBOARD_SHOW_MS,
       });
     });
+    // One that grows or shrinks while it is up: from an amount to a text field, say.
+    const resizeSub = PennyKeyboard?.addListener('onHeightChange', ({ height }) => {
+      keyboardHeight.value = withTiming(height, { duration: KEYBOARD_SHOW_MS });
+    });
     const hideSub = Keyboard.addListener('keyboardDidHide', (event) => {
       keyboardHeight.value = withTiming(0, { duration: event?.duration || KEYBOARD_HIDE_MS });
     });
     return () => {
       showSub.remove();
+      resizeSub?.remove();
       hideSub.remove();
     };
   }, [isMounted, keyboardHeight]);
