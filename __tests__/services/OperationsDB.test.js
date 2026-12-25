@@ -1073,6 +1073,7 @@ describe('OperationsDB Service', () => {
     it.each([
       ['getTotalExpenses', () => OperationsDB.getTotalExpenses('acc1', '2025-12-01', '2025-12-31')],
       ['getMonthlyExpenseTotals', () => OperationsDB.getMonthlyExpenseTotals('acc1', '2025-01-01', '2025-12-31')],
+      ['getDailyExpenseTotals', () => OperationsDB.getDailyExpenseTotals('acc1', '2025-12-01', '2025-12-31')],
       ['getTotalIncome', () => OperationsDB.getTotalIncome('acc1', '2025-12-01', '2025-12-31')],
       ['getSpendingByCategoryAndCurrency', () => OperationsDB.getSpendingByCategoryAndCurrency('USD', '2025-12-01', '2025-12-31')],
       ['getIncomeByCategoryAndCurrency', () => OperationsDB.getIncomeByCategoryAndCurrency('USD', '2025-12-01', '2025-12-31')],
@@ -4168,6 +4169,35 @@ describe('OperationsDB Service', () => {
       queryAll.mockResolvedValue([{ year_month: null }]);
 
       expect(await OperationsDB.getEarliestTrendMonth()).toBeNull();
+    });
+  });
+
+  describe('getDailyExpenseTotals', () => {
+    it('sums each day, with getTotalExpenses’ filters', async () => {
+      queryAll.mockResolvedValue([
+        { day: '2025-12-01', amount: '10.50' },
+        { day: '2025-12-01', amount: '20.25' },
+        { day: '2025-12-03', amount: '50' },
+      ]);
+
+      const result = await OperationsDB.getDailyExpenseTotals('acc1', '2025-12-01', '2025-12-31');
+
+      const [sql, params] = queryAll.mock.calls[0];
+      expect(sql).toContain("type = 'expense'");
+      expect(sql).toContain('is_shadow');
+      expect(sql).toContain('exclude_from_avg');
+      // date() trims an imported timestamp to its day (#773).
+      expect(sql).toContain('date(o.date) AS day');
+      expect(params).toEqual(['acc1', '2025-12-01', '2025-12-31']);
+      expect(result).toEqual({ '2025-12-01': '30.75', '2025-12-03': '50' });
+    });
+
+    it('is empty with nothing spent, and passes a failed read on', async () => {
+      queryAll.mockResolvedValue(null);
+      expect(await OperationsDB.getDailyExpenseTotals('acc1', '2025-12-01', '2025-12-31')).toEqual({});
+
+      queryAll.mockRejectedValue(new Error('locked'));
+      await expect(OperationsDB.getDailyExpenseTotals('acc1', '2025-12-01', '2025-12-31')).rejects.toThrow('locked');
     });
   });
 

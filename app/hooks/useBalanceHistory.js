@@ -5,7 +5,7 @@ import { appEvents, EVENTS } from '../services/eventEmitter';
 import { useTabFocusedEvent } from '../contexts/TabFocusContext';
 import * as Currency from '../services/currency';
 import { normalizeDecimalComma } from '../utils/amountInput';
-import { spendingWindowStart, spendingWindowDays } from '../utils/spendingPrediction';
+import { forecastHistoryStart, spendingWindowStart, spendingWindowDays } from '../utils/spendingPrediction';
 
 // Median of a numeric list; even counts average the two middle values.
 // Exported for unit testing.
@@ -440,7 +440,7 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
       // The forecast's daily rate comes from the last 30 days rather than the
       // month so far, so a big expense early in the month doesn't dominate it
       // (see utils/spendingPrediction). Only the running month has a forecast,
-      // so the other months skip both reads.
+      // so the other months skip its reads.
       const recentStartStr = formatDate(spendingWindowStart(now));
 
       // Burndown ("plain avg") max is anchored to the balance at end of day 1 plus
@@ -467,6 +467,7 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
         openingBalance,
         recentTotalExpenses,
         firstOperationDate,
+        dailyExpenses,
       ] = await Promise.all([
         source.getHistory(startDateStr, endDateStr),
         // One read covers both comparison lines: the previous month is just the
@@ -485,6 +486,10 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
         source.getAnchorBalance(prevEndDateStr),
         isCurrentMonth ? source.getTotalExpenses(recentStartStr, expenseEndStr) : null,
         isCurrentMonth ? source.getFirstOperationDate() : null,
+        // Day by day over the past months the forecast takes its shape from.
+        isCurrentMonth
+          ? source.getDailyExpenseTotals(formatDate(forecastHistoryStart(now)), expenseEndStr)
+          : null,
       ]);
 
       const prevMonthKey = `${prevYear}-${String(prevMonth + 1).padStart(2, '0')}`;
@@ -661,6 +666,8 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
         // How many days recentTotalExpenses is spread over: 30, or fewer for an
         // account younger than that.
         recentExpenseDays: isCurrentMonth ? spendingWindowDays(now, firstOperationDate) : null,
+        dailyExpenses,
+        firstOperationDate,
         plainAvgMax,
         firstDayPeak,
         labels: allDays,

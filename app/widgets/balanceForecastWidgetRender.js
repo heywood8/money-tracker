@@ -1,12 +1,13 @@
 import React from 'react';
 import { getWidgetInfo, requestWidgetUpdateById } from 'react-native-android-widget';
 import { getAllAccounts } from '../services/AccountsDB';
-import { getFirstOperationDate, getTotalExpenses } from '../services/OperationsDB';
+import { getDailyExpenseTotals, getFirstOperationDate, getTotalExpenses } from '../services/OperationsDB';
 import { getPreference, PREF_KEYS } from '../services/PreferencesDB';
 import { resolveLanguage } from '../services/notifications/notificationStrings';
 import { formatLocalDate } from '../utils/dateUtils';
 import {
-  accountRateRounding, dailySpendingRate, forecastMonthEndBalance, spendingWindowDays, spendingWindowStart,
+  accountRateRounding, dailySpendingRate, forecastHistoryStart, forecastMonthEndBalance, forecastSpendingAhead,
+  spendingWindowDays, spendingWindowStart,
 } from '../utils/spendingPrediction';
 import { getWidgetConfig, normalizeColumns, resolveForecastAccounts } from './balanceForecastWidgetStore';
 import { BalanceForecastWidget } from './BalanceForecastWidget';
@@ -20,8 +21,9 @@ const sameList = (a, b) => (a === b) || (
 /**
  * One account's forecast, read the way the balance chart reads it for the
  * running month: spending over the trailing window, spread over the days the
- * account has existed in it (utils/spendingPrediction), rounded to the
- * account's own rounding step so a round balance forecasts a round one. An account whose
+ * account has existed in it, and the days of the past months
+ * (utils/spendingPrediction), rounded to the account's own rounding step so a
+ * round balance forecasts a round one. An account whose
  * spending cannot be read keeps its balance and gets no forecast.
  *
  * @param {Object} account
@@ -39,14 +41,20 @@ const forecastRow = async (account, now) => {
     dailyAverage: null,
   };
   try {
-    const [spent, firstOperationDate] = await Promise.all([
-      getTotalExpenses(account.id, formatLocalDate(spendingWindowStart(now)), formatLocalDate(now)),
+    const today = formatLocalDate(now);
+    const [spent, firstOperationDate, dailyExpenses] = await Promise.all([
+      getTotalExpenses(account.id, formatLocalDate(spendingWindowStart(now)), today),
       getFirstOperationDate(account.id),
+      getDailyExpenseTotals(account.id, formatLocalDate(forecastHistoryStart(now)), today),
     ]);
+    const rounding = accountRateRounding(account);
     const dailyAverage = dailySpendingRate(
-      parseFloat(spent) || 0, spendingWindowDays(now, firstOperationDate), accountRateRounding(account),
+      parseFloat(spent) || 0, spendingWindowDays(now, firstOperationDate), rounding,
     );
-    const { forecast } = forecastMonthEndBalance({ balance: row.balance, dailyAverage, now });
+    const spendingAhead = forecastSpendingAhead({
+      dailyAverage, dailyExpenses, firstActivityDate: firstOperationDate, rounding, now,
+    });
+    const forecast = forecastMonthEndBalance({ balance: row.balance, spendingAhead });
     return { ...row, forecast, dailyAverage };
   } catch {
     return row;

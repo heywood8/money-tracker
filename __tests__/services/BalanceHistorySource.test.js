@@ -27,6 +27,7 @@ import {
   getTotalIncome,
   getTransferTotals,
   getMonthlyExpenseTotals,
+  getDailyExpenseTotals,
   getAccountDayDeltas,
   getFirstOperationDate,
   fetchRatesToTarget,
@@ -45,6 +46,7 @@ jest.mock('../../app/services/OperationsDB', () => ({
   getTotalIncome: jest.fn(),
   getTransferTotals: jest.fn(),
   getMonthlyExpenseTotals: jest.fn(),
+  getDailyExpenseTotals: jest.fn(),
   getAccountDayDeltas: jest.fn(),
   getFirstOperationDate: jest.fn(),
   fetchRatesToTarget: jest.fn(),
@@ -192,6 +194,7 @@ describe('BalanceHistorySource', () => {
       await source.getTotalIncome('2024-01-02', '2024-01-31');
       await source.getTransferTotals('2024-01-02', '2024-01-31');
       await source.getMonthlyExpenseTotals('2023-01-01', '2023-12-31');
+      await source.getDailyExpenseTotals('2023-10-01', '2024-01-15');
       await source.getDayDeltas('2024-01-01');
       await source.getFirstOperationDate();
 
@@ -202,6 +205,7 @@ describe('BalanceHistorySource', () => {
       expect(getTotalIncome).toHaveBeenCalledWith('account-1', '2024-01-02', '2024-01-31');
       expect(getTransferTotals).toHaveBeenCalledWith('account-1', '2024-01-02', '2024-01-31');
       expect(getMonthlyExpenseTotals).toHaveBeenCalledWith('account-1', '2023-01-01', '2023-12-31');
+      expect(getDailyExpenseTotals).toHaveBeenCalledWith('account-1', '2023-10-01', '2024-01-15');
       expect(getAccountDayDeltas).toHaveBeenCalledWith('account-1', '2024-01-01');
       expect(getFirstOperationDate).toHaveBeenCalledWith('account-1');
       expect(fetchRatesToTarget).not.toHaveBeenCalled();
@@ -310,6 +314,20 @@ describe('BalanceHistorySource', () => {
         '2023-11': '1000.00',
         '2023-12': '4000.00',
       });
+    });
+
+    it('merges daily expense totals, leaving out an account with no rate', async () => {
+      getDailyExpenseTotals.mockImplementation(async (accountId) => (accountId === 'a'
+        ? { '2023-12-01': '1000', '2023-12-02': '0.10' }
+        : { '2023-12-01': '5', '2023-12-03': '1' }));
+
+      stubRates({ USD: '400' });
+      await expect(createNetWorthSource(accounts, 'AMD').getDailyExpenseTotals('2023-12-01', '2023-12-31'))
+        .resolves.toEqual({ '2023-12-01': '3000.00', '2023-12-02': '0.10', '2023-12-03': '400.00' });
+
+      stubRates({});
+      await expect(createNetWorthSource(accounts, 'AMD').getDailyExpenseTotals('2023-12-01', '2023-12-31'))
+        .resolves.toEqual({ '2023-12-01': '1000.00', '2023-12-02': '0.10' });
     });
 
     it('dates the portfolio from its oldest account\'s first operation', async () => {

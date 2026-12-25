@@ -6,9 +6,10 @@ import {
 } from '../../app/widgets/balanceForecastWidgetRender';
 import { BalanceForecastWidget } from '../../app/widgets/BalanceForecastWidget';
 import { getAllAccounts } from '../../app/services/AccountsDB';
-import { getFirstOperationDate, getTotalExpenses } from '../../app/services/OperationsDB';
+import { getDailyExpenseTotals, getFirstOperationDate, getTotalExpenses } from '../../app/services/OperationsDB';
 import { getPreference } from '../../app/services/PreferencesDB';
 import { resolveLanguage } from '../../app/services/notifications/notificationStrings';
+import { computeSpendingPrediction } from '../../app/utils/spendingPrediction';
 import { getWidgetConfig } from '../../app/widgets/balanceForecastWidgetStore';
 
 jest.mock('react-native-android-widget', () => ({
@@ -20,6 +21,7 @@ jest.mock('../../app/services/AccountsDB', () => ({ getAllAccounts: jest.fn() })
 jest.mock('../../app/services/OperationsDB', () => ({
   getTotalExpenses: jest.fn(),
   getFirstOperationDate: jest.fn(),
+  getDailyExpenseTotals: jest.fn(),
 }));
 jest.mock('../../app/services/PreferencesDB', () => ({
   PREF_KEYS: { HIDE_BALANCES: 'hide_balances' },
@@ -61,6 +63,8 @@ describe('balanceForecastWidgetRender', () => {
     // 3000 spent over a full 30-day window: 100 a day.
     getTotalExpenses.mockResolvedValue('3000');
     getFirstOperationDate.mockResolvedValue('2025-01-01');
+    // No past months to follow unless a test gives some: the flat rate.
+    getDailyExpenseTotals.mockResolvedValue({});
   });
 
   describe('loadBalanceForecastModel', () => {
@@ -86,6 +90,31 @@ describe('balanceForecastWidgetRender', () => {
       expect(getTotalExpenses).toHaveBeenCalledWith(1, '2026-09-27', '2026-10-26');
       expect(getTotalExpenses).toHaveBeenCalledWith(2, '2026-09-27', '2026-10-26');
       expect(getFirstOperationDate).toHaveBeenCalledWith(1);
+    });
+
+    it('follows the days of the past three months, as the balance chart does', async () => {
+      // 900 on the 29th of each of them and nothing else.
+      const dailyExpenses = { '2026-07-29': '900', '2026-08-29': '900', '2026-09-29': '900' };
+      getDailyExpenseTotals.mockResolvedValue(dailyExpenses);
+      getWidgetConfig.mockResolvedValue(config(['1']));
+
+      const model = await loadBalanceForecastModel(7, { now: NOW });
+
+      expect(getDailyExpenseTotals).toHaveBeenCalledWith(1, '2026-07-01', '2026-10-26');
+      const { spendingAhead } = computeSpendingPrediction({
+        monthToDateExpenses: 0,
+        recentExpenses: 3000,
+        recentDays: 30,
+        dailyExpenses,
+        firstActivityDate: '2025-01-01',
+        selectedYear: 2026,
+        selectedMonth: 9,
+        now: NOW,
+      });
+      expect(model.rows[0].forecast).toBeCloseTo(1000.5 - spendingAhead[5]);
+      // Not the flat 100 × 6 the rate alone would take.
+      expect(model.rows[0].forecast).not.toBeCloseTo(400.5);
+      expect(model.rows[0].dailyAverage).toBe(100);
     });
 
     it('spreads a young account’s spending over the days it has existed', async () => {
