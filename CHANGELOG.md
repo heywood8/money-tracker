@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.345.0](https://github.com/heywood8/money-tracker/compare/penny-v0.344.0...penny-v0.345.0) (2026-12-25)
+
+
+### Features
+
+* **graphs:** add year in review ([#2072](https://github.com/heywood8/money-tracker/issues/2072)) ([84affd6](https://github.com/heywood8/money-tracker/commit/84affd6cd679f99c047cf5da3f1d76a08c4d1c40))
+
 ## [0.344.0](https://github.com/heywood8/money-tracker/compare/penny-v0.343.0...penny-v0.344.0) (2026-12-25)
 
 
