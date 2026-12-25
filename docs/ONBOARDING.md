@@ -107,4 +107,5 @@ It needs a fresh install or a reset, so on an emulator use `penny_maestro` and n
 `penny_agent`, which holds real data; there "Settings → How Penny works" shows the story.
 The Maestro flow photographs every page (`.maestro/flows/tour.yaml`). At its end it resets
 the sample data and photographs the finale and the first steps as well
-(`.maestro/take-screenshots.yaml`).
+(`.maestro/take-screenshots.yaml`). That is with animations off. `.maestro/first-launch.yaml`
+goes through the tour with them on, types, rolls and checks the books it leaves.

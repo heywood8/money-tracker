@@ -1,0 +1,131 @@
+appId: com.heywood8.monkeep
+---
+# The first launch as a new user goes through it: a purchase, "Skip" and the way back,
+# Penny rolled by a finger, a balance, and then the app with both of them in it.
+#
+# The pictures are taken with animations off, and the tour then neither moves nor waits
+# for an animation to hand over. This flow is for a phone that has them on: a hand-over
+# that never comes would leave the user in the tour for good. It takes no pictures, for
+# what moves is never the same twice.
+#
+# Like take-screenshots.yaml it expects a FRESH install on the first page of the tour, on
+# a phone set to English (United States). Over real records its first step fails.
+- extendedWaitUntil:
+    visible:
+      id: "tour-skip-all"
+    timeout: 30000
+- tapOn:
+    id: "tour-next"
+
+# A purchase.
+- tapOn:
+    id: "tour-key-1"
+- tapOn:
+    id: "tour-key-2"
+- tapOn:
+    id: "tour-category-expense-food-coffee-cafe"
+- extendedWaitUntil:
+    visible:
+      id: "tour-undo"
+    timeout: 10000
+
+# "Skip" leads to the balances, and the pages it skipped are there on the way back.
+- tapOn:
+    id: "tour-skip"
+- extendedWaitUntil:
+    visible:
+      id: "tour-box-card"
+    timeout: 10000
+- tapOn:
+    id: "tour-back"
+
+# A finger on the panel rolls her, and the figure changes. If it turned the page instead,
+# there would be no figure to read.
+- extendedWaitUntil:
+    visible:
+      id: "tour-plan-amount"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 2000
+- copyTextFrom:
+    id: "tour-plan-amount"
+- evalScript: ${output.limit = maestro.copiedText}
+- swipe:
+    from:
+      id: "tour-plan"
+    direction: RIGHT
+- copyTextFrom:
+    id: "tour-plan-amount"
+- assertTrue: ${maestro.copiedText !== output.limit}
+
+- tapOn:
+    id: "tour-back"
+- extendedWaitUntil:
+    visible:
+      id: "tour-ahead-amount"
+    timeout: 10000
+- waitForAnimationToEnd:
+    timeout: 2000
+- copyTextFrom:
+    id: "tour-ahead-amount"
+- evalScript: ${output.today = maestro.copiedText}
+- swipe:
+    from:
+      id: "tour-ahead"
+    direction: RIGHT
+- copyTextFrom:
+    id: "tour-ahead-amount"
+- assertTrue: ${maestro.copiedText !== output.today}
+
+- tapOn:
+    id: "tour-next"
+- tapOn:
+    id: "tour-next"
+
+# What is on the card now, after that purchase.
+- extendedWaitUntil:
+    visible:
+      id: "tour-box-card"
+    timeout: 10000
+- tapOn:
+    id: "tour-key-1"
+- tapOn:
+    id: "tour-key-5"
+- tapOn:
+    id: "tour-key-0"
+- tapOn:
+    id: "tour-key-0"
+- tapOn:
+    id: "tour-next"
+- extendedWaitUntil:
+    visible:
+      id: "tour-done"
+    timeout: 30000
+- tapOn:
+    id: "tour-done"
+
+# The app: the first step is taken, the card holds what was typed, and the purchase is the
+# only record.
+- extendedWaitUntil:
+    visible:
+      id: "getting-started-bank"
+    timeout: 30000
+- assertNotVisible:
+    id: "getting-started-record"
+- assertVisible: ".*1,500\\.00"
+- tapOn:
+    id: "getting-started-dismiss"
+- assertVisible:
+    id: "operation-item-0"
+    text: ".*Coffee/Cafe.*12\\.00.*"
+- assertNotVisible:
+    id: "operation-item-1"
+
+# And no tour the next time.
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-Operations"
+    timeout: 30000
+- assertNotVisible:
+    id: "tour"

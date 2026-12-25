@@ -107,6 +107,14 @@ describe('screenshots PR comment', () => {
     expect(comment).not.toContain('`00_tour_hello`');
   });
 
+  it('says when a new user would not get through the first launch', () => {
+    expect(buildComment()).toContain('> **The first launch does not get through**');
+
+    write('first-launch-finished');
+
+    expect(buildComment()).not.toContain('The first launch');
+  });
+
   it('does not pass a failed comparison off as a missing baseline', () => {
     const comment = buildComment('failure');
 

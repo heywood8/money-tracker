@@ -32,6 +32,8 @@ npx eslint . --ext .js,.jsx,.ts,.tsx --max-warnings 0                # lint, as 
 
 `.maestro/take-screenshots.yaml` photographs every screen in both themes; `scripts/screenshot.sh` runs it on an emulator with a fresh install (its header lists the prerequisites). A new screen is added to the flow and to the list in `emulator-screenshots.yml`; `__tests__/config/maestroFlows.test.js` keeps the two in step.
 
+`.maestro/first-launch.yaml` takes no pictures: it goes through the first launch with animations on, as a new user does. CI runs it after the pictures.
+
 ### Local Android Emulator (agent device)
 
 This describes the owner's Mac. On a Linux host `scripts/bootstrap-android-emulator.sh` provisions an AVD named `penny_test`.
@@ -100,7 +102,7 @@ Outside `app/`:
 - **modules/** - Local Expo modules in Kotlin, autolinked at prebuild: `penny-installer/` (self-update), `penny-system-colors/` (the phone's palette for the widgets and the "System" accent) and `penny-keyboard/` (the height of a keyboard that changes while it is up, which React Native does not report)
 - **plugins/** - Expo config plugins; **patches/** - patched libraries, applied by `bun install`
 - **drizzle/** - Migrations
-- **.maestro/** - the flow that photographs every screen; **scripts/e2e/** - scenarios for `/verify-pr`
+- **.maestro/** - the flow that photographs every screen and the one that goes through the first launch; **scripts/e2e/** - scenarios for `/verify-pr`
 
 ### Context-Based State Management
 

@@ -184,6 +184,14 @@ jobs:
             # split across invocations and die.
             find maestro-out -type f -path '*takeScreenshot*' -name '*.png' -exec cp {} screenshots/ \; 2>/dev/null || true
 
+            # The first launch once more, as a new user goes through it: with animations
+            # on, which the pictures do without. Last, because it starts by wiping the app.
+            adb shell settings put global transition_animation_scale 1
+            adb shell settings put global animator_duration_scale 1
+            adb shell pm clear com.heywood8.monkeep
+            adb shell am start -n com.heywood8.monkeep/.MainActivity
+            maestro test --test-output-dir maestro-out .maestro/first-launch.yaml && touch first-launch-finished || echo "::warning::The first launch does not get through with animations on"
+
             # Keep the debug output too (a failed step's own screenshot and logs),
             # so a broken flow stays diagnosable from the artifact. Under a
             # subdirectory, so it never reaches the `screenshots/*.png` glob below.
@@ -381,6 +389,14 @@ jobs:
                   `> The flow did not finish: ${missingFiles.length} of ${expectedFiles.length} screenshots are missing. The failed step is in the run's artifact, under \`_debug\`.`,
                   '>',
                   `> Missing: ${missingFiles.map(f => `\`${f}\``).join(', ')}`,
+                  '',
+                );
+              }
+
+              // Not a picture but a flow of its own, see .maestro/first-launch.yaml
+              if (!fs.existsSync('first-launch-finished')) {
+                lines.push(
+                  '> **The first launch does not get through** with animations on: a new user may be stuck in the tour. The failed step is in the run\'s artifact, under `_debug`.',
                   '',
                 );
               }

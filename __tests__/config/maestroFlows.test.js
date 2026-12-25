@@ -64,6 +64,15 @@ describe('Maestro flows', () => {
     expect(missing).toEqual([]);
   });
 
+  // The ones that are not a part of another.
+  it('are all run by the workflow', () => {
+    const workflow = read('.github/workflows/emulator-screenshots.yml');
+    const idle = flowFiles.filter((file) => path.dirname(file) === '.maestro')
+      .filter((file) => !workflow.includes(`maestro test --test-output-dir maestro-out ${file}`));
+
+    expect(idle).toEqual([]);
+  });
+
   // The light pass leaves the settings list at its end, and the dark one taps its rows
   // from the first on. Stopping at a later row leaves the first out of reach.
   it('scroll the settings list back to its first row', () => {
