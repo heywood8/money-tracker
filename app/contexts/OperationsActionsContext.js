@@ -78,7 +78,7 @@ export const OperationsActionsProvider = ({ children }) => {
   const loadRequestIdRef = useRef(0);
 
   // The newest of those requests that has finished, and the jump to a date still
-  // under way, if any: { requestId, date }.
+  // under way, if any: { requestId, date, filters }.
   const settledRequestIdRef = useRef(0);
   const jumpRef = useRef(null);
   const jumpToDateRef = useRef(null);
@@ -251,13 +251,14 @@ export const OperationsActionsProvider = ({ children }) => {
   // The load that last replaced the list, for a page of history it overtook.
   const latestReplaceRef = useRef(Promise.resolve());
   const loadInitialOperations = useCallback((filters, showLoading) => {
-    // A refresh in the background, not a search the user has just changed, leaves
-    // the user where they are going: the jump under way is read again instead.
-    if (jumpRef.current && (!filters || showLoading === false)) {
+    // The same filters mean a refresh, not a search the user has just changed. It
+    // leaves the user where they are going: the jump under way is read again.
+    if (jumpRef.current && (filters ?? activeFiltersRef.current) === jumpRef.current.filters) {
       return jumpToDateRef.current(jumpRef.current.date);
     }
+    // Cutting a jump short, the load takes over its indicator, and ends it.
+    const load = runInitialLoad(filters, jumpRef.current ? true : showLoading);
     jumpRef.current = null;
-    const load = runInitialLoad(filters, showLoading);
     latestReplaceRef.current = load;
     return load;
   }, [runInitialLoad]);
@@ -760,11 +761,11 @@ export const OperationsActionsProvider = ({ children }) => {
     // One of the loads that replace the list: the last one started wins.
     const cancelsLoad = settledRequestIdRef.current !== loadRequestIdRef.current;
     const requestId = ++loadRequestIdRef.current;
-    jumpRef.current = { requestId, date };
+    const currentFilters = activeFiltersRef.current;
+    jumpRef.current = { requestId, date, filters: currentFilters };
     let owesReload = false;
     try {
       _setLoading(true);
-      const currentFilters = activeFiltersRef.current;
       const isFiltered = _hasActiveFilters(currentFilters);
 
       // Today's date on the LOCAL calendar day (toISOString would give yesterday

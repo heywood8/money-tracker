@@ -218,7 +218,7 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
       OperationsDB.getOperationsByDateRange.mockReturnValueOnce(new Promise((resolve) => { landJump = resolve; }));
       OperationsDB.getFilteredOperationsAllDates.mockResolvedValue([op('hit', '2024-01-01')]);
       await act(async () => { result.current.actions.jumpToDate('2024-01-01'); });
-      await act(async () => { await result.current.actions.updateFilters({ types: ['expense'] }); });
+      await act(async () => { await result.current.actions.updateSearchFilters({ types: ['expense'] }); });
 
       await act(async () => { landJump([op('old', '2024-01-01')]); });
       expect(ids(result)).toEqual(['hit']);
