@@ -38,6 +38,10 @@ export const PREF_KEYS = {
   // `to`", opening on `range`. Configured in Settings → Graphs. Lives here (not
   // in a table) so it travels with backups like every other preference.
   EXCHANGE_RATE_CHARTS: 'exchange_rate_charts',
+  // The last year whose review the user hid from the Operations tab (see
+  // hooks/useYearReviewOffer.js). One number is enough: only one year is on
+  // offer at a time.
+  YEAR_REVIEW_DISMISSED: 'year_review_dismissed',
   GOOGLE_SHEETS_SPREADSHEET_ID: 'google_sheets_spreadsheet_id',
   // Google Drive automatic backup. Off unless the user turns it on; the folder id
   // is what binds the destination, so renaming or moving the folder in Drive

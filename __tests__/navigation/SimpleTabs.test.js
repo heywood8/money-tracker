@@ -10,6 +10,11 @@ import { Dimensions, Linking, StyleSheet } from 'react-native';
 import SimpleTabs from '../../app/navigation/SimpleTabs';
 import * as haptics from '../../app/services/haptics';
 
+const mockLeaveYearReview = jest.fn();
+jest.mock('../../app/contexts/YearReviewContext', () => ({
+  useYearReviewActions: () => ({ leave: mockLeaveYearReview }),
+}));
+
 jest.mock('../../app/services/haptics', () => ({
   selection: jest.fn(),
   tapLight: jest.fn(),
@@ -2317,6 +2322,18 @@ describe('SimpleTabs deep link to the review deck', () => {
     await waitFor(() => {
       expect(getByTestId('tab-Operations').props.accessibilityState).toEqual({ selected: true });
     });
+  });
+
+  it('switches to Graphs when a hidden year in review is asked for', async () => {
+    const { getByTestId } = await render(<SimpleTabs />);
+
+    await act(async () => { appEvents.emit(EVENTS.OPEN_GRAPHS_YEAR, { year: 2025 }); });
+
+    await waitFor(() => {
+      expect(getByTestId('tab-Graphs').props.accessibilityState).toEqual({ selected: true });
+    });
+    // A story left open would cover the tab it leads to.
+    expect(mockLeaveYearReview).toHaveBeenCalled();
   });
 
   it('lands the "operations added" deep link while a transition is in flight', async () => {

@@ -333,6 +333,14 @@ jest.mock('../../app/services/OperationsDB', () => {
   };
 });
 
+// Out of season unless a test says otherwise: the real one goes by today's date.
+jest.mock('../../app/hooks/useYearReviewOffer', () => jest.fn(() => ({ year: null, dismiss: jest.fn() })));
+
+const mockOpenStory = jest.fn();
+jest.mock('../../app/contexts/YearReviewContext', () => ({
+  useYearReviewActions: () => ({ openStory: mockOpenStory }),
+}));
+
 jest.mock('../../app/services/BalanceHistoryDB', () => ({
   formatDate: jest.fn((date) => {
     const d = new Date(date);
@@ -5443,6 +5451,57 @@ describe('OperationsScreen - find by label or category', () => {
   };
   const coffee = (id, amount) => ({
     id, type: 'expense', amount, accountId: 'acc-1', categoryId: 'cat-cafe', date: thisMonth(), description: 'coffee',
+  });
+
+  describe('Year in review', () => {
+    const useYearReviewOffer = require('../../app/hooks/useYearReviewOffer');
+    const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
+    let dismiss;
+
+    beforeEach(() => {
+      mockOpenStory.mockClear();
+      dismiss = jest.fn();
+      useYearReviewOffer.mockImplementation(() => ({ year: 2026, dismiss }));
+    });
+    afterEach(() => {
+      useYearReviewOffer.mockImplementation(() => ({ year: null, dismiss: jest.fn() }));
+    });
+
+    it('opens the offered year in the main currency', async () => {
+      setUp();
+      const { getByTestId } = await render(<OperationsScreen />);
+      await act(async () => { fireEvent.press(getByTestId('year-review-offer-open')); });
+      expect(mockOpenStory).toHaveBeenCalledWith({ year: 2026, currency: 'USD' });
+    });
+
+    it('says where the year went when hidden, and leads there', async () => {
+      setUp();
+      const asked = jest.fn();
+      const unsubscribe = appEvents.on(EVENTS.OPEN_GRAPHS_YEAR, asked);
+      const { getByTestId, getByText, getByLabelText } = await render(<OperationsScreen />);
+      await act(async () => { fireEvent.press(getByTestId('year-review-offer-dismiss')); });
+      expect(dismiss).toHaveBeenCalledTimes(1);
+      expect(getByText('year_review_offer_dismissed')).toBeTruthy();
+
+      // By now the hook has nothing on offer: the bar has to remember the year.
+      useYearReviewOffer.mockImplementation(() => ({ year: null, dismiss }));
+      await act(async () => { fireEvent.press(getByLabelText('year_review_open')); });
+      expect(asked).toHaveBeenCalledWith({ year: 2026 });
+      unsubscribe();
+    });
+
+    it('stays out of a search', async () => {
+      setUp({ searchState: { ...BLANK, labels: ['coffee'] } });
+      const { queryByTestId } = await render(<OperationsScreen />);
+      expect(queryByTestId('year-review-offer')).toBeNull();
+    });
+
+    it('is not there out of season', async () => {
+      useYearReviewOffer.mockImplementation(() => ({ year: null, dismiss }));
+      setUp();
+      const { queryByTestId } = await render(<OperationsScreen />);
+      expect(queryByTestId('year-review-offer')).toBeNull();
+    });
   });
 
   describe('Find by chips', () => {

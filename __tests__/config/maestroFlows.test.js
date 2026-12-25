@@ -27,7 +27,14 @@ const patterns = [...appSource.matchAll(/`([\w-]+-\$\{[^`]*)`/g)].map((match) =>
   const fixedParts = match[1].split(/\$\{.*?\}(?=[\w-]*(?:\$\{|$))/);
   return new RegExp(`^${fixedParts.map(escapeRegExp).join('.+')}$`);
 });
-const existsInApp = (id) => literals.has(id) || patterns.some((pattern) => pattern.test(id));
+// A shared component names its parts after its host: testIDPrefix="graphs-period"
+// there and `${testIDPrefix}-prev` here.
+const hostPrefixes = [...appSource.matchAll(/testIDPrefix="([\w-]+)"/g)].map((match) => match[1]);
+const sharedParts = [...appSource.matchAll(/`\$\{testIDPrefix\}(-[\w-]+)`/g)].map((match) => match[1]);
+const prefixed = new Set(hostPrefixes.flatMap((prefix) => sharedParts.map((part) => prefix + part)));
+const existsInApp = (id) => (
+  literals.has(id) || prefixed.has(id) || patterns.some((pattern) => pattern.test(id))
+);
 
 describe('Maestro flows', () => {
   it('only look for testIDs that exist in the app', () => {
@@ -44,6 +51,7 @@ describe('Maestro flows', () => {
   it('would notice an id that is gone', () => {
     expect(existsInApp('settings-close-button')).toBe(false);
     expect(existsInApp('planned-add-fab')).toBe(false);
+    expect(existsInApp('graphs-period-gone')).toBe(false);
   });
 
   it('include only files that exist', () => {

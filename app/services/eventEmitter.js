@@ -69,6 +69,10 @@ export const EVENTS = {
   // SimpleTabs (switch to the Operations tab) and OperationsScreen (run that
   // search in place of whatever was being searched).
   OPEN_FILTERED_OPERATIONS: 'navigate:filteredOperations',
+  // Emitted with { year } when another tab sends the user to a whole year on the
+  // Graphs tab. Handled by SimpleTabs (switch to it) and GraphsScreen (show that
+  // year).
+  OPEN_GRAPHS_YEAR: 'navigate:graphsYear',
   // Emitted with the saved list whenever the exchange-rate charts are added,
   // edited, reordered or removed in Settings → Graphs, so the Graphs tab (which
   // stays mounted) redraws without a restart.

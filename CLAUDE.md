@@ -79,6 +79,7 @@ The app follows a feature-based organization under the `app/` directory:
     - `OperationActionMenu.js` (long-press menu; its "Find by" chips search by the operation's category or one of its labels), `SearchInsightCard.js` (the card over a search's results: count, totals, 6-month bars when exactly one category (or, with no category, exactly one label) is selected and no Period filter is set, other facets may sit alongside, see `getSearchChartType`; figures from `utils/searchInsight.js`)
   - **components/search/**: `SearchBar.js`, `FacetStrip.js`, `FacetStripReveal.js`, `FacetSheet.js`, `SearchBacking.js` (the opaque band behind the floating search, with a short fade under it while rows scroll beneath)
   - **components/settings/** (one panel per Settings row), **components/budgets/**, **components/graphs/**, **components/startup/** (the cold-start screen)
+  - **components/yearReview/** (the Year in Review: the story, the album of coins, the picture to share). `YearReviewHost` draws it over the whole app, opened through `YearReviewContext`. Read `docs/YEAR_REVIEW.md` before changing it
 - **navigation/** - `SimpleTabs.js`, the custom tab container
 - **hooks/** - State shared between components, or too large for one
 - **services/** - Business logic and data access: `*DB.js` per table group, plus features

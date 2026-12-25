@@ -12,6 +12,7 @@ import { useOperationsActions } from '../contexts/OperationsActionsContext';
 import { useAccountsData } from '../contexts/AccountsDataContext';
 import { useCategories } from '../contexts/CategoriesContext';
 import { useTabFocused } from '../contexts/TabFocusContext';
+import { useYearReviewActions } from '../contexts/YearReviewContext';
 import { setLastAccessedAccount } from '../services/LastAccount';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import * as haptics from '../services/haptics';
@@ -41,6 +42,7 @@ import FacetStripReveal from '../components/search/FacetStripReveal';
 import SearchBacking from '../components/search/SearchBacking';
 import FacetSheet from '../components/search/FacetSheet';
 import SearchInsightCard from '../components/operations/SearchInsightCard';
+import YearReviewOffer from '../components/yearReview/YearReviewOffer';
 import { buildSearchInsight, getSearchChartType } from '../utils/searchInsight';
 import { buildAppliedFilterLabel } from '../utils/appliedFilters';
 import { FACET_CLEARS } from '../utils/searchFacets';
@@ -53,6 +55,7 @@ import useQuickAddForm from '../hooks/useQuickAddForm';
 import usePendingOperationSuggestions from '../hooks/usePendingOperationSuggestions';
 import useCategoryHints from '../hooks/useCategoryHints';
 import useOnForeground from '../hooks/useOnForeground';
+import useYearReviewOffer from '../hooks/useYearReviewOffer';
 import { useSearch } from '../contexts/SearchContext';
 import { useDriveBackup } from '../contexts/DriveBackupContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
@@ -1866,6 +1869,25 @@ const OperationsScreen = () => {
     }
   }, [undoInfo?.kind, hasActiveSearch]);
 
+  // In the last days of December the year in review is offered here. Hiding the
+  // card says where it went, and the bar's action leads there.
+  const { year: offeredYear, dismiss: dismissYearOffer } = useYearReviewOffer();
+  const { openStory } = useYearReviewActions();
+  const mainCurrency = accounts[0]?.currency;
+  const handleOpenYear = useCallback(
+    () => openStory({ year: offeredYear, currency: mainCurrency }),
+    [openStory, offeredYear, mainCurrency],
+  );
+  const handleDismissYear = useCallback(() => {
+    showUndo('year-review', null, { year: offeredYear });
+    dismissYearOffer();
+  }, [showUndo, offeredYear, dismissYearOffer]);
+  const hiddenYear = undoInfo?.year;
+  const handleOpenYearInGraphs = useCallback(
+    () => appEvents.emit(EVENTS.OPEN_GRAPHS_YEAR, { year: hiddenYear }),
+    [hiddenYear],
+  );
+
   // What the one undo bar says and does, by the kind of action it is offering to
   // take back.
   const undoSnackbarProps = useMemo(() => {
@@ -1875,8 +1897,17 @@ const OperationsScreen = () => {
     if (undoInfo?.kind === 'search-reset') {
       return { message: t('search_reset'), icon: 'filter-remove-outline', onUndo: handleUndoSearchReset };
     }
+    if (undoInfo?.kind === 'year-review') {
+      return {
+        message: t('year_review_offer_dismissed'),
+        icon: 'chart-bar',
+        actionLabel: t('year_review_open'),
+        actionIcon: null,
+        onUndo: handleOpenYearInGraphs,
+      };
+    }
     return { message: t('operation_added'), icon: 'check-circle', onUndo: handleUndoAdd };
-  }, [undoInfo?.kind, t, handleUndoDelete, handleUndoAdd, handleUndoSearchReset]);
+  }, [undoInfo?.kind, t, handleUndoDelete, handleUndoAdd, handleUndoSearchReset, handleOpenYearInGraphs]);
 
   const searchInsightCard = useMemo(() => (
     searchInsight ? (
@@ -1895,12 +1926,20 @@ const OperationsScreen = () => {
   // is up (it is simply null when not): wrapping the quick-add block only while
   // the card shows would make React see a different tree each time it came or
   // went, and remount the form, its clip and its measured heights with it.
+  const showYearOffer = offeredYear !== null && Boolean(mainCurrency) && !isSearchOpen && !hasActiveSearch;
+  const yearOffer = useMemo(() => (
+    showYearOffer ? (
+      <YearReviewOffer year={offeredYear} t={t} onOpen={handleOpenYear} onDismiss={handleDismissYear} />
+    ) : null
+  ), [showYearOffer, offeredYear, t, handleOpenYear, handleDismissYear]);
+
   const listHeaderComponent = useMemo(() => (
     <>
       {quickAddFormComponent}
       {searchInsightCard}
+      {yearOffer}
     </>
-  ), [quickAddFormComponent, searchInsightCard]);
+  ), [quickAddFormComponent, searchInsightCard, yearOffer]);
 
   const getFilterCategoryName = useCallback((categoryId) => {
     if (!categories.some(category => category.id === categoryId)) return null;
@@ -2318,7 +2357,8 @@ const OperationsScreen = () => {
               operationId={undoInfo.id}
               message={undoSnackbarProps.message}
               icon={undoSnackbarProps.icon}
-              actionLabel={t('undo')}
+              actionLabel={undoSnackbarProps.actionLabel ?? t('undo')}
+              actionIcon={undoSnackbarProps.actionIcon}
               colors={colors}
               onUndo={undoSnackbarProps.onUndo}
               onClosed={handleBarClosed}

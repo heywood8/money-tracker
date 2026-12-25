@@ -51,6 +51,12 @@ jest.mock('../../app/contexts/DisplaySettingsContext', () => ({
   })),
 }));
 
+jest.mock('../../app/components/yearReview/YearReviewCard', () => {
+  const { View } = require('react-native');
+  const MockYearReviewCard = (props) => <View testID="year-review-card" {...props} />;
+  return MockYearReviewCard;
+});
+
 jest.mock('../../app/services/OperationsDB', () => ({
   getSpendingByCategoryAndCurrency: jest.fn(() => Promise.resolve([])),
   getIncomeByCategoryAndCurrency: jest.fn(() => Promise.resolve([])),
@@ -369,6 +375,26 @@ describe('GraphsScreen', () => {
       await render(<GraphsScreen />);
     });
 
+  });
+
+  describe('Year in review', () => {
+    it('has its card on a whole year only, and shows the year another tab asks for', async () => {
+      const GraphsScreen = require('../../app/screens/GraphsScreen').default;
+      const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
+      const { useAccountsData } = require('../../app/contexts/AccountsDataContext');
+      const accounts = [{ id: 1, name: 'Card', balance: '10', currency: 'USD' }];
+      useAccountsData.mockImplementation(() => ({ accounts }));
+
+      const { getByTestId, queryByTestId, findByTestId } = await render(<GraphsScreen />);
+      expect(queryByTestId('year-review-card')).toBeNull();
+
+      await act(async () => { appEvents.emit(EVENTS.OPEN_GRAPHS_YEAR, { year: 2025 }); });
+      const card = await findByTestId('year-review-card');
+      expect(card.props.year).toBe(2025);
+      expect(card.props.currency).toBe('USD');
+      expect(getByTestId('graphs-period-label').props.children).toBe('full_year 2025');
+      useAccountsData.mockImplementation(() => ({ accounts: [] }));
+    });
   });
 
   describe('Period header', () => {
