@@ -436,6 +436,7 @@
   "comparison_none": "Sem comparação",
   "no_balance_history": "Nenhum histórico de saldo disponível para este mês",
   "no_balance_history_year": "Nenhum histórico de saldo disponível para este ano",
+  "balance_history_load_failed": "Não foi possível carregar o histórico de saldo",
   "actions": "Ações",
   "trends": "Tendências",
   "graphs_convert_currencies": "Converter outras moedas",

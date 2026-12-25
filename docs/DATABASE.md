@@ -585,6 +585,10 @@ const { raw, drizzle: db } = await getDatabase();
 const db = await getDrizzle();
 ```
 
+`getDatabase` also wraps the connection's `prepareAsync` in a short retry. Until SDK 58
+Expo can report a statement it has just created as "already released" when several
+queries run at once; the query has not run by then, so it is simply prepared again.
+
 ### Query Patterns
 
 #### Using Drizzle (Recommended for new code)

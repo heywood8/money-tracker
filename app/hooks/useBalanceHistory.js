@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { upsertBalanceHistory, deleteBalanceHistory, formatDate } from '../services/BalanceHistoryDB';
 import { createBalanceHistorySource, isNetWorthSelection } from '../services/BalanceHistorySource';
 import { appEvents, EVENTS } from '../services/eventEmitter';
-import { useTabFocusedEvent } from '../contexts/TabFocusContext';
+import { useTabFocused, useTabFocusedEvent } from '../contexts/TabFocusContext';
 import useLateSpinner from './useLateSpinner';
 import * as Currency from '../services/currency';
 import { normalizeDecimalComma } from '../utils/amountInput';
@@ -398,7 +398,7 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
       });
     } catch (error) {
       console.error('Failed to load balance history:', error);
-      if (seq === loadSeqRef.current) setBalanceHistoryData({ labels: [] });
+      if (seq === loadSeqRef.current) setBalanceHistoryData({ labels: [], failed: true });
     } finally {
       if (seq === loadSeqRef.current) setFetching(false);
     }
@@ -692,7 +692,7 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
       });
     } catch (error) {
       console.error('Failed to load balance history:', error);
-      if (seq === loadSeqRef.current) setBalanceHistoryData({ labels: [] });
+      if (seq === loadSeqRef.current) setBalanceHistoryData({ labels: [], failed: true });
     } finally {
       if (seq === loadSeqRef.current) setFetching(false);
     }
@@ -826,6 +826,15 @@ const useBalanceHistory = (selectedAccount, selectedYear, selectedMonth, options
   // live-rate fetch; every quick-add on the Operations tab used to pay for it.
   // RELOAD_ALL covers operations written past the form (see useExpenseData).
   useTabFocusedEvent('Graphs', [EVENTS.OPERATION_CHANGED, EVENTS.RELOAD_ALL], loadBalanceHistory);
+
+  // The first load runs at start-up, behind the Operations tab. One that failed there
+  // is tried again when the user comes to look at the chart.
+  const focused = useTabFocused('Graphs');
+  const failedRef = useRef(false);
+  failedRef.current = !!balanceHistoryData.failed;
+  useEffect(() => {
+    if (focused && failedRef.current) latestLoadRef.current();
+  }, [focused]);
 
   return {
     balanceHistoryData,

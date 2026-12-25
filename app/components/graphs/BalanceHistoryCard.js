@@ -20,6 +20,7 @@ import {
 import { runOnJS, useAnimatedReaction, useDerivedValue } from 'react-native-reanimated';
 import IconButton from '../IconButton';
 import SimplePicker from '../SimplePicker';
+import Tappable from '../Tappable';
 import * as Currency from '../../services/currency';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { getJsonPreference, setJsonPreference, PREF_KEYS } from '../../services/PreferencesDB';
@@ -33,7 +34,7 @@ import {
   measureWidestLabel,
   resolveLabelStride,
 } from './monthLabels';
-import { AMOUNT_TEXT, CARD_SURFACE } from '../../styles/componentStyles';
+import { AMOUNT_TEXT, BUTTON_COMPACT, BUTTON_TEXT, CARD_SURFACE } from '../../styles/componentStyles';
 import { BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT, SPACING } from '../../styles/designTokens';
 
 // Size the axis labels are drawn at, and the size their widths are estimated
@@ -1020,6 +1021,7 @@ const BalanceHistoryCard = ({
   onSaveBalance,
   onDeleteBalance,
   onShowCalendar,
+  onRetry,
 }) => {
   const { hideBalances } = useDisplaySettings();
   const monthAbbreviations = useMemo(() => getMonthAbbreviations(t), [t]);
@@ -1476,6 +1478,21 @@ const BalanceHistoryCard = ({
             </View>
           )}
         </>
+      ) : balanceHistoryData.failed ? (
+        <View style={styles.balanceHistoryNoData}>
+          <Text style={[styles.balanceHistoryNoDataText, { color: colors.mutedText }]}>
+            {t('balance_history_load_failed')}
+          </Text>
+          <Tappable
+            onPress={onRetry}
+            style={[styles.retryButton, { borderColor: colors.border }]}
+            accessibilityRole="button"
+            accessibilityLabel={t('retry')}
+            testID="balance-history-retry"
+          >
+            <Text style={[BUTTON_TEXT, { color: colors.primaryStrong }]}>{t('retry')}</Text>
+          </Tappable>
+        </View>
       ) : (
         <View style={styles.balanceHistoryNoData}>
           <Text style={[styles.balanceHistoryNoDataText, { color: colors.mutedText }]}>
@@ -1502,6 +1519,8 @@ BalanceHistoryCard.propTypes = {
   accountItems: PropTypes.array.isRequired,
   loadingBalanceHistory: PropTypes.bool.isRequired,
   balanceHistoryData: PropTypes.shape({
+    // The load did not go through, which is not the same as nothing to show.
+    failed: PropTypes.bool,
     labels: PropTypes.array,
     actual: PropTypes.array,
     actualForChart: PropTypes.array,
@@ -1549,6 +1568,7 @@ BalanceHistoryCard.propTypes = {
   onSaveBalance: PropTypes.func.isRequired,
   onDeleteBalance: PropTypes.func.isRequired,
   onShowCalendar: PropTypes.func.isRequired,
+  onRetry: PropTypes.func,
 };
 
 const styles = StyleSheet.create({
@@ -1626,6 +1646,7 @@ const styles = StyleSheet.create({
   },
   balanceHistoryNoData: {
     alignItems: 'center',
+    gap: SPACING.md,
     height: 220,
     justifyContent: 'center',
     paddingHorizontal: 32,
@@ -1687,6 +1708,10 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: FONT_SIZE.sm,
     textAlign: 'right',
+  },
+  retryButton: {
+    ...BUTTON_COMPACT,
+    borderWidth: 1,
   },
 });
 
