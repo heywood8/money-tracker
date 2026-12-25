@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.346.0](https://github.com/heywood8/money-tracker/compare/penny-v0.345.0...penny-v0.346.0) (2026-12-25)
+
+
+### Features
+
+* **operations:** close upcoming operations once scrolled past ([#2075](https://github.com/heywood8/money-tracker/issues/2075)) ([5f065d3](https://github.com/heywood8/money-tracker/commit/5f065d3cf480716de0115526712e5b3ada8a5bbf))
+
 ## [0.345.0](https://github.com/heywood8/money-tracker/compare/penny-v0.344.0...penny-v0.345.0) (2026-12-25)
 
 
