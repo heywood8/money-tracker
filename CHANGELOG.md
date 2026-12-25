@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.348.0](https://github.com/heywood8/money-tracker/compare/penny-v0.347.2...penny-v0.348.0) (2026-12-25)
+
+
+### Features
+
+* **sentry:** trace app starts and tab switches ([#2085](https://github.com/heywood8/money-tracker/issues/2085)) ([4cf6df5](https://github.com/heywood8/money-tracker/commit/4cf6df5d0771eeac69e3860696c53f63cc025a10))
+
 ## [0.347.2](https://github.com/heywood8/money-tracker/compare/penny-v0.347.1...penny-v0.347.2) (2026-12-25)
 
 
