@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.347.2](https://github.com/heywood8/money-tracker/compare/penny-v0.347.1...penny-v0.347.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **operations:** stop redrawing every row when older history loads ([#2084](https://github.com/heywood8/money-tracker/issues/2084)) ([6a2b1e5](https://github.com/heywood8/money-tracker/commit/6a2b1e54a2bfc838cbf32ca886b7fc6186ed6f16))
+
 ## [0.347.1](https://github.com/heywood8/money-tracker/compare/penny-v0.347.0...penny-v0.347.1) (2026-12-25)
 
 
