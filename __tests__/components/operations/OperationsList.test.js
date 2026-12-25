@@ -535,16 +535,19 @@ describe('OperationsList', () => {
   // ── onEndReached (handleEndReached) ──────────────────────────────────────
 
   describe('onEndReached', () => {
+    // With rows: an empty list pages back on its own.
+    const groupedOperations = [makeGroup('2024-01-15', [{ id: 'row-1', type: 'expense', amount: '1', accountId: 'acc-usd', date: '2024-01-15' }])];
+
     it('calls onLoadMore when not loading and more ops exist', async () => {
       const mockLoadMore = jest.fn();
-      const { sp } = await getSectionListProps({ onLoadMore: mockLoadMore, hasMoreOperations: true, loadingMore: false });
+      const { sp } = await getSectionListProps({ groupedOperations, onLoadMore: mockLoadMore, hasMoreOperations: true, loadingMore: false });
       await act(async () => { sp.onEndReached(); });
       expect(mockLoadMore).toHaveBeenCalledTimes(1);
     });
 
     it('does NOT call onLoadMore when loadingMore=true', async () => {
       const mockLoadMore = jest.fn();
-      const { sp } = await getSectionListProps({ onLoadMore: mockLoadMore, hasMoreOperations: true, loadingMore: true });
+      const { sp } = await getSectionListProps({ groupedOperations, onLoadMore: mockLoadMore, hasMoreOperations: true, loadingMore: true });
       await act(async () => { sp.onEndReached(); });
       expect(mockLoadMore).not.toHaveBeenCalled();
     });
@@ -1078,6 +1081,42 @@ describe('OperationsList', () => {
       expect(onLongPressOperation.mock.calls[0][0].row.props.dateLabel).toBe('tomorrow');
       listedRow.props.onLongPress(lunch, {});
       expect(onLongPressOperation.mock.calls[1][0].row.props.dateLabel).toBeNull();
+    });
+
+    // Every page of history that loads hands over a new array of the same upcoming
+    // rows. That used to re-render each row of the list, in the middle of a scroll.
+    it('keeps the listed rows as they are when the same upcoming rows arrive in a new array', async () => {
+      const { sp, rerender } = await getSectionListProps(props);
+      const section = toSection(props.groupedOperations[0]);
+      const before = sp.renderItem({ item: lunch, index: 0, section }).props.children.props;
+
+      await rerender(<OperationsList {...defaultProps} {...props} upcomingOperations={[rent]} />);
+      const after = _capturedSLProps.renderItem({ item: lunch, index: 0, section }).props.children.props;
+
+      Object.keys(before).forEach((key) => expect([key, after[key] === before[key]]).toEqual([key, true]));
+    });
+
+    it('asks again when more history appears after the end was reported', async () => {
+      const onLoadMore = jest.fn();
+      const { sp, rerender } = await getSectionListProps({ ...props, onLoadMore, hasMoreOperations: false });
+      sp.onEndReached();
+      expect(onLoadMore).not.toHaveBeenCalled();
+
+      const more = <OperationsList {...defaultProps} {...props} onLoadMore={onLoadMore} hasMoreOperations />;
+      await rerender(more);
+      await rerender(more);
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+    });
+
+    it('pages back from an empty week', async () => {
+      const onLoadMore = jest.fn();
+      await getSectionListProps({ groupedOperations: [], onLoadMore, hasMoreOperations: true });
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks for more history well before the end is on screen', async () => {
+      const { sp } = await getSectionListProps(props);
+      expect(sp.onEndReachedThreshold).toBeGreaterThanOrEqual(2);
     });
 
     it('leaves the pull to the drawer while it is closed, and to the refresh otherwise', async () => {

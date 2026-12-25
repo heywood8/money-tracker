@@ -111,6 +111,115 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
     { wrapper },
   );
 
+  // The list pages back on its own while it is short, so a page may still be on its
+  // way when a reload, a search or a jump replaces the list under it.
+  describe('a page of history overtaken by a new list', () => {
+    const op = (id, date) => ({ id, type: 'expense', amount: '1', date, accountId: 'a1' });
+    const ids = (result) => result.current.data.operations.map((o) => o.id);
+
+    const startPage = async () => {
+      OperationsDB.getOperationsByWeekOffset.mockResolvedValue([op('w0', '2025-03-20')]);
+      const { result } = await setupHook();
+      await waitFor(() => expect(ids(result)).toEqual(['w0']));
+      OperationsDB.getNextOldestOperation.mockImplementation(async (before) => {
+        if (before === '2025-03-20') return op('w1', '2025-03-12');
+        return before === '2025-03-12' ? op('w2', '2025-03-04') : null;
+      });
+      OperationsDB.getOperationsByWeekFromDate.mockImplementation(async (date) => (
+        date === '2025-03-12' ? [op('w1', '2025-03-12')] : [op('w2', '2025-03-04')]
+      ));
+      await act(async () => { await result.current.actions.loadMoreOperations(); });
+      expect(ids(result)).toEqual(['w0', 'w1']);
+
+      let land;
+      OperationsDB.getOperationsByWeekFromDate.mockImplementationOnce(
+        () => new Promise((resolve) => { land = () => resolve([op('w2', '2025-03-04')]); }),
+      );
+      let page;
+      await act(async () => { page = result.current.actions.loadMoreOperations(); });
+      return { result, landPage: () => act(async () => { land(); await page; }) };
+    };
+
+    afterEach(() => {
+      OperationsDB.getNextOldestOperation.mockReset();
+      OperationsDB.getOperationsByWeekFromDate.mockReset();
+    });
+
+    it('leaves no hole after a reload, and goes on from the new end', async () => {
+      const { result, landPage } = await startPage();
+      await act(async () => { await result.current.actions.loadInitialOperations(undefined, false); });
+      expect(ids(result)).toEqual(['w0']);
+
+      await landPage();
+      expect(ids(result)).toEqual(['w0', 'w1']);
+      expect(result.current.data.loadingMore).toBe(false);
+    });
+
+    it('waits for a reload already under way before it reads where to go on from', async () => {
+      const { result, landPage } = await startPage();
+      await landPage();
+      expect(ids(result)).toEqual(['w0', 'w1', 'w2']);
+
+      let landReload;
+      OperationsDB.getOperationsByWeekOffset.mockReturnValueOnce(new Promise((resolve) => { landReload = resolve; }));
+      let reload; let page;
+      await act(async () => {
+        reload = result.current.actions.loadInitialOperations(undefined, false);
+        page = result.current.actions.loadMoreOperations();
+      });
+      await act(async () => { landReload([op('w0', '2025-03-20')]); await reload; await page; });
+
+      expect(ids(result)).toEqual(['w0', 'w1']);
+    });
+
+    it('a jump that fails makes good the load it cancelled', async () => {
+      const { result, landPage } = await startPage();
+      let landSearch;
+      OperationsDB.getFilteredOperationsAllDates.mockReturnValueOnce(new Promise((resolve) => { landSearch = resolve; }));
+      OperationsDB.getFilteredOperationsAllDates.mockResolvedValue([op('hit', '2024-01-01')]);
+      await act(async () => { result.current.actions.updateFilters({ types: ['expense'] }); });
+      OperationsDB.getFilteredOperationsByDateRange.mockRejectedValueOnce(new Error('locked'));
+      await act(async () => { await result.current.actions.jumpToDate('2025-03-12'); });
+
+      await act(async () => { landSearch([]); });
+      await landPage();
+      expect(ids(result)).toEqual(['hit']);
+      expect(result.current.data.resultsFilters).toBe(result.current.data.activeFilters);
+    });
+
+    it('a jump that lands late does not replace a newer reload', async () => {
+      const { result, landPage } = await startPage();
+      await landPage();
+      let landJump;
+      OperationsDB.getOperationsByDateRange.mockReturnValueOnce(new Promise((resolve) => { landJump = resolve; }));
+      await act(async () => { result.current.actions.jumpToDate('2024-01-01'); });
+      await act(async () => { await result.current.actions.loadInitialOperations(undefined, false); });
+
+      await act(async () => { landJump([op('old', '2024-01-01')]); });
+      expect(ids(result)).toEqual(['w0']);
+      expect(result.current.data.loading).toBe(false);
+    });
+
+    it('adds nothing to the results of a search', async () => {
+      const { result, landPage } = await startPage();
+      OperationsDB.getFilteredOperationsAllDates.mockResolvedValue([op('hit', '2024-01-01')]);
+      await act(async () => { await result.current.actions.updateFilters({ types: ['expense'] }); });
+      await waitFor(() => expect(ids(result)).toEqual(['hit']));
+
+      await landPage();
+      expect(ids(result)).toEqual(['hit']);
+    });
+
+    it('goes on from the day jumped to', async () => {
+      const { result, landPage } = await startPage();
+      OperationsDB.getOperationsByDateRange.mockResolvedValueOnce([op('w0', '2025-03-20'), op('w1', '2025-03-12')]);
+      await act(async () => { await result.current.actions.jumpToDate('2025-03-12'); });
+
+      await landPage();
+      expect(ids(result)).toEqual(['w0', 'w1', 'w2']);
+    });
+  });
+
   // Jumping to a date used to load that date through today only, and then mark
   // "nothing newer": an operation dated ahead could never be paged back in.
   describe('jumpToDate keeps future-dated operations', () => {

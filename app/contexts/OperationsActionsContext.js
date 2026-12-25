@@ -149,7 +149,7 @@ export const OperationsActionsProvider = ({ children }) => {
   });
 
   // Load initial week of operations
-  const loadInitialOperations = useCallback(async (filters, showLoading = true) => {
+  const runInitialLoad = useCallback(async (filters, showLoading = true) => {
     const effectiveFilters = filters ?? activeFiltersRef.current;
     if (__DEV__) console.debug('[OperationsActionsContext] loadInitialOperations called, requestId:', loadRequestIdRef.current + 1);
     // Increment request ID to track this specific call
@@ -214,6 +214,9 @@ export const OperationsActionsProvider = ({ children }) => {
         _setOldestLoadedDate(null);
         _setHasNewerOperations(false);
       }
+      // At once, for a page of history waiting to go on from here.
+      oldestLoadedDateRef.current = operationsData[operationsData.length - 1]?.date ?? null;
+      hasMoreOperationsRef.current = !allDatesLoaded;
 
       // Text searches load all matching results at once — no further pagination needed.
       // Week-based pagination always starts with hasMore=true.
@@ -239,9 +242,24 @@ export const OperationsActionsProvider = ({ children }) => {
     withLocalMatches,
   ]);
 
+  // The load that last replaced the list, for a page of history it overtook.
+  const latestReplaceRef = useRef(Promise.resolve());
+  const loadInitialOperations = useCallback((filters, showLoading) => {
+    const load = runInitialLoad(filters, showLoading);
+    latestReplaceRef.current = load;
+    return load;
+  }, [runInitialLoad]);
+
   // Load more operations (next week with operations)
   const loadMoreOperations = useCallback(async () => {
     if (loadingMoreRef.current || !hasMoreOperationsRef.current) return;
+
+    // A reload, a search or a jump may replace the list while this page is read.
+    // Appended to the new list, the page would leave a hole in the history above
+    // it, or put rows into a search that does not match them. One already under way
+    // is waited for, below, so that the page starts from the list it leaves.
+    let requestId = null;
+    const isOvertaken = () => requestId !== loadRequestIdRef.current;
 
     // Mirror the pagination/loading refs SYNCHRONOUSLY at each write below (not
     // only via the passive mirroring effect, which lags by one commit). These
@@ -253,6 +271,14 @@ export const OperationsActionsProvider = ({ children }) => {
     loadingMoreRef.current = true;
     _setLoadingMore(true);
     try {
+      let replacing = null;
+      while (replacing !== latestReplaceRef.current) {
+        replacing = latestReplaceRef.current;
+        await replacing;
+      }
+      requestId = loadRequestIdRef.current;
+      if (!hasMoreOperationsRef.current) return;
+
       const currentFilters = activeFiltersRef.current;
       const isFiltered = _hasActiveFilters(currentFilters);
 
@@ -270,7 +296,9 @@ export const OperationsActionsProvider = ({ children }) => {
           : await OperationsDB.getNextOldestOperation(oldestLoadedDate);
       }
 
-      if (!nextOp) {
+      if (isOvertaken()) {
+        // Dropped; asked for again below.
+      } else if (!nextOp) {
         hasMoreOperationsRef.current = false;
         _setHasMoreOperations(false);
       } else {
@@ -278,15 +306,17 @@ export const OperationsActionsProvider = ({ children }) => {
           ? await OperationsDB.getFilteredOperationsByWeekFromDate(nextOp.date, withLocalMatches(currentFilters))
           : await OperationsDB.getOperationsByWeekFromDate(nextOp.date);
 
-        _setOperations(prevOps => {
-          const existingIds = new Set(prevOps.map(op => op.id));
-          const newOps = moreOperations.filter(op => !existingIds.has(op.id));
-          return [...prevOps, ...newOps];
-        });
+        if (!isOvertaken()) {
+          _setOperations(prevOps => {
+            const existingIds = new Set(prevOps.map(op => op.id));
+            const newOps = moreOperations.filter(op => !existingIds.has(op.id));
+            return [...prevOps, ...newOps];
+          });
 
-        if (moreOperations.length > 0) {
-          oldestLoadedDateRef.current = moreOperations[moreOperations.length - 1].date;
-          _setOldestLoadedDate(moreOperations[moreOperations.length - 1].date);
+          if (moreOperations.length > 0) {
+            oldestLoadedDateRef.current = moreOperations[moreOperations.length - 1].date;
+            _setOldestLoadedDate(moreOperations[moreOperations.length - 1].date);
+          }
         }
       }
     } catch (error) {
@@ -295,6 +325,10 @@ export const OperationsActionsProvider = ({ children }) => {
       loadingMoreRef.current = false;
       _setLoadingMore(false);
     }
+
+    // The list reports its end once per length, and it did so while this page was
+    // under way: without asking again here the history would stop where it is.
+    if (isOvertaken()) await loadMoreRef.current();
   }, [
     _hasActiveFilters,
     _setLoadingMore,
@@ -302,6 +336,9 @@ export const OperationsActionsProvider = ({ children }) => {
     _setOperations,
     _setOldestLoadedDate,
   ]);
+
+  const loadMoreRef = useRef(loadMoreOperations);
+  useEffect(() => { loadMoreRef.current = loadMoreOperations; });
 
   // Load newer operations (previous week with operations)
   const loadNewerOperations = useCallback(async () => {
@@ -688,7 +725,9 @@ export const OperationsActionsProvider = ({ children }) => {
 
   // Jump to a specific date (loads every operation from the selected date on,
   // future-dated ones included — see getOperationsByWeekOffset)
-  const jumpToDate = useCallback(async (date) => {
+  const runJump = useCallback(async (date) => {
+    // One of the loads that replace the list: the last one started wins.
+    const requestId = ++loadRequestIdRef.current;
     try {
       _setLoading(true);
       const currentFilters = activeFiltersRef.current;
@@ -705,7 +744,10 @@ export const OperationsActionsProvider = ({ children }) => {
         ? await OperationsDB.getFilteredOperationsByDateRange(date, LATEST_DATE, currentFilters)
         : await OperationsDB.getOperationsByDateRange(date, LATEST_DATE);
 
+      if (requestId !== loadRequestIdRef.current) return;
+
       _setOperations(operationsData);
+      _setResultsFilters(currentFilters);
 
       // Track the oldest and newest dates in the loaded data
       if (operationsData.length > 0) {
@@ -724,25 +766,37 @@ export const OperationsActionsProvider = ({ children }) => {
         // No newer operations: nothing exists from the date on
         _setHasNewerOperations(false);
       }
+      oldestLoadedDateRef.current = operationsData[operationsData.length - 1]?.date ?? date;
+      hasMoreOperationsRef.current = true;
 
       // Assume there might be more older operations
       _setHasMoreOperations(true);
       _setDataLoaded(true);
     } catch (error) {
       console.error('Failed to jump to date:', error);
+      // It has cancelled whatever load was under way, so that one is made good.
+      if (requestId === loadRequestIdRef.current) await runInitialLoad(undefined, false);
     } finally {
       _setLoading(false);
     }
   }, [
     _hasActiveFilters,
+    runInitialLoad,
     _setLoading,
     _setOperations,
+    _setResultsFilters,
     _setNewestLoadedDate,
     _setOldestLoadedDate,
     _setHasNewerOperations,
     _setHasMoreOperations,
     _setDataLoaded,
   ]);
+
+  const jumpToDate = useCallback((date) => {
+    const jump = runJump(date);
+    latestReplaceRef.current = jump;
+    return jump;
+  }, [runJump]);
 
   const validateOperation = useCallback((operation, t = (key) => key) => {
     if (!operation.type) {

@@ -44,6 +44,11 @@ const SECTION_FOOTER_HEIGHT = BORDER_RADIUS.md + SPACING.xs;
 // DateSeparator, plus the cardTop cap (BORDER_RADIUS.md).
 const SECTION_HEADER_HEIGHT_FALLBACK = SPACING.sm + 17 + SPACING.xs + BORDER_RADIUS.md;
 
+// How many screens before the end the next week of history is asked for. A hard
+// fling covers a screen in about a quarter of a second, so half a screen's notice
+// had the rows mounting right under the finger.
+const END_REACHED_SCREENS = 2;
+
 // Hoisted so an omitted prop keeps a stable identity across renders. Inline
 // `[]` / `() => {}` defaults would allocate anew on every render and, since
 // several of these feed the renderItem useCallback deps, would churn its
@@ -222,11 +227,21 @@ const OperationsList = forwardRef(({
   // Suppressed while the placeholder is up: the skeleton means the list is
   // empty, so VirtualizedList reports the end reached immediately and would
   // prefetch further weeks before the first page has even been painted.
+  //
+  // The end is reported once per length of the list. Reported while there was no
+  // more to load (a search has it all at once), it is kept for when there is: the
+  // list that comes back may be just as long, and nothing would ask again.
+  const endReportedRef = useRef(false);
   const handleEndReached = useCallback(() => {
-    if (!showPlaceholder && !loadingMore && hasMoreOperations) {
-      onLoadMore();
-    }
+    if (showPlaceholder) return;
+    if (!hasMoreOperations) endReportedRef.current = true;
+    else if (!loadingMore) onLoadMore();
   }, [showPlaceholder, loadingMore, hasMoreOperations, onLoadMore]);
+  useEffect(() => {
+    if (!hasMoreOperations || !endReportedRef.current) return;
+    endReportedRef.current = false;
+    onLoadMore();
+  }, [hasMoreOperations, onLoadMore]);
 
   // Footer component showing loading indicator
   const renderFooter = useCallback(() => {
@@ -440,12 +455,16 @@ const OperationsList = forwardRef(({
 
   // The drawer of upcoming operations is one card for all its days, so each of its
   // rows names its own. Null for a row that stands under a day header.
-  const upcomingSet = useMemo(() => new Set(upcoming), [upcoming]);
-  const getRowDateLabel = useCallback((op) => (
-    upcomingSet.has(op)
-      ? relativeDayLabel(op.date, { t, language, withWeekday: false, markOtherYears: true })
-      : null
-  ), [upcomingSet, t, language]);
+  //
+  // Read through a ref: `upcoming` is a new array with every page of history that
+  // loads, and a callback that changed along with it would re-render every row of
+  // the list in the middle of a scroll.
+  const upcomingRef = useRef(upcoming);
+  useEffect(() => { upcomingRef.current = upcoming; });
+  const getUpcomingDateLabel = useCallback(
+    (op) => relativeDayLabel(op.date, { t, language, withWeekday: false, markOtherYears: true }),
+    [t, language],
+  );
 
   // A static, non-interactive copy of a row, handed to the long-press action
   // menu so it can lift the pressed row above the blurred backdrop. Built here
@@ -462,9 +481,9 @@ const OperationsList = forwardRef(({
       language={language}
       isLast
       onEdit={NOOP}
-      dateLabel={getRowDateLabel(op)}
+      dateLabel={upcomingRef.current.includes(op) ? getUpcomingDateLabel(op) : null}
     />
-  ), [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, language, getRowDateLabel]);
+  ), [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, language, getUpcomingDateLabel]);
 
   // Bridge OperationListItem's (operation, layout) long-press up to the screen,
   // attaching the lifted-row clone for the action menu.
@@ -475,7 +494,7 @@ const OperationsList = forwardRef(({
   // One operation row, as the day cards and the upcoming drawer both draw it.
   // Its props are plain values and stable callbacks: OperationListItem is
   // memoized, and must stay so in either place.
-  const renderRow = useCallback((item, { testID, isLast }) => (
+  const renderRow = useCallback((item, { testID, isLast, dateLabel = null }) => (
     <OperationListItem
       key={item.id}
       testID={testID}
@@ -499,9 +518,9 @@ const OperationsList = forwardRef(({
       defaultOffer={offerRows.get(item.id) || null}
       onAcceptDefaultOffer={onAcceptDefaultOffer}
       onDeclineDefaultOffer={onDeclineDefaultOffer}
-      dateLabel={getRowDateLabel(item)}
+      dateLabel={dateLabel}
     />
-  ), [getRowDateLabel, colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, language, onEditOperation, handleItemLongPress, pendingSuggestionId, pendingSuggestions, onApplySuggestion, onDismissSuggestion, hintRows, onApplyCategoryHint, onDismissCategoryHint, offerRows, onAcceptDefaultOffer, onDeclineDefaultOffer]);
+  ), [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, language, onEditOperation, handleItemLongPress, pendingSuggestionId, pendingSuggestions, onApplySuggestion, onDismissSuggestion, hintRows, onApplyCategoryHint, onDismissCategoryHint, offerRows, onAcceptDefaultOffer, onDeclineDefaultOffer]);
 
   // Render an individual operation row inside the card
   const renderItem = useCallback(({ item, index, section }) => (
@@ -514,8 +533,12 @@ const OperationsList = forwardRef(({
   ), [colors, renderRow]);
 
   const renderUpcomingRow = useCallback(
-    (item, index, isLast) => renderRow(item, { testID: `upcoming-item-${index}`, isLast }),
-    [renderRow],
+    (item, index, isLast) => renderRow(item, {
+      testID: `upcoming-item-${index}`,
+      isLast,
+      dateLabel: getUpcomingDateLabel(item),
+    }),
+    [renderRow, getUpcomingDateLabel],
   );
 
   // ── Upcoming operations ───────────────────────────────────────────────────
@@ -544,11 +567,11 @@ const OperationsList = forwardRef(({
   const revealTimerRef = useRef(null);
   useEffect(() => () => clearTimeout(revealTimerRef.current), []);
 
-  // A first page with nothing but upcoming rows leaves the list itself bare, and
+  // A first page with no rows, or none but upcoming ones, leaves the list bare, and
   // its end is not always reported again after a reload: page back from here, or
   // the history before a quiet week would stay out of sight. `loadingMore` is left
   // out of the deps on purpose: a load that fails must not start the next one.
-  const listIsBare = hasUpcoming && sections.length === 0 && !showPlaceholder;
+  const listIsBare = sections.length === 0 && !showPlaceholder;
   useEffect(() => {
     if (listIsBare && hasMoreOperations) onLoadMore();
   }, [listIsBare, hasMoreOperations, upcoming, onLoadMore]);
@@ -741,7 +764,7 @@ const OperationsList = forwardRef(({
           />
         ) : undefined}
         onEndReached={handleEndReached}
-        onEndReachedThreshold={0.5}
+        onEndReachedThreshold={END_REACHED_SCREENS}
         onScrollToIndexFailed={onScrollToIndexFailed}
         onContentSizeChange={onContentSizeChange}
         stickySectionHeadersEnabled={false}
