@@ -100,7 +100,7 @@ The app follows a feature-based organization under the `app/` directory:
 Outside `app/`:
 
 - **modules/** - Local Expo modules in Kotlin, autolinked at prebuild: `penny-installer/` (self-update), `penny-system-colors/` (the phone's palette for the widgets and the "System" accent) and `penny-keyboard/` (the height of a keyboard that changes while it is up, which React Native does not report)
-- **plugins/** - Expo config plugins; **patches/** - patched libraries, applied by `bun install`
+- **plugins/** - Expo config plugins; **patches/** - patched libraries, applied by `bun install`: the widgets' (`docs/WIDGETS.md`) and one line of Reanimated (`__tests__/config/patches.test.js` says what for and when it can go)
 - **drizzle/** - Migrations
 - **.maestro/** - the flow that photographs every screen and the one that goes through the first launch; **scripts/e2e/** - scenarios for `/verify-pr`
 
