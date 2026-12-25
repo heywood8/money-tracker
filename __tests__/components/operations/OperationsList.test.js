@@ -1147,6 +1147,51 @@ describe('OperationsList', () => {
       }
     });
 
+    // The bounds come from the measured strip and drawer, less the floating search.
+    it('closes the drawer after a trip past it and back to the strip', async () => {
+      const onUpcomingExpandedChange = jest.fn();
+      const { sp } = await getSectionListProps({
+        ...props, topInset: 50, upcomingExpanded: true, onUpcomingExpandedChange,
+      });
+      const { getByTestId } = await render(sp.ListHeaderComponent);
+      await fireEvent(getByTestId('upcoming-operations'), 'layout', { nativeEvent: { layout: { y: 50, height: 120 } } });
+      const at = (y) => ({ nativeEvent: { contentOffset: { y } } });
+
+      // Within the drawer and back: it is being read.
+      sp.onScrollBeginDrag();
+      sp.onScroll(at(119));
+      sp.onScroll(at(0));
+      sp.onMomentumScrollEnd(at(0));
+      expect(onUpcomingExpandedChange).not.toHaveBeenCalled();
+
+      sp.onScrollBeginDrag();
+      sp.onScroll(at(120));
+      sp.onScroll(at(0));
+      sp.onMomentumScrollEnd(at(0));
+      expect(onUpcomingExpandedChange).toHaveBeenCalledTimes(1);
+      expect(onUpcomingExpandedChange).toHaveBeenCalledWith(false);
+    });
+
+    it('keeps the drawer open for an operation added after such a trip', async () => {
+      const onUpcomingExpandedChange = jest.fn();
+      const shown = { ...defaultProps, ...props, upcomingExpanded: true, onUpcomingExpandedChange };
+      const { rerender } = await render(<OperationsList {...shown} upcomingPulse={0} />);
+      const { getByTestId } = await render(_capturedSLProps.ListHeaderComponent);
+      await fireEvent(getByTestId('upcoming-operations'), 'layout', { nativeEvent: { layout: { y: 0, height: 120 } } });
+      const at = (y) => ({ nativeEvent: { contentOffset: { y } } });
+      _capturedSLProps.onScrollBeginDrag();
+      _capturedSLProps.onScroll(at(300));
+      _capturedSLProps.onScroll(at(60));
+      _capturedSLProps.onMomentumScrollEnd(at(60));
+
+      await rerender(<OperationsList {...shown} upcomingPulse={1} />);
+      _capturedSLProps.onScrollBeginDrag();
+      _capturedSLProps.onScroll(at(0));
+      _capturedSLProps.onMomentumScrollEnd(at(0));
+
+      expect(onUpcomingExpandedChange).not.toHaveBeenCalled();
+    });
+
     it('passes the scroll on to the screen', async () => {
       const onScroll = jest.fn();
       const { sp } = await getSectionListProps({ ...props, onScroll });

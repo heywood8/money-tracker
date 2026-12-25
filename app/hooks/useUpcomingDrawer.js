@@ -40,8 +40,6 @@ export function useUpcomingDrawer(expanded) {
   const height = useSharedValue(0);
   const contentHeight = useSharedValue(0);
   const heading = useSharedValue(0);
-  const expandedRef = useRef(expanded);
-  expandedRef.current = expanded;
 
   useEffect(() => {
     const wanted = expanded ? 1 : 0;
@@ -52,13 +50,14 @@ export function useUpcomingDrawer(expanded) {
 
   // The content is measured at its natural size (the drawer clips it, it does
   // not squeeze it), so the height is known before the first opening, and an
-  // open drawer follows a row that comes or goes.
+  // open drawer follows a row that comes or goes. Open by `heading`: the UI thread
+  // closes the drawer (useUpcomingTuck) before `expanded` catches up.
   const onContentLayout = useCallback((event) => {
     const measured = Math.ceil(event.nativeEvent.layout.height);
     if (measured === contentHeight.value) return;
     contentHeight.value = measured;
-    if (expandedRef.current) height.value = withTiming(measured, OPEN_TIMING);
-  }, [height, contentHeight]);
+    if (heading.value === 1) height.value = withTiming(measured, OPEN_TIMING);
+  }, [height, contentHeight, heading]);
 
   return useMemo(
     () => ({ height, contentHeight, heading, onContentLayout }),

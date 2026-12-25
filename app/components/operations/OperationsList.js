@@ -10,6 +10,7 @@ import OperationsListPlaceholder from './OperationsListPlaceholder';
 import UpcomingOperations, { OPEN_ROW_STEP, upcomingRowOffset } from './UpcomingOperations';
 import UpcomingPullArea from './UpcomingPullArea';
 import { useUpcomingDrawer } from '../../hooks/useUpcomingDrawer';
+import { useUpcomingTuck } from '../../hooks/useUpcomingTuck';
 import * as Currency from '../../services/currency';
 import { BORDER_RADIUS, FONT_SIZE, HEIGHTS, SPACING, scrollClearanceWithFab } from '../../styles/designTokens';
 import EmptyState from '../EmptyState';
@@ -87,7 +88,8 @@ TopInsetSpacer.propTypes = {
  *
  * `upcomingOperations`, dated after today, are not among the sections: they sit
  * in a drawer under a strip at the end of the list's header (UpcomingOperations),
- * which a tap or a pull from the top opens (UpcomingPullArea).
+ * which a tap or a pull from the top opens (UpcomingPullArea) and scrolling past
+ * it closes (useUpcomingTuck).
  */
 const OperationsList = forwardRef(({
   groupedOperations,
@@ -531,9 +533,13 @@ const OperationsList = forwardRef(({
     () => setUpcomingRowLimit(limit => limit + OPEN_ROW_STEP),
     [],
   );
+  // Where the strip starts and the drawer under it ends, from the top of the list.
   const upcomingTopRef = useRef(0);
+  const upcomingBottomRef = useRef(0);
   const handleUpcomingLayout = useCallback((event) => {
-    upcomingTopRef.current = event.nativeEvent.layout.y;
+    const { y, height } = event.nativeEvent.layout;
+    upcomingTopRef.current = y;
+    upcomingBottomRef.current = y + height;
   }, []);
   const revealTimerRef = useRef(null);
   useEffect(() => () => clearTimeout(revealTimerRef.current), []);
@@ -547,11 +553,37 @@ const OperationsList = forwardRef(({
     if (listIsBare && hasMoreOperations) onLoadMore();
   }, [listIsBare, hasMoreOperations, upcoming, onLoadMore]);
 
+  const sectionListRef = useRef(null);
+  const upcomingTuck = useUpcomingTuck(upcomingDrawer, {
+    expanded: hasUpcoming && upcomingExpanded,
+    refreshable: Boolean(onRefresh),
+    getScrollView: useCallback(
+      () => sectionListRef.current?.getScrollResponder()?.getNativeScrollRef?.(),
+      [],
+    ),
+    // The floating search covers the first `topInset` of the list.
+    getBounds: useCallback(() => ({
+      shownUpTo: upcomingTopRef.current - topInset,
+      hiddenFrom: upcomingBottomRef.current - topInset,
+    }), [topInset]),
+    onTuck: useCallback(() => onUpcomingExpandedChange(false), [onUpcomingExpandedChange]),
+  });
+
+  // An operation that has just joined is to be seen, whatever trip came before it.
+  useEffect(upcomingTuck.forget, [upcomingPulse, upcomingTuck]);
+
   const pullAreaRef = useRef(null);
   const handleScroll = useCallback((event) => {
-    pullAreaRef.current?.reportOffset(event.nativeEvent.contentOffset.y);
+    const offset = event.nativeEvent.contentOffset.y;
+    pullAreaRef.current?.reportOffset(offset);
+    upcomingTuck.onScroll(offset);
     onScroll(event);
-  }, [onScroll]);
+  }, [onScroll, upcomingTuck]);
+  // Android reports the end of momentum after every lifted finger, fling or not.
+  const handleScrollRest = useCallback(
+    (event) => upcomingTuck.onRest(event.nativeEvent.contentOffset.y),
+    [upcomingTuck],
+  );
 
   const keyExtractor = useCallback((item) => item.id, []);
 
@@ -562,8 +594,6 @@ const OperationsList = forwardRef(({
     () => [accountsById, categories, pendingSuggestionId, hintRows, offerRows],
     [accountsById, categories, pendingSuggestionId, hintRows, offerRows],
   );
-
-  const sectionListRef = useRef(null);
 
   // Expose FlatList-compatible scroll methods so OperationsScreen can call
   // scrollToOffset/scrollToIndex without knowing the underlying list type.
@@ -588,6 +618,7 @@ const OperationsList = forwardRef(({
       const found = upcoming.findIndex(op => op.date >= date);
       const index = found === -1 ? upcoming.length - 1 : found;
       setUpcomingRowLimit(limit => Math.max(limit, index + 1));
+      upcomingTuck.forget();
       onUpcomingExpandedChange(true);
       clearTimeout(revealTimerRef.current);
       revealTimerRef.current = setTimeout(() => {
@@ -599,7 +630,7 @@ const OperationsList = forwardRef(({
         });
       }, REVEAL_DELAY);
     },
-  }), [sections, upcoming, onUpcomingExpandedChange, topInset]);
+  }), [sections, upcoming, onUpcomingExpandedChange, topInset, upcomingTuck]);
 
   return (
     <UpcomingPullArea
@@ -689,6 +720,8 @@ const OperationsList = forwardRef(({
               : listContentStyle
         }
         onScroll={handleScroll}
+        onScrollBeginDrag={upcomingTuck.onDragStart}
+        onMomentumScrollEnd={handleScrollRest}
         scrollEventThrottle={16}
         // Swipe-down-to-update: re-runs the bank-notification ingestion and
         // reloads the suggested-operations stack. progressViewOffset drops the
