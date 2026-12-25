@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.347.0](https://github.com/heywood8/money-tracker/compare/penny-v0.346.0...penny-v0.347.0) (2026-12-25)
+
+
+### Features
+
+* show what net worth is made of and add a system accent ([#2077](https://github.com/heywood8/money-tracker/issues/2077)) ([3ddc587](https://github.com/heywood8/money-tracker/commit/3ddc5879276945c9aaaa2072e0ce009c77959ccc))
+
 ## [0.346.0](https://github.com/heywood8/money-tracker/compare/penny-v0.345.0...penny-v0.346.0) (2026-12-25)
 
 
