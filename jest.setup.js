@@ -158,6 +158,8 @@ jest.mock('@sentry/react-native', () => ({
   wrap: jest.fn((component) => component),
   captureException: jest.fn(),
   captureMessage: jest.fn(),
+  startIdleNavigationSpan: jest.fn(),
+  reactNativeTracingIntegration: jest.fn((options) => ({ name: 'ReactNativeTracing', options })),
   addBreadcrumb: jest.fn(),
   setTag: jest.fn(),
   setUser: jest.fn(),

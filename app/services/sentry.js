@@ -129,6 +129,9 @@ function readConfig() {
   };
 }
 
+// What the SDK calls a tap, and several on one spot in a row.
+const TOUCH_CATEGORIES = new Set(['touch', 'ui.multiClick']);
+
 let initialized = false;
 
 /** Whether a DSN is configured (and therefore reporting is possible). */
@@ -153,13 +156,23 @@ export function initSentry() {
     // Privacy: do not attach IP addresses, cookies, or user identifiers.
     sendDefaultPii: false,
     tracesSampleRate,
+    // Privacy: a trace says how the app performs, not where it connects. Request
+    // spans would carry whole URLs (a spreadsheet's id is part of one), and by
+    // default every request, to Google or the rates API alike, gets a
+    // `sentry-trace` header of its own.
+    tracePropagationTargets: [],
+    integrations: [
+      Sentry.reactNativeTracingIntegration({ shouldCreateSpanForRequest: () => false }),
+    ],
     attachStacktrace: true,
     // Structured logs: forward the app's own log lines (captured by LogService)
     // to Sentry. The flag is set both top-level and under `_experiments` so the
     // feature works across the 7.x line, where it migrated from experimental to
     // stable. See `captureLog` for how entries are forwarded.
     enableLogs: true,
-    _experiments: { enableLogs: true },
+    // The start of the app is sent as a transaction of its own: attached to the
+    // first navigation, as is the default, it is lost whenever nobody switches tabs.
+    _experiments: { enableLogs: true, enableStandaloneAppStartTracing: true },
     // We forward LogService entries explicitly (already redacted via
     // `beforeSendLog`). Disable the SDK's automatic `console.*` capture so logs
     // are not double-sent, and so nothing bypasses our forwarding path.
@@ -170,9 +183,28 @@ export function initSentry() {
     // Privacy: drop console breadcrumbs. The app patches console via LogService
     // and may log transaction/account details; we must never ship those to
     // Sentry. Other low-risk breadcrumbs (navigation, lifecycle) are kept.
+    // A request keeps its host only: breadcrumbs go out with traces as well as
+    // errors, and the path may hold the id of the user's spreadsheet or backup.
+    // A touch keeps the names of the components only: the SDK reads the text and
+    // the accessibility label of what was tapped, amounts and accounts included.
     beforeBreadcrumb(breadcrumb) {
       if (breadcrumb && breadcrumb.category === 'console') {
         return null;
+      }
+      if (TOUCH_CATEGORIES.has(breadcrumb?.category)) {
+        const path = Array.isArray(breadcrumb.data?.path) ? breadcrumb.data.path : [];
+        return {
+          type: breadcrumb.type,
+          category: breadcrumb.category,
+          level: breadcrumb.level,
+          timestamp: breadcrumb.timestamp,
+          message: 'Touch event',
+          data: { path: path.map(({ name, file }) => ({ name, file })) },
+        };
+      }
+      if (typeof breadcrumb?.data?.url === 'string') {
+        const [host = ''] = breadcrumb.data.url.match(/^[a-z]+:\/\/[^/?#]+/i) || [];
+        return { ...breadcrumb, data: { ...breadcrumb.data, url: host } };
       }
       return breadcrumb;
     },
@@ -238,6 +270,21 @@ export function captureMessage(message, context) {
   if (!isSentryEnabled()) return;
   try {
     Sentry.captureMessage(message, context);
+  } catch {
+    // Intentionally silent.
+  }
+}
+
+/**
+ * Time a switch to another tab: a transaction that ends a second after it starts,
+ * with the slow and frozen frames of that second. The SDK only measures frames
+ * inside a transaction, and with no navigation library it opens none by itself.
+ * `screen` is a tab key, never anything the user typed. Never throws.
+ */
+export function traceNavigation(screen) {
+  if (!isSentryEnabled()) return;
+  try {
+    Sentry.startIdleNavigationSpan({ name: screen, op: 'navigation' });
   } catch {
     // Intentionally silent.
   }

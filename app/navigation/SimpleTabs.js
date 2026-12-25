@@ -65,6 +65,7 @@ import SettingsScreen from '../screens/SettingsScreen';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { recordNav, reportNavAnomaly } from '../services/navDiagnostics';
 import * as haptics from '../services/haptics';
+import { traceNavigation } from '../services/sentry';
 import { BORDER_RADIUS, FONT_SIZE } from '../styles/designTokens';
 import { withAlpha } from '../utils/colorUtils';
 
@@ -535,7 +536,10 @@ export default function SimpleTabs() {
       // the tick belongs to the finger's decision, and waiting for the spring
       // would put it a quarter second behind the touch. A second touch that
       // cuts the spring short still got its tick for the first decision.
-      if (a !== b) haptics.selection();
+      if (a !== b) {
+        haptics.selection();
+        traceNavigation(key(b));
+      }
       break;
     case 'swipe-ignored':
       diag.recordNav('swipe-end-ignored', { reason: 'strip-sent-elsewhere' });
@@ -645,7 +649,9 @@ export default function SimpleTabs() {
     // destination content is on-screen and slides in together with the strip.
     setActive(tabKey);
     // A swipe was already bringing this tab: nothing new for the user to feel.
-    return isHeadingThere ? 'already-active' : 'moved';
+    if (isHeadingThere) return 'already-active';
+    traceNavigation(tabKey);
+    return 'moved';
   }, [TABS, active, activeIndex, slideToTab, markMotion]);
 
   // When the Accounts or Budget tab is toggled on/off the tab set changes size

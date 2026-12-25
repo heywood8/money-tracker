@@ -39,6 +39,12 @@ describe('services/sentry', () => {
       expect(Sentry.init).not.toHaveBeenCalled();
     });
 
+    it('traceNavigation is a no-op', () => {
+      const { mod, Sentry } = loadWith(null);
+      mod.traceNavigation('Graphs');
+      expect(Sentry.startIdleNavigationSpan).not.toHaveBeenCalled();
+    });
+
     it('captureException is a no-op', () => {
       const { mod, Sentry } = loadWith(null);
       mod.captureException(new Error('boom'));
@@ -67,10 +73,33 @@ describe('services/sentry', () => {
       mod.initSentry();
       const options = Sentry.init.mock.calls[0][0];
       expect(options.enableLogs).toBe(true);
-      expect(options._experiments).toEqual({ enableLogs: true });
+      expect(options._experiments.enableLogs).toBe(true);
       // Auto console capture would bypass our redaction; it must be off.
       expect(options.enableAutoConsoleLogs).toBe(false);
       expect(typeof options.beforeSendLog).toBe('function');
+    });
+
+    it('sends the app start on its own, whether or not a tab is switched', () => {
+      const { mod, Sentry } = loadWith({ dsn: DSN });
+      mod.initSentry();
+      expect(Sentry.init.mock.calls[0][0]._experiments.enableStandaloneAppStartTracing).toBe(true);
+    });
+
+    it('keeps request URLs out of traces and adds no header to requests', () => {
+      const { mod, Sentry } = loadWith({ dsn: DSN });
+      mod.initSentry();
+      const { tracePropagationTargets, integrations } = Sentry.init.mock.calls[0][0];
+      expect(tracePropagationTargets).toEqual([]);
+      const tracing = integrations.find(({ name }) => name === 'ReactNativeTracing');
+      expect(tracing.options.shouldCreateSpanForRequest('https://sheets.googleapis.com/v4/x')).toBe(false);
+    });
+
+    it('traces a switch of tabs by its key, and never throws', () => {
+      const { mod, Sentry } = loadWith({ dsn: DSN });
+      mod.traceNavigation('Graphs');
+      expect(Sentry.startIdleNavigationSpan).toHaveBeenCalledWith({ name: 'Graphs', op: 'navigation' });
+      Sentry.startIdleNavigationSpan.mockImplementationOnce(() => { throw new Error('x'); });
+      expect(() => mod.traceNavigation('Graphs')).not.toThrow();
     });
 
     it('initSentry is idempotent', () => {
@@ -95,6 +124,36 @@ describe('services/sentry', () => {
       // Low-risk breadcrumbs are preserved.
       const nav = { category: 'navigation', message: 'Accounts' };
       expect(beforeBreadcrumb(nav)).toBe(nav);
+    });
+
+    it.each(['touch', 'ui.multiClick'])('leaves no text of what was tapped in a %s breadcrumb', (category) => {
+      const { mod, Sentry } = loadWith({ dsn: DSN });
+      mod.initSentry();
+      const { beforeBreadcrumb } = Sentry.init.mock.calls[0][0];
+      const text = 'Expense, Groceries, $54.20, Rent to John';
+
+      const sent = beforeBreadcrumb({
+        category,
+        type: 'user',
+        level: 'info',
+        message: `Touch event within element: ${text}`,
+        data: { clickCount: 3, label: text, node: { name: 'Pressable', label: text }, path: [{ name: 'OperationListItem', file: 'OperationListItem.js', label: text }] },
+      });
+
+      expect(JSON.stringify(sent)).not.toMatch(/Groceries|54|John/);
+      expect(sent).toMatchObject({ category, data: { path: [{ name: 'OperationListItem', file: 'OperationListItem.js' }] } });
+      expect(beforeBreadcrumb({ category }).data.path).toEqual([]);
+    });
+
+    it('leaves only the host of a request in a breadcrumb', () => {
+      const { mod, Sentry } = loadWith({ dsn: DSN });
+      mod.initSentry();
+      const { beforeBreadcrumb } = Sentry.init.mock.calls[0][0];
+      const request = (url) => ({ category: 'fetch', data: { method: 'POST', status_code: 200, url } });
+
+      expect(beforeBreadcrumb(request('https://sheets.googleapis.com/v4/spreadsheets/secret-id:batchUpdate?x=1')))
+        .toEqual(request('https://sheets.googleapis.com'));
+      expect(beforeBreadcrumb(request('/relative/secret-id'))).toEqual(request(''));
     });
 
     it('captureException forwards the error and context to Sentry', () => {
