@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.344.0](https://github.com/heywood8/money-tracker/compare/penny-v0.343.0...penny-v0.344.0) (2026-12-25)
+
+
+### Features
+
+* **operations:** tuck future operations behind a strip ([#2071](https://github.com/heywood8/money-tracker/issues/2071)) ([80209b4](https://github.com/heywood8/money-tracker/commit/80209b46b27588a8887c4005bd0fd6549439ac2b))
+
 ## [0.343.0](https://github.com/heywood8/money-tracker/compare/penny-v0.342.0...penny-v0.343.0) (2026-12-25)
 
 
