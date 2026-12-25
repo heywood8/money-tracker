@@ -83,6 +83,7 @@ export const FONT_SIZE = {
   lg: 18,      // Section headers, prominent text
   xl: 20,      // Screen titles, large headers
   xxl: 24,     // Display text, major headers
+  display: 32, // The one figure a screen or a form is about
 };
 
 /**

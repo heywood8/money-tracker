@@ -11,7 +11,7 @@ import {
 } from '../utils/spendingPrediction';
 import { getWidgetConfig, normalizeColumns, resolveForecastAccounts } from './balanceForecastWidgetStore';
 import { BalanceForecastWidget } from './BalanceForecastWidget';
-import { readSystemPalette } from './widgetColors';
+import { readSystemPalette } from '../services/systemPalette';
 import { BALANCE_FORECAST_WIDGET } from './widgetConstants';
 
 const sameList = (a, b) => (a === b) || (

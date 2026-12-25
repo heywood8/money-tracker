@@ -1,24 +1,13 @@
 /**
  * The home-screen widgets' colours: the phone's Material You palette where it
  * has one, Penny's own theme where it does not.
- *
- * The palette's native half (modules/penny-system-colors) cannot run under
- * Jest; it is replaced here by a stub whose getPalette each test sets.
  */
 
 import { lightTheme, darkTheme } from '../../app/contexts/ThemeColorsContext';
-import { PALETTE_ROLES, readSystemPalette, widgetColors } from '../../app/widgets/widgetColors';
+import { PALETTE_ROLES, widgetColors } from '../../app/widgets/widgetColors';
 
 // The real palettes: jest.setup.js mocks this module down to the hook alone.
 jest.mock('../../app/contexts/ThemeColorsContext', () => jest.requireActual('../../app/contexts/ThemeColorsContext'));
-
-// Called through, not handed over: the factory runs when widgetColors is
-// imported, before this file's own constants exist.
-const mockNative = { getPalette: jest.fn() };
-jest.mock('../../modules/penny-system-colors', () => ({
-  __esModule: true,
-  default: { getPalette: (...args) => mockNative.getPalette(...args) },
-}));
 
 const SHADES = [0, 10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000];
 
@@ -63,36 +52,6 @@ const greyAtTone = (tone) => {
 const TONAL_PALETTE = makePalette((i, shade) => greyAtTone(toneOf(shade)));
 
 describe('widgetColors', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-  });
-
-  describe('readSystemPalette', () => {
-    it('returns the palette the module reads', () => {
-      const palette = makePalette();
-      mockNative.getPalette.mockReturnValue(palette);
-      expect(readSystemPalette()).toBe(palette);
-    });
-
-    it('is null below Android 12, where the module has no palette', () => {
-      mockNative.getPalette.mockReturnValue(null);
-      expect(readSystemPalette()).toBeNull();
-    });
-
-    it('is null rather than throwing when the read fails', () => {
-      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-      mockNative.getPalette.mockImplementation(() => { throw new Error('ReactContextLost'); });
-      expect(readSystemPalette()).toBeNull();
-      expect(warn).toHaveBeenCalledWith(expect.stringContaining('system palette'), 'ReactContextLost');
-      warn.mockRestore();
-    });
-
-    it('ignores a value that is not a palette', () => {
-      mockNative.getPalette.mockReturnValue('#ffffff');
-      expect(readSystemPalette()).toBeNull();
-    });
-  });
-
   describe('without a palette', () => {
     it.each([['light', lightTheme], ['dark', darkTheme]])('keeps Penny’s %s theme', (theme, expected) => {
       expect(widgetColors(theme, null)).toBe(expected.colors);

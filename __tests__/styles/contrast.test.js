@@ -15,7 +15,8 @@
 jest.unmock('../../app/contexts/ThemeColorsContext');
 
 import { paletteFor } from '../../app/contexts/ThemeColorsContext';
-import { ACCENT_IDS, accentPaperColors } from '../../app/styles/accentPresets';
+import { ACCENT_IDS, SYSTEM_ACCENT_ID, accentPaperColors } from '../../app/styles/accentPresets';
+import { systemAccentFrom } from '../../app/styles/systemAccent';
 import { ENVELOPE_HUES, envelopeTint } from '../../app/styles/envelopePalette';
 import { selectionTint } from '../../app/utils/colorUtils';
 
@@ -67,8 +68,22 @@ const CHIP_BACKGROUNDS = (colors) => [colors.inputBackground, colors.surface];
 
 // Every accent preset in both schemes. The floors below are not a property of
 // the default blue: a user can pick any preset, so each must clear them.
-const THEMES = ACCENT_IDS.flatMap((id) => (
-  ['light', 'dark'].map((scheme) => [`${id} / ${scheme}`, id, scheme, paletteFor(scheme, id)])
+//
+// The phone's own accent as well. Its shades sit at fixed tones (50 is tone 95,
+// 100 is 90, 200 is 80 … 900 is 10), and a tone fixes the luminance whatever the
+// hue, so what holds on greys at those tones holds for every wallpaper.
+const greyAtTone = (tone) => {
+  const y = tone > 8 ? ((tone + 16) / 116) ** 3 : tone / 903.2963;
+  const srgb = y <= 0.0031308 ? 12.92 * y : 1.055 * y ** (1 / 2.4) - 0.055;
+  return `#${Math.round(srgb * 255).toString(16).padStart(2, '0').repeat(3)}`;
+};
+const SYSTEM_ACCENT = systemAccentFrom({
+  accent1: Object.fromEntries(
+    [0, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1000].map((shade) => [shade, greyAtTone(100 - shade / 10)]),
+  ),
+});
+const THEMES = [...ACCENT_IDS, SYSTEM_ACCENT_ID].flatMap((id) => (
+  ['light', 'dark'].map((scheme) => [`${id} / ${scheme}`, id, scheme, paletteFor(scheme, id, SYSTEM_ACCENT)])
 ));
 
 describe('palette contrast (#1710)', () => {
@@ -77,9 +92,10 @@ describe('palette contrast (#1710)', () => {
     expect(contrast('#000000', '#ffffff')).toBeCloseTo(21, 5);
   });
 
-  it('covers every preset in both schemes', () => {
+  it('covers every preset and the system accent in both schemes', () => {
     expect(ACCENT_IDS).toEqual(['blue', 'emerald', 'violet', 'graphite', 'amber']);
-    expect(THEMES).toHaveLength(ACCENT_IDS.length * 2);
+    expect(THEMES).toHaveLength((ACCENT_IDS.length + 1) * 2);
+    expect(paletteFor('light', SYSTEM_ACCENT_ID, SYSTEM_ACCENT).primary).toBe(greyAtTone(40));
   });
 
   describe.each(THEMES)('%s', (label, id, name, colors) => {
@@ -165,7 +181,7 @@ describe('palette contrast (#1710)', () => {
 
     // Paper's tonal surfaces (a tonal button, a selected segment).
     it('Paper container text clears AA against its container', () => {
-      const paper = accentPaperColors(id, name);
+      const paper = accentPaperColors(id, name, SYSTEM_ACCENT);
       expect(contrast(paper.onPrimaryContainer, paper.primaryContainer)).toBeGreaterThanOrEqual(AA_NORMAL);
     });
 
@@ -179,7 +195,7 @@ describe('palette contrast (#1710)', () => {
     // byte-identical on purpose, so it is the one preset not held to this.
     it('Paper onPrimary holds its floor against the accent', () => {
       if (id === 'blue') return;
-      const paper = accentPaperColors(id, name);
+      const paper = accentPaperColors(id, name, SYSTEM_ACCENT);
       const floor = name === 'dark' ? AA_NORMAL : 3;
       expect(contrast(paper.onPrimary, colors.primary)).toBeGreaterThanOrEqual(floor);
     });

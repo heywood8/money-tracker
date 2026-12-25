@@ -10,7 +10,9 @@ import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { SettingToggleRow, SETTINGS_LIST_CONTENT } from './SettingsRows';
 import SegmentedControl from '../SegmentedControl';
 import Tappable from '../Tappable';
-import { ACCENT_IDS, ACCENT_PRESETS, accentColors, resolveAccentId } from '../../styles/accentPresets';
+import {
+  ACCENT_IDS, ACCENT_PRESETS, SYSTEM_ACCENT_ID, accentColors, drawnAccentId,
+} from '../../styles/accentPresets';
 import { CARD_SURFACE, SECTION_LABEL } from '../../styles/componentStyles';
 import {
   BORDER_RADIUS,
@@ -32,12 +34,12 @@ const THEME_OPTIONS = [
   { key: 'dark', labelKey: 'theme_dark', fallback: 'Dark' },
 ];
 
-// One swatch: a filled circle in the preset's own fill colour for the scheme in
+// One swatch: a filled circle in the accent's own fill colour for the scheme in
 // use, so the circle is the colour the accent will actually be on screen, and
 // its name. The selected tile carries a check in the colour that sits on that
 // fill, so the state is not told by the outline alone.
-const AccentTile = ({ id, selected, scheme, label, colors, onSelect }) => {
-  const swatch = accentColors(id, scheme);
+const AccentTile = ({ id, selected, scheme, systemAccent = null, label, colors, onSelect }) => {
+  const swatch = accentColors(id, scheme, systemAccent);
 
   return (
     <Tappable
@@ -66,6 +68,7 @@ AccentTile.propTypes = {
   id: PropTypes.string.isRequired,
   selected: PropTypes.bool.isRequired,
   scheme: PropTypes.string.isRequired,
+  systemAccent: PropTypes.object,
   label: PropTypes.string.isRequired,
   colors: PropTypes.object.isRequired,
   onSelect: PropTypes.func.isRequired,
@@ -78,9 +81,12 @@ AccentTile.propTypes = {
 // belongs one tap in rather than in the way.
 export default function AppearancePanel({ bottomInset }) {
   const { colors } = useThemeColors();
-  const { theme, colorScheme, setTheme, accent, setAccent } = useThemeConfig();
+  const { theme, colorScheme, setTheme, accent, systemAccent, setAccent } = useThemeConfig();
   const { t } = useLocalization();
-  const selectedAccent = resolveAccentId(accent);
+  const selectedAccent = drawnAccentId(accent, systemAccent);
+  // The phone's own accent leads, as "System" does in the theme row above, and is
+  // offered only where there is one to show (Android 12+).
+  const accentIds = systemAccent ? [SYSTEM_ACCENT_ID, ...ACCENT_IDS] : ACCENT_IDS;
   const {
     showAccountsTab, setShowAccountsTab,
     showBudgetTab, setShowBudgetTab,
@@ -134,13 +140,14 @@ export default function AppearancePanel({ bottomInset }) {
         {t('accent') || 'Accent'}
       </Text>
       <View style={styles.accentGrid} accessibilityRole="radiogroup" testID="settings-accent-grid">
-        {ACCENT_IDS.map((id) => (
+        {accentIds.map((id) => (
           <View key={id} style={styles.accentCell}>
             <AccentTile
               id={id}
               selected={id === selectedAccent}
               scheme={colorScheme}
-              label={t(ACCENT_PRESETS[id].labelKey)}
+              systemAccent={systemAccent}
+              label={t(id === SYSTEM_ACCENT_ID ? 'accent_system' : ACCENT_PRESETS[id].labelKey)}
               colors={colors}
               onSelect={handleSelectAccent}
             />
@@ -197,7 +204,8 @@ const styles = StyleSheet.create({
   // Three columns. Each tile sits in a cell a third of the row wide with a half
   // gutter all round, and the grid pulls that half gutter back out at the edges,
   // so the tiles line up with the rows above and below and the gap between two
-  // of them is one full gutter. A short last row (five presets leave two) shares
+  // of them is one full gutter. A short last row (the five
+  // presets leave two; with the system's accent the rows are full) shares
   // the full width between its tiles instead of ending in an empty cell.
   accentGrid: {
     flexDirection: 'row',

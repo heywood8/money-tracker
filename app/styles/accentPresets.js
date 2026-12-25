@@ -26,13 +26,22 @@
  *
  * Every set clears the floors in __tests__/styles/contrast.test.js, which is
  * parametrised over this table: edit a value here and that test says whether it
- * still holds. Charts do NOT read this file. A data colour that follows the
+ * still holds.
+ *
+ * Beside the presets there is `system`, the phone's own palette. It has no entry
+ * here because its colours are only known at runtime (systemAccent.js makes them,
+ * ThemeConfigContext holds them): the functions below take them as `systemAccent`.
+ *
+ * Charts do NOT read this file. A data colour that follows the
  * accent would collide with the fixed series colours beside it (amber with the
  * yellow comparison line, emerald with the green one) — see
  * `primarySeriesColor` in chartPalette.js.
  */
 
 export const DEFAULT_ACCENT_ID = 'blue';
+
+/** The accent taken from the phone's palette, where it has one. */
+export const SYSTEM_ACCENT_ID = 'system';
 
 export const ACCENT_PRESETS = {
   blue: {
@@ -135,26 +144,43 @@ export const ACCENT_PRESETS = {
 export const ACCENT_IDS = Object.keys(ACCENT_PRESETS);
 
 /**
- * A stored id that names a preset, else the default. Whatever is in the
+ * A stored id that names a preset or the system's accent, else the default. Whatever is in the
  * preferences table (a value from an older or newer build, a backup from
  * somewhere else, nothing at all) resolves to something drawable.
  */
 export const resolveAccentId = (id) => (
-  typeof id === 'string' && Object.prototype.hasOwnProperty.call(ACCENT_PRESETS, id)
+  id === SYSTEM_ACCENT_ID
+  || (typeof id === 'string' && Object.prototype.hasOwnProperty.call(ACCENT_PRESETS, id))
     ? id
     : DEFAULT_ACCENT_ID
 );
 
-const setFor = (id, scheme) => ACCENT_PRESETS[resolveAccentId(id)][scheme === 'dark' ? 'dark' : 'light'];
+/**
+ * The accent actually drawn for a chosen one: the system's needs the phone to have
+ * a palette. The choice itself stays stored, so a backup restored on an older
+ * phone draws blue there and finds the wallpaper again on the next one.
+ */
+export const drawnAccentId = (id, systemAccent) => {
+  const resolved = resolveAccentId(id);
+  return resolved === SYSTEM_ACCENT_ID && !systemAccent ? DEFAULT_ACCENT_ID : resolved;
+};
+
+const setFor = (id, scheme, systemAccent) => {
+  const drawn = drawnAccentId(id, systemAccent);
+  const accent = drawn === SYSTEM_ACCENT_ID ? systemAccent : ACCENT_PRESETS[drawn];
+  return accent[scheme === 'dark' ? 'dark' : 'light'];
+};
 
 /**
- * The five palette keys of a preset for one scheme, ready to spread over a base
+ * The five palette keys of an accent for one scheme, ready to spread over a base
  * palette. Without the Paper roles, which are not palette keys.
  */
-export const accentColors = (id, scheme) => {
-  const { primary, primaryFill, onPrimaryFill, primaryStrong, selected } = setFor(id, scheme);
+export const accentColors = (id, scheme, systemAccent = null) => {
+  const { primary, primaryFill, onPrimaryFill, primaryStrong, selected } = setFor(id, scheme, systemAccent);
   return { primary, primaryFill, onPrimaryFill, primaryStrong, selected };
 };
 
-/** The react-native-paper roles of a preset for one scheme. */
-export const accentPaperColors = (id, scheme) => ({ ...setFor(id, scheme).paper });
+/** The react-native-paper roles of an accent for one scheme. */
+export const accentPaperColors = (id, scheme, systemAccent = null) => (
+  { ...setFor(id, scheme, systemAccent).paper }
+);

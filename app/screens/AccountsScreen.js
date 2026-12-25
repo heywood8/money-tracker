@@ -1,15 +1,14 @@
 import React, { useState, useCallback, useMemo, memo, useRef, useEffect } from 'react';
 import PropTypes from 'prop-types';
-// ToastAndroid is intentional: this is an Android-only app, so the platform-split
-// lint rule doesn't apply here.
-// eslint-disable-next-line react-native/split-platform-components
-import { View, StyleSheet, Keyboard, FlatList, Animated, Dimensions, ScrollView, Easing, ToastAndroid, BackHandler } from 'react-native';
+import { View, StyleSheet, Keyboard, FlatList, Animated, Dimensions, ScrollView, Easing, BackHandler } from 'react-native';
 import { makeModalStyles, modalSharedStyles } from '../styles/modalStyles';
 import { Text, TextInput as PaperTextInput, Button, Portal, Modal, TouchableRipple } from 'react-native-paper';
 import AddFAB from '../components/AddFAB';
 import TabBarFade from '../components/TabBarFade';
 import AmountInput from '../components/AmountInput';
 import AccountGridSelector from '../components/AccountGridSelector';
+import AccountRow from '../components/accounts/AccountRow';
+import NetWorthCard from '../components/accounts/NetWorthCard';
 import LoadingView from '../components/LoadingView';
 import EmptyState from '../components/EmptyState';
 import IconButton from '../components/IconButton';
@@ -32,21 +31,22 @@ import { useLocalization } from '../contexts/LocalizationContext';
 import { getDefaultAccountId, setDefaultAccountId } from '../services/PreferencesDB';
 import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
 import { motionDuration } from '../utils/reducedMotion';
-import { computeNetWorthSummary } from '../services/OperationsDB';
-import { formatMoney } from '../services/currency';
-import { relativeDayLabel, sameDayPreviousMonth } from '../utils/dateUtils';
-import { useTabFocused, useTabFocusedEvent } from '../contexts/TabFocusContext';
+import { add as addMoney, compare, formatMoney } from '../services/currency';
+import { flattenGroups, groupAccountsByCurrency, moveAccount, sameAccountOrder } from '../utils/accountGroups';
+import { computeNetWorthShares } from '../utils/netWorthShares';
+import { relativeDayLabel } from '../utils/dateUtils';
+import { useTabFocused } from '../contexts/TabFocusContext';
 import { useHideTabBar } from '../contexts/TabBarContext';
 import { useSettingsStepHost } from '../contexts/SettingsStepContext';
-import { appEvents, EVENTS } from '../services/eventEmitter';
 import { parseCardMasks, serializeCardMasks, cardMaskLast4 } from '../utils/cardMask';
 import { normalizeDecimalComma } from '../utils/amountInput';
 import { hasFieldChanges } from '../utils/formChanges';
 import { getCurrencyName } from '../utils/currencyName';
+import useNetWorthSummary from '../hooks/useNetWorthSummary';
 import useDiscardDialog from '../hooks/useDiscardDialog';
 import useSwipeDismiss from '../hooks/useSwipeDismiss';
 import currencies from '../../assets/currencies.json';
-import { AMOUNT_TEXT, CARD_SURFACE, CHIP, CHIP_TEXT } from '../styles/componentStyles';
+import { AMOUNT_TEXT, CARD_SURFACE } from '../styles/componentStyles';
 import { authenticateWithBiometrics, BiometricResult } from '../services/BiometricService';
 
 // What Save writes from the account form. The default-account switch is not here:
@@ -78,21 +78,6 @@ const ROUNDING_MODE_OPTIONS = [
 // Static currency list is a module-level JSON import that never changes, so its
 // Object.entries() can be computed once and shared as a stable FlatList `data`.
 const CURRENCY_ENTRIES = Object.entries(currencies);
-
-// Whether a symbol alone names the currency: ¥ is both yen and yuan, kr both
-// krona and krone. The balance carries the symbol, so an account row spells the
-// code out only where the symbol leaves a question.
-const SHARED_SYMBOL_CODES = new Set(
-  CURRENCY_ENTRIES
-    .filter(([code, { symbol }]) => CURRENCY_ENTRIES.some(
-      ([other, meta]) => other !== code && meta.symbol === symbol,
-    ))
-    .map(([code]) => code),
-);
-
-// ToastAndroid.LONG shows for ~3.5 s; a second long press inside that window
-// would only queue a duplicate behind the visible one.
-const CONVERT_HINT_WINDOW_MS = 3500;
 
 // Memoized transfer account picker modal component
 const TransferAccountPickerModal = memo(({ visible = false, onClose = () => {}, accounts = [], accountToDelete = null, accountCurrency = null, operationCount = 0, colors = {}, t = (k) => k, onSelect = () => {} }) => {
@@ -204,321 +189,36 @@ ConfirmationDialog.propTypes = {
   confirmColor: PropTypes.string,
 };
 
-// Net worth summary card
-const NetWorthCard = memo(({ accounts = [], colors = {}, t = (k) => k, language, tabKey = 'Accounts' }) => {
+// A currency's name over its accounts. The total only where there is something to
+// add up: over a single account it would repeat the figure right below it.
+const CurrencyHeader = memo(({ currency, accounts, colors, t, language }) => {
   const { hideBalances } = useDisplaySettings();
-
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => { mountedRef.current = false; };
-  }, []);
-
-  // Determine display currency from first account (or default to USD)
-  const displayCurrency = useMemo(() => {
-    if (accounts.length > 0) {
-      return accounts[0].currency || 'USD';
-    }
-    return 'USD';
-  }, [accounts]);
-
-  // Only worth offering a convert toggle when accounts span more than one currency.
-  const hasMultipleCurrencies = useMemo(
-    () => new Set(accounts.map(acc => acc.currency || displayCurrency)).size > 1,
-    [accounts, displayCurrency],
-  );
-
-  // When the toggle is on, every balance is converted to the display currency at
-  // the current rate (offline first, live fallback) — the same path Graphs uses —
-  // so foreign-currency accounts are included, not silently dropped. Off, the
-  // summary covers only the display currency's own accounts (the pre-conversion
-  // behaviour), which is the one case that needs no rate at all.
-  const [convertAll, setConvertAll] = useState(true);
-
-  // The toggle's label is two words, so a long press says in full what the total
-  // currently covers (same ToastAndroid pattern as the tab bar's long
-  // press). The text follows the toggle's state and names the currency, and is
-  // kept short: from target SDK 31 a toast is clipped to two lines. The same
-  // text is the accessibilityHint, which is how TalkBack users get it.
-  const convertHint = t(convertAll ? 'net_worth_convert_hint_on' : 'net_worth_convert_hint_off')
-    .replace('{currency}', displayCurrency);
-  // Android queues toasts rather than replacing them, so repeated long presses
-  // would stack several seconds of the same message. One per display window.
-  const lastHintAtRef = useRef(0);
-  const showConvertHint = useCallback(() => {
-    const now = Date.now();
-    if (now - lastHintAtRef.current < CONVERT_HINT_WINDOW_MS) return;
-    lastHintAtRef.current = now;
-    try {
-      ToastAndroid.show(convertHint, ToastAndroid.LONG);
-    } catch {
-      // No toast on this platform: the accessibilityHint still carries the text.
-    }
-  }, [convertHint]);
-
-  const summaryAccounts = useMemo(() => (
-    convertAll
-      ? accounts
-      : accounts.filter(acc => (acc.currency || displayCurrency) === displayCurrency)
-  ), [accounts, convertAll, displayCurrency]);
-
-  // Synchronous seed for the headline figure: the summary below can reach the
-  // network for a rate, and the card must not flash a zero while it resolves.
-  // Only same-currency accounts can be summed without a rate, so this is the
-  // floor of the real total, never a wrong-by-conversion one.
-  const seedTotal = useMemo(() => {
-    let total = 0;
-    for (const acc of summaryAccounts) {
-      if ((acc.currency || displayCurrency) !== displayCurrency) continue;
-      total += parseFloat(acc.balance || '0');
-    }
-    return total;
-  }, [summaryAccounts, displayCurrency]);
-
-  // The summary is computed in the DB layer (one query for the movement, one
-  // rate lookup per foreign currency), so it lands in state rather than being
-  // derived at render.
-  const [summary, setSummary] = useState(null);
-  const [reloadKey, setReloadKey] = useState(0);
-  const reload = useCallback(() => {
-    if (mountedRef.current) setReloadKey(key => key + 1);
-  }, []);
-
-  useEffect(() => {
-    let cancelled = false;
-    // Resolved per load, not memoized: this card outlives midnight, and the
-    // comparison has to follow the calendar rather than the mount time.
-    const since = sameDayPreviousMonth();
-    computeNetWorthSummary(summaryAccounts, displayCurrency, since)
-      .then((result) => {
-        // Tagged with the toggle it was computed under, so flipping the toggle
-        // falls back to the synchronous seed instead of leaving the other
-        // currency mode's total on screen until the next load resolves.
-        if (!cancelled && mountedRef.current) setSummary({ ...result, since, convertAll });
-      })
-      .catch(() => {
-        if (!cancelled && mountedRef.current) setSummary(null);
-      });
-    return () => { cancelled = true; };
-  }, [summaryAccounts, convertAll, displayCurrency, reloadKey]);
-
-  // Deferred while this screen's tab is hidden. The summary reaches the DB and
-  // can reach the network for a live rate, and this screen is mounted twice — as
-  // the Accounts tab and inside Settings — so an ungated refresh cost two
-  // conversions per save, for a figure nobody was looking at. (issue #1346)
-  useTabFocusedEvent(tabKey, [EVENTS.OPERATION_CHANGED, EVENTS.RELOAD_ALL], reload);
-
-  // Not deferred: clearing is cheap, and stale balances must never outlive the
-  // database they came from.
-  useEffect(() => appEvents.on(EVENTS.DATABASE_RESET, () => {
-    if (mountedRef.current) setSummary(null);
-  }), []);
-
-  // The change is the movement since the same day of the previous month, so it
-  // only means anything once the summary that carries its date has resolved —
-  // and only while that summary still describes the currency mode on screen.
-  const current = summary?.convertAll === convertAll ? summary : null;
-  const totalBalance = current ? parseFloat(current.total || '0') : seedTotal;
-  const change = current ? parseFloat(current.change || '0') : 0;
-  const unconvertible = convertAll ? (current?.unconvertible || []) : [];
-
-  const isNegative = totalBalance < 0;
-  const changeIsPositive = change >= 0;
-
-  // Names the day the change is measured from, because "the same day last month"
-  // is not self-evident from a bare figure — and on the 29th to 31st it is not
-  // even the same day number (see sameDayPreviousMonth).
-  //
-  // An unresolved key makes `t` hand back the key itself, which carries no
-  // placeholder and would swallow the date with it — so a template that does not
-  // name {date} is replaced by the English one rather than rendered as-is.
-  const sinceTemplate = t('net_worth_since');
-  const sinceLabel = current?.since
-    ? (sinceTemplate?.includes('{date}') ? sinceTemplate : 'since {date}').replace(
-      '{date}',
-      relativeDayLabel(current.since, { t, language, withWeekday: false, markOtherYears: true }),
-    )
+  const total = !hideBalances && accounts.length > 1
+    ? accounts.reduce((sum, { balance }) => addMoney(sum, String(balance || '0')), '0')
     : null;
-  const showsChange = change !== 0 && !!sinceLabel;
 
   return (
-    <View style={[styles.netWorthCard, { backgroundColor: colors.surface, borderColor: colors.border }]}>
-      <View style={styles.netWorthRow}>
-        <Text style={[styles.netWorthLabel, { color: colors.text }]}>
-          {t('net_worth') || 'Net worth'}
+    <View style={styles.currencyHeader} accessible accessibilityRole="header" testID={`account-group-${currency}`}>
+      <Text style={[styles.currencyHeaderText, { color: colors.mutedText }]} numberOfLines={1}>
+        {getCurrencyName(t, currency) || currency}
+      </Text>
+      {total !== null && (
+        <Text style={[styles.currencyHeaderTotal, { color: colors.mutedText }]}>
+          {formatMoney(total, currency, { language })}
         </Text>
-        {hideBalances ? (
-          <View style={[styles.hiddenBalance, styles.hiddenBalanceLarge]} />
-        ) : (
-          <Text style={[styles.netWorthAmount, { color: isNegative ? colors.expense : colors.text }]}>
-            {formatMoney(totalBalance, displayCurrency, { language })}
-          </Text>
-        )}
-      </View>
-      {!hideBalances && (
-        <>
-          {(showsChange || hasMultipleCurrencies) && (
-            <View style={[styles.netWorthRow, styles.netWorthDetails]}>
-              {showsChange && (
-                <Text style={[styles.netWorthChange, { color: changeIsPositive ? colors.income : colors.expense }]}>
-                  {changeIsPositive ? '+' : '-'}{formatMoney(Math.abs(change), displayCurrency, { language })} {sinceLabel}
-                </Text>
-              )}
-              {hasMultipleCurrencies && (
-                <Tappable
-                  style={[
-                    styles.netWorthConvertToggle,
-                    {
-                      backgroundColor: convertAll ? colors.primaryFill : colors.surface,
-                      borderColor: convertAll ? colors.primaryFill : colors.border,
-                    },
-                  ]}
-                  onPress={() => setConvertAll(v => !v)}
-                  onLongPress={showConvertHint}
-                  hitSlop={8}
-                  accessibilityRole="switch"
-                  accessibilityState={{ checked: convertAll }}
-                  accessibilityLabel={t('net_worth_all_currencies')}
-                  accessibilityHint={convertHint}
-                >
-                  <Icon name="cash-sync" size={16} color={convertAll ? colors.onPrimaryFill : colors.mutedText} />
-                  <Text style={[CHIP_TEXT, { color: convertAll ? colors.onPrimaryFill : colors.text }]}>
-                    {t('net_worth_all_currencies')}
-                  </Text>
-                </Tappable>
-              )}
-            </View>
-          )}
-          {unconvertible.length > 0 && (
-            <View style={styles.netWorthWarningRow}>
-              <Icon name="alert-outline" size={13} color={colors.mutedText} />
-              <Text style={[styles.netWorthWarningText, { color: colors.mutedText }]}>
-                {`${t('graphs_currencies_not_converted')}: ${unconvertible.join(', ')}`}
-              </Text>
-            </View>
-          )}
-        </>
       )}
     </View>
   );
 });
 
-NetWorthCard.displayName = 'NetWorthCard';
+CurrencyHeader.displayName = 'CurrencyHeader';
 
-NetWorthCard.propTypes = {
-  accounts: PropTypes.array,
-  colors: PropTypes.object,
-  t: PropTypes.func,
-  // App language, for the amounts and the comparison date's label. Both are
-  // formatted in the APP's language, not the device's (see relativeDayLabel).
+CurrencyHeader.propTypes = {
+  currency: PropTypes.string.isRequired,
+  accounts: PropTypes.array.isRequired,
+  colors: PropTypes.object.isRequired,
+  t: PropTypes.func.isRequired,
   language: PropTypes.string,
-  // Which tab this card is on, so its summary query can be deferred while that
-  // tab is hidden. AccountsScreen is mounted twice — as the Accounts tab and as
-  // a Settings subpanel — so the ungated version paid for both on every save.
-  tabKey: PropTypes.string,
-};
-
-// Memoized account row component
-const AccountRow = memo(({ item, colors = {}, onPress = () => {}, t = (k) => k, language, drag = () => {}, onMove = () => {}, isActive = false, isDefault = false, isFirst = false, isLast = false }) => {
-  const { hideBalances } = useDisplaySettings();
-  const isNegative = parseFloat(item.balance) < 0;
-  // A hidden balance takes its symbol with it, so the code stands in.
-  const showCurrencyCode = hideBalances || SHARED_SYMBOL_CODES.has(item.currency);
-  const balanceText = hideBalances ? null : formatMoney(item.balance, item.currency, { language });
-  // A label on the row replaces everything inside it, so it has to say what the
-  // row shows: with the action alone, every account sounded the same.
-  const rowLabel = [
-    item.name,
-    isDefault && t('default_account'),
-    item.currency,
-    balanceText,
-  ].filter(Boolean).join(', ');
-
-  const handlePress = useCallback(() => {
-    onPress(item.id);
-  }, [onPress, item.id]);
-
-  // Dragging is out of reach with a screen reader, so the row offers the same
-  // reorder one step at a time in TalkBack's actions menu.
-  const accessibilityActions = useMemo(() => [
-    !isFirst && { name: 'moveUp', label: t('move_up') },
-    !isLast && { name: 'moveDown', label: t('move_down') },
-  ].filter(Boolean), [isFirst, isLast, t]);
-
-  const handleAccessibilityAction = useCallback(({ nativeEvent: { actionName } }) => {
-    if (actionName === 'moveUp') onMove(item.id, -1);
-    if (actionName === 'moveDown') onMove(item.id, 1);
-  }, [onMove, item.id]);
-
-  return (
-    <View style={[styles.accountRow, isActive && { backgroundColor: colors.selected }]}>
-      <Tappable
-        testID={`account-row-${(item.name ?? '').toLowerCase().replace(/\s+/g, '-')}`}
-        onPress={handlePress}
-        // Long-pressing anywhere on the row drags it. There is no handle: it
-        // repeated the same glyph on every row, and the FAB covered the one on
-        // whichever row was passing under it.
-        onLongPress={drag}
-        style={styles.accountTouchableArea}
-        accessibilityRole="button"
-        accessibilityLabel={rowLabel}
-        accessibilityHint={t('edit_account')}
-        accessibilityActions={accessibilityActions}
-        onAccessibilityAction={handleAccessibilityAction}
-      >
-        <View style={styles.accountRowInner}>
-          <View style={styles.accountInfo}>
-            <View style={styles.accountNameRow}>
-              <Text style={[styles.accountName, { color: colors.text }]} numberOfLines={1} ellipsizeMode="tail">
-                {item.name}
-              </Text>
-              {isDefault && (
-                <Icon
-                  name="star"
-                  size={16}
-                  color={colors.primary}
-                  style={styles.defaultStar}
-                  accessibilityLabel={t('default_account') || 'Default account'}
-                />
-              )}
-            </View>
-            {showCurrencyCode && (
-              <Text style={[styles.accountCurrencyLabel, { color: colors.mutedText }]}>
-                {item.currency}
-              </Text>
-            )}
-          </View>
-          {hideBalances ? (
-            <View style={styles.hiddenBalance} />
-          ) : (
-            <Text
-              style={[styles.accountBalance, { color: isNegative ? colors.expense : colors.text }]}
-              numberOfLines={1}
-              ellipsizeMode="tail"
-            >
-              {balanceText}
-            </Text>
-          )}
-        </View>
-      </Tappable>
-    </View>
-  );
-});
-
-AccountRow.displayName = 'AccountRow';
-
-AccountRow.propTypes = {
-  item: PropTypes.object.isRequired,
-  colors: PropTypes.object,
-  onPress: PropTypes.func,
-  t: PropTypes.func,
-  language: PropTypes.string,
-  drag: PropTypes.func,
-  onMove: PropTypes.func,
-  isActive: PropTypes.bool,
-  isDefault: PropTypes.bool,
-  isFirst: PropTypes.bool,
-  isLast: PropTypes.bool,
 };
 
 /**
@@ -1046,37 +746,90 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
     return t('confirm_delete_and_transfer_message');
   }, [accountToDelete, transferConfirmDestinationId, accounts, operationCount, t]);
 
-  // The card the rows sit in is drawn by the rows themselves — surface and side
-  // borders on every slice, rounded caps on the ends — because the list IS the
-  // screen's scroll view now (see the render block) and there is no wrapper
-  // View left to carry the card. Ends are matched by id rather than the render
-  // callback's index so a reorder mid-drag can't hand out a stale position.
-  const firstAccountId = displayedAccounts[0]?.id;
-  const lastAccountId = displayedAccounts[displayedAccounts.length - 1]?.id;
+  // One group per currency, under a header naming it once there is more than one.
+  const groups = useMemo(() => groupAccountsByCurrency(displayedAccounts), [displayedAccounts]);
+  const showHeaders = groups.length > 1;
+
+  // Bumped when a drop is not taken as it was made (see handleDragEnd). It is part
+  // of every key, so the rows mount afresh.
+  const [listRevision, setListRevision] = useState(0);
+
+  // What the list renders. The card a group sits in is drawn by its rows — surface
+  // and side borders on every slice, rounded caps on the ends — because the list IS
+  // the screen's scroll view (see the render block) and there is no wrapper View to
+  // carry the card.
+  const listItems = useMemo(() => groups.flatMap((group, groupIndex) => [
+    ...(showHeaders ? [{
+      key: `currency-${group.currency}#${listRevision}`, currency: group.currency, accounts: group.accounts,
+    }] : []),
+    ...group.accounts.map((account, index) => ({
+      key: `${account.id}#${listRevision}`,
+      account,
+      isFirst: index === 0,
+      isLast: index === group.accounts.length - 1,
+      canMoveUp: index > 0 || groupIndex > 0,
+      canMoveDown: index < group.accounts.length - 1 || groupIndex < groups.length - 1,
+    })),
+  ]), [groups, showHeaders, listRevision]);
+
+  const netWorth = useNetWorthSummary(accounts, tabKey);
+  const { byAccount, displayCurrency, since } = netWorth;
+
+  // Names the day the change is measured from, because "the same day last month"
+  // is not self-evident from a bare figure — and on the 29th to 31st it is not
+  // even the same day number (see sameDayPreviousMonth).
+  //
+  // An unresolved key makes `t` hand back the key itself, which carries no
+  // placeholder and would swallow the date with it — so a template that does not
+  // name {date} is replaced by the English one rather than rendered as-is.
+  const sinceLabel = useMemo(() => {
+    if (!since) return null;
+    const template = t('net_worth_since');
+    return (template?.includes('{date}') ? template : 'since {date}').replace(
+      '{date}',
+      relativeDayLabel(since, { t, language, withWeekday: false, markOtherYears: true }),
+    );
+  }, [since, t, language]);
+
+  const { segments, shares } = useMemo(
+    () => computeNetWorthShares(byAccount, flattenGroups(groups), colors),
+    [byAccount, groups, colors],
+  );
+  // Until the summary lands, whether there will be shares is read off the balances.
+  const showShares = byAccount
+    ? segments.length > 0
+    : accounts.filter(({ balance }) => parseFloat(balance) > 0).length > 1;
+  const firstShareId = shares.keys().next().value;
 
   const handleMove = useCallback((id, step) => {
-    const from = displayedAccounts.findIndex((account) => account.id === id);
-    const to = from + step;
-    if (from < 0 || to < 0 || to >= displayedAccounts.length) return;
-    const data = [...displayedAccounts];
-    [data[from], data[to]] = [data[to], data[from]];
-    reorderAccounts(data);
-  }, [displayedAccounts, reorderAccounts]);
+    const next = moveAccount(groups, id, step);
+    if (next) reorderAccounts(next);
+  }, [groups, reorderAccounts]);
 
   const renderItem = useCallback(({ item, drag, isActive }) => {
-    const isFirst = item.id === firstAccountId;
-    const isLast = item.id === lastAccountId;
+    if (!item.account) {
+      return (
+        <CurrencyHeader currency={item.currency} accounts={item.accounts} colors={colors} t={t} language={language} />
+      );
+    }
+    const { account, isFirst, isLast } = item;
+    const id = String(account.id);
+    const { value = null, movement = null } = byAccount?.[id] || {};
+    // In the net worth's currency too, unless it is already, or there is nothing to convert.
+    const showConverted = value !== null && compare(value, '0') !== 0
+      && !!account.currency && account.currency !== displayCurrency;
     return (
       <View
         style={[
           styles.cardSlice,
           { backgroundColor: colors.surface, borderColor: colors.border },
           isFirst && styles.cardSliceFirst,
+          isFirst && !showHeaders && styles.cardSliceBelowCard,
           isLast && styles.cardSliceLast,
         ]}
       >
         <AccountRow
-          item={item}
+          item={account}
           colors={colors}
           onPress={startEdit}
           t={t}
@@ -1084,14 +837,24 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
           drag={drag}
           onMove={handleMove}
           isActive={isActive}
-          isDefault={item.id === defaultAccountId}
-          isFirst={isFirst}
-          isLast={isLast}
+          isDefault={account.id === defaultAccountId}
+          canMoveUp={item.canMoveUp}
+          canMoveDown={item.canMoveDown}
+          underCurrencyHeader={showHeaders}
+          showDot={showShares}
+          share={shares.get(id)}
+          isFirstShare={id === firstShareId}
+          convertedText={showConverted ? formatMoney(value, displayCurrency, { language }) : null}
+          movement={movement}
+          sinceLabel={sinceLabel}
         />
         {!isLast && <View style={[styles.divider, { backgroundColor: colors.border }]} />}
       </View>
     );
-  }, [colors, startEdit, t, language, handleMove, defaultAccountId, firstAccountId, lastAccountId]);
+  }, [
+    colors, startEdit, t, language, handleMove, defaultAccountId, showHeaders,
+    byAccount, displayCurrency, sinceLabel, showShares, shares, firstShareId,
+  ]);
 
   const handleDragEnd = useCallback(({ data, from, to }) => {
     // A long press that never moved still ends a drag, and the row body is a
@@ -1100,14 +863,38 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
     // it is handed and appends everything else — with archived accounts hidden
     // that silently shuffles them to the end of the list.
     if (typeof from === 'number' && from === to) return;
-    reorderAccounts(data);
-  }, [reorderAccounts]);
+    const dropped = data.filter((item) => item.account).map((item) => item.account);
+    // An account stays with its currency: dropped among another one's, it goes
+    // back to its own group, and dropped above another group's first account it
+    // brings its group up there.
+    const nextGroups = groupAccountsByCurrency(dropped);
+    const next = flattenGroups(nextGroups);
+    // The list keeps its cells where the drag left them until their layout
+    // changes, which it does not for the ones that end up where they were. So
+    // unless every cell stays exactly as dropped, headers included, they are
+    // mounted afresh.
+    const droppedKeys = data.map((item) => (item.account ? item.account.id : item.currency));
+    const nextKeys = nextGroups.flatMap((group) => [
+      ...(nextGroups.length > 1 ? [group.currency] : []),
+      ...group.accounts.map((account) => account.id),
+    ]);
+    if (nextKeys.some((key, index) => key !== droppedKeys[index])) setListRevision((n) => n + 1);
+    if (!sameAccountOrder(next, flattenGroups(groups))) reorderAccounts(next);
+  }, [groups, reorderAccounts]);
 
-  const keyExtractor = useCallback((item) => item.id, []);
+  const keyExtractor = useCallback((item) => item.key, []);
 
   const listHeader = useMemo(() => (
-    <NetWorthCard accounts={accounts} colors={colors} t={t} language={language} tabKey={tabKey} />
-  ), [accounts, colors, t, language, tabKey]);
+    <NetWorthCard
+      netWorth={netWorth}
+      segments={segments}
+      showBar={showShares}
+      sinceLabel={sinceLabel}
+      colors={colors}
+      t={t}
+      language={language}
+    />
+  ), [netWorth, segments, showShares, sinceLabel, colors, t, language]);
 
   const listFooter = useMemo(() => (
     hiddenAccounts.length > 0 ? (
@@ -1223,7 +1010,7 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
           where scrolling wins and the Pan only matters once a long-press on a
           row has actually started a reorder. */}
       <DraggableFlatList
-        data={displayedAccounts}
+        data={listItems}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
         onDragEnd={handleDragEnd}
@@ -1601,53 +1388,6 @@ AccountsScreen.propTypes = {
 };
 
 const styles = StyleSheet.create({
-  accountBalance: {
-    flexShrink: 1,
-    fontSize: FONT_SIZE.row,
-    fontVariant: ['tabular-nums'],
-    fontWeight: '600',
-    letterSpacing: -0.2,
-    marginLeft: SPACING.sm,
-    textAlign: 'right',
-  },
-  accountCurrencyLabel: {
-    fontSize: FONT_SIZE.sm,
-    letterSpacing: 0.2,
-    marginTop: 2,
-  },
-  accountInfo: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  accountName: {
-    flexShrink: 1,
-    fontSize: FONT_SIZE.row,
-    fontWeight: '600',
-    letterSpacing: -0.1,
-  },
-  accountNameRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-  },
-  accountRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-  },
-  accountRowInner: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    flex: 1,
-  },
-  accountTouchableArea: {
-    alignItems: 'center',
-    flex: 1,
-    flexDirection: 'row',
-    minHeight: HEIGHTS.listItem,
-    // On the touchable, not the row around it: with one line of text, padding
-    // outside would leave a target 20dp tall.
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.lg,
-  },
   accountsCard: {
     ...CARD_SURFACE,
     marginHorizontal: SPACING.lg,
@@ -1699,11 +1439,14 @@ const styles = StyleSheet.create({
     borderRightWidth: CARD_SURFACE.borderWidth,
     marginHorizontal: SPACING.lg,
   },
+  // Straight under the net worth card, with no currency header between them.
+  cardSliceBelowCard: {
+    marginTop: SPACING.sm,
+  },
   cardSliceFirst: {
     borderTopLeftRadius: CARD_SURFACE.borderRadius,
     borderTopRightRadius: CARD_SURFACE.borderRadius,
     borderTopWidth: CARD_SURFACE.borderWidth,
-    marginTop: SPACING.sm,
     overflow: 'hidden',
   },
   cardSliceLast: {
@@ -1758,6 +1501,25 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingTop: TOP_CONTENT_SPACING,
   },
+  currencyHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: SPACING.md,
+    justifyContent: 'space-between',
+    paddingBottom: SPACING.xs,
+    paddingHorizontal: SPACING.lg + SPACING.xs,
+    paddingTop: SPACING.lg,
+  },
+  currencyHeaderText: {
+    flexShrink: 1,
+    fontSize: FONT_SIZE.sm,
+    fontWeight: FONT_WEIGHT.medium,
+  },
+  currencyHeaderTotal: {
+    ...AMOUNT_TEXT,
+    fontSize: FONT_SIZE.sm,
+    fontWeight: FONT_WEIGHT.medium,
+  },
   currencyPanel: {
     bottom: 0,
     left: 0,
@@ -1784,9 +1546,6 @@ const styles = StyleSheet.create({
   currencyPanelTitle: {
     fontSize: 17,
     fontWeight: '600',
-  },
-  defaultStar: {
-    marginLeft: SPACING.xs,
   },
   divider: {
     height: 1,
@@ -1858,69 +1617,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
-  hiddenBalance: {
-    backgroundColor: 'rgba(120, 120, 120, 0.25)',
-    borderRadius: 6,
-    height: 16,
-    width: 80,
-  },
-  hiddenBalanceLarge: {
-    height: 24,
-    width: 120,
-  },
   // DraggableFlatList wraps its scroll view in a plain View, so the fill has to
   // be handed to that wrapper — `style` alone stops at the inner list.
   listContainer: {
     flex: 1,
-  },
-  netWorthAmount: {
-    ...AMOUNT_TEXT,
-    fontSize: FONT_SIZE.xl,
-    fontWeight: FONT_WEIGHT.bold,
-  },
-  netWorthCard: {
-    ...CARD_SURFACE,
-    marginHorizontal: SPACING.lg,
-    marginTop: SPACING.sm,
-    padding: SPACING.lg,
-  },
-  netWorthChange: {
-    ...AMOUNT_TEXT,
-    flexShrink: 1,
-    fontSize: FONT_SIZE.md,
-    fontWeight: FONT_WEIGHT.medium,
-  },
-  // Kept to the right when there is no change to show beside it.
-  netWorthConvertToggle: {
-    ...CHIP,
-    marginLeft: 'auto',
-    minHeight: 32,
-  },
-  netWorthDetails: {
-    marginTop: SPACING.sm,
-  },
-  netWorthLabel: {
-    flexShrink: 1,
-    fontSize: FONT_SIZE.base,
-  },
-  // Wraps rather than squeezes: a total in the millions, or a long label.
-  netWorthRow: {
-    alignItems: 'center',
-    columnGap: SPACING.md,
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    rowGap: SPACING.xs,
-  },
-  netWorthWarningRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: SPACING.xs,
-    marginTop: SPACING.sm,
-  },
-  netWorthWarningText: {
-    flex: 1,
-    fontSize: FONT_SIZE.sm,
   },
   pickerCloseButton: {
     marginTop: SPACING.sm,

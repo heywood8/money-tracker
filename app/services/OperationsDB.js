@@ -1611,10 +1611,19 @@ const getBalanceMovementsSince = async (sinceDate, currencyByAccountId) => {
  * @param {string} targetCurrency - display/base currency to express totals in
  * @param {string} [sinceDate] - `YYYY-MM-DD` to measure the change from
  *   (exclusive); omitted reports a zero change
- * @returns {Promise<{ total: string, change: string, unconvertible: string[] }>}
+ * @param {Object} [options]
+ * @param {boolean} [options.convert=true] - false counts only the accounts already
+ *   in the target currency, which needs no rate. The others are still in
+ *   `byAccount` with their movement, which needs none either.
+ * @returns {Promise<{ total: string, change: string, unconvertible: string[],
+ *   byAccount: Object<string, { value: string|null, movement: string|null }> }>}
+ *   `byAccount` is keyed by account id: `value` is the balance in the target
+ *   currency (null when it cannot be priced or is not counted), `movement` the change since the date
+ *   in the account's OWN currency (null when there was none).
  */
-export const computeNetWorthSummary = async (accounts, targetCurrency, sinceDate) => {
+export const computeNetWorthSummary = async (accounts, targetCurrency, sinceDate, { convert = true } = {}) => {
   const accountList = accounts || [];
+  const isCounted = (acc) => convert || (acc.currency || targetCurrency) === targetCurrency;
   const currencyByAccountId = new Map(
     accountList.map(acc => [String(acc.id), acc.currency || targetCurrency]),
   );
@@ -1622,23 +1631,32 @@ export const computeNetWorthSummary = async (accounts, targetCurrency, sinceDate
   // waste — the card is mounted (twice) before the accounts list has loaded.
   const wantsChange = !!sinceDate && accountList.length > 0;
   const [rateByCurrency, movementByAccount] = await Promise.all([
-    fetchRatesToTarget(accountList.map(acc => acc.currency), targetCurrency),
+    fetchRatesToTarget(accountList.filter(isCounted).map(acc => acc.currency), targetCurrency),
     wantsChange ? getBalanceMovementsSince(sinceDate, currencyByAccountId) : Promise.resolve(new Map()),
   ]);
   const unconvertible = new Set();
 
   let total = '0';
   let change = '0';
+  const byAccount = {};
   for (const acc of accountList) {
     const currency = acc.currency || targetCurrency;
-    const balance = convertWithRateMap(String(acc.balance ?? '0'), currency, targetCurrency, rateByCurrency);
+    const movement = movementByAccount.get(String(acc.id));
+    const counted = isCounted(acc);
+    const balance = counted
+      ? convertWithRateMap(String(acc.balance ?? '0'), currency, targetCurrency, rateByCurrency)
+      : null;
+    byAccount[String(acc.id)] = {
+      value: balance,
+      movement: movement !== undefined && Currency.compare(movement, '0') !== 0 ? movement : null,
+    };
+    if (!counted) continue;
     if (balance === null) {
       unconvertible.add(currency);
       continue; // unpriceable: out of the total, and out of the change with it
     }
     total = Currency.add(total, balance);
 
-    const movement = movementByAccount.get(String(acc.id));
     if (movement === undefined) continue; // untouched since the date
     // Converted once per account, not once per operation, so the change and the
     // total round the same way and `total - change` is the portfolio as it stood.
@@ -1646,7 +1664,7 @@ export const computeNetWorthSummary = async (accounts, targetCurrency, sinceDate
     if (converted !== null) change = Currency.add(change, converted);
   }
 
-  return { total, change, unconvertible: [...unconvertible] };
+  return { total, change, unconvertible: [...unconvertible], byAccount };
 };
 
 /**
