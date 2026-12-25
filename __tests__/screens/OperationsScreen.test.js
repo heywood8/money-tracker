@@ -5692,6 +5692,38 @@ describe('OperationsScreen - find by label or category', () => {
 
         expect(jumpToDate).toHaveBeenCalledWith(localDateWithOffset(5));
       });
+
+      // The jump is still loading when the list changes under it.
+      it.each([
+        ['scrolls to the day once its jump has loaded', false, 1],
+        ['opens a search that cut the jump short at its top', true, 0],
+      ])('%s', async (_name, searched, scrolls) => {
+        const mocks = setUp({ operations: [row('now', 0)] });
+        mocks.actions.jumpToDate = jest.fn(() => Promise.resolve());
+        const before = useOperationsData();
+        const show = (changes) => useOperationsData.mockImplementation(() => ({ ...before, ...changes }));
+        const { rerender } = await render(<OperationsScreen />);
+        show({ loading: true });
+        await rerender(<OperationsScreen />);
+        await pick(-9);
+
+        const activeFilters = searched ? { ...before.activeFilters, labels: ['coffee'] } : before.activeFilters;
+        show({ activeFilters, loading: true });
+        await rerender(<OperationsScreen />);
+        show({ activeFilters, operations: [row('now', 0), row('then', -9)] });
+        await rerender(<OperationsScreen />);
+        jest.useFakeTimers();
+        try {
+          await act(async () => {
+            mockListProps.current.onContentSizeChange(400, 2000);
+            jest.advanceTimersByTime(1000);
+          });
+        } finally {
+          jest.useRealTimers();
+        }
+
+        expect(mockScrollToIndex).toHaveBeenCalledTimes(scrolls);
+      });
     });
   });
 
