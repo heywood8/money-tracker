@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.341.1](https://github.com/heywood8/money-tracker/compare/penny-v0.341.0...penny-v0.341.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **ui:** keep a sheet's buttons above a keyboard that grows ([#2065](https://github.com/heywood8/money-tracker/issues/2065)) ([f2a6849](https://github.com/heywood8/money-tracker/commit/f2a68493ce0b66774df9bd36be51a24890bd3b51))
+
 ## [0.341.0](https://github.com/heywood8/money-tracker/compare/penny-v0.340.1...penny-v0.341.0) (2026-12-24)
 
 
