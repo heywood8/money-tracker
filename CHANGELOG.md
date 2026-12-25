@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.347.1](https://github.com/heywood8/money-tracker/compare/penny-v0.347.0...penny-v0.347.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **graphs:** keep charts and the budget on screen while they reload ([#2080](https://github.com/heywood8/money-tracker/issues/2080)) ([74d74bb](https://github.com/heywood8/money-tracker/commit/74d74bb459dcc89860440abab184e845aee5d33a))
+* **graphs:** stop net worth and budgets from scanning all history ([#2079](https://github.com/heywood8/money-tracker/issues/2079)) ([f1b2e1b](https://github.com/heywood8/money-tracker/commit/f1b2e1b0fad015d46ba7db1c86f33ebf99b9b07b))
+* **ui:** start a panel's slide once its content is mounted ([#2081](https://github.com/heywood8/money-tracker/issues/2081)) ([dbbcd73](https://github.com/heywood8/money-tracker/commit/dbbcd73e921e095296e6d57e7391365b63d414da))
+
 ## [0.347.0](https://github.com/heywood8/money-tracker/compare/penny-v0.346.0...penny-v0.347.0) (2026-12-25)
 
 
