@@ -8,9 +8,8 @@
  * two predicates below are what tells them apart where the difference matters.
  */
 
-/** Current month as YYYY-MM (local calendar). */
-export const currentMonthKey = () => {
-  const now = new Date();
+/** The month of `now` (today by default) as YYYY-MM (local calendar). */
+export const currentMonthKey = (now = new Date()) => {
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 };
 

@@ -352,6 +352,16 @@ the money left from, via the `budget_plan_line_accounts` junction. See below.
 Since **migration 0028** an INCOME line may narrow what it counts by operation
 LABEL, via the `budget_plan_line_labels` junction. See below.
 
+**Budget suggestions** (`utils/budgetSuggestions.js`, `services/BudgetSuggestions.js`)
+offer to raise, lower or remove an expense line that at least 4 of the last 6 months
+were off by more than 15%, in the last days of a month, in the first days of the next
+one, and before last month's plan is copied. What the user ticks is written by
+`BudgetPlansDB.changeLineAmounts` (or by `copyPlan` with `changes`) in one transaction,
+as a version split from the target month on, so past months keep their budgets. What
+they leave is not repeated for three months (the `budget_suggestion_snoozes` preference).
+A one-time line is looked at only when it is about to be copied, and lines that track
+exactly the same spending not at all.
+
 ### 10. budget_plan_line_accounts (migration 0024)
 
 The set of source accounts whose expenses count toward a line — matched against
