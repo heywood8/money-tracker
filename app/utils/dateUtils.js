@@ -109,8 +109,8 @@ const WEEKDAY_DAY_OPTIONS = { weekday: 'short', month: 'short', day: 'numeric' }
 const SHORT_DAY_OPTIONS = { month: 'short', day: 'numeric' };
 
 /**
- * Human label for a `YYYY-MM-DD` calendar day: "Today", "Yesterday", or the
- * date itself.
+ * Human label for a `YYYY-MM-DD` calendar day: "Today", "Yesterday", "Tomorrow",
+ * or the date itself.
  *
  * The comparison is string-to-string rather than a millisecond difference
  * divided by 86,400,000: on the spring-forward day that quotient is 0.96 of a
@@ -140,6 +140,7 @@ export const relativeDayLabel = (dateString, {
 }) => {
   if (dateString === localDateWithOffset(0)) return t('today');
   if (dateString === localDateWithOffset(-1)) return t('yesterday');
+  if (dateString === localDateWithOffset(1)) return t('tomorrow');
   // T00:00:00 anchors the bare string to local midnight; a bare date parses as
   // UTC, which shifts the day west of Greenwich.
   const date = new Date(`${dateString}T00:00:00`);

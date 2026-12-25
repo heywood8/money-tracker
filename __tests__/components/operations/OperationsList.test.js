@@ -1030,4 +1030,130 @@ describe('OperationsList', () => {
     });
   });
 
+  describe('upcoming operations', () => {
+    const TOMORROW = (() => {
+      const d = new Date();
+      d.setDate(d.getDate() + 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    })();
+    const rent = { id: 'op-rent', type: 'expense', amount: '1200', date: TOMORROW, accountId: 'acc-usd', categoryId: 'cat-1' };
+    const lunch = { id: 'op-lunch', type: 'expense', amount: '12', date: TODAY, accountId: 'acc-usd', categoryId: 'cat-1' };
+    const props = {
+      groupedOperations: [makeGroup(TODAY, [lunch])],
+      upcomingOperations: [rent],
+      upcomingSpendingSums: { USD: '1200' },
+      onRefresh: jest.fn(),
+      language: 'en',
+    };
+    const hidden = { includeHiddenElements: true };
+
+    it('hangs the strip and its rows at the end of the header', async () => {
+      const { sp } = await getSectionListProps({ ...props, headerComponent: null });
+      const { getByTestId } = await render(sp.ListHeaderComponent);
+
+      expect(getByTestId('upcoming-strip')).toBeTruthy();
+      expect(getByTestId('op-amount-op-rent', hidden)).toHaveTextContent('$1,200.00');
+    });
+
+    it('shows nothing extra without them', async () => {
+      const { sp } = await getSectionListProps({ ...props, upcomingOperations: [] });
+
+      expect(sp.ListHeaderComponent).toBeNull();
+    });
+
+    it('withholds them with the rest while accounts and categories load', async () => {
+      const { sp } = await getSectionListProps({ ...props, referenceDataLoading: true });
+
+      expect(sp.ListHeaderComponent).toBeNull();
+    });
+
+    it('names the day on an upcoming row and on its lifted copy, not on a listed one', async () => {
+      const onLongPressOperation = jest.fn();
+      const { sp } = await getSectionListProps({ ...props, onLongPressOperation });
+      const section = toSection(props.groupedOperations[0]);
+      const listedRow = sp.renderItem({ item: lunch, index: 0, section }).props.children;
+      expect(listedRow.props.dateLabel).toBeNull();
+
+      listedRow.props.onLongPress(rent, {});
+      expect(onLongPressOperation.mock.calls[0][0].row.props.dateLabel).toBe('tomorrow');
+      listedRow.props.onLongPress(lunch, {});
+      expect(onLongPressOperation.mock.calls[1][0].row.props.dateLabel).toBeNull();
+    });
+
+    it('leaves the pull to the drawer while it is closed, and to the refresh otherwise', async () => {
+      const enabled = async (extra) => {
+        const { sp } = await getSectionListProps({ ...props, ...extra });
+        return sp.refreshControl.props.enabled;
+      };
+
+      expect(await enabled({})).toBe(false);
+      expect(await enabled({ upcomingExpanded: true })).toBe(true);
+      expect(await enabled({ upcomingOperations: [] })).toBe(true);
+      expect(await enabled({ upcomingPullEnabled: false })).toBe(true);
+      // Switching the control off drops a spinner that is still turning.
+      expect(await enabled({ refreshing: true })).toBe(true);
+    });
+
+    it('has no refresh control where there is nothing to refresh', async () => {
+      const { sp } = await getSectionListProps({ ...props, onRefresh: undefined });
+
+      expect(sp.refreshControl).toBeUndefined();
+    });
+
+    // "No operations" under a strip that counts some, or a history that never
+    // loads because the first page held only upcoming rows.
+    it('pages back instead of claiming an empty list when only upcoming ones are loaded', async () => {
+      const onLoadMore = jest.fn();
+      const bare = { ...props, groupedOperations: [], onLoadMore };
+      const { sp } = await getSectionListProps({ ...bare, hasMoreOperations: true });
+      expect(sp.ListEmptyComponent).toBeNull();
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+      onLoadMore.mockClear();
+      await getSectionListProps({ ...bare, hasMoreOperations: false });
+      await getSectionListProps({ ...bare, hasMoreOperations: true, groupedOperations: props.groupedOperations });
+      expect(onLoadMore).not.toHaveBeenCalled();
+    });
+
+    it('does not retry a paging that failed', async () => {
+      const onLoadMore = jest.fn();
+      const bare = { ...defaultProps, ...props, groupedOperations: [], onLoadMore, hasMoreOperations: true };
+      const { rerender } = await render(<OperationsList {...bare} />);
+      await rerender(<OperationsList {...bare} loadingMore />);
+      await rerender(<OperationsList {...bare} loadingMore={false} />);
+
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens the drawer far enough for a picked day', async () => {
+      jest.useFakeTimers();
+      try {
+        const ref = React.createRef();
+        const onUpcomingExpandedChange = jest.fn();
+        const many = Array.from({ length: 50 }, (_, i) => ({ ...rent, id: `op-${i}`, date: `2999-01-${i < 40 ? '01' : '15'}` }));
+        const shown = { ...defaultProps, ...props, upcomingOperations: many, onUpcomingExpandedChange };
+        const { rerender } = await render(<OperationsList ref={ref} {...shown} />);
+
+        await act(async () => ref.current.revealUpcoming('2999-01-10'));
+        expect(onUpcomingExpandedChange).toHaveBeenCalledWith(true);
+
+        await rerender(<OperationsList ref={ref} {...shown} upcomingExpanded />);
+        const { getByTestId } = await render(_capturedSLProps.ListHeaderComponent);
+        // The 41st is the first on or after the 10th.
+        expect(getByTestId('op-item-op-40')).toBeTruthy();
+        await act(async () => jest.runOnlyPendingTimers());
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('passes the scroll on to the screen', async () => {
+      const onScroll = jest.fn();
+      const { sp } = await getSectionListProps({ ...props, onScroll });
+      const event = { nativeEvent: { contentOffset: { y: 40 } } };
+      await act(async () => sp.onScroll(event));
+
+      expect(onScroll).toHaveBeenCalledWith(event);
+    });
+  });
 });

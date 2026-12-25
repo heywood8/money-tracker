@@ -42,6 +42,7 @@ import SearchBacking from '../components/search/SearchBacking';
 import FacetSheet from '../components/search/FacetSheet';
 import SearchInsightCard from '../components/operations/SearchInsightCard';
 import { buildSearchInsight, getSearchChartType } from '../utils/searchInsight';
+import { splitUpcoming, sumSpending } from '../utils/upcomingOperations';
 import { buildAppliedFilterLabel } from '../utils/appliedFilters';
 import { FACET_CLEARS } from '../utils/searchFacets';
 import { getCategoryNames } from '../utils/categoryUtils';
@@ -52,6 +53,7 @@ import useOperationPicker from '../hooks/useOperationPicker';
 import useQuickAddForm from '../hooks/useQuickAddForm';
 import usePendingOperationSuggestions from '../hooks/usePendingOperationSuggestions';
 import useCategoryHints from '../hooks/useCategoryHints';
+import useUpcomingPulse from '../hooks/useUpcomingPulse';
 import useOnForeground from '../hooks/useOnForeground';
 import { useSearch } from '../contexts/SearchContext';
 import { useDriveBackup } from '../contexts/DriveBackupContext';
@@ -784,8 +786,38 @@ const OperationsScreen = () => {
       : operations.filter(operation => !hiddenOperationIds.has(operation.id))
   ), [operations, hiddenOperationIds]);
 
+  const currencyByAccountId = useMemo(
+    () => new Map(accounts.map(account => [account.id, account.currency || 'USD'])),
+    [accounts],
+  );
+
+  // Read on every render, so a screen left open past midnight moves on to the new
+  // day the next time anything renders (coming back to the app does).
+  const todayKey = toDateString(new Date());
+
+  // Operations dated after today wait in a drawer above the list instead of
+  // heading it. A search hides nothing: it lists them among its results.
+  const { current: listedOperations, upcoming: upcomingOperations } = useMemo(() => (
+    splitUpcoming(visibleOperations, hasActiveSearch ? null : todayKey)
+  ), [visibleOperations, hasActiveSearch, todayKey]);
+  const upcomingSpendingSums = useMemo(
+    () => sumSpending(upcomingOperations, currencyByAccountId),
+    [upcomingOperations, currencyByAccountId],
+  );
+  const [upcomingExpanded, setUpcomingExpanded] = useState(false);
+  const hasUpcoming = upcomingOperations.length > 0;
+  // An emptied drawer is a closed one: the next operation to come does not find
+  // it standing open.
+  useEffect(() => {
+    if (!hasUpcoming) setUpcomingExpanded(false);
+  }, [hasUpcoming]);
+  const upcomingPulse = useUpcomingPulse(
+    upcomingOperations,
+    !listLoading && !hasActiveSearch && resultsFilters === activeFilters,
+  );
+
   const groupedOperations = useMemo(() => {
-    const sorted = [...visibleOperations].sort((a, b) => new Date(b.date) - new Date(a.date));
+    const sorted = [...listedOperations].sort((a, b) => new Date(b.date) - new Date(a.date));
     const groups = [];
     let currentGroup = null;
 
@@ -795,40 +827,19 @@ const OperationsScreen = () => {
           type: 'dateGroup',
           id: `group-${operation.date}`,
           date: operation.date,
-          spendingSums: {},
           operations: [],
         };
         groups.push(currentGroup);
       }
 
       currentGroup.operations.push(operation);
-
-      if (operation.type === 'expense') {
-        const account = accounts.find(acc => acc.id === operation.accountId);
-        if (account) {
-          const currency = account.currency || 'USD';
-          // Summed with decimal.js, not `+` on floats: a day of 0.1 + 0.2 rows
-          // is exactly the case the repo uses Currency for everywhere else, and
-          // this total is printed beside the rows it adds up. Kept as a string
-          // for the same reason.
-          //
-          // No currency argument: that rounds to the currency's precision on
-          // EVERY addition, so three ₽100.50 rows (a 0-decimal currency, which
-          // a CSV/JSON restore can still carry fractional amounts for) would
-          // total ₽303 instead of ₽302. Accumulate exact, round once at
-          // display, as OperationsDB does.
-          if (!isNaN(parseFloat(operation.amount))) {
-            currentGroup.spendingSums[currency] = Currency.add(
-              currentGroup.spendingSums[currency] || '0',
-              operation.amount,
-            );
-          }
-        }
-      }
     });
 
-    return groups;
-  }, [visibleOperations, accounts]);
+    return groups.map(group => ({
+      ...group,
+      spendingSums: sumSpending(group.operations, currencyByAccountId),
+    }));
+  }, [listedOperations, currencyByAccountId]);
 
   // Which side the card's month bars draw: set when exactly one category (or,
   // with none, one label) is selected and no Period is applied, however it was
@@ -839,15 +850,8 @@ const OperationsScreen = () => {
     [searchState, categories],
   );
 
-  const currencyByAccountId = useMemo(
-    () => new Map(accounts.map(account => [account.id, account.currency || 'USD'])),
-    [accounts],
-  );
-
-  // The chart's months end with the current one. Read on every render, so a
-  // screen left open past midnight on the 1st moves its window the next time
-  // anything renders (coming back to the app does).
-  const currentMonthKey = toDateString(new Date()).slice(0, 7);
+  // The chart's months end with the current one.
+  const currentMonthKey = todayKey.slice(0, 7);
 
   // Figures only over the whole, current answer:
   //  - the rows must be the ones loaded FOR these filters: changing a filter
@@ -1189,6 +1193,12 @@ const OperationsScreen = () => {
     if (date) {
       const dateString = toDateString(date);
 
+      // A day ahead is in the drawer at the top, not among the list's days.
+      if (dateString > todayKey && hasUpcoming) {
+        flatListRef.current?.revealUpcoming(dateString);
+        return;
+      }
+
       // Find the index of the date separator for this date in current list
       const separatorIndex = groupedOperations.findIndex(
         item => item.type === 'dateGroup' && item.date === dateString,
@@ -1210,7 +1220,7 @@ const OperationsScreen = () => {
         await jumpToDate(dateString);
       }
     }
-  }, [groupedOperations, jumpToDate]);
+  }, [groupedOperations, jumpToDate, todayKey, hasUpcoming]);
 
   // Quick add handlers.
   //
@@ -1460,6 +1470,8 @@ const OperationsScreen = () => {
           pendingOpDescRef.current = createdOperation.description || '';
           setPendingSuggestionId(createdOperation.id);
           setPendingSuggestions(filtered);
+          // The chips hang under the new row, and one dated ahead is in the drawer.
+          if (createdOperation.date > toDateString(new Date())) setUpcomingExpanded(true);
         }
       }
     } catch (error) {
@@ -1919,7 +1931,6 @@ const OperationsScreen = () => {
   // What the collapsed pill lists: the applied text and facet values, joined. The
   // period reads against today, so the day is a dependency: past midnight a
   // "This month" that has become last month is worded as the range it is.
-  const todayKey = toDateString(new Date());
   const appliedFilterLabel = useMemo(() => buildAppliedFilterLabel(searchState, {
     t,
     language,
@@ -2285,6 +2296,13 @@ const OperationsScreen = () => {
         // would land under the facet strip, and a pull there has nothing to refresh.
         onRefresh={isSearchOpen ? undefined : handlePullRefresh}
         headerComponent={listHeaderComponent}
+        upcomingOperations={upcomingOperations}
+        upcomingSpendingSums={upcomingSpendingSums}
+        upcomingExpanded={upcomingExpanded}
+        onUpcomingExpandedChange={setUpcomingExpanded}
+        // A review card scrolls inside itself, and the pull would take that drag.
+        upcomingPullEnabled={!deckUp}
+        upcomingPulse={upcomingPulse}
         pendingSuggestionId={pendingSuggestionId}
         pendingSuggestions={pendingSuggestions}
         onApplySuggestion={handleApplySuggestion}
