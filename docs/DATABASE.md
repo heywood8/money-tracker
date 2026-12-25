@@ -109,10 +109,14 @@ nulled every stored value, along with `pending_notifications.latitude` /
 markers in `detectAppliedMigrations`; the app neither reads nor writes them, and
 CSV / Sheets exports leave them out.
 
-**Indexes**: `date`, `account_id`, `category_id`, `type`, `to_account_id` (0030),
-`(account_id, date)` (0030)
+**Indexes**: `date`, `account_id`, `category_id`, `to_account_id` (0030),
+`(account_id, date)` (0030), `(type, date)` (0033, in place of `type`)
 
-The last two exist for transfers. Every "did this account take part" query reads
+`(type, date)` serves the aggregates: budget actuals, donuts and recent category
+usage all ask for one type inside a date window, and with `type` alone each of them
+read every operation of that type.
+
+`to_account_id` and `(account_id, date)` exist for transfers. Every "did this account take part" query reads
 `account_id = ? OR to_account_id = ?`, and SQLite only uses an index for an OR
 when each disjunct has one, so before 0030 all of them scanned the table:
 `getOperationsByAccount`, `getTransferTotals` (once per transfer line per plan

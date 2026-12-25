@@ -378,6 +378,13 @@ const isSchemaComplete = async (rawDb) => {
     );
     if (!opsAccountDateIndex) return false;
 
+    // Migration 0033: adds idx_operations_type_date and drops idx_operations_type.
+    // Only the new index is checked: the old one left behind is merely redundant.
+    const opsTypeDateIndex = await rawDb.getFirstAsync(
+      "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_operations_type_date'",
+    );
+    if (!opsTypeDateIndex) return false;
+
     // Check budget_plan_lines has BOTH effective_from and effective_to
     // (migration 0026 — the recurring line's effective month range). Both are
     // checked for the same reason as operations' 0009 columns: a database
@@ -918,6 +925,11 @@ const detectAppliedMigrations = async (rawDb) => {
   if ((await indexExists('idx_operations_to_account'))
     && (await indexExists('idx_operations_account_date'))) {
     applied.push(30);
+  }
+
+  // Migration 0033: Adds idx_operations_type_date.
+  if (await indexExists('idx_operations_type_date')) {
+    applied.push(33);
   }
 
   return applied.sort((a, b) => a - b);

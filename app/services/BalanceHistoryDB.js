@@ -297,20 +297,24 @@ export const getAccountBalancesOnOrBeforeDate = async (accountIds, date) => {
 
   try {
     const placeholders = ids.map(() => '?').join(', ');
-    // The correlated MAX picks each account's latest calendar day in one pass.
+    // Each account's latest calendar day is found once, in the grouped subquery. A
+    // correlated MAX here ran again for every snapshot, and with a few years of
+    // them took seconds, holding up every other query on the connection.
     // A day carrying both a plain and a timestamped row (a CSV import over a live
     // snapshot, #773) matches twice; the first row wins, as LIMIT 1 does in the
     // single-account query.
     const results = await queryAll(
       `SELECT h.account_id, h.balance
-       FROM accounts_balance_history h
-       WHERE h.account_id IN (${placeholders})
-         AND date(h.date) = (
-           SELECT MAX(date(h2.date))
-           FROM accounts_balance_history h2
-           WHERE h2.account_id = h.account_id
-             AND date(h2.date) <= date(?)
-         )`,
+       FROM (
+         SELECT account_id, MAX(date(date)) AS day
+         FROM accounts_balance_history
+         WHERE account_id IN (${placeholders})
+           AND date(date) <= date(?)
+         GROUP BY account_id
+       ) latest
+       JOIN accounts_balance_history h
+         ON h.account_id = latest.account_id AND date(h.date) = latest.day
+       ORDER BY h.date ASC`,
       [...ids, date],
     );
     (results || []).forEach((row) => {

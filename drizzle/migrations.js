@@ -34,6 +34,7 @@ import m0029 from './0029_dismissed_notifications.js';
 import m0030 from './0030_operations_transfer_indexes.js';
 import m0031 from './0031_merchant_rule_skip_category.js';
 import m0032 from './0032_merchant_rule_secondary_labels.js';
+import m0033 from './0033_operations_type_date_index.js';
 import {
   normalizeOperationDates, renameMotorcycleIcon, clearStoredLocations, clearSecondaryLabels,
 } from './dataRepairs.js';
@@ -74,6 +75,7 @@ export default {
     m0030,
     m0031,
     m0032,
+    m0033,
   },
   postMigrationHandlers: {
     m0003: m0003PostMigration,
