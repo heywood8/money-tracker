@@ -1178,6 +1178,43 @@ export const getMonthlyExpenseTotals = async (accountId, startDate, endDate) => 
 };
 
 /**
+ * Get expense totals for an account bucketed by calendar day.
+ *
+ * Same filters as getTotalExpenses, so the days of a window add up to its total.
+ * Consumed by the month-end forecast, which follows the past months day by day
+ * (see utils/spendingPrediction).
+ *
+ * @param {string} accountId
+ * @param {string} startDate - YYYY-MM-DD
+ * @param {string} endDate - YYYY-MM-DD
+ * @returns {Promise<Object>} map of 'YYYY-MM-DD' → decimal-safe total string;
+ *   a day with no spending has no entry
+ */
+export const getDailyExpenseTotals = async (accountId, startDate, endDate) => {
+  try {
+    const results = await queryAll(
+      `SELECT date(o.date) AS day, o.amount FROM operations o
+       LEFT JOIN categories c ON o.category_id = c.id
+       WHERE o.account_id = ? AND o.type = 'expense'
+         AND date(o.date) >= date(?) AND date(o.date) <= date(?)
+         AND (c.is_shadow IS NULL OR c.is_shadow = 0)
+         AND (o.exclude_from_avg IS NULL OR o.exclude_from_avg = 0)
+         AND ${chartVisibleSql()}`,
+      [accountId, startDate, endDate],
+    );
+    const totals = {};
+    for (const row of results || []) {
+      if (!row || !row.day) continue;
+      totals[row.day] = Currency.add(totals[row.day] || '0', String(row.amount || '0'));
+    }
+    return totals;
+  } catch (error) {
+    console.error('Failed to get daily expense totals:', error);
+    throw error;
+  }
+};
+
+/**
  * Calendar day of the first operation an account took part in, on either side of
  * a transfer.
  *

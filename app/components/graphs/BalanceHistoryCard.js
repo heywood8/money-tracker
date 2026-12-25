@@ -25,7 +25,7 @@ import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { getJsonPreference, setJsonPreference, PREF_KEYS } from '../../services/PreferencesDB';
 import { isNetWorthSelection } from '../../services/BalanceHistorySource';
 import { balanceLineColors, primarySeriesColor } from '../../styles/chartPalette';
-import { forecastMonthEndBalance } from '../../utils/spendingPrediction';
+import { forecastMonthEndBalance, spendingAheadWithDaysLeft } from '../../utils/spendingPrediction';
 import BalanceHistoryCalendarView from './BalanceHistoryCalendarView';
 import ForecastLabel from './ForecastLabel';
 import {
@@ -240,6 +240,11 @@ export const computeBalanceChart = ({
 
   const currentDay = new Date().getDate();
 
+  // Counted from today, not from the day the prediction was made on.
+  const spendingAhead = spendingPrediction && isCurrentMonth
+    ? spendingAheadWithDaysLeft(spendingPrediction.spendingAhead, spendingPrediction.daysInMonth - currentDay + 1)
+    : [];
+
   const calculateForecastData = () => {
     if (!spendingPrediction || !isCurrentMonth) return [];
     const actualPoints = (balanceHistoryData.actual || []).filter(p => p.x <= currentDay);
@@ -248,11 +253,10 @@ export const computeBalanceChart = ({
     const predictions = [];
     // One day past the month's last: the 1st of next month, where the forecast
     // lands (forecastMonthEndBalance), so the line's end is the legend's End.
-    for (let day = currentDay; day <= spendingPrediction.daysInMonth + 1; day++) {
-      const daysFromNow = day - currentDay;
-      const predictedBalance = lastActualPoint.y - (spendingPrediction.dailyAverage * daysFromNow);
-      predictions.push({ x: day, y: predictedBalance });
-    }
+    predictions.push({ x: currentDay, y: lastActualPoint.y });
+    spendingAhead.forEach((spent, i) => {
+      predictions.push({ x: currentDay + i + 1, y: lastActualPoint.y - spent });
+    });
     return predictions;
   };
 
@@ -304,7 +308,12 @@ export const computeBalanceChart = ({
     plainAvgMax * (1 - (day - 1) / (daysInMonth - 1)),
   );
 
-  const forecastValues = combinedActualForecast.filter(v => v !== undefined);
+  // The forecast's own points as well: its last, the 1st of next month, is past
+  // the labels, and a bill on the month's last day can put it far below the rest.
+  const forecastValues = [
+    ...combinedActualForecast.filter(v => v !== undefined),
+    ...forecastData.map(p => p.y),
+  ];
   // Only the comparison line actually on screen may stretch the y-axis — a
   // hidden series must not leave the chart zoomed out around it.
   const comparisonSource = thirdLine === 'yearAvg'
@@ -349,8 +358,9 @@ export const computeBalanceChart = ({
 
   let actualDailyAvg = null;
   if (spendingPrediction && isCurrentMonth) {
-    // The rate the forecast runs at (the trailing 30-day average, see
-    // utils/spendingPrediction), so this row's Daily Avg and End agree.
+    // The trailing 30-day average. The forecast's days are not this flat (they
+    // follow the past months', see utils/spendingPrediction), so End is not
+    // this figure times the days left.
     actualDailyAvg = -spendingPrediction.dailyAverage;
   } else if (actualValues.length >= 1) {
     const actualDataPoints = balanceHistoryData.actual || [];
@@ -373,8 +383,8 @@ export const computeBalanceChart = ({
   if (hasForecastData && actualCurrent !== undefined) {
     // The same end point the home-screen forecast widget prints.
     forecastEnd = forecastMonthEndBalance({
-      balance: actualCurrent, dailyAverage: spendingPrediction.dailyAverage, now,
-    }).forecast;
+      balance: actualCurrent, spendingAhead,
+    });
     forecastDailyAvg = -spendingPrediction.dailyAverage;
   }
 
@@ -1508,6 +1518,7 @@ BalanceHistoryCard.propTypes = {
     predictedTotal: PropTypes.number,
     predictedRemaining: PropTypes.number,
     dailyAverage: PropTypes.number,
+    spendingAhead: PropTypes.arrayOf(PropTypes.number),
     daysElapsed: PropTypes.number,
     daysInMonth: PropTypes.number,
     percentElapsed: PropTypes.number,

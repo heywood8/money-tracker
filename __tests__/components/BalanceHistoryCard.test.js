@@ -653,6 +653,7 @@ describe('BalanceHistoryCard', () => {
     it('combines actual and forecast data when isCurrentMonth with spendingPrediction', async () => {
       const mockSpendingPrediction = {
         dailyAverage: 100,
+        spendingAhead: Array.from({ length: 16 }, (_, i) => 100 * (i + 1)),
         daysInMonth: 31,
         daysElapsed: 15,
         currentSpending: 1500,
@@ -922,6 +923,7 @@ describe('BalanceHistoryCard', () => {
     it('displays legend with combined actual+forecast when isCurrentMonth with spendingPrediction', async () => {
       const mockSpendingPrediction = {
         dailyAverage: 100,
+        spendingAhead: Array.from({ length: 16 }, (_, i) => 100 * (i + 1)),
         daysInMonth: 31,
         daysElapsed: 15,
         currentSpending: 1500,
@@ -1953,6 +1955,7 @@ describe('BalanceHistoryCard', () => {
 
       const mockSpendingPrediction = {
         dailyAverage: 50,
+        spendingAhead: Array.from({ length: 16 }, (_, i) => 50 * (i + 1)),
         daysInMonth: 31,
         daysElapsed: 16,
         currentSpending: 800,
@@ -2010,7 +2013,12 @@ describe('BalanceHistoryCard', () => {
       jest.useFakeTimers({ now: new Date(2024, 0, 16, 12) });
       const { data, computed } = computeBalanceChart({
         balanceHistoryData: fullMonthData,
-        spendingPrediction: { dailyAverage: 50, daysInMonth: 31 },
+        // Uneven on purpose: a 1000 bill on the 20th, day 5 from today.
+        spendingPrediction: {
+          dailyAverage: 50,
+          daysInMonth: 31,
+          spendingAhead: Array.from({ length: 16 }, (_, i) => 50 * (i + 1) + (i >= 4 ? 1000 : 0)),
+        },
         isCurrentMonth: true,
         selectedYear: 2024,
         selectedMonth: 0,
@@ -2021,14 +2029,48 @@ describe('BalanceHistoryCard', () => {
       expect(last.actual).toBeNull();
       expect(last.forecast).toBe(computed.forecastEnd);
       // 16 days of spending: the 16th through the 31st.
-      expect(computed.forecastEnd).toBe(800 - 50 * 16);
+      expect(computed.forecastEnd).toBe(800 - 50 * 16 - 1000);
+      // The line steps down on the bill's day instead of running straight.
+      const at = (day) => computed.forecastData.find(p => p.x === day).y;
+      expect(at(16)).toBe(800);
+      expect(at(20)).toBe(800 - 50 * 4);
+      expect(at(21)).toBe(800 - 50 * 5 - 1000);
       jest.useRealTimers();
+    });
+
+    describe('with the prediction carrying a bill', () => {
+      const build = (spendingAhead) => computeBalanceChart({
+        balanceHistoryData: fullMonthData,
+        spendingPrediction: { dailyAverage: 50, daysInMonth: 31, spendingAhead },
+        isCurrentMonth: true,
+        selectedYear: 2024,
+        selectedMonth: 0,
+        primaryColor: mockColors.primary,
+      });
+      afterEach(() => jest.useRealTimers());
+
+      it('fits the axis to a last step that goes below zero', () => {
+        jest.useFakeTimers({ now: new Date(2024, 0, 16, 12) });
+        const flat = Array.from({ length: 16 }, (_, i) => 10 * (i + 1));
+        expect(build(flat).computed.hasNegativeValues).toBe(false);
+        const { computed } = build([...flat.slice(0, 15), 5000]);
+        expect(computed.forecastEnd).toBe(800 - 5000);
+        expect(computed.hasNegativeValues).toBe(true);
+      });
+
+      it('still ends at the legend’s End when left open past midnight', () => {
+        // Made on the 15th (17 days left), drawn on the 16th.
+        jest.useFakeTimers({ now: new Date(2024, 0, 16, 0, 5) });
+        const { data, computed } = build(Array.from({ length: 17 }, (_, i) => 10 * (i + 1)));
+        expect(computed.forecastEnd).toBe(800 - 160);
+        expect(data[data.length - 1]).toMatchObject({ day: 32, forecast: 800 - 160 });
+      });
     });
 
     it('adds no 1st-of-next-month point to a past month', () => {
       const { data } = computeBalanceChart({
         balanceHistoryData: fullMonthData,
-        spendingPrediction: { dailyAverage: 50, daysInMonth: 31 },
+        spendingPrediction: { dailyAverage: 50, daysInMonth: 31, spendingAhead: [50] },
         isCurrentMonth: false,
         selectedYear: 2024,
         selectedMonth: 0,

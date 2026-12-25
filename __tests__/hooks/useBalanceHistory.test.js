@@ -33,6 +33,7 @@ jest.mock('../../app/services/OperationsDB', () => ({
   getMonthlyExpenseTotals: jest.fn(),
   getAccountDayDeltas: jest.fn(),
   getFirstOperationDate: jest.fn(),
+  getDailyExpenseTotals: jest.fn(),
 }));
 
 describe('useBalanceHistory', () => {
@@ -54,6 +55,7 @@ describe('useBalanceHistory', () => {
     OperationsDB.getAccountDayDeltas.mockResolvedValue([]);
     // Spending forecast window: an account older than the window by default.
     OperationsDB.getFirstOperationDate.mockResolvedValue(null);
+    OperationsDB.getDailyExpenseTotals.mockResolvedValue({});
     BalanceHistoryDB.getAccountBalanceOnOrBeforeDate.mockResolvedValue(null);
     // Mock console.error to suppress error logs in tests
     jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -761,7 +763,22 @@ describe('useBalanceHistory', () => {
       expect(result.current.balanceHistoryData.recentExpenseDays).toBe(10);
     });
 
-    it('skips both reads for a month that is not running', async () => {
+    it('reads the past three months day by day for the forecast’s shape', async () => {
+      const now = new Date();
+      const start = new Date(now.getFullYear(), now.getMonth() - 3, 1);
+      const startStr = `${start.getFullYear()}-${String(start.getMonth() + 1).padStart(2, '0')}-01`;
+      const daily = { [startStr]: '120' };
+      OperationsDB.getDailyExpenseTotals.mockResolvedValue(daily);
+      OperationsDB.getFirstOperationDate.mockResolvedValue('2020-01-01');
+
+      const result = await loadCurrentMonth();
+
+      expect(OperationsDB.getDailyExpenseTotals).toHaveBeenCalledWith(mockAccountId, startStr, daysAgo(0));
+      expect(result.current.balanceHistoryData.dailyExpenses).toEqual(daily);
+      expect(result.current.balanceHistoryData.firstOperationDate).toBe('2020-01-01');
+    });
+
+    it('skips the forecast’s reads for a month that is not running', async () => {
       BalanceHistoryDB.getBalanceHistory.mockResolvedValue([]);
       const { result } = await renderHook(() => useBalanceHistory(mockAccountId, mockYear, mockMonth));
 
@@ -772,6 +789,7 @@ describe('useBalanceHistory', () => {
       // Only the previous and the selected month's totals.
       expect(OperationsDB.getTotalExpenses).toHaveBeenCalledTimes(2);
       expect(OperationsDB.getFirstOperationDate).not.toHaveBeenCalled();
+      expect(OperationsDB.getDailyExpenseTotals).not.toHaveBeenCalled();
       expect(result.current.balanceHistoryData.recentTotalExpenses).toBeNull();
       expect(result.current.balanceHistoryData.recentExpenseDays).toBeNull();
     });

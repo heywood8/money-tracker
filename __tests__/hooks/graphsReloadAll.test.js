@@ -32,6 +32,7 @@ jest.mock('../../app/services/OperationsDB', () => ({
   getMonthlyExpenseTotals: jest.fn(() => Promise.resolve({})),
   getAccountDayDeltas: jest.fn(() => Promise.resolve([])),
   getFirstOperationDate: jest.fn(() => Promise.resolve(null)),
+  getDailyExpenseTotals: jest.fn(() => Promise.resolve({})),
 }));
 
 const colors = { text: '#000' };

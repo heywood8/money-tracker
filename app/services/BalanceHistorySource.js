@@ -1,15 +1,15 @@
 /**
  * Balance History Source
  *
- * The balance chart reads eight things about "the thing being charted": its daily
+ * The balance chart reads nine things about "the thing being charted": its daily
  * snapshots, its balance carried in from before a window, its expenses, its
- * income, its transfers, its expenses bucketed by month, the ordered balance
+ * income, its transfers, its expenses bucketed by month and by day, the ordered balance
  * moves of a single day, and the day its first operation happened. For a single
  * account each is one query. For the *net worth* selection — every account at
  * once — each is the same query per account, with every foreign-currency figure
  * converted to one display currency and summed.
  *
- * Both shapes are exposed as the same eight-method object so the hook that drives
+ * Both shapes are exposed as the same nine-method object so the hook that drives
  * the chart asks the same questions either way and never branches on which one
  * it is holding.
  */
@@ -25,6 +25,7 @@ import {
   getTotalIncome,
   getTransferTotals,
   getMonthlyExpenseTotals,
+  getDailyExpenseTotals,
   getAccountDayDeltas,
   getFirstOperationDate,
   fetchRatesToTarget,
@@ -112,12 +113,13 @@ export const createSingleAccountSource = (accountId) => ({
   getTotalIncome: (startDate, endDate) => getTotalIncome(accountId, startDate, endDate),
   getTransferTotals: (startDate, endDate) => getTransferTotals(accountId, startDate, endDate),
   getMonthlyExpenseTotals: (startDate, endDate) => getMonthlyExpenseTotals(accountId, startDate, endDate),
+  getDailyExpenseTotals: (startDate, endDate) => getDailyExpenseTotals(accountId, startDate, endDate),
   getDayDeltas: async (date) => (await getAccountDayDeltas(accountId, date)).map(row => row.delta),
   getFirstOperationDate: () => getFirstOperationDate(accountId),
 });
 
 /**
- * The net-worth source: the same eight questions asked of every account and summed
+ * The net-worth source: the same nine questions asked of every account and summed
  * in `targetCurrency`.
  *
  * The rate map is fetched once and shared by every method of a given source, so a
@@ -161,6 +163,23 @@ export const createNetWorthSource = (accounts, targetCurrency) => {
       return convert(raw ?? '0', acc.currency, rateMap);
     }));
     return values.reduce((sum, value) => (value === null ? sum : Currency.add(sum, value)), '0');
+  };
+
+  // Merge one per-account bucketed query (month or day → total) across every account.
+  const mergeBuckets = async (query) => {
+    const rateMap = await rates();
+    const perAccount = await Promise.all(list.map(async (acc) => (
+      { currency: acc.currency, totals: (await query(acc)) || {} }
+    )));
+    const merged = {};
+    perAccount.forEach(({ currency, totals }) => {
+      Object.entries(totals).forEach(([bucket, total]) => {
+        const converted = convert(total, currency, rateMap);
+        if (converted === null) return;
+        merged[bucket] = Currency.add(merged[bucket] || '0', converted);
+      });
+    });
+    return merged;
   };
 
   return {
@@ -265,22 +284,11 @@ export const createNetWorthSource = (accounts, targetCurrency) => {
         .map(entry => entry.delta);
     },
 
-    getMonthlyExpenseTotals: async (startDate, endDate) => {
-      const rateMap = await rates();
-      const perAccount = await Promise.all(list.map(async (acc) => {
-        const totals = await getMonthlyExpenseTotals(acc.id, startDate, endDate);
-        return { currency: acc.currency, totals: totals || {} };
-      }));
-      const merged = {};
-      perAccount.forEach(({ currency, totals }) => {
-        Object.entries(totals).forEach(([month, total]) => {
-          const converted = convert(total, currency, rateMap);
-          if (converted === null) return;
-          merged[month] = Currency.add(merged[month] || '0', converted);
-        });
-      });
-      return merged;
-    },
+    getMonthlyExpenseTotals: (startDate, endDate) =>
+      mergeBuckets(acc => getMonthlyExpenseTotals(acc.id, startDate, endDate)),
+
+    getDailyExpenseTotals: (startDate, endDate) =>
+      mergeBuckets(acc => getDailyExpenseTotals(acc.id, startDate, endDate)),
 
     // The portfolio has been tracked since its oldest account's first operation.
     // An account with no rate adds nothing to the totals, so it doesn't date them.

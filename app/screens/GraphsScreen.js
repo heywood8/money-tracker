@@ -367,6 +367,10 @@ const GraphsScreen = () => {
     ? null
     : parseFloat(balanceHistoryData.recentTotalExpenses) || 0;
   const accountRecentDays = balanceHistoryData.recentExpenseDays ?? null;
+  // Its spending day by day, and how far back it was tracked: what lets the
+  // forecast follow the days of the past months.
+  const accountDailyExpenses = balanceHistoryData.dailyExpenses ?? null;
+  const accountFirstOperationDate = balanceHistoryData.firstOperationDate ?? null;
 
   // The rate is rounded the way the account rounds its operations (none for net
   // worth), so the chart's End matches the home-screen forecast widget.
@@ -381,10 +385,12 @@ const GraphsScreen = () => {
     monthToDateExpenses: accountTotalExpenses,
     recentExpenses: accountRecentExpenses,
     recentDays: accountRecentDays,
+    dailyExpenses: accountDailyExpenses,
+    firstActivityDate: accountFirstOperationDate,
     selectedYear,
     selectedMonth,
     rounding: rateStep ? { step: rateStep, mode: rateMode } : null,
-  }), [accountTotalExpenses, accountRecentExpenses, accountRecentDays, selectedYear, selectedMonth, rateStep, rateMode]);
+  }), [accountTotalExpenses, accountRecentExpenses, accountRecentDays, accountDailyExpenses, accountFirstOperationDate, selectedYear, selectedMonth, rateStep, rateMode]);
 
   // Calculate if the selected period is the current month
   const isCurrentMonth = useMemo(() => {
