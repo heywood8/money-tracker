@@ -4,7 +4,7 @@ import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSpring, run
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
-import { TOP_CONTENT_SPACING, HORIZONTAL_PADDING, SPACING, BORDER_RADIUS, HEIGHTS, Z_INDEX } from '../styles/designTokens';
+import { TOP_CONTENT_SPACING, HORIZONTAL_PADDING, SPACING, BORDER_RADIUS, HEIGHTS, SEARCH_BAR_HEIGHT, Z_INDEX } from '../styles/designTokens';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { useDialog } from '../contexts/DialogContext';
 import { useOperationsData } from '../contexts/OperationsDataContext';
@@ -250,9 +250,11 @@ const OperationsScreen = () => {
   const [activeFacet, setActiveFacet] = useState(null);
   // The search field, for flushing its debounced text before search is left.
   const searchBarRef = useRef(null);
-  // Seeded with an estimate of the collapsed search-pill area so the list's top
-  // inset is roughly right on first paint; the real value arrives via onLayout.
-  const [searchBarAreaHeight, setSearchBarAreaHeight] = useState(48);
+  // Starts at the bar's real height, not at an estimate for onLayout to put right.
+  // The list takes the height through an animated style, and Reanimated drops a value
+  // set while the JS thread is blocked for over two seconds, as a start with a lot to
+  // load can do: the list then stood 2 dp low until search was opened.
+  const [searchBarAreaHeight, setSearchBarAreaHeight] = useState(SEARCH_BAR_HEIGHT);
   // How tall the facet strip is right now, 0 while search is closed. FacetStripReveal
   // tweens it; the list adds it to its top inset and the scroll-to-top button rides
   // on it, all on the UI thread, so the content slides with the strip instead of

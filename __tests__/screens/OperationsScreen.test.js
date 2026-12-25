@@ -431,6 +431,17 @@ describe('OperationsScreen', () => {
   });
 
   describe('Component Structure', () => {
+    // The list hears of a later correction through an animated style, and one made
+    // while the app is still starting up can be lost.
+    it('starts the list right under the search bar, before anything is measured', async () => {
+      const OperationsScreen = require('../../app/screens/OperationsScreen').default;
+      const { getByTestId } = await render(<OperationsScreen />);
+
+      const bar = StyleSheet.flatten(getByTestId('search-bar-container').props.style);
+      const pill = StyleSheet.flatten(getByTestId('search-pill').props.style);
+      expect(mockListProps.current.topInset).toBe(pill.height + 2 * bar.paddingVertical);
+    });
+
     it('renders without crashing', async () => {
       const OperationsScreen = require('../../app/screens/OperationsScreen').default;
 
