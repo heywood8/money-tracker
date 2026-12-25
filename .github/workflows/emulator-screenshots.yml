@@ -343,6 +343,7 @@ jobs:
               { file: '30_settings_import', desc: 'Settings: Import' },
               { file: '31_settings_logs', desc: 'Settings: Logs' },
               { file: '32_settings_reset', desc: 'Settings: Reset Database' },
+              { file: '33_year_review_album', desc: 'Year in Review: Album' },
             ];
 
             // Maestro stops at the first step it cannot do and the job carries on,

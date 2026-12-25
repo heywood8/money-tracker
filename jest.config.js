@@ -11,6 +11,8 @@ module.exports = {
     'text',
     'lcov',
   ],
+  // Anything else under __tests__ is a fixture.
+  testMatch: ['**/__tests__/**/*.test.js'],
   testPathIgnorePatterns: [
     '/node_modules/',
     '/.claude/',

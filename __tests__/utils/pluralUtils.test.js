@@ -15,4 +15,8 @@ describe('pluralForm', () => {
     expect(pluralForm(language, 2)).toBe('many');
     expect(pluralForm(language, 21)).toBe('many');
   });
+
+  it.each([['fr', 'one'], ['pt', 'one'], ['en', 'many'], ['de', 'many']])('%s: zero takes "%s"', (language, form) => {
+    expect(pluralForm(language, 0)).toBe(form);
+  });
 });

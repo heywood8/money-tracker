@@ -49,6 +49,9 @@ const UndoSnackbar = ({
   // passes its own glyph so the bar reads as the undo window for a removal
   // rather than a confirmation that something was created.
   icon = 'check-circle',
+  // The glyph beside the action; null for an action that does not take anything
+  // back ("Open").
+  actionIcon = 'undo-variant',
   // Must be an ES6 default, not defaultProps: React 19 removed defaultProps for
   // function components, so an omitted `duration` would arrive as undefined and
   // collapse the visible window to a couple of frames (setTimeout(fn, undefined)
@@ -156,7 +159,7 @@ const UndoSnackbar = ({
           accessibilityLabel={actionLabel}
           hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
         >
-          <Icon name="undo-variant" size={ICON_SIZE.sm} color={colors.primaryStrong} />
+          {actionIcon ? <Icon name={actionIcon} size={ICON_SIZE.sm} color={colors.primaryStrong} /> : null}
           <Text style={[styles.actionText, { color: colors.primaryStrong }]}>
             {actionLabel}
           </Text>
@@ -230,6 +233,7 @@ UndoSnackbar.propTypes = {
   message: PropTypes.string.isRequired,
   actionLabel: PropTypes.string.isRequired,
   icon: PropTypes.string,
+  actionIcon: PropTypes.string,
   duration: PropTypes.number,
   colors: PropTypes.shape({
     surface: PropTypes.string.isRequired,

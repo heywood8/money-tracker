@@ -52,6 +52,7 @@ import useBalanceForecastWidgetSync from '../widgets/useBalanceForecastWidgetSyn
 import { useLocalization } from '../contexts/LocalizationContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
 import { useSetActiveTab } from '../contexts/TabFocusContext';
+import { useYearReviewActions } from '../contexts/YearReviewContext';
 import { useUpdateDownload } from '../contexts/UpdateDownloadContext';
 import { SwipeNavigationGestureProvider } from '../contexts/SwipeNavigationContext';
 import { TabBarControlProvider, TabBarStateProvider, TabSlotProvider } from '../contexts/TabBarContext';
@@ -675,11 +676,14 @@ export default function SimpleTabs() {
   // that quietly went nowhere is exactly what "I pressed Select and no panel came
   // up" looks like, and the log must tell that apart from a panel that arrived
   // and was not seen.
+  const { leave: leaveYearReview } = useYearReviewActions();
   const openTabFromOutside = useCallback((tabKey, label) => {
     const from = activeRef.current;
+    // It covers every tab, so the one asked for would open unseen under it.
+    leaveYearReview();
     const outcome = handleTabPress(tabKey);
     console.log(`[deck] ${label}: switching to ${tabKey}`, { from, outcome });
-  }, [handleTabPress]);
+  }, [handleTabPress, leaveYearReview]);
 
   const openOperationsForNotification = useCallback(
     (label) => openTabFromOutside('Operations', label),
@@ -755,6 +759,16 @@ export default function SimpleTabs() {
     () => appEvents.on(
       EVENTS.OPEN_FILTERED_OPERATIONS,
       () => openTabFromOutside('Operations', 'open-filtered event'),
+    ),
+    [openTabFromOutside],
+  );
+
+  // "Open" after hiding the year in review: GraphsScreen listens for the same
+  // event and shows that year.
+  React.useEffect(
+    () => appEvents.on(
+      EVENTS.OPEN_GRAPHS_YEAR,
+      () => openTabFromOutside('Graphs', 'open-graphs-year event'),
     ),
     [openTabFromOutside],
   );

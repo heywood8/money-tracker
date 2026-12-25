@@ -39,6 +39,8 @@ import useExchangeRateCharts from '../hooks/useExchangeRateCharts';
 import { NET_WORTH_ACCOUNT_ID, isNetWorthSelection } from '../services/BalanceHistorySource';
 import OperationModal from '../modals/OperationModal';
 import { CARD_SURFACE } from '../styles/componentStyles';
+import YearReviewCard from '../components/yearReview/YearReviewCard';
+import { appEvents, EVENTS } from '../services/eventEmitter';
 
 const CARD_HEADER_HEIGHT = 56;
 const MAX_CHART_HEIGHT = 500;
@@ -243,6 +245,13 @@ const GraphsScreen = () => {
   const handlePickPeriod = useCallback((key) => setPeriodState(s => (
     key === s.key ? s : { key, dir: key > s.key ? 1 : -1 }
   )), []);
+
+  // "Open" on the Operations tab, after the year in review was hidden there.
+  // SimpleTabs switches to this tab on the same event.
+  useEffect(
+    () => appEvents.on(EVENTS.OPEN_GRAPHS_YEAR, ({ year }) => handlePickPeriod(fullYearKeyOf(year))),
+    [handlePickPeriod],
+  );
 
   // Initialize default currency from first account
   useEffect(() => {
@@ -683,6 +692,10 @@ const GraphsScreen = () => {
                 </Text>
               </View>
             )}
+
+            {selectedMonth === null && selectedCurrency ? (
+              <YearReviewCard year={selectedYear} currency={selectedCurrency} />
+            ) : null}
 
             {/* Expense/income summary — one panel, two tabs (expense left, income
                 right). Collapsed by default: only the tab strip shows, each tab

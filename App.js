@@ -26,7 +26,9 @@ import { OverlayHostProvider, OverlayOutlet, useOverlayHost } from './app/contex
 import { DisplaySettingsProvider } from './app/contexts/DisplaySettingsContext';
 import { SearchProvider } from './app/contexts/SearchContext';
 import { TabFocusProvider } from './app/contexts/TabFocusContext';
+import { YearReviewProvider, useYearReviewState } from './app/contexts/YearReviewContext';
 import ErrorBoundary from './app/components/ErrorBoundary';
+import YearReviewHost from './app/components/yearReview/YearReviewHost';
 import ImportProgressModal from './app/modals/ImportProgressModal';
 import { StatusBar, Platform, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -53,19 +55,23 @@ function ThemedStatusBar() {
 }
 
 // The only subscriber to the blur count, deliberately: a modal opening or
-// closing re-renders this wrapper and nothing else. `children` arrives as an
+// closing re-renders this wrapper and nothing else. The same goes for the Year in
+// Review, which covers the app without being a window of its own, so what is under
+// it has to be taken away from a screen reader by hand. `children` arrives as an
 // element built by AppContent (which does not subscribe), so its reference is
 // unchanged and React skips the whole app subtree — otherwise applying and
 // removing the blur dragged a full re-render of the tree along with it, and the
 // blur visibly outlived the modal that asked for it.
 function BlurHost({ hostRef, children }) {
   const blurCount = useAppBlurState();
+  const isCovered = useYearReviewState() !== null;
 
   return (
     <View
       ref={hostRef}
       collapsable={false}
       style={[styles.container, blurCount > 0 && styles.blurred]}
+      importantForAccessibility={isCovered ? 'no-hide-descendants' : 'auto'}
     >
       {children}
     </View>
@@ -98,6 +104,7 @@ function AppContent() {
           <ImportProgressModal />
         </BlurHost>
         <OverlayOutlet />
+        <YearReviewHost />
       </View>
     </PaperProvider>
   );
@@ -131,7 +138,9 @@ function App() {
                                           <OperationsActionsProvider>
                                             <BudgetsProvider>
                                               <BudgetPlansProvider>
-                                                <AppContent />
+                                                <YearReviewProvider>
+                                                  <AppContent />
+                                                </YearReviewProvider>
                                               </BudgetPlansProvider>
                                             </BudgetsProvider>
                                           </OperationsActionsProvider>

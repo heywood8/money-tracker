@@ -148,6 +148,28 @@ appId: com.heywood8.monkeep
     element:
       id: "expense-summary-card"
     direction: UP
+# The album of years, behind the card a whole year has on this tab.
+- tapOn:
+    id: "graphs-period-picker"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: "graphs-period-picker-full-year"
+- waitForAnimationToEnd:
+    timeout: 3000
+- tapOn:
+    id: "year-review-open-album"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 33_year_review_album_${THEME}
+- tapOn:
+    id: "year-album-back"
+- waitForAnimationToEnd:
+    timeout: 1000
+- tapOn:
+    id: "graphs-period-jump-current"
+- waitForAnimationToEnd:
+    timeout: 2000
 
 # ============================================
 # BUDGET
