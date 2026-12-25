@@ -11,6 +11,8 @@ import { useOperationsActions } from '../../app/contexts/OperationsActionsContex
 import { OperationsProvider } from '../../app/contexts/OperationsContext';
 import * as OperationsDB from '../../app/services/OperationsDB';
 import * as PreferencesDB from '../../app/services/PreferencesDB';
+import { appEvents, EVENTS } from '../../app/services/eventEmitter';
+import { formatLocalDate } from '../../app/utils/dateUtils';
 
 jest.mock('../../app/services/OperationsDB');
 jest.mock('../../app/services/PreferencesDB', () => ({
@@ -273,6 +275,184 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
 
       await landPage();
       expect(ids(result)).toEqual(['w0', 'w1', 'w2']);
+    });
+  });
+
+  // A bank notification booked in the background, a balance edit, a category change:
+  // each used to replace whatever had been scrolled to with the current week.
+  describe('a background reload over older history', () => {
+    const op = (id, date) => ({ id, type: 'expense', amount: '1', date, accountId: 'a1' });
+    const ids = (result) => result.current.data.operations.map((o) => o.id);
+    const reloadAll = () => act(async () => {
+      appEvents.on.mock.calls.filter(([event]) => event === EVENTS.RELOAD_ALL).at(-1)[1]();
+    });
+    let ledger;
+
+    beforeEach(() => {
+      ledger = [op('w0', '2025-03-20'), op('w1', '2025-03-12'), op('w2', '2025-03-04')];
+      OperationsDB.getOperationsByWeekOffset.mockImplementation(async () => ledger.filter(o => o.date >= '2025-03-14'));
+      OperationsDB.getOperationsByDateRange.mockImplementation(async (from, to) => (
+        ledger.filter(o => o.date >= from && o.date <= to)
+      ));
+      OperationsDB.getNextOldestOperation.mockImplementation(async (before) => (
+        ledger.find(o => o.date < before) ?? null
+      ));
+      OperationsDB.getOperationsByWeekFromDate.mockImplementation(async (date) => ledger.filter(o => o.date === date));
+    });
+
+    afterEach(() => {
+      OperationsDB.getOperationsByDateRange.mockReset();
+      OperationsDB.getNextOldestOperation.mockReset();
+      OperationsDB.getOperationsByWeekFromDate.mockReset();
+    });
+
+    const setupPaged = async () => {
+      const { result } = await setupHook();
+      await waitFor(() => expect(ids(result)).toEqual(['w0']));
+      await act(async () => { await result.current.actions.loadMoreOperations(); });
+      expect(ids(result)).toEqual(['w0', 'w1']);
+      return result;
+    };
+
+    it('keeps what was paged in, brings the new row, and pages on from the same end', async () => {
+      const result = await setupPaged();
+      ledger = [op('booked', '2025-03-21'), ...ledger];
+      await reloadAll();
+      expect(ids(result)).toEqual(['booked', 'w0', 'w1']);
+
+      await reloadAll();
+      expect(ids(result)).toEqual(['booked', 'w0', 'w1']);
+      await act(async () => { await result.current.actions.loadMoreOperations(); });
+      expect(ids(result)).toEqual(['booked', 'w0', 'w1', 'w2']);
+    });
+
+    it('reaches as far back as before when its oldest row is gone', async () => {
+      const result = await setupPaged();
+      ledger = ledger.filter(o => o.id !== 'w1');
+      await reloadAll();
+      expect(ids(result)).toEqual(['w0']);
+
+      ledger = [op('w0', '2025-03-20'), op('late', '2025-03-13'), op('w2', '2025-03-04')];
+      await reloadAll();
+      expect(ids(result)).toEqual(['w0', 'late']);
+    });
+
+    it('keeps the date jumped to, and finds a row booked between it and the first one', async () => {
+      const result = await setupPaged();
+      await act(async () => { await result.current.actions.jumpToDate('2025-03-01'); });
+      expect(ids(result)).toEqual(['w0', 'w1', 'w2']);
+
+      ledger = [...ledger, op('booked', '2025-03-02')];
+      await reloadAll();
+      expect(ids(result)).toEqual(['w0', 'w1', 'w2', 'booked']);
+    });
+
+    // A hundred rows on one day, so that the older ones are past what the top keeps.
+    const setupLongList = async () => {
+      ledger = [
+        op('w0', '2025-03-20'),
+        ...Array.from({ length: 100 }, (_, i) => op(`b${i}`, '2025-03-12')),
+        op('w2', '2025-03-04'),
+      ];
+      const { result } = await setupHook();
+      await waitFor(() => expect(ids(result)).toEqual(['w0']));
+      await act(async () => { await result.current.actions.jumpToDate('2025-03-01'); });
+      expect(ids(result)).toHaveLength(102);
+      return result;
+    };
+
+    it('lets go of the far history once the list is back at its top, never in the middle', async () => {
+      const result = await setupLongList();
+      await act(async () => { result.current.actions.reportListAtTop(false); });
+      await reloadAll();
+      expect(ids(result)).toHaveLength(102);
+
+      await act(async () => { result.current.actions.reportListAtTop(true); });
+      await reloadAll();
+      expect(ids(result)).toHaveLength(101);
+      expect(ids(result).at(-1)).toBe('b99');
+      await act(async () => { await result.current.actions.loadMoreOperations(); });
+      expect(ids(result).at(-1)).toBe('w2');
+    });
+
+    it('reads the rest when the list leaves its top during the reload', async () => {
+      const result = await setupLongList();
+      await act(async () => { result.current.actions.reportListAtTop(true); });
+      const read = OperationsDB.getOperationsByDateRange.getMockImplementation();
+      let land;
+      OperationsDB.getOperationsByDateRange.mockImplementationOnce((from, to) => (
+        new Promise((resolve) => { land = () => resolve(read(from, to)); })
+      ));
+      await reloadAll();
+      await act(async () => { result.current.actions.reportListAtTop(false); });
+      await act(async () => { land(); });
+      expect(ids(result)).toHaveLength(102);
+    });
+
+    it('keeps the date jumped to from the top until the list has scrolled there', async () => {
+      const result = await setupLongList();
+      await act(async () => { result.current.actions.reportListAtTop(true); });
+      await act(async () => { await result.current.actions.jumpToDate('2025-03-01'); });
+      await reloadAll();
+      expect(ids(result)).toHaveLength(102);
+    });
+
+    it('shows the whole current week after a jump to a day inside it', async () => {
+      const day = (back) => {
+        const date = new Date();
+        date.setDate(date.getDate() - back);
+        return formatLocalDate(date);
+      };
+      ledger = [op('today', day(0)), op('earlier', day(5))];
+      OperationsDB.getOperationsByWeekOffset.mockImplementation(async () => ledger.filter(o => o.date >= day(6)));
+      const { result } = await setupHook();
+      await act(async () => { await result.current.actions.jumpToDate(day(2)); });
+      expect(ids(result)).toEqual(['today']);
+
+      await reloadAll();
+      expect(ids(result)).toEqual(['today', 'earlier']);
+    });
+
+    it('keeps the place after a split', async () => {
+      const result = await setupPaged();
+      OperationsDB.splitOperation.mockImplementationOnce(async () => {
+        ledger = [ledger[0], ledger[1], op('part', '2025-03-12'), ledger[2]];
+      });
+      await act(async () => { await result.current.actions.splitOperation('w1', {}, {}); });
+      expect(ids(result)).toEqual(['w0', 'w1', 'part']);
+    });
+
+    it('goes back to the current week when a search is cleared', async () => {
+      const result = await setupPaged();
+      OperationsDB.getFilteredOperationsAllDates.mockResolvedValue([op('hit', '2024-01-01')]);
+      await act(async () => { await result.current.actions.updateSearchFilters({ types: ['expense'] }); });
+      await reloadAll();
+      expect(ids(result)).toEqual(['hit']);
+
+      await act(async () => { await result.current.actions.updateSearchFilters({ types: [] }); });
+      expect(ids(result)).toEqual(['w0']);
+      await reloadAll();
+      expect(ids(result)).toEqual(['w0']);
+    });
+
+    it('goes back to the current week on a pull to refresh', async () => {
+      const result = await setupPaged();
+      await act(async () => { await result.current.actions.loadInitialOperations(undefined, false); });
+      expect(ids(result)).toEqual(['w0']);
+      await reloadAll();
+      expect(ids(result)).toEqual(['w0']);
+    });
+
+    it('starts over from the current week once the ledger has been emptied', async () => {
+      const result = await setupPaged();
+      ledger = [];
+      await reloadAll();
+      expect(ids(result)).toEqual([]);
+      expect(result.current.data.hasMoreOperations).toBe(false);
+
+      ledger = [op('n0', '2025-03-20'), op('n1', '2025-03-12')];
+      await reloadAll();
+      expect(ids(result)).toEqual(['n0']);
     });
   });
 

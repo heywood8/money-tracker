@@ -2094,6 +2094,7 @@ describe('OperationsScreen', () => {
     const { act } = require('@testing-library/react-native');
 
     it('handleScroll updates showScrollToTop state when scrolled down', async () => {
+      const reportListAtTop = jest.fn();
       const OperationsScreen = require('../../app/screens/OperationsScreen').default;
       const { useOperationsData } = require('../../app/contexts/OperationsDataContext');
       const { useOperationsActions } = require('../../app/contexts/OperationsActionsContext');
@@ -2113,6 +2114,7 @@ describe('OperationsScreen', () => {
         validateOperation: jest.fn(() => null),
         loadMoreOperations: jest.fn(),
         jumpToDate: jest.fn(),
+        reportListAtTop,
         updateFilters: jest.fn(),
         clearFilters: jest.fn(),
         getActiveFilterCount: jest.fn(() => 0),
@@ -2131,6 +2133,19 @@ describe('OperationsScreen', () => {
       // After scrolling down past 250px, scroll-to-top button should be visible
       const scrollToTopButton = queryByLabelText('scroll_to_top');
       expect(scrollToTopButton).toBeTruthy();
+      // and a background reload is told not to cut the list short.
+      expect(reportListAtTop).toHaveBeenLastCalledWith(false);
+
+      // Coming back up it is at its top again; setting off down it no longer is.
+      const scrollTo = (y) => act(async () => {
+        getByTestId('operations-list').props.onScroll({ nativeEvent: { contentOffset: { y } } });
+      });
+      await scrollTo(100);
+      expect(reportListAtTop).toHaveBeenLastCalledWith(true);
+      await scrollTo(0);
+      expect(reportListAtTop).toHaveBeenLastCalledWith(true);
+      await scrollTo(40);
+      expect(reportListAtTop).toHaveBeenLastCalledWith(false);
     });
 
     it('handleScroll hides scroll button when scrolled up', async () => {
@@ -2153,6 +2168,7 @@ describe('OperationsScreen', () => {
         validateOperation: jest.fn(() => null),
         loadMoreOperations: jest.fn(),
         jumpToDate: jest.fn(),
+        reportListAtTop: jest.fn(),
         updateFilters: jest.fn(),
         clearFilters: jest.fn(),
         getActiveFilterCount: jest.fn(() => 0),
@@ -2194,6 +2210,7 @@ describe('OperationsScreen', () => {
           validateOperation: jest.fn(() => null),
           loadMoreOperations: jest.fn(),
           jumpToDate: jest.fn(),
+          reportListAtTop: jest.fn(),
           updateFilters: jest.fn(),
           clearFilters: jest.fn(),
           getActiveFilterCount: jest.fn(() => 0),
@@ -2348,6 +2365,7 @@ describe('OperationsScreen', () => {
         validateOperation: jest.fn(() => null),
         loadMoreOperations: jest.fn(),
         jumpToDate: jest.fn(),
+        reportListAtTop: jest.fn(),
         updateFilters: jest.fn(),
         clearFilters: jest.fn(),
         getActiveFilterCount: jest.fn(() => 0),
@@ -2427,14 +2445,16 @@ describe('OperationsScreen', () => {
       const { useOperationsData } = require('../../app/contexts/OperationsDataContext');
       const { useOperationsActions } = require('../../app/contexts/OperationsActionsContext');
       const jumpToDate = jest.fn(() => Promise.resolve());
+      const reportListAtTop = jest.fn();
 
       useOperationsData.mockReturnValue({
-        operations: [], loading: false, loadingMore: false, hasMoreOperations: false,
+        operations: [{ id: 1, type: 'expense', amount: '1', date: '2024-01-12', accountId: 'acc-1', categoryId: 'c' }],
+        loading: false, loadingMore: false, hasMoreOperations: false,
         activeFilters: {}, filtersActive: false,
       });
       useOperationsActions.mockReturnValue({
         deleteOperation: jest.fn(), addOperation: jest.fn(), validateOperation: jest.fn(() => null),
-        loadMoreOperations: jest.fn(), jumpToDate, updateFilters: jest.fn(), clearFilters: jest.fn(),
+        loadMoreOperations: jest.fn(), jumpToDate, reportListAtTop, updateFilters: jest.fn(), clearFilters: jest.fn(),
         getActiveFilterCount: jest.fn(() => 0),
       });
 
@@ -2456,6 +2476,18 @@ describe('OperationsScreen', () => {
           await pickerProps.onChange({ type: 'set' }, new Date(2024, 0, 10));
         });
         expect(jumpToDate).toHaveBeenCalledWith('2024-01-10');
+        // Nothing on that day, so no scroll follows: the list is still at its top.
+        expect(reportListAtTop).toHaveBeenLastCalledWith(true);
+
+        // A day in the list is scrolled to, and a reload must not cut it off meanwhile.
+        await act(async () => {
+          getByTestId('operations-list').props.onDateSeparatorPress('2024-01-15');
+        });
+        await act(async () => {
+          await pickerProps.onChange({ type: 'set' }, new Date(2024, 0, 12));
+        });
+        expect(jumpToDate).toHaveBeenCalledTimes(1);
+        expect(reportListAtTop).toHaveBeenLastCalledWith(false);
       } finally {
         pickerModule.default = originalPicker;
       }
@@ -3566,6 +3598,7 @@ describe('OperationsScreen', () => {
         setSearchText: jest.fn(),
         updateSearchFilters: jest.fn(),
         jumpToDate: jest.fn(),
+        reportListAtTop: jest.fn(),
       });
     };
 
@@ -5492,6 +5525,7 @@ describe('OperationsScreen - find by label or category', () => {
       updateSearchFilters: jest.fn(),
       clearAllSearch: jest.fn(),
       setSearchText: jest.fn(),
+      reportListAtTop: jest.fn(),
     };
     const hasActiveSearch = searchState.text !== ''
       || searchState.labels.length > 0

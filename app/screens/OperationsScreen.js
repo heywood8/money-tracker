@@ -81,6 +81,10 @@ export const QUICK_ADD_UNCLIPPED = 1000;
 // clip, the card entrance and the layout pass that measures them to settle.
 const DECK_SETTLE_MS = 600;
 
+// The list counts as at its top until it is scrolled past about the calculator: no
+// button to go back up, and no far history kept for its sake on a reload.
+const LIST_TOP_OFFSET = 250;
+
 // How long after a saved quick-add a tap with no amount is the rest of a double tap.
 const DOUBLE_TAP_MS = 500;
 
@@ -153,6 +157,7 @@ const OperationsScreen = () => {
     validateOperation,
     loadMoreOperations,
     jumpToDate,
+    reportListAtTop,
     setSearchText,
     updateSearchFilters,
     clearAllSearch,
@@ -918,9 +923,11 @@ const OperationsScreen = () => {
         scrollScheduledRef.current = false;
         setScrollToDateString(null);
         setPendingScroll(false);
+        // The scroll the jump had announced is not coming.
+        reportListAtTop(scrollOffsetRef.current <= LIST_TOP_OFFSET);
       }
     }
-  }, [scrollToDateString, listLoading, groupedOperations]);
+  }, [scrollToDateString, listLoading, groupedOperations, reportListAtTop]);
 
   // Handle content size change - this fires after FlatList has laid out content
   // Wait for interactions/layout to finish, then perform a fast, graceful scroll to the target
@@ -1223,6 +1230,7 @@ const OperationsScreen = () => {
 
       if (separatorIndex !== -1) {
         // Date is in the current list - scroll to it immediately
+        reportListAtTop(false);
         flatListRef.current?.scrollToIndex({
           index: separatorIndex,
           animated: true,
@@ -1237,7 +1245,7 @@ const OperationsScreen = () => {
         await jumpToDate(dateString);
       }
     }
-  }, [groupedOperations, jumpToDate, todayKey, hasUpcoming]);
+  }, [groupedOperations, jumpToDate, reportListAtTop, todayKey, hasUpcoming]);
 
   // Offer quick label tagging for a freshly-created operation. Suggestions are
   // distinct labels (category-first), minus any already present on the operation.
@@ -2043,15 +2051,18 @@ const OperationsScreen = () => {
   // Handle scroll event to show/hide scroll-to-top button
   const handleScroll = useCallback((event) => {
     const offsetY = event.nativeEvent.contentOffset.y;
+    const movesUp = offsetY < scrollOffsetRef.current;
     scrollOffsetRef.current = offsetY;
     const under = offsetY > 0;
     if (under !== scrolledUnderSearchRef.current) {
       scrolledUnderSearchRef.current = under;
       scrolledUnderSearch.value = withTiming(under ? 1 : 0, { ...TIMING_ENTER, duration: DURATION_EXIT });
     }
-    // Show button when scrolled down past the calculator (roughly 250px)
-    setShowScrollToTop(offsetY > 250);
-  }, [scrolledUnderSearch]);
+    setShowScrollToTop(offsetY > LIST_TOP_OFFSET);
+    // On its way down it is leaving, from the first frame: the scroll to a day far
+    // below starts here too, and must not find the list cut short.
+    reportListAtTop(offsetY <= 0 || (movesUp && offsetY <= LIST_TOP_OFFSET));
+  }, [scrolledUnderSearch, reportListAtTop]);
 
   // Scroll to top handler
   const scrollToTop = useCallback(() => {
