@@ -4962,6 +4962,52 @@ describe('OperationsScreen', () => {
       expect(getByTestId('operations-list').props.pendingSuggestions).toEqual(['coffee', 'groceries']);
     });
 
+    it('frees the Add button before the suggestions are looked up, and the next operation\'s win', async () => {
+      const { getByTestId } = await renderWithSuggestions();
+      const { getDistinctLabels } = require('../../app/services/OperationsDB');
+      const { useOperationsActions } = require('../../app/contexts/OperationsActionsContext');
+      const { addOperation } = useOperationsActions();
+      const addAgain = (id) => {
+        addOperation.mockResolvedValueOnce({ id, description: '' });
+        return act(async () => { await getByTestId('picker-modal').props.onAutoAddWithCategory('cat-1'); });
+      };
+
+      let landSecond;
+      getDistinctLabels.mockReturnValueOnce(new Promise((resolve) => { landSecond = resolve; }));
+      await addAgain('second-op');
+      getDistinctLabels.mockResolvedValueOnce(['taxi']);
+      // Not refused as a tap during a save: the second one is over.
+      await addAgain('third-op');
+      await act(async () => { landSecond(['late']); });
+
+      expect(getByTestId('operations-list').props.pendingSuggestionId).toBe('third-op');
+      expect(getByTestId('operations-list').props.pendingSuggestions).toEqual(['taxi']);
+    });
+
+    it('ignores the second half of a double tap once the first has saved', async () => {
+      const { useOperationsActions } = require('../../app/contexts/OperationsActionsContext');
+      const useQuickAddForm = require('../../app/hooks/useQuickAddForm');
+      const { getByTestId } = await renderWithSuggestions();
+      const { addOperation, validateOperation } = useOperationsActions();
+      expect(addOperation).toHaveBeenCalledTimes(1);
+
+      // The save has emptied the form.
+      const { quickAddValuesStore } = useQuickAddForm();
+      quickAddValuesStore.setValues((v) => ({ ...v, amount: '' }));
+      validateOperation.mockClear();
+      const tap = () => act(async () => {
+        await getByTestId('picker-modal').props.onAutoAddWithCategory('cat-1');
+      });
+      await tap();
+      expect(validateOperation).not.toHaveBeenCalled();
+
+      // Later it is an attempt to add nothing, and says so.
+      jest.setSystemTime(Date.now() + 2000);
+      await tap();
+      expect(validateOperation).toHaveBeenCalledTimes(1);
+      expect(addOperation).toHaveBeenCalledTimes(2);
+    });
+
     it('clears the suggestions once the timeout elapses', async () => {
       const { getByTestId } = await renderWithSuggestions();
 

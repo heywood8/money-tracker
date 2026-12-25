@@ -418,6 +418,27 @@ describe('AccountsActionsContext', () => {
       expect(result.current.accounts).toHaveLength(1);
       expect(result.current.accounts[0].name).toBe('Reloaded');
     });
+
+    // Saves do not wait for their reload, so two of them overlap.
+    it('does not let an earlier read overwrite the balances of a later one', async () => {
+      const account = (balance) => ({ id: 'acc-1', name: 'Cash', balance, currency: 'USD' });
+      AccountsDB.getAllAccounts.mockResolvedValueOnce([account('100')]);
+      const { result } = await renderHook(() => useAccounts(), { wrapper });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      let landEarlier;
+      AccountsDB.getAllAccounts
+        .mockReturnValueOnce(new Promise((resolve) => { landEarlier = resolve; }))
+        .mockResolvedValueOnce([account('80')]);
+      await act(async () => {
+        const earlier = result.current.reloadAccounts();
+        await result.current.reloadAccounts();
+        landEarlier([account('90')]);
+        await earlier;
+      });
+
+      expect(result.current.accounts[0].balance).toBe('80');
+    });
   });
 
   describe('reorderAccounts', () => {
