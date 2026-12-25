@@ -9,9 +9,11 @@ import {
   withTiming,
   withSpring,
   runOnJS,
+  runOnUI,
   Easing,
 } from 'react-native-reanimated';
 import { SPRING_SETTLE } from '../utils/motion';
+import useAfterCommit from './useAfterCommit';
 
 const ENTER_DURATION = 260;
 const ENTER_EASING = Easing.out(Easing.cubic);
@@ -22,7 +24,8 @@ const ACTIVE_OFFSET_X = 16;
  * slides over another view.
  *
  * The panel's horizontal offset (`translateX`) is driven three ways:
- *   • open()    — slide in from the right edge (offset width → 0).
+ *   • open()    — slide in from the right edge (offset width → 0), once what the
+ *                 host set in the same breath is mounted.
  *   • dismiss() — slide out to the right edge, then run `onDismiss` (used by the
  *                 back arrow / hardware-back).
  *   • gesture   — a rightward pan drags the panel with the finger; releasing past
@@ -112,12 +115,20 @@ export function useSwipeDismiss({
   const openingRef = useRef(0);
   const opening = useSharedValue(0);
 
+  const slideIn = useCallback((slidOpening) => {
+    'worklet';
+    // Told to leave, or opened again, before it got to move.
+    if (dismissing.value || opening.value !== slidOpening) return;
+    translateX.value = withTiming(0, { duration: ENTER_DURATION, easing: ENTER_EASING });
+  }, [translateX, dismissing, opening]);
+  const slideInAfterCommit = useAfterCommit(() => runOnUI(slideIn)(openingRef.current));
+
   const open = useCallback(() => {
     opening.value = ++openingRef.current;
     dismissing.value = false;
     translateX.value = width;
-    translateX.value = withTiming(0, { duration: ENTER_DURATION, easing: ENTER_EASING });
-  }, [translateX, dismissing, opening, width]);
+    slideInAfterCommit();
+  }, [translateX, dismissing, opening, width, slideInAfterCommit]);
 
   const reset = useCallback(() => {
     opening.value = ++openingRef.current;
