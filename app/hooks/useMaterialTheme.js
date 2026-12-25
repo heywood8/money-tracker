@@ -9,15 +9,15 @@ import { accentPaperColors } from '../styles/accentPresets';
  * Maps our custom colors to Material Design 3 color tokens
  */
 export function useMaterialTheme() {
-  const { colorScheme, accent } = useThemeConfig();
+  const { colorScheme, accent, systemAccent } = useThemeConfig();
   const { colors } = useThemeColors();
 
   const paperTheme = useMemo(() => {
     const baseTheme = colorScheme === 'dark' ? MD3DarkTheme : MD3LightTheme;
     // The three primary roles Paper needs and `colors` has no key for. They come
-    // from the chosen accent preset, so a tonal button or a selected chip is
+    // from the chosen accent, so a tonal button or a selected chip is
     // tinted in the accent rather than in the blue the old literals were.
-    const accentPaper = accentPaperColors(accent, colorScheme);
+    const accentPaper = accentPaperColors(accent, colorScheme, systemAccent);
 
     return {
       ...baseTheme,
@@ -91,7 +91,7 @@ export function useMaterialTheme() {
       // Roundness for Material Design
       roundness: 8,
     };
-  }, [colorScheme, accent, colors]);
+  }, [colorScheme, accent, systemAccent, colors]);
 
   return paperTheme;
 }

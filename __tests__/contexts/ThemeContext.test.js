@@ -9,11 +9,18 @@ jest.unmock('../../app/contexts/ThemeColorsContext');
 
 import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
-import { Appearance } from 'react-native';
+import { Appearance, AppState } from 'react-native';
 import * as PreferencesDB from '../../app/services/PreferencesDB';
 import { ThemeProvider, useTheme } from '../../app/contexts/ThemeContext';
 import { lightTheme, darkTheme } from '../../app/contexts/ThemeColorsContext';
 import { accentColors } from '../../app/styles/accentPresets';
+
+// The phone's palette; none unless a test sets it.
+const mockNative = { getPalette: jest.fn(() => null) };
+jest.mock('../../modules/penny-system-colors', () => ({
+  __esModule: true,
+  default: { getPalette: (...args) => mockNative.getPalette(...args) },
+}));
 
 // Mock PreferencesDB
 jest.mock('../../app/services/PreferencesDB');
@@ -376,6 +383,77 @@ describe('ThemeContext', () => {
 
       const before = result.current.colors;
       rerender();
+
+      expect(result.current.colors).toBe(before);
+    });
+  });
+
+  describe('System accent', () => {
+    // Every shade a colour of its own; `tint` tells two wallpapers apart.
+    const palette = (tint) => ({
+      accent1: Object.fromEntries([0, 100, 200, 600, 700, 800, 900].map((shade) => [
+        shade, `#${tint}${(shade / 10).toString(16).padStart(2, '0')}00`,
+      ])),
+    });
+    let onAppState;
+
+    beforeEach(() => {
+      jest.spyOn(AppState, 'addEventListener').mockImplementation((_event, handler) => {
+        onAppState = handler;
+        return { remove: jest.fn() };
+      });
+      PreferencesDB.getPreference.mockImplementation(async (key) => (
+        key === PreferencesDB.PREF_KEYS.ACCENT ? 'system' : 'light'
+      ));
+    });
+
+    afterEach(() => {
+      mockNative.getPalette.mockReturnValue(null);
+      AppState.addEventListener.mockRestore();
+    });
+
+    const comeBack = () => act(async () => {
+      onAppState('background');
+      onAppState('active');
+    });
+
+    it('draws the app in the phone’s colours', async () => {
+      mockNative.getPalette.mockReturnValue(palette('aa'));
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+      await waitFor(() => expect(result.current.isThemeLoaded).toBe(true));
+
+      expect(result.current.accent).toBe('system');
+      expect(result.current.colors.primary).toBe('#aa3c00');
+      expect(result.current.colors.background).toBe(lightTheme.colors.background);
+    });
+
+    it('draws blue without a palette, and keeps the choice', async () => {
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+      await waitFor(() => expect(result.current.isThemeLoaded).toBe(true));
+
+      expect(result.current.accent).toBe('system');
+      expect(result.current.colors).toBe(lightTheme.colors);
+      expect(PreferencesDB.setPreference).not.toHaveBeenCalled();
+    });
+
+    it('follows a wallpaper changed while the app was in the background', async () => {
+      mockNative.getPalette.mockReturnValue(palette('aa'));
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+      await waitFor(() => expect(result.current.isThemeLoaded).toBe(true));
+
+      mockNative.getPalette.mockReturnValue(palette('bb'));
+      await comeBack();
+
+      expect(result.current.colors.primary).toBe('#bb3c00');
+    });
+
+    it('keeps the colours object when the palette comes back the same', async () => {
+      mockNative.getPalette.mockImplementation(() => palette('aa'));
+      const { result } = await renderHook(() => useTheme(), { wrapper });
+      await waitFor(() => expect(result.current.isThemeLoaded).toBe(true));
+
+      const before = result.current.colors;
+      await comeBack();
 
       expect(result.current.colors).toBe(before);
     });

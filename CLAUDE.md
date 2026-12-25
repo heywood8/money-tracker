@@ -78,6 +78,7 @@ The app follows a feature-based organization under the `app/` directory:
     - `CategoryHintRow.js` (the strip under an automatically booked row from a shop that spans several categories: "✕ Or maybe: [Restaurants] [Fast food]"; after such a move, once that category has become the shop's usual one, the same strip asks "✕ Always book as Restaurants? [✓ Make default]"; hints from `services/notifications/categoryHints.js`, offers from `services/notifications/defaultCategoryOffers.js`, state in `hooks/useCategoryHints.js`, see "Shops that span several categories" in docs/NOTIFICATION_PROCESSING.md)
     - `OperationActionMenu.js` (long-press menu; its "Find by" chips search by the operation's category or one of its labels), `SearchInsightCard.js` (the card over a search's results: count, totals, 6-month bars when exactly one category (or, with no category, exactly one label) is selected and no Period filter is set, other facets may sit alongside, see `getSearchChartType`; figures from `utils/searchInsight.js`)
     - `UpcomingOperations.js` (the strip above the list, "2 upcoming operations -$1,215.49", and the drawer under it: operations dated after today live there instead of heading the list, except in a search, which hides nothing. The balance already counts them, so the strip must be there whenever they are). A pull from the top opens the drawer first and refreshes only when pulled further: `UpcomingPullArea.js` and `hooks/useUpcomingDrawer.js` take the pull while the drawer is closed, `RefreshControl` has it otherwise. Scrolling past the open drawer closes it (`hooks/useUpcomingTuck.js`)
+  - **components/accounts/**: `NetWorthCard.js` and `AccountRow.js`. The bar on the card and the dot and share on each row come from one `computeNetWorthShares` (`utils/netWorthShares.js`), the figures from `hooks/useNetWorthSummary.js`. The Accounts list holds currency headers as well as accounts, so an account moves only within its currency, or with its whole group (`utils/accountGroups.js`)
   - **components/search/**: `SearchBar.js`, `FacetStrip.js`, `FacetStripReveal.js`, `FacetSheet.js`, `SearchBacking.js` (the opaque band behind the floating search, with a short fade under it while rows scroll beneath)
   - **components/settings/** (one panel per Settings row), **components/budgets/**, **components/graphs/**, **components/startup/** (the cold-start screen)
   - **components/yearReview/** (the Year in Review: the story, the album of coins, the picture to share). `YearReviewHost` draws it over the whole app, opened through `YearReviewContext`. Read `docs/YEAR_REVIEW.md` before changing it
@@ -95,7 +96,7 @@ The app follows a feature-based organization under the `app/` directory:
 
 Outside `app/`:
 
-- **modules/** - Local Expo modules in Kotlin, autolinked at prebuild: `penny-installer/` (self-update), `penny-system-colors/` (the phone's palette for the widgets) and `penny-keyboard/` (the height of a keyboard that changes while it is up, which React Native does not report)
+- **modules/** - Local Expo modules in Kotlin, autolinked at prebuild: `penny-installer/` (self-update), `penny-system-colors/` (the phone's palette for the widgets and the "System" accent) and `penny-keyboard/` (the height of a keyboard that changes while it is up, which React Native does not report)
 - **plugins/** - Expo config plugins; **patches/** - patched libraries, applied by `bun install`
 - **drizzle/** - Migrations
 - **.maestro/** - the flow that photographs every screen; **scripts/e2e/** - scenarios for `/verify-pr`
@@ -106,7 +107,7 @@ Global state lives in React contexts mounted in `App.js`.
 
 - A component reads the narrowest context: `use…Data` for values, `use…Actions` for functions, so an action does not re-render the readers of data.
 - Text goes through `t(key)` from `LocalizationContext`; a new key is added to all 11 files in `assets/i18n/`.
-- Colours come from `ThemeColorsContext`. Theme, accent, language and display settings are preferences in the database (`PreferencesDB`).
+- Colours come from `ThemeColorsContext`. The accent is a preset (`styles/accentPresets.js`) or `system`, made from the phone's palette (`styles/systemAccent.js`): pass `systemAccent` from `useThemeConfig` along with the id wherever an accent is read directly. Theme, accent, language and display settings are preferences in the database (`PreferencesDB`).
 - An account's balance and an operation's amount are strings, never floats.
 - Search filters (`SearchContext.js`) live for the session only: nothing restores a search on launch (the old `OPERATIONS_FILTERS` row is deleted at start-up). Every active filter loads all matches at once, and the label match runs in JS, so the filtered list is the whole result set.
 

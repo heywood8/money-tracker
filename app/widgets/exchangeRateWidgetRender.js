@@ -14,7 +14,7 @@ import {
   stepWidgetWindow,
 } from './exchangeRateWidgetStore';
 import { ExchangeRatePairWidget, ExchangeRateWidget } from './ExchangeRateWidget';
-import { readSystemPalette } from './widgetColors';
+import { readSystemPalette } from '../services/systemPalette';
 import { EXCHANGE_RATE_PAIR_WIDGET, EXCHANGE_RATE_WIDGETS } from './widgetConstants';
 
 const sameChart = (a, b) => (a === b) || (

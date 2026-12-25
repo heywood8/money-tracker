@@ -1,5 +1,4 @@
 import { lightTheme, darkTheme } from '../contexts/ThemeColorsContext';
-import PennySystemColors from '../../modules/penny-system-colors';
 
 /**
  * The colours a home-screen widget is drawn in.
@@ -8,7 +7,7 @@ import PennySystemColors from '../../modules/penny-system-colors';
  * from the phone's palette ("Material You", made from the wallpaper), so a
  * home screen reads as one. Penny's widgets follow it the same way: the card,
  * the text, the line and the window's arrows come from the system palette
- * (modules/penny-system-colors), with the shades those widgets use (Glance's
+ * (services/systemPalette.js), with the shades those widgets use (Glance's
  * dynamic scheme): the card in the secondary palette's tone 95 / 20, text and
  * secondary text in the neutral palettes, the accent in the primary palette.
  *
@@ -41,24 +40,6 @@ export const PALETTE_ROLES = {
 };
 
 const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-
-/**
- * The system palette now, or null when there is none. Never throws: the widget
- * task runs headless, and a widget that fails to draw keeps its last picture.
- *
- * @returns {Object|null} { accent1, accent2, accent3, neutral1, neutral2 }, each
- *   shade ('0' … '1000') to '#rrggbb'
- */
-export const readSystemPalette = () => {
-  if (!PennySystemColors?.getPalette) return null;
-  try {
-    const palette = PennySystemColors.getPalette();
-    return palette && typeof palette === 'object' ? palette : null;
-  } catch (error) {
-    console.warn('[widgets] Could not read the system palette:', error?.message);
-    return null;
-  }
-};
 
 /**
  * The colours for one variant of a widget: Penny's theme, with the roles the

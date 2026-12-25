@@ -8,8 +8,10 @@ import {
   ACCENT_IDS,
   ACCENT_PRESETS,
   DEFAULT_ACCENT_ID,
+  SYSTEM_ACCENT_ID,
   accentColors,
   accentPaperColors,
+  drawnAccentId,
   resolveAccentId,
 } from '../../app/styles/accentPresets';
 import enJson from '../../assets/i18n/en.json';
@@ -65,6 +67,36 @@ describe('accentPresets', () => {
     ['light', 'dark'].forEach((scheme) => {
       const primaries = ACCENT_IDS.map((id) => accentColors(id, scheme).primary.toLowerCase());
       expect(new Set(primaries).size).toBe(ACCENT_IDS.length);
+    });
+  });
+
+  describe('the system accent', () => {
+    const systemAccent = {
+      light: { primary: '#111111', primaryFill: '#222222', onPrimaryFill: '#333333', primaryStrong: '#444444', selected: '#555555', paper: { primaryContainer: '#666666', onPrimaryContainer: '#777777', onPrimary: '#888888' } },
+      dark: { primary: '#999999', primaryFill: '#aaaaaa', onPrimaryFill: '#bbbbbb', primaryStrong: '#cccccc', selected: '#dddddd', paper: { primaryContainer: '#eeeeee', onPrimaryContainer: '#ffffff', onPrimary: '#000000' } },
+    };
+
+    it('is a choice of its own, beside the presets', () => {
+      expect(ACCENT_IDS).not.toContain(SYSTEM_ACCENT_ID);
+      expect(resolveAccentId(SYSTEM_ACCENT_ID)).toBe(SYSTEM_ACCENT_ID);
+    });
+
+    it('is drawn in the colours it is handed', () => {
+      expect(drawnAccentId('system', systemAccent)).toBe('system');
+      expect(accentColors('system', 'light', systemAccent).primary).toBe('#111111');
+      expect(accentColors('system', 'dark', systemAccent).selected).toBe('#dddddd');
+      expect(accentPaperColors('system', 'dark', systemAccent)).toEqual(systemAccent.dark.paper);
+    });
+
+    it('is drawn as the default on a phone without a palette', () => {
+      expect(drawnAccentId('system', null)).toBe(DEFAULT_ACCENT_ID);
+      expect(accentColors('system', 'light')).toEqual(accentColors(DEFAULT_ACCENT_ID, 'light'));
+      expect(accentPaperColors('system', 'dark', null)).toEqual(accentPaperColors(DEFAULT_ACCENT_ID, 'dark'));
+    });
+
+    it('leaves the presets alone', () => {
+      expect(drawnAccentId('amber', systemAccent)).toBe('amber');
+      expect(accentColors('amber', 'light', systemAccent)).toEqual(accentColors('amber', 'light'));
     });
   });
 

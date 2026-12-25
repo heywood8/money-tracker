@@ -22,7 +22,7 @@ const display = {
   showBudgetTab: true,
   showQuickAddPanel: true,
 };
-const themeState = { theme: 'system', colorScheme: 'light', accent: 'blue' };
+const themeState = { theme: 'system', colorScheme: 'light', accent: 'blue', systemAccent: null };
 
 jest.mock('../../../app/contexts/ThemeColorsContext', () => ({
   useThemeColors: () => ({
@@ -38,6 +38,7 @@ jest.mock('../../../app/contexts/ThemeConfigContext', () => ({
     colorScheme: themeState.colorScheme,
     setTheme: mockSetTheme,
     accent: themeState.accent,
+    systemAccent: themeState.systemAccent,
     setAccent: mockSetAccent,
   }),
 }));
@@ -72,6 +73,7 @@ describe('AppearancePanel', () => {
     themeState.theme = 'system';
     themeState.colorScheme = 'light';
     themeState.accent = 'blue';
+    themeState.systemAccent = null;
   });
 
   describe('accent', () => {
@@ -108,6 +110,40 @@ describe('AppearancePanel', () => {
       expect(getByTestId('settings-accent-blue').props.accessibilityState).toEqual({ selected: true, checked: true });
       ACCENT_IDS.filter((id) => id !== 'blue').forEach((id) => {
         expect(getByTestId(`settings-accent-${id}`).props.accessibilityState).toEqual({ selected: false, checked: false });
+      });
+    });
+
+    describe('as the phone', () => {
+      const scheme = (primaryFill) => ({ primaryFill, onPrimaryFill: '#ffffff' });
+
+      it('leads the tiles where the phone has a palette, in its colour', async () => {
+        themeState.systemAccent = { light: scheme('#123456'), dark: scheme('#654321') };
+        const { getByTestId, toJSON } = await setup();
+
+        const tile = getByTestId('settings-accent-system');
+        expect(tile.props.accessibilityLabel).toBe('accent_system');
+        const json = JSON.stringify(toJSON());
+        expect(json).toContain('#123456');
+        expect(json.indexOf('settings-accent-system')).toBeLessThan(json.indexOf('settings-accent-blue'));
+
+        await fireEvent.press(tile);
+        expect(mockSetAccent).toHaveBeenCalledWith('system');
+      });
+
+      it('is marked when chosen', async () => {
+        themeState.systemAccent = { light: scheme('#123456'), dark: scheme('#654321') };
+        themeState.accent = 'system';
+        const { getByTestId } = await setup();
+        expect(getByTestId('settings-accent-system').props.accessibilityState.selected).toBe(true);
+        expect(getByTestId('settings-accent-blue').props.accessibilityState.selected).toBe(false);
+      });
+
+      // Chosen on another phone, restored from a backup here.
+      it('is not offered without a palette, and blue, which is drawn instead, is marked', async () => {
+        themeState.accent = 'system';
+        const { getByTestId, queryByTestId } = await setup();
+        expect(queryByTestId('settings-accent-system')).toBeNull();
+        expect(getByTestId('settings-accent-blue').props.accessibilityState.selected).toBe(true);
       });
     });
 

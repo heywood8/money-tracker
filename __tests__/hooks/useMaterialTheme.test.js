@@ -273,6 +273,16 @@ describe('useMaterialTheme', () => {
       }
     });
 
+    it('takes the containers of the system accent from the phone’s palette', async () => {
+      const paper = { primaryContainer: '#112233', onPrimaryContainer: '#445566', onPrimary: '#778899' };
+      useThemeConfig.mockReturnValue({
+        colorScheme: 'dark', accent: 'system', systemAccent: { light: { paper: {} }, dark: { paper } },
+      });
+      useThemeColors.mockReturnValue({ colors: mockDarkColors });
+      const { result } = await renderHook(() => useMaterialTheme());
+      expect(result.current.colors).toMatchObject(paper);
+    });
+
     it('recreates the theme when the accent changes', async () => {
       useThemeConfig.mockReturnValue({ colorScheme: 'light', accent: 'blue' });
       useThemeColors.mockReturnValue({ colors: mockLightColors });

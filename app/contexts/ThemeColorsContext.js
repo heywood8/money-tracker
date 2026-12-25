@@ -2,7 +2,7 @@ import React, { createContext, useContext, useMemo } from 'react';
 import PropTypes from 'prop-types';
 import { useThemeConfig } from './ThemeConfigContext';
 import { DESTRUCTIVE } from '../styles/semanticColors';
-import { DEFAULT_ACCENT_ID, accentColors, resolveAccentId } from '../styles/accentPresets';
+import { DEFAULT_ACCENT_ID, accentColors, drawnAccentId } from '../styles/accentPresets';
 
 const ThemeColorsContext = createContext();
 
@@ -154,24 +154,23 @@ export const darkTheme = {
 };
 
 /**
- * The palette for one scheme with the chosen accent preset merged over the base.
+ * The palette for one scheme with the chosen accent merged over the base.
  * The default preset IS the base, so it returns the base object itself rather
  * than an equal copy: consumers memoised on `colors` keep their identity.
  */
-export const paletteFor = (colorScheme, accent) => {
+export const paletteFor = (colorScheme, accent, systemAccent = null) => {
   const scheme = colorScheme === 'dark' ? 'dark' : 'light';
   const base = scheme === 'dark' ? darkTheme.colors : lightTheme.colors;
-  const id = resolveAccentId(accent);
-  if (id === DEFAULT_ACCENT_ID) return base;
-  return { ...base, ...accentColors(id, scheme) };
+  if (drawnAccentId(accent, systemAccent) === DEFAULT_ACCENT_ID) return base;
+  return { ...base, ...accentColors(accent, scheme, systemAccent) };
 };
 
 export const ThemeColorsProvider = ({ children }) => {
-  const { colorScheme, accent } = useThemeConfig();
+  const { colorScheme, accent, systemAccent } = useThemeConfig();
 
   const value = useMemo(() => ({
-    colors: paletteFor(colorScheme, accent),
-  }), [colorScheme, accent]);
+    colors: paletteFor(colorScheme, accent, systemAccent),
+  }), [colorScheme, accent, systemAccent]);
 
   return (
     <ThemeColorsContext.Provider value={value}>
