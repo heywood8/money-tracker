@@ -62,9 +62,16 @@ export const AccountsActionsProvider = ({ children }) => {
     }
   }, [_setAccounts, showDialog, t]);
 
+  // Saves do not wait for their reload, so two can overlap: balances read earlier
+  // never replace ones read later.
+  const reloadSeqRef = useRef(0);
+  const shownReloadRef = useRef(0);
   const reloadAccounts = useCallback(async () => {
+    const seq = ++reloadSeqRef.current;
     try {
       const accountsData = await AccountsDB.getAllAccounts();
+      if (seq < shownReloadRef.current) return;
+      shownReloadRef.current = seq;
       _setAccounts(accountsData);
     } catch (err) {
       console.error('Failed to reload accounts:', err);

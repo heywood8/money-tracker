@@ -81,6 +81,9 @@ export const QUICK_ADD_UNCLIPPED = 1000;
 // clip, the card entrance and the layout pass that measures them to settle.
 const DECK_SETTLE_MS = 600;
 
+// How long after a saved quick-add a tap with no amount is the rest of a double tap.
+const DOUBLE_TAP_MS = 500;
+
 // The diagnostic log is a 500-entry ring buffer (LogService's MAX_ENTRIES), and
 // the quick-add wrapper is the noisiest thing on this screen: a LayoutAnimation
 // walks it down a pixel per frame (450, 449, 448 …) and every step used to take
@@ -212,6 +215,10 @@ const OperationsScreen = () => {
   // a ref so applying a label does not depend on the freshly-created operation
   // having already been re-loaded into `operations` (which is async).
   const pendingOpDescRef = useRef('');
+  // Which quick-add the label suggestions are being looked up for.
+  const suggestionLookupRef = useRef(0);
+  // When the last quick-add was saved.
+  const lastQuickAddAtRef = useRef(0);
   // Undo bar for the last reversible action — a just-added operation, a
   // just-deleted one, or a search reset (which carries the `searchState` it
   // cleared, and no id). `token` bumps on every action so the snackbar remounts
@@ -1225,6 +1232,29 @@ const OperationsScreen = () => {
     }
   }, [groupedOperations, jumpToDate, todayKey, hasUpcoming]);
 
+  // Offer quick label tagging for a freshly-created operation. Suggestions are
+  // distinct labels (category-first), minus any already present on the operation.
+  // Runs after the save, not as part of it: the Add button is free meanwhile, and
+  // the next operation's suggestions take over from these.
+  const offerLabels = useCallback(async (createdOperation, categoryId) => {
+    const lookup = ++suggestionLookupRef.current;
+    try {
+      const suggestions = await getDistinctLabels(8, categoryId || null);
+      if (lookup !== suggestionLookupRef.current) return;
+      const existing = parseLabels(createdOperation.description);
+      const filtered = suggestions.filter(label => !hasLabel(existing, label));
+      if (filtered.length > 0) {
+        pendingOpDescRef.current = createdOperation.description || '';
+        setPendingSuggestionId(createdOperation.id);
+        setPendingSuggestions(filtered);
+        // The chips hang under the new row, and one dated ahead is in the drawer.
+        if (createdOperation.date > toDateString(new Date())) setUpcomingExpanded(true);
+      }
+    } catch (error) {
+      // Not critical: the suggestion row simply won't appear.
+    }
+  }, []);
+
   // Quick add handlers.
   //
   // `capturedValues` is the form's values as of the moment the add was
@@ -1429,6 +1459,7 @@ const OperationsScreen = () => {
 
     try {
       // Clear any previous suggestion before saving
+      suggestionLookupRef.current += 1;
       setPendingSuggestionId(null);
       setPendingSuggestions([]);
 
@@ -1462,26 +1493,12 @@ const OperationsScreen = () => {
 
       Keyboard.dismiss();
 
-      // Offer quick label tagging for the freshly-created operation. Suggestions are
-      // distinct labels (category-first), minus any already present on the operation.
-      const effectiveCategoryId = operationData.categoryId;
-      if (createdOperation?.id) {
-        const suggestions = await getDistinctLabels(8, effectiveCategoryId || null);
-        const existing = parseLabels(createdOperation.description);
-        const filtered = suggestions.filter(label => !hasLabel(existing, label));
-        if (filtered.length > 0) {
-          pendingOpDescRef.current = createdOperation.description || '';
-          setPendingSuggestionId(createdOperation.id);
-          setPendingSuggestions(filtered);
-          // The chips hang under the new row, and one dated ahead is in the drawer.
-          if (createdOperation.date > toDateString(new Date())) setUpcomingExpanded(true);
-        }
-      }
+      lastQuickAddAtRef.current = Date.now();
+      if (createdOperation?.id) offerLabels(createdOperation, operationData.categoryId);
     } catch (error) {
       // Errors from addOperation are already shown via dialog.
-      // Errors from getDistinctLabels are non-critical — suggestion row simply won't appear.
     }
-  }, [quickAddValuesStore, sourceAccount, validateOperation, addOperation, t, showDialog, accounts, resetForm, lastEditedField, showUndo]);
+  }, [quickAddValuesStore, sourceAccount, validateOperation, addOperation, t, showDialog, accounts, resetForm, lastEditedField, showUndo, offerLabels]);
 
   // A second tap on Add while the first save is still pending used to book the same
   // operation twice — the DB write is async, and a cross-currency entry awaits a live
@@ -1489,6 +1506,10 @@ const OperationsScreen = () => {
   // (the Add button and both auto-add shortcuts route through here).
   const handleQuickAdd = useCallback(async (overrideCategoryId, overrideToAccountId, capturedValues) => {
     if (quickAddSavingRef.current) return;
+    // The second half of a double tap may come after a quick save has ended, onto a
+    // form that save has emptied: that is no attempt to add nothing.
+    const { amount } = capturedValues ?? quickAddValuesStore.getSnapshot();
+    if (!amount && Date.now() - lastQuickAddAtRef.current < DOUBLE_TAP_MS) return;
     quickAddSavingRef.current = true;
     setQuickAddSaving(true);
     const save = (async () => {
@@ -1501,7 +1522,7 @@ const OperationsScreen = () => {
     })();
     quickAddInFlightRef.current = save;
     await save;
-  }, [performQuickAdd]);
+  }, [performQuickAdd, quickAddValuesStore]);
 
   // The auto-add shortcuts (a category chip, a transfer-target chip) stay
   // tappable while an earlier save runs, and handleQuickAdd refuses a second
