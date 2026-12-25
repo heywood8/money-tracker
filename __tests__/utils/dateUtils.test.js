@@ -220,6 +220,13 @@ describe('relativeDayLabel', () => {
     expect(relativeDayLabel('2024-06-19', { t, language: 'en' })).toBe('yesterday');
   });
 
+  it('names tomorrow, across the end of a year too', () => {
+    jest.useFakeTimers().setSystemTime(new Date(2024, 11, 31, 12, 0, 0));
+
+    expect(relativeDayLabel('2025-01-01', { t, language: 'en', markOtherYears: true })).toBe('tomorrow');
+    expect(relativeDayLabel('2025-01-02', { t, language: 'en', markOtherYears: true })).toContain('2025');
+  });
+
   it('formats any other day in the app language', () => {
     jest.useFakeTimers().setSystemTime(new Date(2024, 5, 20, 12, 0, 0));
 

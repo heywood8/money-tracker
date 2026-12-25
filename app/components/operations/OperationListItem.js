@@ -36,6 +36,7 @@ const OperationListItem = ({
   defaultOffer = null,
   onAcceptDefaultOffer = NOOP,
   onDeclineDefaultOffer = NOOP,
+  dateLabel = null,
 }) => {
   // Bind the operation to the edit handler INSIDE the row so the stable `onEdit`
   // prop can flow down unchanged. This keeps OperationListItem's React.memo
@@ -100,7 +101,8 @@ const OperationListItem = ({
   const accountText = isTransfer
     ? `${accountName} → ${getAccountName(operation.toAccountId)}`
     : accountName;
-  const subtitle = [accountText, labelsText].filter(Boolean).join(' · ');
+  // `dateLabel` comes only where no day header stands over the row to name it.
+  const subtitle = [dateLabel, accountText, labelsText].filter(Boolean).join(' · ');
 
   const formattedAmount = formatCurrency(operation.accountId, operation.amount);
   const displayAmount = formattedAmount;
@@ -114,6 +116,9 @@ const OperationListItem = ({
   // Build accessibility label
   const typeLabel = isExpense ? t('expense_label') : isIncome ? t('income_label') : t('transfer_label');
   let accessibilityLabel = `${typeLabel}, ${title}, ${displayAmount}`;
+  if (dateLabel) {
+    accessibilityLabel += `, ${dateLabel}`;
+  }
   if (isMultiCurrencyTransfer && operation.toAccountId) {
     accessibilityLabel += ` → ${formatCurrency(operation.toAccountId, operation.destinationAmount)}`;
   }
@@ -293,6 +298,7 @@ OperationListItem.propTypes = {
   defaultOffer: PropTypes.string,
   onAcceptDefaultOffer: PropTypes.func,
   onDeclineDefaultOffer: PropTypes.func,
+  dateLabel: PropTypes.string,
 };
 
 const styles = StyleSheet.create({

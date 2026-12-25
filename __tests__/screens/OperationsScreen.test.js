@@ -146,14 +146,20 @@ const mockScrollToOffset = jest.fn();
 // lives in this header, so a stable identity across a keystroke is what keeps the
 // SectionList from reconciling a new header per character.
 const headerComponentsSeen = [];
+// The props the list was last given, for those the host element below leaves out.
+const mockListProps = { current: null };
+const mockScrollToIndex = jest.fn();
+const mockRevealUpcoming = jest.fn();
 
 jest.mock('../../app/components/operations/OperationsList', () => {
   const React = require('react');
   return React.forwardRef(function MockOperationsList(props, ref) {
     headerComponentsSeen.push(props.headerComponent);
+    mockListProps.current = props;
     React.useImperativeHandle(ref, () => ({
       scrollToOffset: mockScrollToOffset,
-      scrollToIndex: jest.fn(),
+      scrollToIndex: mockScrollToIndex,
+      revealUpcoming: mockRevealUpcoming,
     }));
     // The header (the quick-add block) is rendered as a child so tests can reach
     // the form the way the list does, instead of it disappearing into the mock.
@@ -4850,7 +4856,7 @@ describe('OperationsScreen', () => {
   describe('Label suggestion auto-dismiss', () => {
     const { act } = require('@testing-library/react-native');
 
-    const renderWithSuggestions = async () => {
+    const renderWithSuggestions = async ({ date, operations = [] } = {}) => {
       const OperationsScreen = require('../../app/screens/OperationsScreen').default;
       const { useOperationsData } = require('../../app/contexts/OperationsDataContext');
       const { useOperationsActions } = require('../../app/contexts/OperationsActionsContext');
@@ -4889,11 +4895,11 @@ describe('OperationsScreen', () => {
         loading: false,
       });
       useOperationsData.mockReturnValue({
-        operations: [], loading: false, loadingMore: false, hasMoreOperations: false,
+        operations, loading: false, loadingMore: false, hasMoreOperations: false,
       });
       useOperationsActions.mockReturnValue({
         deleteOperation: jest.fn(),
-        addOperation: jest.fn(() => Promise.resolve({ id: 'new-op', description: '' })),
+        addOperation: jest.fn(() => Promise.resolve({ id: 'new-op', description: '', date })),
         updateOperation: jest.fn(() => Promise.resolve()),
         validateOperation: jest.fn(() => null),
         loadMoreOperations: jest.fn(),
@@ -4916,6 +4922,25 @@ describe('OperationsScreen', () => {
       // clearAllMocks resets calls, not implementations — restore the module
       // mock's "no labels yet" default so later tests are unaffected.
       require('../../app/services/OperationsDB').getDistinctLabels.mockResolvedValue([]);
+    });
+
+    // The chips hang under the row, and a row dated ahead is in the drawer.
+    it('opens the upcoming drawer for an operation dated ahead', async () => {
+      const { localDateWithOffset } = require('../../app/utils/dateUtils');
+      const ahead = { id: 'new-op', type: 'expense', amount: '100', accountId: 'acc-1', date: localDateWithOffset(1) };
+      await renderWithSuggestions({ date: ahead.date, operations: [ahead] });
+
+      expect(mockListProps.current.upcomingOperations).toEqual([ahead]);
+      expect(mockListProps.current.pendingSuggestionId).toBe('new-op');
+      expect(mockListProps.current.upcomingExpanded).toBe(true);
+    });
+
+    it('leaves the drawer closed for an operation of today', async () => {
+      const { localDateWithOffset } = require('../../app/utils/dateUtils');
+      const ahead = { id: 'other', type: 'expense', amount: '100', accountId: 'acc-1', date: localDateWithOffset(1) };
+      await renderWithSuggestions({ date: localDateWithOffset(0), operations: [ahead] });
+
+      expect(mockListProps.current.upcomingExpanded).toBe(false);
     });
 
     it('keeps the suggestions on screen before the timeout elapses', async () => {
@@ -5443,6 +5468,126 @@ describe('OperationsScreen - find by label or category', () => {
   };
   const coffee = (id, amount) => ({
     id, type: 'expense', amount, accountId: 'acc-1', categoryId: 'cat-cafe', date: thisMonth(), description: 'coffee',
+  });
+
+  // Future-dated operations wait in a drawer above the list. The balance counts
+  // them already, so none may go missing: each is in the drawer or in the list.
+  describe('Upcoming operations', () => {
+    const { localDateWithOffset } = require('../../app/utils/dateUtils');
+    const row = (id, dayOffset, amount = '1.00') => ({
+      ...coffee(id, amount), date: localDateWithOffset(dayOffset),
+    });
+    const listed = () => mockListProps.current.groupedOperations.flatMap(group => group.operations.map(({ id }) => id));
+    const upcoming = () => mockListProps.current.upcomingOperations.map(({ id }) => id);
+
+    it('keeps today in the list and hands later days over, nearest first, with their total', async () => {
+      setUp({ operations: [row('far', 40, '15.49'), row('next', 1, '1200'), row('now', 0), row('past', -1)] });
+      await render(<OperationsScreen />);
+
+      expect(listed()).toEqual(['now', 'past']);
+      expect(upcoming()).toEqual(['next', 'far']);
+      expect(mockListProps.current.upcomingSpendingSums).toEqual({ USD: '1215.49' });
+      expect(mockListProps.current.upcomingExpanded).toBe(false);
+    });
+
+    it('hides nothing from a search', async () => {
+      setUp({ searchState: { ...BLANK, text: 'coffee' }, operations: [row('next', 1), row('now', 0)] });
+      await render(<OperationsScreen />);
+
+      expect(listed()).toEqual(['next', 'now']);
+      expect(upcoming()).toEqual([]);
+    });
+
+    it('opens when the list asks, and is closed again once it has emptied', async () => {
+      const mocks = setUp({ operations: [row('next', 1), row('now', 0)] });
+      const { rerender } = await render(<OperationsScreen />);
+      await act(async () => mockListProps.current.onUpcomingExpandedChange(true));
+      expect(mockListProps.current.upcomingExpanded).toBe(true);
+
+      setUp({ operations: [row('now', 0)], keep: mocks });
+      await rerender(<OperationsScreen />);
+      setUp({ operations: [row('later', 2), row('now', 0)], keep: mocks });
+      await rerender(<OperationsScreen />);
+
+      expect(mockListProps.current.upcomingExpanded).toBe(false);
+    });
+
+    // The card of a bank notification scrolls inside itself, in the same header.
+    it('leaves the pull alone while the review deck is up', async () => {
+      const usePendingOperationSuggestions = require('../../app/hooks/usePendingOperationSuggestions').default;
+      const original = usePendingOperationSuggestions.getMockImplementation();
+      setUp({ operations: [row('next', 1)] });
+      const { rerender } = await render(<OperationsScreen />);
+      expect(mockListProps.current.upcomingPullEnabled).toBe(true);
+
+      usePendingOperationSuggestions.mockImplementation(() => ({
+        ...original(), suggestions: [{ id: 's1', amount: '5', currency: 'USD', type: 'expense' }],
+      }));
+      try {
+        await rerender(<OperationsScreen />);
+        expect(mockListProps.current.upcomingPullEnabled).toBe(false);
+      } finally {
+        usePendingOperationSuggestions.mockImplementation(original);
+      }
+    });
+
+    it('marks the arrival of a new one', async () => {
+      const mocks = setUp({ operations: [row('now', 0)] });
+      const { rerender } = await render(<OperationsScreen />);
+      const before = mockListProps.current.upcomingPulse;
+
+      setUp({ operations: [row('next', 1), row('now', 0)], keep: mocks });
+      await rerender(<OperationsScreen />);
+
+      expect(mockListProps.current.upcomingPulse).toBe(before + 1);
+    });
+
+    describe('the date picker', () => {
+      const datePicker = require('@react-native-community/datetimepicker');
+      let pickerSpy;
+      beforeEach(() => {
+        pickerSpy = jest.spyOn(datePicker, 'default').mockImplementation(() => null);
+        mockScrollToOffset.mockClear();
+        mockScrollToIndex.mockClear();
+        mockRevealUpcoming.mockClear();
+      });
+      afterEach(() => pickerSpy.mockRestore());
+
+      const pick = async (dayOffset) => {
+        await act(async () => mockListProps.current.onDateSeparatorPress(localDateWithOffset(0)));
+        const { onChange } = pickerSpy.mock.calls.at(-1)[0];
+        await act(async () => onChange({ type: 'set' }, new Date(`${localDateWithOffset(dayOffset)}T12:00:00`)));
+      };
+      const start = async (operations) => {
+        const mocks = setUp({ operations });
+        mocks.actions.jumpToDate = jest.fn(() => Promise.resolve());
+        await render(<OperationsScreen />);
+        return mocks.actions;
+      };
+
+      it('opens the drawer at a day ahead', async () => {
+        const { jumpToDate } = await start([row('next', 1), row('now', 0)]);
+        await pick(5);
+
+        expect(mockRevealUpcoming).toHaveBeenCalledWith(localDateWithOffset(5));
+        expect(jumpToDate).not.toHaveBeenCalled();
+      });
+
+      it('scrolls to a listed day by its place without the upcoming ones', async () => {
+        await start([row('next', 1), row('now', 0), row('past', -1)]);
+        await pick(-1);
+
+        expect(mockScrollToIndex).toHaveBeenCalledWith(expect.objectContaining({ index: 1 }));
+        expect(mockRevealUpcoming).not.toHaveBeenCalled();
+      });
+
+      it('loads a day ahead as before when nothing is upcoming', async () => {
+        const { jumpToDate } = await start([row('now', 0)]);
+        await pick(5);
+
+        expect(jumpToDate).toHaveBeenCalledWith(localDateWithOffset(5));
+      });
+    });
   });
 
   describe('Find by chips', () => {
