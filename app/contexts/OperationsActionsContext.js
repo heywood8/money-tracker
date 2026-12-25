@@ -77,6 +77,11 @@ export const OperationsActionsProvider = ({ children }) => {
   // Request ID counter to handle race conditions in loadInitialOperations
   const loadRequestIdRef = useRef(0);
 
+  // The newest of those requests that has finished, and the jump to a date still
+  // under way, if any: { requestId, date }.
+  const settledRequestIdRef = useRef(0);
+  const jumpRef = useRef(null);
+  const jumpToDateRef = useRef(null);
   // Ref so loadInitialOperations can read latest filters without depending on them
   // (prevents the function from changing on every filter edit, which would re-trigger the
   // mount effect and show a loading spinner on every keystroke or filter tap)
@@ -225,6 +230,7 @@ export const OperationsActionsProvider = ({ children }) => {
     } catch (error) {
       console.error('Failed to load initial operations:', error);
     } finally {
+      settledRequestIdRef.current = Math.max(settledRequestIdRef.current, requestId);
       if (showLoading) {
         _setLoading(false);
       }
@@ -245,6 +251,12 @@ export const OperationsActionsProvider = ({ children }) => {
   // The load that last replaced the list, for a page of history it overtook.
   const latestReplaceRef = useRef(Promise.resolve());
   const loadInitialOperations = useCallback((filters, showLoading) => {
+    // A refresh in the background, not a search the user has just changed, leaves
+    // the user where they are going: the jump under way is read again instead.
+    if (jumpRef.current && (!filters || showLoading === false)) {
+      return jumpToDateRef.current(jumpRef.current.date);
+    }
+    jumpRef.current = null;
     const load = runInitialLoad(filters, showLoading);
     latestReplaceRef.current = load;
     return load;
@@ -746,7 +758,10 @@ export const OperationsActionsProvider = ({ children }) => {
   // future-dated ones included — see getOperationsByWeekOffset)
   const runJump = useCallback(async (date) => {
     // One of the loads that replace the list: the last one started wins.
+    const cancelsLoad = settledRequestIdRef.current !== loadRequestIdRef.current;
     const requestId = ++loadRequestIdRef.current;
+    jumpRef.current = { requestId, date };
+    let owesReload = false;
     try {
       _setLoading(true);
       const currentFilters = activeFiltersRef.current;
@@ -793,11 +808,17 @@ export const OperationsActionsProvider = ({ children }) => {
       _setDataLoaded(true);
     } catch (error) {
       console.error('Failed to jump to date:', error);
-      // It has cancelled whatever load was under way, so that one is made good.
-      if (requestId === loadRequestIdRef.current) await runInitialLoad(undefined, false);
+      // The list stays as it was, unless the jump cancelled a load that was to replace it.
+      owesReload = cancelsLoad && requestId === loadRequestIdRef.current;
     } finally {
-      _setLoading(false);
+      settledRequestIdRef.current = Math.max(settledRequestIdRef.current, requestId);
+      // Overtaken by another load, which then says itself when it is done.
+      if (jumpRef.current?.requestId === requestId) {
+        jumpRef.current = null;
+        _setLoading(false);
+      }
     }
+    if (owesReload) await runInitialLoad(undefined, false);
   }, [
     _hasActiveFilters,
     runInitialLoad,
@@ -816,6 +837,7 @@ export const OperationsActionsProvider = ({ children }) => {
     latestReplaceRef.current = jump;
     return jump;
   }, [runJump]);
+  useEffect(() => { jumpToDateRef.current = jumpToDate; });
 
   const validateOperation = useCallback((operation, t = (key) => key) => {
     if (!operation.type) {

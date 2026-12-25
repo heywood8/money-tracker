@@ -187,16 +187,41 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
       expect(result.current.data.resultsFilters).toBe(result.current.data.activeFilters);
     });
 
-    it('a jump that lands late does not replace a newer reload', async () => {
+    it('a jump that fails with nothing else under way leaves the list alone', async () => {
+      const { result, landPage } = await startPage();
+      await landPage();
+      OperationsDB.getOperationsByDateRange.mockRejectedValueOnce(new Error('locked'));
+      await act(async () => { await result.current.actions.jumpToDate('2024-01-01'); });
+
+      expect(ids(result)).toEqual(['w0', 'w1', 'w2']);
+      expect(result.current.data.loading).toBe(false);
+    });
+
+    it('a background reload during a jump reads the jump again', async () => {
       const { result, landPage } = await startPage();
       await landPage();
       let landJump;
       OperationsDB.getOperationsByDateRange.mockReturnValueOnce(new Promise((resolve) => { landJump = resolve; }));
+      OperationsDB.getOperationsByDateRange.mockResolvedValueOnce([op('w0', '2025-03-20'), op('booked', '2024-01-01')]);
       await act(async () => { result.current.actions.jumpToDate('2024-01-01'); });
       await act(async () => { await result.current.actions.loadInitialOperations(undefined, false); });
+      expect(result.current.data.loading).toBe(false);
+
+      await act(async () => { landJump([op('w0', '2025-03-20')]); });
+      expect(ids(result)).toEqual(['w0', 'booked']);
+    });
+
+    it('a search started during a jump wins over it', async () => {
+      const { result, landPage } = await startPage();
+      await landPage();
+      let landJump;
+      OperationsDB.getOperationsByDateRange.mockReturnValueOnce(new Promise((resolve) => { landJump = resolve; }));
+      OperationsDB.getFilteredOperationsAllDates.mockResolvedValue([op('hit', '2024-01-01')]);
+      await act(async () => { result.current.actions.jumpToDate('2024-01-01'); });
+      await act(async () => { await result.current.actions.updateFilters({ types: ['expense'] }); });
 
       await act(async () => { landJump([op('old', '2024-01-01')]); });
-      expect(ids(result)).toEqual(['w0']);
+      expect(ids(result)).toEqual(['hit']);
       expect(result.current.data.loading).toBe(false);
     });
 
