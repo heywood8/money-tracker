@@ -59,6 +59,7 @@ jest.mock('../../app/contexts/AccountsActionsContext', () => ({
 const mockCategories = [
   { id: 'cat-1', name: 'Food', type: 'expense', parentId: null },
   { id: 'cat-2', name: 'Transport', type: 'expense', parentId: null },
+  { id: 'cat-1-1', name: 'Snacks', type: 'expense', parentId: 'cat-1' },
 ];
 
 jest.mock('../../app/contexts/CategoriesContext', () => ({
@@ -223,6 +224,36 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
       await act(async () => { landJump([op('old', '2024-01-01')]); });
       expect(ids(result)).toEqual(['hit']);
       expect(result.current.data.loading).toBe(false);
+    });
+
+    it('stays loading until the newest of the loads lands', async () => {
+      const { result, landPage } = await startPage();
+      await landPage();
+      let landSearch; let landJump;
+      OperationsDB.getOperationsByDateRange.mockReturnValueOnce(new Promise(() => {}));
+      OperationsDB.getFilteredOperationsAllDates.mockReturnValueOnce(new Promise((resolve) => { landSearch = resolve; }));
+      OperationsDB.getFilteredOperationsByDateRange.mockReturnValueOnce(new Promise((resolve) => { landJump = resolve; }));
+      await act(async () => { result.current.actions.jumpToDate('2024-06-01'); });
+      await act(async () => { result.current.actions.updateSearchFilters({ types: ['expense'] }); });
+      await act(async () => { result.current.actions.jumpToDate('2024-01-01'); });
+
+      await act(async () => { landSearch([]); });
+      expect(result.current.data.loading).toBe(true);
+      await act(async () => { landJump([op('target', '2024-01-01')]); });
+      expect(result.current.data.loading).toBe(false);
+      expect(ids(result)).toEqual(['target']);
+    });
+
+    it('jumps with the same resolved filters as the search it is in', async () => {
+      const { result } = await startPage();
+      OperationsDB.getFilteredOperationsAllDates.mockResolvedValue([]);
+      await act(async () => { await result.current.actions.updateSearchFilters({ categoryIds: ['cat-1'] }); });
+      const searched = OperationsDB.getFilteredOperationsAllDates.mock.calls.at(-1)[0];
+      expect(searched.categoryIds).toEqual(['cat-1', 'cat-1-1']);
+      OperationsDB.getFilteredOperationsByDateRange.mockResolvedValueOnce([]);
+      await act(async () => { await result.current.actions.jumpToDate('2024-01-01'); });
+
+      expect(OperationsDB.getFilteredOperationsByDateRange.mock.calls.at(-1)[2]).toEqual(searched);
     });
 
     it('adds nothing to the results of a search', async () => {

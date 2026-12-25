@@ -82,6 +82,19 @@ export const OperationsActionsProvider = ({ children }) => {
   const settledRequestIdRef = useRef(0);
   const jumpRef = useRef(null);
   const jumpToDateRef = useRef(null);
+  // Whose end the loading indicator waits for. A load that overtakes that one takes
+  // it over, however quiet it is itself: the list is not ready until it lands.
+  const loadingOwnerRef = useRef(null);
+  const claimLoading = useCallback((requestId, showLoading) => {
+    if (!showLoading && loadingOwnerRef.current === null) return;
+    loadingOwnerRef.current = requestId;
+    _setLoading(true);
+  }, [_setLoading]);
+  const releaseLoading = useCallback((requestId) => {
+    if (loadingOwnerRef.current !== requestId) return;
+    loadingOwnerRef.current = null;
+    _setLoading(false);
+  }, [_setLoading]);
   // Ref so loadInitialOperations can read latest filters without depending on them
   // (prevents the function from changing on every filter edit, which would re-trigger the
   // mount effect and show a loading spinner on every keystroke or filter tap)
@@ -161,9 +174,7 @@ export const OperationsActionsProvider = ({ children }) => {
     const requestId = ++loadRequestIdRef.current;
 
     try {
-      if (showLoading) {
-        _setLoading(true);
-      }
+      claimLoading(requestId, showLoading);
       const isFiltered = _hasActiveFilters(effectiveFilters);
       const hasTextSearch = effectiveFilters.searchText && effectiveFilters.searchText.trim();
 
@@ -231,13 +242,12 @@ export const OperationsActionsProvider = ({ children }) => {
       console.error('Failed to load initial operations:', error);
     } finally {
       settledRequestIdRef.current = Math.max(settledRequestIdRef.current, requestId);
-      if (showLoading) {
-        _setLoading(false);
-      }
+      releaseLoading(requestId);
     }
   }, [
     _hasActiveFilters,
-    _setLoading,
+    claimLoading,
+    releaseLoading,
     _setOperations,
     _setNewestLoadedDate,
     _setOldestLoadedDate,
@@ -256,9 +266,8 @@ export const OperationsActionsProvider = ({ children }) => {
     if (jumpRef.current && (filters ?? activeFiltersRef.current) === jumpRef.current.filters) {
       return jumpToDateRef.current(jumpRef.current.date);
     }
-    // Cutting a jump short, the load takes over its indicator, and ends it.
-    const load = runInitialLoad(filters, jumpRef.current ? true : showLoading);
     jumpRef.current = null;
+    const load = runInitialLoad(filters, showLoading);
     latestReplaceRef.current = load;
     return load;
   }, [runInitialLoad]);
@@ -765,7 +774,7 @@ export const OperationsActionsProvider = ({ children }) => {
     jumpRef.current = { requestId, date, filters: currentFilters };
     let owesReload = false;
     try {
-      _setLoading(true);
+      claimLoading(requestId, true);
       const isFiltered = _hasActiveFilters(currentFilters);
 
       // Today's date on the LOCAL calendar day (toISOString would give yesterday
@@ -776,7 +785,7 @@ export const OperationsActionsProvider = ({ children }) => {
       // today left out anything dated ahead, and hasNewerOperations is set false
       // below, so it could never be paged back in.
       const operationsData = isFiltered
-        ? await OperationsDB.getFilteredOperationsByDateRange(date, LATEST_DATE, currentFilters)
+        ? await OperationsDB.getFilteredOperationsByDateRange(date, LATEST_DATE, withLocalMatches(currentFilters))
         : await OperationsDB.getOperationsByDateRange(date, LATEST_DATE);
 
       if (requestId !== loadRequestIdRef.current) return;
@@ -813,17 +822,16 @@ export const OperationsActionsProvider = ({ children }) => {
       owesReload = cancelsLoad && requestId === loadRequestIdRef.current;
     } finally {
       settledRequestIdRef.current = Math.max(settledRequestIdRef.current, requestId);
-      // Overtaken by another load, which then says itself when it is done.
-      if (jumpRef.current?.requestId === requestId) {
-        jumpRef.current = null;
-        _setLoading(false);
-      }
+      if (jumpRef.current?.requestId === requestId) jumpRef.current = null;
+      releaseLoading(requestId);
     }
     if (owesReload) await runInitialLoad(undefined, false);
   }, [
     _hasActiveFilters,
     runInitialLoad,
-    _setLoading,
+    claimLoading,
+    releaseLoading,
+    withLocalMatches,
     _setOperations,
     _setResultsFilters,
     _setNewestLoadedDate,
