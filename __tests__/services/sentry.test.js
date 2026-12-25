@@ -126,6 +126,17 @@ describe('services/sentry', () => {
       expect(beforeBreadcrumb(nav)).toBe(nav);
     });
 
+    it('leaves only the host of a request in a breadcrumb', () => {
+      const { mod, Sentry } = loadWith({ dsn: DSN });
+      mod.initSentry();
+      const { beforeBreadcrumb } = Sentry.init.mock.calls[0][0];
+      const request = (url) => ({ category: 'fetch', data: { method: 'POST', status_code: 200, url } });
+
+      expect(beforeBreadcrumb(request('https://sheets.googleapis.com/v4/spreadsheets/secret-id:batchUpdate?x=1')))
+        .toEqual(request('https://sheets.googleapis.com'));
+      expect(beforeBreadcrumb(request('/relative/secret-id'))).toEqual(request(''));
+    });
+
     it('captureException forwards the error and context to Sentry', () => {
       const { mod, Sentry } = loadWith({ dsn: DSN });
       const error = new Error('boom');

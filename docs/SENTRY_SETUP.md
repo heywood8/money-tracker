@@ -55,6 +55,7 @@ eas env:create --name SENTRY_AUTH_TOKEN --value "sntrys_…" --environment produ
 - `enabled: !__DEV__` — events are sent **only from release builds**, never dev / Expo Go.
 - `sendDefaultPii: false` — no IP addresses, cookies, or user identifiers.
 - `beforeBreadcrumb` drops **console breadcrumbs** — the app patches `console` via `LogService` and may log transaction/account details; those are never shipped to Sentry as breadcrumbs.
+- `beforeBreadcrumb` also cuts the URL of a request down to its host: the path may hold the id of the user's spreadsheet or Drive backup.
 - `tracesSampleRate: 0.2` — only a sample of performance traces is collected.
 - `shouldCreateSpanForRequest: () => false` and `tracePropagationTargets: []` — traces hold no request URLs, and no `sentry-trace` header is added to requests to Google or the exchange-rate API.
 

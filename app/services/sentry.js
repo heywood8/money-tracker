@@ -180,9 +180,15 @@ export function initSentry() {
     // Privacy: drop console breadcrumbs. The app patches console via LogService
     // and may log transaction/account details; we must never ship those to
     // Sentry. Other low-risk breadcrumbs (navigation, lifecycle) are kept.
+    // A request keeps its host only: breadcrumbs go out with traces as well as
+    // errors, and the path may hold the id of the user's spreadsheet or backup.
     beforeBreadcrumb(breadcrumb) {
       if (breadcrumb && breadcrumb.category === 'console') {
         return null;
+      }
+      if (typeof breadcrumb?.data?.url === 'string') {
+        const [host = ''] = breadcrumb.data.url.match(/^[a-z]+:\/\/[^/?#]+/i) || [];
+        return { ...breadcrumb, data: { ...breadcrumb.data, url: host } };
       }
       return breadcrumb;
     },
