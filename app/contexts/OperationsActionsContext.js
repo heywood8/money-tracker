@@ -666,8 +666,11 @@ export const OperationsActionsProvider = ({ children }) => {
   // Deterministic cleanup for the optimistic path: it doesn't depend on the
   // RELOAD_ALL reload landing (which silently no-ops if its read fails, otherwise
   // stranding a permanent spinner). A no-op if the placeholder is already gone —
-  // e.g. a RELOAD_ALL reload beat us to it.
-  const replaceOptimisticOperation = useCallback((tempId, operation) => {
+  // e.g. a RELOAD_ALL reload beat us to it. The write returns the row in the
+  // database's own columns, hence the mapping (see addOperation).
+  const replaceOptimisticOperation = useCallback((tempId, createdOperation) => {
+    const operation = OperationsDB.mapCreatedOperation(createdOperation);
+    if (!operation) return;
     _setOperations(prev => {
       const idx = prev.findIndex(op => op.id === tempId);
       if (idx === -1) return prev;

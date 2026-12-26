@@ -400,6 +400,12 @@ const isSchemaComplete = async (rawDb) => {
     // `no such column: exclude_from_charts`.
     if (!opsCols.some(c => c.name === 'exclude_from_charts')) return false;
 
+    // Check operations has from_notification column (migration 0034). Without it
+    // an install complete through 0033 would skip migrate(), and every operation
+    // saved (the INSERT names the column) would throw
+    // `table operations has no column named from_notification`.
+    if (!opsCols.some(c => c.name === 'from_notification')) return false;
+
     // Migration 0024: creates budget_plan_line_accounts (the per-line source
     // account filter). Covered by the expectedTables check above — it is a
     // CREATE TABLE with no accompanying ALTER, so there is no half-applied state
@@ -964,6 +970,11 @@ const detectAppliedMigrations = async (rawDb) => {
     const opsCols = await getColumns('operations');
     if (opsCols.some(c => c.name === 'exclude_from_charts')) {
       applied.push(23);
+    }
+
+    // Migration 0034: Adds operations.from_notification column.
+    if (opsCols.some(c => c.name === 'from_notification')) {
+      applied.push(34);
     }
   }
 

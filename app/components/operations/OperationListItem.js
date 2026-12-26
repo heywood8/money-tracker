@@ -7,6 +7,7 @@ import { getCategoryNames } from '../../utils/categoryUtils';
 import { parseLabels, visibleListLabels, displayLabel } from '../../utils/labelUtils';
 import DescriptionSuggestionRow from './DescriptionSuggestionRow';
 import CategoryHintRow from './CategoryHintRow';
+import NotificationBolt, { ICON_SLOT } from './NotificationBolt';
 import useAnchoredLongPress from '../../hooks/useAnchoredLongPress';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HEIGHTS } from '../../styles/designTokens';
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
@@ -125,6 +126,9 @@ const OperationListItem = ({
   if (labels.length > 0) {
     accessibilityLabel += `, ${t('labels')}: ${labelsText}`;
   }
+  if (operation.fromNotification) {
+    accessibilityLabel += `, ${t('from_bank_notification')}`;
+  }
   if (isHiddenFromCharts) {
     accessibilityLabel += `, ${t('hidden_from_charts')}`;
   }
@@ -150,6 +154,7 @@ const OperationListItem = ({
             ) : (
               <Icon name={categoryInfo.icon} size={ICON_SIZE.md} color={amountColor} />
             )}
+            {operation.fromNotification && !isPending ? <NotificationBolt surface={colors.surface} /> : null}
           </View>
 
           {/* Text */}
@@ -276,6 +281,7 @@ OperationListItem.propTypes = {
     destinationCurrency: PropTypes.string,
     description: PropTypes.string,
     excludeFromCharts: PropTypes.oneOfType([PropTypes.bool, PropTypes.number]),
+    fromNotification: PropTypes.bool,
     _pending: PropTypes.bool,
   }).isRequired,
   colors: PropTypes.object.isRequired,
@@ -322,8 +328,10 @@ const styles = StyleSheet.create({
   },
   iconContainer: {
     alignItems: 'center',
+    height: ICON_SLOT,
+    justifyContent: 'center',
     marginRight: SPACING.md,
-    width: 32,
+    width: ICON_SLOT,
   },
   row: {
     alignItems: 'center',
@@ -339,7 +347,7 @@ const styles = StyleSheet.create({
   // at 1dp, which OperationsList's getItemLayout counts per row.
   separator: {
     height: 1,
-    marginLeft: SPACING.lg + 32 + SPACING.md,
+    marginLeft: SPACING.lg + ICON_SLOT + SPACING.md,
   },
   sourceAmount: {
     ...AMOUNT_TEXT,

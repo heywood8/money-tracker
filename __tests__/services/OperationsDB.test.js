@@ -165,6 +165,13 @@ describe('OperationsDB Service', () => {
   });
 
   describe('Operation row columns', () => {
+    // One value out of an INSERT call, by the column name the statement lists it under:
+    // its place in the list changes with every migration that adds a column.
+    const insertedValue = (call, column) => {
+      const columns = call[0].slice(call[0].indexOf('(') + 1, call[0].indexOf(')')).split(',').map(c => c.trim());
+      return call[1][columns.indexOf(column)];
+    };
+
     // The location feature is gone; the columns stay only as migration 0009's
     // marker. A row still carrying a value must not resurface it.
     it('does not expose the legacy latitude/longitude columns on read', async () => {
@@ -263,11 +270,7 @@ describe('OperationsDB Service', () => {
       const insertCall = mockDb.runAsync.mock.calls.find(
         (c) => typeof c[0] === 'string' && c[0].includes('INSERT INTO operations'),
       );
-      expect(insertCall[0]).toContain('exclude_from_avg');
-      // Column list ends with exclude_from_avg, exclude_from_charts → the flag
-      // is the second param from the end.
-      const params = insertCall[1];
-      expect(params[params.length - 2]).toBe(1);
+      expect(insertedValue(insertCall, 'exclude_from_avg')).toBe(1);
     });
 
     it('defaults exclude_from_avg to 0 when the flag is not supplied', async () => {
@@ -284,8 +287,7 @@ describe('OperationsDB Service', () => {
       const insertCall = mockDb.runAsync.mock.calls.find(
         (c) => typeof c[0] === 'string' && c[0].includes('INSERT INTO operations'),
       );
-      const params = insertCall[1];
-      expect(params[params.length - 2]).toBe(0);
+      expect(insertedValue(insertCall, 'exclude_from_avg')).toBe(0);
     });
 
     it('maps exclude_from_charts to an excludeFromCharts boolean on read', async () => {
@@ -331,10 +333,7 @@ describe('OperationsDB Service', () => {
       const insertCall = mockDb.runAsync.mock.calls.find(
         (c) => typeof c[0] === 'string' && c[0].includes('INSERT INTO operations'),
       );
-      expect(insertCall[0]).toContain('exclude_from_charts');
-      // The last param.
-      const params = insertCall[1];
-      expect(params[params.length - 1]).toBe(1);
+      expect(insertedValue(insertCall, 'exclude_from_charts')).toBe(1);
     });
 
     it('ignores latitude/longitude on update', async () => {

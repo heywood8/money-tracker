@@ -266,6 +266,7 @@
   "hide_from_charts": "Nascondi",
   "show_in_charts": "Mostra",
   "hidden_from_charts": "Nascosta dai grafici",
+  "from_bank_notification": "Da una notifica bancaria",
   "amount": "Importo",
   "description": "Descrizione",
   "date": "Data",

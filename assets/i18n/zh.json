@@ -266,6 +266,7 @@
   "hide_from_charts": "隐藏",
   "show_in_charts": "显示",
   "hidden_from_charts": "已从图表中隐藏",
+  "from_bank_notification": "来自银行通知",
   "amount": "金额",
   "description": "描述",
   "date": "日期",

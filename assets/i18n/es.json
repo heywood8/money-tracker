@@ -266,6 +266,7 @@
   "hide_from_charts": "Ocultar",
   "show_in_charts": "Mostrar",
   "hidden_from_charts": "Oculta de los gráficos",
+  "from_bank_notification": "De una notificación bancaria",
   "amount": "Cantidad",
   "description": "Descripción",
   "date": "Fecha",

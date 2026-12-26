@@ -97,7 +97,8 @@ Financial transactions (expenses, income, transfers):
   latitude: TEXT,                // legacy, unused, always NULL (0009)
   longitude: TEXT,               // legacy, unused, always NULL (0009)
   exclude_from_avg: INTEGER DEFAULT 0,    // 1 = out of the daily average / forecast only (0013)
-  exclude_from_charts: INTEGER DEFAULT 0  // 1 = out of every chart (0023)
+  exclude_from_charts: INTEGER DEFAULT 0, // 1 = out of every chart (0023)
+  from_notification: INTEGER DEFAULT 0    // 1 = made from a bank notification (0034)
 }
 ```
 
@@ -132,6 +133,10 @@ operations list are unaffected). Settable on balance adjustments too, from the
 operations list's long-press menu, since their editor is read-only.
 `exclude_from_avg` is narrower: it only keeps an operation out of the daily
 average / burndown forecast and deliberately leaves it in the charts.
+
+**Where it came from**: `from_notification = 1` is the gold bolt on an operation's
+row, and nothing else: no total, chart or filter reads it. It is written with the
+operation and not touched by an edit; see "The bolt" in NOTIFICATION_PROCESSING.md.
 
 ### 5. budgets (legacy — superseded by budget_plan_lines)
 

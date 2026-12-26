@@ -57,6 +57,7 @@ describe('buildRepeatedOperation', () => {
       longitude: 37.61,
       excludeFromAvg: true,
       excludeFromCharts: true,
+      fromNotification: true,
     };
 
     const result = buildRepeatedOperation(source, TODAY);
@@ -65,6 +66,8 @@ describe('buildRepeatedOperation', () => {
     expect(result.createdAt).toBeUndefined();
     expect(result.latitude).toBeUndefined();
     expect(result.longitude).toBeUndefined();
+    // The bank reported the original; this one is the user's own.
+    expect(result.fromNotification).toBeUndefined();
     // excludeFromAvg must survive so a repeated non-spending entry stays excluded.
     expect(result.excludeFromAvg).toBe(true);
     // Same for the chart-visibility flag: repeating a hidden operation must not

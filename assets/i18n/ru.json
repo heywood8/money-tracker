@@ -266,6 +266,7 @@
   "hide_from_charts": "Скрыть",
   "show_in_charts": "Вернуть",
   "hidden_from_charts": "Скрыто из графиков",
+  "from_bank_notification": "Из банковского уведомления",
   "amount": "Сумма",
   "description": "Описание",
   "date": "Дата",

@@ -551,6 +551,28 @@ describe('CategoryOperationsList', () => {
       expect(getByTestId('category-operation-1').props.accessibilityLabel)
         .toBe('March 5, Gurman, lunch, Cash, $10.00');
     });
+
+    it('marks an operation made from a bank notification with a bolt, and says so', async () => {
+      const ops = [
+        { id: '1', amount: '10.00', date: '2024-03-05', description: 'Gurman', fromNotification: true },
+        { id: '2', amount: '12.00', date: '2024-03-05', description: 'Lunch' },
+      ];
+      const { getAllByTestId, getByTestId } = await render(
+        <CategoryOperationsList
+          operations={ops}
+          currency="USD"
+          colors={colors}
+          language="en"
+          t={t}
+          onOperationPress={jest.fn()}
+        />,
+      );
+
+      expect(getAllByTestId('op-from-notification')).toHaveLength(1);
+      expect(getByTestId('category-operation-1').props.accessibilityLabel)
+        .toBe('March 5, Gurman, $10.00, from_bank_notification');
+      expect(getByTestId('category-operation-2').props.accessibilityLabel).toBe('March 5, Lunch, $12.00');
+    });
   });
 
   describe('day headers', () => {

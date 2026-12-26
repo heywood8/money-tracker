@@ -569,6 +569,7 @@ const OperationsScreen = () => {
       amount: String(amount),
       date: item.date || (item.createdAt ? item.createdAt.slice(0, 10) : toDateString(new Date())),
       description: description || null,
+      fromNotification: true,
     });
     return opId;
   }, [accounts, addOptimisticOperation]);

@@ -814,11 +814,33 @@ createOperation({
   // The learned name (or the tidied merchant). A review save adds the card's
   // secondary labels after it, for that operation only.
   description: serializeLabels([name]),
+  fromNotification: true,         // the bolt on its row
 });
 ```
 
 Currency is used to validate the resolved account (warn on mismatch), not stored
 on the operation directly. Balance is ignored.
+
+### The bolt
+
+An operation made from a bank notification has a small gold bolt on its icon
+(`NotificationBolt.js`), in the operations list and in the list under a chart, and
+its row says "From a bank notification" to a screen reader. The first-launch tour
+shows the same bolt.
+
+- **It means where the record came from, not who approved it.** One booked in the
+  background and one confirmed on its review card both have it, as do the ones added
+  again from the notification list. So every `createOperation` in
+  `processBankNotifications.js` passes `fromNotification: true`.
+- **It stays with the record** (`operations.from_notification`): an edit keeps it, and
+  both halves of a split have it. A repeated operation is the user's own and has none,
+  and neither has a hand-typed one that a notification was matched to.
+- **It is in every kind of backup and in Google Sheets.** A backup from before the
+  column still has the pipeline's list of what it booked
+  (`bank_notifications_booked_ops`), and a restore marks the operations by that.
+- **Operations booked before the update** were marked from the same list by migration
+  0034, as far back as it goes: 45 days, at most 500, without the cash withdrawals that
+  had no merchant.
 
 ## Privacy
 
