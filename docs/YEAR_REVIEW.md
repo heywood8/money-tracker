@@ -54,6 +54,10 @@ There is no notification, on purpose: the offer waits in the app.
   transform. `makeImageFromView` photographs the inner view at its own size.
 - With "Remove animations" on, or a screen reader running, the cards do not turn by
   themselves.
+- The bar filling at the top is mounted anew for every card, with an animated value of its
+  own, and the bar of a card already seen is its track painted over, nothing animated. One
+  value for all the bars was set back to 0 at each turn, and on Android that 0 could still
+  reach the bar just passed, which then stayed empty.
 - Hermes has no `Intl.PluralRules`, so `pluralForm` (`app/utils/pluralUtils.js`) picks among the `_one`, `_few` and
   `_many` keys.
 - The colours are the brand's and do not follow the theme (`palette.js`); only the album's

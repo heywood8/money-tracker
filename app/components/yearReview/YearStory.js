@@ -20,14 +20,10 @@ const CARD_RISE = 18;
 const CARD_ENTER_MS = 420;
 
 /**
- * Turns the cards over by themselves, with a bar that fills meanwhile.
- *
- * A pause keeps the time already spent. With "Remove animations" on, or a screen
- * reader running, nothing moves by itself: the bar stands full and the user taps.
+ * With "Remove animations" on, or a screen reader running, nothing moves by itself: the
+ * bar stands full and the user taps.
  */
-const useCardTimer = ({ index, isLast, isPaused, onDone }) => {
-  const progress = useRef(new Animated.Value(0)).current;
-  const elapsedRef = useRef(0);
+const useIsManual = () => {
   const [isManual, setIsManual] = useState(isReduceMotionEnabled);
 
   useEffect(() => {
@@ -43,17 +39,22 @@ const useCardTimer = ({ index, isLast, isPaused, onDone }) => {
     };
   }, []);
 
-  // Before the timer below, which reads what this resets.
-  useEffect(() => {
-    elapsedRef.current = 0;
-    progress.setValue(0);
-  }, [index, progress]);
+  return isManual;
+};
+
+/**
+ * The bar of the card on screen: it fills while the card is up, then turns it over.
+ * A pause keeps the time already spent.
+ *
+ * Every card mounts one of its own, the value as well as the view. A value shared by all
+ * the bars had to go back to 0 at each turn, and Android could carry that out before it
+ * let go of the bar just passed: a card already seen was left with an empty one.
+ */
+const RunningBar = ({ color, isLast, isPaused, onDone }) => {
+  const progress = useRef(new Animated.Value(0)).current;
+  const elapsedRef = useRef(0);
 
   useEffect(() => {
-    if (isManual) {
-      progress.setValue(1);
-      return undefined;
-    }
     if (isPaused) return undefined;
     const remaining = CARD_DURATION_MS - elapsedRef.current;
     const startedAt = Date.now();
@@ -66,9 +67,21 @@ const useCardTimer = ({ index, isLast, isPaused, onDone }) => {
       progress.stopAnimation();
       elapsedRef.current = Math.min(CARD_DURATION_MS, elapsedRef.current + Date.now() - startedAt);
     };
-  }, [index, isManual, isPaused, isLast, onDone, progress]);
+  }, [isLast, isPaused, onDone, progress]);
 
-  return progress;
+  return (
+    <Animated.View
+      style={[styles.segmentFill, { backgroundColor: color, transform: [{ scaleX: progress }] }]}
+      testID="year-story-running-bar"
+    />
+  );
+};
+
+RunningBar.propTypes = {
+  color: PropTypes.string.isRequired,
+  isLast: PropTypes.bool.isRequired,
+  isPaused: PropTypes.bool.isRequired,
+  onDone: PropTypes.func.isRequired,
 };
 
 /** A card rising into place. Keyed on the card, so every one of them arrives. */
@@ -99,6 +112,7 @@ const YearStory = ({ review, currency, onClose, onAlbum }) => {
   const [index, setIndex] = useState(0);
   const [isHeld, setIsHeld] = useState(false);
   const [isSharing, setIsSharing] = useState(false);
+  const isManual = useIsManual();
 
   const last = cards.length - 1;
   const name = cards[index];
@@ -112,7 +126,7 @@ const YearStory = ({ review, currency, onClose, onAlbum }) => {
   const openShare = useCallback(() => setIsSharing(true), []);
   const closeShare = useCallback(() => setIsSharing(false), []);
 
-  const progress = useCardTimer({ index, isLast: index === last, isPaused: isHeld || isSharing, onDone: goNext });
+  const fullBars = isManual ? index + 1 : index;
 
   const tapZone = {
     onPressIn: hold,
@@ -132,14 +146,17 @@ const YearStory = ({ review, currency, onClose, onAlbum }) => {
       <View style={[styles.top, { paddingTop: insets.top + SPACING.sm }]} pointerEvents="box-none">
         <View style={styles.segments} importantForAccessibility="no-hide-descendants">
           {cards.map((card, position) => (
-            <View key={card} style={[styles.segment, { backgroundColor: colors.track }]}>
-              {position <= index && (
-                <Animated.View
-                  style={[
-                    styles.segmentFill,
-                    { backgroundColor: colors.ink },
-                    position === index && { transform: [{ scaleX: progress }] },
-                  ]}
+            <View
+              key={card}
+              style={[styles.segment, { backgroundColor: position < fullBars ? colors.ink : colors.track }]}
+              testID={`year-story-bar-${card}`}
+            >
+              {position === index && !isManual && (
+                <RunningBar
+                  color={colors.ink}
+                  isLast={index === last}
+                  isPaused={isHeld || isSharing}
+                  onDone={goNext}
                 />
               )}
             </View>
