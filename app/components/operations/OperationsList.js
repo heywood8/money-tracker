@@ -598,18 +598,21 @@ const OperationsList = forwardRef(({
 
   // VirtualizedList reports the end only once the last row is mounted, which on a fling
   // is when the finger is there. So the scroll itself asks for the next page, once per
-  // height of the list, like onEndReached: a page that fails is not asked for on
-  // every frame.
-  const askedAtHeightRef = useRef(0);
-  const askAhead = useCallback(({ contentOffset, contentSize, layoutMeasurement }) => {
-    const left = contentSize.height - layoutMeasurement.height - contentOffset.y;
+  // length of the list: a page that fails is not asked for on every frame. The length
+  // is counted in rows, since the event's content height includes the loading footer
+  // and may be older than the page that has just landed.
+  const askedAtCountRef = useRef(0);
+  const askAhead = useCallback(({ contentOffset, layoutMeasurement }) => {
+    const { totalCount } = layoutCache;
+    const lastCell = getItemLayout(null, totalCount - 1);
+    const left = lastCell.offset + lastCell.length - layoutMeasurement.height - contentOffset.y;
     if (left > HISTORY_LEAD_SCREENS * layoutMeasurement.height) {
-      askedAtHeightRef.current = 0;
-    } else if (hasMoreOperations && !loadingMore && askedAtHeightRef.current !== contentSize.height) {
-      askedAtHeightRef.current = contentSize.height;
+      askedAtCountRef.current = 0;
+    } else if (hasMoreOperations && !loadingMore && askedAtCountRef.current !== totalCount) {
+      askedAtCountRef.current = totalCount;
       handleEndReached();
     }
-  }, [hasMoreOperations, loadingMore, handleEndReached]);
+  }, [layoutCache, getItemLayout, hasMoreOperations, loadingMore, handleEndReached]);
 
   const pullAreaRef = useRef(null);
   const handleScroll = useCallback((event) => {

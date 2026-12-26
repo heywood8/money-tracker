@@ -1124,27 +1124,44 @@ describe('OperationsList', () => {
 
     it('asks for more history while scrolling, screens before the end, once per length', async () => {
       const onLoadMore = jest.fn();
-      const shown = { ...defaultProps, ...props, onLoadMore, hasMoreOperations: true };
+      const day = (date, count) => ({
+        date, operations: Array.from({ length: count }, (_, i) => ({ ...props.groupedOperations[0].operations[0], id: `${date}-${i}` })),
+      });
+      const first = day('2025-03-10', 300);
+      const shown = { ...defaultProps, ...props, groupedOperations: [first], onLoadMore, hasMoreOperations: true };
       const { rerender } = await render(<OperationsList {...shown} />);
-      const scroll = (y, height) => _capturedSLProps.onScroll(scrollEvent(y, height));
-      scroll(100, 20000);
+      const height = () => {
+        const { offset, length } = _capturedSLProps.getItemLayout(null, 301);
+        return offset + length;
+      };
+      const near = height() - 800 * 5;
+      // The height the event names is not to be relied on: see the footer.
+      const scroll = (y, contentHeight = height()) => _capturedSLProps.onScroll(scrollEvent(y, contentHeight));
+
+      scroll(100);
       expect(onLoadMore).not.toHaveBeenCalled();
-      scroll(16000, 20000);
-      scroll(16100, 20000);
+      scroll(near);
+      scroll(near + 100);
       expect(onLoadMore).toHaveBeenCalledTimes(1);
 
       // Nothing while the page is on its way, nor again for the same list if it failed.
       await rerender(<OperationsList {...shown} loadingMore />);
-      scroll(16200, 20060);
+      scroll(near + 200, height() + 60);
       await rerender(<OperationsList {...shown} />);
-      scroll(16300, 20000);
+      scroll(near + 300, height() + 60);
+      scroll(near + 300);
       expect(onLoadMore).toHaveBeenCalledTimes(1);
       // Unless the end is come back to.
-      scroll(100, 20000);
-      scroll(16000, 20000);
+      scroll(100);
+      scroll(near);
       expect(onLoadMore).toHaveBeenCalledTimes(2);
-      // It landed.
-      scroll(27000, 31000);
+
+      // It landed: a scroll event still on its way from the shorter list asks nothing.
+      const oldHeight = height();
+      await rerender(<OperationsList {...shown} groupedOperations={[first, day('2025-03-09', 150)]} />);
+      scroll(near + 400, oldHeight + 60);
+      expect(onLoadMore).toHaveBeenCalledTimes(2);
+      scroll(near + 150 * 50);
       expect(onLoadMore).toHaveBeenCalledTimes(3);
     });
 
