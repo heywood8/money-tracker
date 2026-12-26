@@ -794,31 +794,35 @@ describe('OperationListItem', () => {
   });
 
   describe('Made from a bank notification', () => {
-    const booked = { ...baseOperation, fromNotification: true };
+    const show = (extra) => render(<OperationListItem {...baseProps} operation={{ ...baseOperation, ...extra }} />);
 
-    it('has a bolt on the icon, and says so to a screen reader', async () => {
-      const { getByTestId, getByLabelText } = await render(<OperationListItem {...baseProps} operation={booked} />);
-      expect(getByTestId('op-from-notification')).toBeTruthy();
-      expect(getByLabelText('expense_label, Transport, $12.00, from_bank_notification')).toBeTruthy();
+    it.each([
+      ['a filled bolt when Penny booked it on its own', 'automatic', 'lightning-bolt', 'added_automatically'],
+      ['a hollow bolt when the user confirmed it', 'confirmed', 'lightning-bolt-outline', 'from_bank_notification'],
+    ])('has %s, and says so to a screen reader', async (_name, fromNotification, glyph, words) => {
+      const { getByTestId, getByLabelText } = await show({ fromNotification });
+      expect(getByTestId('op-from-notification').props).toMatchObject({ name: glyph, color: mockColors.primary });
+      expect(getByLabelText(`expense_label, Transport, $12.00, ${words}`)).toBeTruthy();
     });
 
-    it('takes no room for it: the list lays its rows out before they render', async () => {
-      const { getByTestId } = await render(<OperationListItem {...baseProps} operation={booked} />);
-      expect(StyleSheet.flatten(getByTestId('op-from-notification').props.style).position).toBe('absolute');
+    it('has the bolt right after the title, which is cut to leave room for it', async () => {
+      const { getByText } = await show({ fromNotification: 'automatic', excludeFromCharts: true });
+      const title = getByText('Transport');
+      expect(title.parent.children.map(({ props }) => props.testID)).toEqual([
+        undefined, 'op-from-notification', 'op-hidden-from-charts',
+      ]);
+      expect(title.props.numberOfLines).toBe(1);
+      expect(StyleSheet.flatten(title.props.style).flexShrink).toBe(1);
     });
 
     it('leaves an operation typed by hand as it is', async () => {
       const { queryByTestId, queryByLabelText } = await render(<OperationListItem {...baseProps} />);
       expect(queryByTestId('op-from-notification')).toBeNull();
-      expect(queryByLabelText(/from_bank_notification/)).toBeNull();
+      expect(queryByLabelText(/from_bank_notification|added_automatically/)).toBeNull();
     });
 
-    it('waits for the save: until then the spinner is in the icon\'s place', async () => {
-      const { queryByTestId, rerender, getByTestId } = await render(
-        <OperationListItem {...baseProps} operation={{ ...booked, _pending: true }} />,
-      );
-      expect(queryByTestId('op-from-notification')).toBeNull();
-      await rerender(<OperationListItem {...baseProps} operation={booked} />);
+    it('does not wait for the save: the row looks the same before and after it', async () => {
+      const { getByTestId } = await show({ fromNotification: 'confirmed', _pending: true });
       expect(getByTestId('op-from-notification')).toBeTruthy();
     });
   });

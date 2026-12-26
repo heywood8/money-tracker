@@ -1,5 +1,5 @@
 import React from 'react';
-import { Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
 import CategoryOperationsList, { INITIAL_ROW_LIMIT } from '../../../app/components/graphs/CategoryOperationsList';
 import { useDisplaySettings } from '../../../app/contexts/DisplaySettingsContext';
@@ -554,10 +554,11 @@ describe('CategoryOperationsList', () => {
 
     it('marks an operation made from a bank notification with a bolt, and says so', async () => {
       const ops = [
-        { id: '1', amount: '10.00', date: '2024-03-05', description: 'Gurman', fromNotification: true },
+        { id: '1', amount: '10.00', date: '2024-03-05', description: 'Gurman', fromNotification: 'automatic' },
         { id: '2', amount: '12.00', date: '2024-03-05', description: 'Lunch' },
+        { id: '3', amount: '14.00', date: '2024-03-05', description: 'New shop', fromNotification: 'confirmed' },
       ];
-      const { getAllByTestId, getByTestId } = await render(
+      const { getAllByTestId, getByTestId, getByText } = await render(
         <CategoryOperationsList
           operations={ops}
           currency="USD"
@@ -568,10 +569,17 @@ describe('CategoryOperationsList', () => {
         />,
       );
 
-      expect(getAllByTestId('op-from-notification')).toHaveLength(1);
+      expect(getAllByTestId('op-from-notification').map(({ props }) => [props.name, props.color]))
+        .toEqual([['lightning-bolt', colors.primary], ['lightning-bolt-outline', colors.primary]]);
       expect(getByTestId('category-operation-1').props.accessibilityLabel)
-        .toBe('March 5, Gurman, $10.00, from_bank_notification');
+        .toBe('March 5, Gurman, $10.00, added_automatically');
       expect(getByTestId('category-operation-2').props.accessibilityLabel).toBe('March 5, Lunch, $12.00');
+      expect(getByTestId('category-operation-3').props.accessibilityLabel)
+        .toBe('March 5, New shop, $14.00, from_bank_notification');
+      // Right after the title, which is cut to leave room for it.
+      const title = getByText('Gurman');
+      expect(title.parent.children.map(({ props }) => props.testID)).toEqual([undefined, 'op-from-notification']);
+      expect(StyleSheet.flatten(title.props.style).flexShrink).toBe(1);
     });
   });
 

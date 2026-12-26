@@ -267,6 +267,7 @@
   "show_in_charts": "表示",
   "hidden_from_charts": "グラフから除外中",
   "from_bank_notification": "銀行の通知から追加",
+  "added_automatically": "自動で追加",
   "amount": "金額",
   "description": "説明",
   "date": "日付",

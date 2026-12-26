@@ -38,6 +38,7 @@ import m0033 from './0033_operations_type_date_index.js';
 import m0034 from './0034_operation_from_notification.js';
 import {
   normalizeOperationDates, renameMotorcycleIcon, clearStoredLocations, clearSecondaryLabels,
+  markAutomaticOperations,
 } from './dataRepairs.js';
 
 export default {
@@ -91,6 +92,8 @@ export default {
     // Keyed to 0032, the migration that added the column it clears, so it runs
     // only where that column exists.
     clearSecondaryLabels,
+    // Keyed to 0034 for the same reason.
+    markAutomaticOperations,
   },
   // Explicit tag mapping for post-migration handlers to avoid fragile substring matching
   postMigrationTags: {
@@ -101,6 +104,7 @@ export default {
     renameMotorcycleIcon: '0030_operations_transfer_indexes',
     clearStoredLocations: '0030_operations_transfer_indexes',
     clearSecondaryLabels: '0032_merchant_rule_secondary_labels',
+    markAutomaticOperations: '0034_operation_from_notification',
   },
 };
   

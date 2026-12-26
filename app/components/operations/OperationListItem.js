@@ -7,7 +7,7 @@ import { getCategoryNames } from '../../utils/categoryUtils';
 import { parseLabels, visibleListLabels, displayLabel } from '../../utils/labelUtils';
 import DescriptionSuggestionRow from './DescriptionSuggestionRow';
 import CategoryHintRow from './CategoryHintRow';
-import NotificationBolt, { ICON_SLOT } from './NotificationBolt';
+import NotificationBolt, { BOLT_LABEL_KEYS } from './NotificationBolt';
 import useAnchoredLongPress from '../../hooks/useAnchoredLongPress';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HEIGHTS } from '../../styles/designTokens';
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
@@ -145,7 +145,7 @@ const OperationListItem = ({
     accessibilityLabel += `, ${t('labels')}: ${labelsText}`;
   }
   if (operation.fromNotification) {
-    accessibilityLabel += `, ${t('from_bank_notification')}`;
+    accessibilityLabel += `, ${t(BOLT_LABEL_KEYS[operation.fromNotification])}`;
   }
   if (isHiddenFromCharts) {
     accessibilityLabel += `, ${t('hidden_from_charts')}`;
@@ -172,7 +172,6 @@ const OperationListItem = ({
             ) : (
               <Icon name={categoryInfo.icon} size={ICON_SIZE.md} color={amountColor} />
             )}
-            {operation.fromNotification && !isPending ? <NotificationBolt surface={colors.surface} /> : null}
           </View>
 
           {/* Text */}
@@ -181,6 +180,9 @@ const OperationListItem = ({
               <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
                 {title}
               </Text>
+              {operation.fromNotification ? (
+                <NotificationBolt kind={operation.fromNotification} color={colors.primary} />
+              ) : null}
               {/* Marks an operation the user hid from the charts — otherwise the
                   flag is invisible until the graphs are opened and a total looks
                   wrong. Muted on purpose: it is a state, not a warning. */}
@@ -305,7 +307,7 @@ OperationListItem.propTypes = {
     destinationCurrency: PropTypes.string,
     description: PropTypes.string,
     excludeFromCharts: PropTypes.oneOfType([PropTypes.bool, PropTypes.number]),
-    fromNotification: PropTypes.bool,
+    fromNotification: PropTypes.oneOf(['automatic', 'confirmed']),
     _pending: PropTypes.bool,
   }).isRequired,
   colors: PropTypes.object.isRequired,
@@ -352,10 +354,8 @@ const styles = StyleSheet.create({
   },
   iconContainer: {
     alignItems: 'center',
-    height: ICON_SLOT,
-    justifyContent: 'center',
     marginRight: SPACING.md,
-    width: ICON_SLOT,
+    width: 32,
   },
   row: {
     alignItems: 'center',
@@ -371,7 +371,7 @@ const styles = StyleSheet.create({
   // at 1dp, which OperationsList's getItemLayout counts per row.
   separator: {
     height: 1,
-    marginLeft: SPACING.lg + ICON_SLOT + SPACING.md,
+    marginLeft: SPACING.lg + 32 + SPACING.md,
   },
   sourceAmount: {
     ...AMOUNT_TEXT,

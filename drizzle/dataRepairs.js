@@ -8,6 +8,8 @@
  * applied" check always passes; the migration's own SQL is not touched.
  */
 
+import { sanitizeLabel } from '../app/utils/labelUtils';
+
 /**
  * Trim `operations.date` to its calendar day.
  *
@@ -168,5 +170,85 @@ export const clearSecondaryLabels = async (db) => {
   } catch (error) {
     // Not fatal: the flag stays unset and the repair is retried on next launch.
     console.error('Failed to clear merchant rule secondary labels:', error);
+  }
+};
+
+/**
+ * Tell the operations Penny had booked on its own from the ones the user had confirmed.
+ *
+ * Penny 0.350.0 marked every operation made from a bank notification with 1
+ * (`operations.from_notification`), and migration 0034 did the same with those booked
+ * before it. Now 1 is one the user confirmed on its card, and 2 one Penny booked without
+ * asking; the lists draw the two differently (NotificationBolt.js).
+ *
+ * A row does not say which it was, so it gets its 2 only where there is proof: its category
+ * is the one its shop's rule has held, with a name, since before it was booked. Penny asks
+ * nothing then. The shop's other rules (each bank's app can have its own) have to be as old,
+ * since confirming a card writes one. It writes none when the user turns the payment into a
+ * transfer or an income, but then the category is not the rule's. The shop is the last of the
+ * payees kept with the operation in `bank_notifications_booked_ops` (rememberBookedOperation
+ * in duplicateOperations.js).
+ *
+ * The rest stay 1, which is no lie: they did come from a notification. Cash withdrawals are
+ * among them, since nothing tells one Penny booked from a payment the user turned into one.
+ *
+ * Two rare cases pass for proof all the same: a payee Penny always asks about (a person), if
+ * the user bound it in Settings to the very category picked on the card, and a notification
+ * that named no shop, if the user gave it the name of one.
+ *
+ * Idempotent: a second run finds the same proof.
+ *
+ * @param {Object} db - expo-sqlite database
+ * @returns {Promise<void>}
+ */
+export const markAutomaticOperations = async (db) => {
+  try {
+    const stored = await db.getFirstAsync(
+      "SELECT value FROM app_metadata WHERE key = 'bank_notifications_booked_ops'",
+    );
+    const rules = (await db.getAllAsync(
+      'SELECT merchant, category_id, label_override, updated_at FROM notification_merchant_rules',
+    )).map((rule) => ({
+      shop: inCapitals(sanitizeLabel(rule.merchant)),
+      asksNothingFor: rule.label_override ? rule.category_id : null,
+      changedAt: Date.parse(rule.updated_at),
+    }));
+    const categories = new Map((await db.getAllAsync(
+      'SELECT id, category_id FROM operations WHERE from_notification = 1',
+    )).map(({ id, category_id: category }) => [String(id), category]));
+    const proved = parseBookedOperations(stored?.value).filter(({ id, payees, at }) => {
+      const shop = inCapitals(payees[payees.length - 1]);
+      const category = categories.get(String(id));
+      const ofShop = rules.filter((rule) => rule.shop === shop);
+      return category && ofShop.every((rule) => rule.changedAt < at)
+        && ofShop.some((rule) => rule.asksNothingFor === category);
+    });
+    await db.runAsync(
+      'UPDATE operations SET from_notification = 2 WHERE id IN (SELECT value FROM json_each(?))',
+      [JSON.stringify(proved.map(({ id }) => id))],
+    );
+    await db.runAsync(
+      "INSERT OR REPLACE INTO app_metadata (key, value, updated_at) VALUES ('post_migration_markAutomaticOperations_completed', 'true', ?)",
+      [new Date().toISOString()],
+    );
+  } catch (error) {
+    // Not fatal: the flag stays unset and the repair is retried on next launch.
+    console.error('Failed to mark automatic operations:', error);
+  }
+};
+
+/**
+ * One spelling of a shop's name: the list of booked operations has it in small letters, a
+ * rule in capitals. Down and then up, for the letters that do not come back (ß, İ), and not
+ * in SQL, which changes the case of ASCII only.
+ */
+const inCapitals = (name) => String(name).toLowerCase().toUpperCase();
+
+/** The operations the notification pipeline remembers booking; [] when the list is damaged. */
+const parseBookedOperations = (value) => {
+  try {
+    return JSON.parse(value).filter((entry) => entry?.id != null && Array.isArray(entry.payees));
+  } catch {
+    return [];
   }
 };

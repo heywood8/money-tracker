@@ -332,7 +332,7 @@ describe('OperationsContext', () => {
       });
 
       expect(result.current.operations).toEqual([expect.objectContaining({
-        id: 7, amount: '10.40', accountId: 3, categoryId: 'cat1', fromNotification: true,
+        id: 7, amount: '10.40', accountId: 3, categoryId: 'cat1', fromNotification: 'confirmed',
       })]);
       expect(result.current.operations[0]).not.toHaveProperty('_pending');
     });

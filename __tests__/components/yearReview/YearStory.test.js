@@ -1,7 +1,8 @@
 import React from 'react';
-import { AccessibilityInfo } from 'react-native';
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native';
+import { AccessibilityInfo, NativeModules, StyleSheet } from 'react-native';
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react-native';
 import YearStory, { CARD_DURATION_MS } from '../../../app/components/yearReview/YearStory';
+import { CARD_COLORS } from '../../../app/components/yearReview/palette';
 import { shareViewAsImage } from '../../../app/services/shareImage';
 import { CATEGORIES, reviewOf } from './fixtures';
 
@@ -48,6 +49,33 @@ const goTo = async (view, card) => {
   expect(view.getByTestId(`year-story-${card}`)).toBeTruthy();
 };
 
+/**
+ * Checks the bars at the top with the card at `at` on screen: those before it full, its own
+ * as given (how far it has run, or 'full'), those after it empty.
+ *
+ * A full bar is painted over and holds nothing: on Android a view that has been animated can
+ * still be written to after its card is gone.
+ */
+const expectBars = (view, at, own) => {
+  const hidden = { includeHiddenElements: true };
+  const { ink, track } = CARD_COLORS[STORY[at]];
+  const bars = STORY.map((card) => {
+    const bar = view.getByTestId(`year-story-bar-${card}`, hidden);
+    const running = within(bar).queryByTestId('year-story-running-bar', hidden);
+    const { backgroundColor } = StyleSheet.flatten(bar.props.style);
+    if (!running) return bar.children.length === 0 && { [ink]: 'full', [track]: 'empty' }[backgroundColor];
+    const fill = StyleSheet.flatten(running.props.style);
+    return backgroundColor === track && fill.backgroundColor === ink && fill.transform?.[0].scaleX;
+  });
+  expect(bars).toEqual([...Array(at).fill('full'), own, ...Array(STORY.length - at - 1).fill('empty')]);
+};
+
+/** The phone runs the animations, and says how far one got when it ends or is cut short. */
+const reportProgress = (value) => act(async () => {
+  NativeModules.NativeAnimatedModule.startAnimatingNode.mock.calls.splice(0)
+    .forEach(([, , , onEnd]) => onEnd({ finished: value === 1, value, offset: 0 }));
+});
+
 describe('YearStory', () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -81,6 +109,58 @@ describe('YearStory', () => {
     await fireEvent(view.getByTestId('year-story-next'), 'pressOut');
     await act(async () => { jest.advanceTimersByTime(CARD_DURATION_MS + 50); });
     expect(view.getByTestId('year-story-records')).toBeTruthy();
+  });
+
+  it('gives a card its full time, less what was spent before a pause', async () => {
+    const view = await renderStory();
+    await act(async () => { jest.advanceTimersByTime(CARD_DURATION_MS - 1000); });
+    await fireEvent.press(view.getByTestId('year-story-next'));
+    await act(async () => { jest.advanceTimersByTime(CARD_DURATION_MS - 1000); });
+    expect(view.getByTestId('year-story-records')).toBeTruthy();
+
+    await fireEvent(view.getByTestId('year-story-next'), 'pressIn');
+    await act(async () => { jest.advanceTimersByTime(CARD_DURATION_MS); });
+    await fireEvent(view.getByTestId('year-story-next'), 'pressOut');
+    await act(async () => { jest.advanceTimersByTime(900); });
+    expect(view.getByTestId('year-story-records')).toBeTruthy();
+    await act(async () => { jest.advanceTimersByTime(200); });
+    expect(view.getByTestId('year-story-category')).toBeTruthy();
+  });
+
+  describe('the bars at the top', () => {
+    it('stand full on every card seen, and start empty on the next', async () => {
+      const view = await renderStory();
+      expectBars(view, 0, 0);
+
+      await reportProgress(0.5);
+      expectBars(view, 0, 0.5);
+      await fireEvent.press(view.getByTestId('year-story-next'));
+      expectBars(view, 1, 0);
+
+      await reportProgress(1);
+      await act(async () => { jest.advanceTimersByTime(CARD_DURATION_MS); });
+      expectBars(view, 2, 0);
+
+      for (let at = 3; at < STORY.length; at += 1) {
+        await fireEvent.press(view.getByTestId('year-story-next'));
+        expectBars(view, at, 0);
+      }
+    });
+
+    it('are empty again on the way back', async () => {
+      const view = await renderStory();
+      await goTo(view, 'label');
+      await fireEvent.press(view.getByTestId('year-story-previous'));
+      expectBars(view, STORY.indexOf('category'), 0);
+    });
+
+    it('stand full with the card on screen when nothing moves by itself', async () => {
+      mockReduceMotion = true;
+      const view = await renderStory();
+      expectBars(view, 0, 'full');
+      await goTo(view, 'category');
+      expectBars(view, STORY.indexOf('category'), 'full');
+    });
   });
 
   it.each([

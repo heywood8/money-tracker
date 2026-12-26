@@ -1,49 +1,45 @@
 import React, { memo } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
-import { BORDER_RADIUS } from '../../styles/designTokens';
-import { GOLD, GOLD_INK } from '../yearReview/palette';
 
-/** The square a row keeps for its icon; the bolt lies over its lower right corner. */
-export const ICON_SLOT = 32;
+// By how the operation came from its notification (`fromNotification`): filled when Penny
+// booked it on its own, hollow when the user picked its category and name on a card.
+const GLYPHS = { automatic: 'lightning-bolt', confirmed: 'lightning-bolt-outline' };
+
+/** The bolt in words: the translation a row adds to its accessibility label. */
+export const BOLT_LABEL_KEYS = { automatic: 'added_automatically', confirmed: 'from_bank_notification' };
 
 /**
- * The gold bolt on the icon of an operation made from a bank notification
- * (`fromNotification`), the same one the first-launch tour shows (BankStage).
+ * The bolt after the title of an operation made from a bank notification: in the accent
+ * colour in the lists, in gold in the first-launch tour (BankStage), which has colours of
+ * its own.
  *
- * It takes no room in the row: OperationsList lays its rows out before they
- * render. The ring has the colour of the surface under the row and parts the
- * disc from the icon. Only a picture: the row names it in its own
- * accessibility label (`from_bank_notification`).
+ * It goes into the title's row, where a long title is cut before it. Lower than the
+ * title, it leaves the row's height alone: OperationsList lays its rows out before they
+ * render. Only a picture: the row says it in words (BOLT_LABEL_KEYS).
  */
-const NotificationBolt = ({ surface }) => (
-  <View style={[styles.ring, { backgroundColor: surface }]} testID="op-from-notification">
-    <View style={styles.disc}>
-      <Icon name="lightning-bolt" size={10} color={GOLD_INK} />
-    </View>
-  </View>
+const NotificationBolt = ({ kind, color, size = 14 }) => (
+  <Icon
+    name={GLYPHS[kind]}
+    // A little larger when hollow, or the hollow closes up.
+    size={kind === 'confirmed' ? size + 2 : size}
+    color={color}
+    style={styles.bolt}
+    testID="op-from-notification"
+  />
 );
 
 NotificationBolt.propTypes = {
-  surface: PropTypes.string,
+  kind: PropTypes.oneOf(Object.keys(GLYPHS)).isRequired,
+  color: PropTypes.string,
+  size: PropTypes.number,
 };
 
 const styles = StyleSheet.create({
-  disc: {
-    alignItems: 'center',
-    backgroundColor: GOLD,
-    borderRadius: BORDER_RADIUS.pill,
-    height: 14,
-    justifyContent: 'center',
-    width: 14,
-  },
-  ring: {
-    borderRadius: BORDER_RADIUS.pill,
-    bottom: -0.5,
-    padding: 1.5,
-    position: 'absolute',
-    right: -1.5,
+  // The glyph is narrow: this takes back some of the empty box on either side of it.
+  bolt: {
+    marginHorizontal: -2,
   },
 });
 

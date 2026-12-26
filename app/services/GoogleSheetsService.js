@@ -543,7 +543,8 @@ export const importFromSheets = async (accessToken, onProgress) => {
     original_balance: blankToNull(o.original_balance),
     exclude_from_avg: asSheetFlag(o.exclude_from_avg, 0),
     exclude_from_charts: asSheetFlag(o.exclude_from_charts, 0),
-    from_notification: asSheetFlag(o.from_notification, 0),
+    // 2 as it is: one that Penny booked on its own.
+    from_notification: Number(o.from_notification) === 2 ? 2 : asSheetFlag(o.from_notification, 0),
   }));
 
   const budgets = budgetRows.map(b => ({

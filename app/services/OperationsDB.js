@@ -73,6 +73,11 @@ const VALID_OPERATION_TYPES = new Set(OPERATION_TYPES);
 const chartVisibleSql = (alias = 'o') =>
   `(${alias}.exclude_from_charts IS NULL OR ${alias}.exclude_from_charts = 0)`;
 
+// How an operation came from a bank notification, by the value of its from_notification:
+// confirmed by the user on its review card, or booked by the pipeline on its own.
+// 0 and NULL: it did not.
+const FROM_NOTIFICATION = [null, 'confirmed', 'automatic'];
+
 /**
  * Map database field names to camelCase for application use.
  * Returns null for rows with an invalid type so callers can filter them out.
@@ -107,9 +112,9 @@ const mapOperationFields = (dbOperation) => {
     // Same 0/1 storage as above: 1 hides the operation from every chart while
     // leaving its balance impact in place.
     excludeFromCharts: !!dbOperation.exclude_from_charts,
-    // Same 0/1 storage again: 1 for an operation made from a bank notification,
-    // which its row shows with a bolt.
-    fromNotification: !!dbOperation.from_notification,
+    // 'confirmed' or 'automatic' for an operation made from a bank notification,
+    // which its row shows with a bolt; null for any other.
+    fromNotification: FROM_NOTIFICATION[dbOperation.from_notification] ?? null,
   };
 };
 
@@ -650,8 +655,8 @@ export const createOperationInTx = async (db, operation) => {
     exclude_from_avg: operation.excludeFromAvg ? 1 : 0,
     // 1 when the operation is hidden from every chart; 0 (shown) by default.
     exclude_from_charts: operation.excludeFromCharts ? 1 : 0,
-    // 1 when the operation is made from a bank notification; 0 by default.
-    from_notification: operation.fromNotification ? 1 : 0,
+    // See FROM_NOTIFICATION; 0 by default.
+    from_notification: Math.max(0, FROM_NOTIFICATION.indexOf(operation.fromNotification)),
   };
 
   const result = await db.runAsync(
@@ -977,7 +982,7 @@ export const splitOperation = async (id, updates, newOperationData) => {
           ? (newOperationData.excludeFromCharts ? 1 : 0)
           : (oldOperation.exclude_from_charts ? 1 : 0),
         // Both halves are the one purchase the bank reported.
-        from_notification: oldOperation.from_notification ? 1 : 0,
+        from_notification: oldOperation.from_notification ?? 0,
       };
 
       const result = await db.runAsync(

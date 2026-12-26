@@ -10,8 +10,9 @@ import * as Currency from '../../services/currency';
 import * as haptics from '../../services/haptics';
 import { BORDER_RADIUS, DURATION, FONT_SIZE, FONT_WEIGHT, SPACING } from '../../styles/designTokens';
 import { exampleAmount } from '../../utils/tourFigures';
+import NotificationBolt from '../operations/NotificationBolt';
 import { StoryText } from '../yearReview/StoryText';
-import { AMBER, GOLD, GOLD_INK, NAVY, NAVY_KEY, NAVY_LINE, NAVY_MUTED, WHITE } from '../yearReview/palette';
+import { AMBER, GOLD, NAVY, NAVY_KEY, NAVY_LINE, NAVY_MUTED, WHITE } from '../yearReview/palette';
 import TourPanel from './TourPanel';
 import { COFFEE, GROCERIES, RESTAURANTS, TAXI } from './tourCategories';
 import { bankLayout } from './tourLayout';
@@ -139,18 +140,14 @@ const LedgerRow = ({ record, index, width, height, headerHeight, flight, t }) =>
       <Animated.View
         style={[styles.rowGlow, { width: width - 2 * GLOW_INSET, height: height - GLOW_INSET }, glowStyle]}
       />
-      <View>
-        <View style={styles.rowIcon}>
-          <Icon name={record.category.icon} size={20} color={GOLD} />
-        </View>
-        {record.isAutomatic ? (
-          <View style={styles.bolt}>
-            <Icon name="lightning-bolt" size={11} color={GOLD_INK} />
-          </View>
-        ) : null}
+      <View style={styles.rowIcon}>
+        <Icon name={record.category.icon} size={20} color={GOLD} />
       </View>
       <View style={styles.rowText}>
-        <StoryText color={WHITE} style={styles.rowName} numberOfLines={1}>{name}</StoryText>
+        <View style={styles.rowTitle}>
+          <StoryText color={WHITE} style={styles.rowName} numberOfLines={1}>{name}</StoryText>
+          {record.isAutomatic ? <NotificationBolt kind="automatic" color={GOLD} size={16} /> : null}
+        </View>
         {record.shop ? <StoryText color={NAVY_MUTED} style={styles.rowShop} numberOfLines={1}>{record.shop}</StoryText> : null}
       </View>
       <StoryText color={WHITE} style={styles.rowAmount} numberOfLines={1}>{record.money}</StoryText>
@@ -259,17 +256,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 40,
   },
-  bolt: {
-    alignItems: 'center',
-    backgroundColor: GOLD,
-    borderRadius: BORDER_RADIUS.pill,
-    bottom: -2,
-    height: 16,
-    justifyContent: 'center',
-    position: 'absolute',
-    right: -4,
-    width: 16,
-  },
   card: {
     alignItems: 'center',
     backgroundColor: WHITE,
@@ -361,6 +347,7 @@ const styles = StyleSheet.create({
     width: 36,
   },
   rowName: {
+    flexShrink: 1,
     fontSize: FONT_SIZE.base,
     fontWeight: FONT_WEIGHT.medium,
   },
@@ -369,6 +356,11 @@ const styles = StyleSheet.create({
   },
   rowText: {
     flex: 1,
+  },
+  rowTitle: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: SPACING.xs,
   },
 });
 
