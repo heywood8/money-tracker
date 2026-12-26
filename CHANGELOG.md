@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.349.0](https://github.com/heywood8/money-tracker/compare/penny-v0.348.2...penny-v0.349.0) (2026-12-26)
+
+
+### Features
+
+* **onboarding:** add an interactive first-launch tour ([#2092](https://github.com/heywood8/money-tracker/issues/2092)) ([4ca7cf7](https://github.com/heywood8/money-tracker/commit/4ca7cf7aab401fb0e6a6ae923ba3d58de6f7c4d0))
+
 ## [0.348.2](https://github.com/heywood8/money-tracker/compare/penny-v0.348.1...penny-v0.348.2) (2026-12-25)
 
 
