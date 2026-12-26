@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.350.0](https://github.com/heywood8/money-tracker/compare/penny-v0.349.2...penny-v0.350.0) (2026-12-26)
+
+
+### Features
+
+* **operations:** mark records booked from bank notifications ([#2098](https://github.com/heywood8/money-tracker/issues/2098)) ([1f8bf07](https://github.com/heywood8/money-tracker/commit/1f8bf07b9552f804ebdff83d1c4584a6af30d37b))
+
 ## [0.349.2](https://github.com/heywood8/money-tracker/compare/penny-v0.349.1...penny-v0.349.2) (2026-12-26)
 
 
