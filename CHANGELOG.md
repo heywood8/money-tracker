@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.349.2](https://github.com/heywood8/money-tracker/compare/penny-v0.349.1...penny-v0.349.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* **operations:** load history before the scroll reaches its end ([#2096](https://github.com/heywood8/money-tracker/issues/2096)) ([d5bcd8b](https://github.com/heywood8/money-tracker/commit/d5bcd8b535515011164b256a91850a9606195d72))
+
 ## [0.349.1](https://github.com/heywood8/money-tracker/compare/penny-v0.349.0...penny-v0.349.1) (2026-12-26)
 
 
