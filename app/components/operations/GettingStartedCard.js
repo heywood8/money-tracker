@@ -25,6 +25,21 @@ const STEPS = {
   plan: { icon: 'chart-donut', nameKey: 'getting_started_plan' },
 };
 
+/** The cards that have no steps and offer one thing instead, by their mode. */
+const OFFERS = {
+  sample: {
+    titleKey: 'getting_started_sample_title',
+    bodyKey: 'getting_started_sample_body',
+    buttonKey: 'getting_started_own',
+    testID: 'getting-started-own',
+  },
+  tour: {
+    titleKey: 'tour_offer_title',
+    buttonKey: 'tour_offer_button',
+    testID: 'getting-started-tour',
+  },
+};
+
 const RIPPLE = { color: `${GOLD}33` };
 const INK_RIPPLE = { color: `${GOLD_INK}33` };
 
@@ -83,21 +98,23 @@ PennyRing.propTypes = { steps: stepsShape.isRequired };
 
 /**
  * The card over the operations of someone who is new: the steps they have not taken yet,
- * or, over the sample data (no `steps`), the way to books of their own.
+ * or, over the sample data, the way to books of their own. To someone who had the app
+ * before the tour it offers the tour.
  */
-const GettingStartedCard = ({ steps, t, onStep, onOwn, onDismiss }) => {
-  const isSample = steps.length === 0;
+const GettingStartedCard = ({ mode, steps, t, onStep, onOffer, onDismiss }) => {
+  const offer = OFFERS[mode];
   const left = steps.filter(({ isDone }) => !isDone);
   const progress = left.length === 0 ? t('done') : `${steps.length - left.length} / ${steps.length}`;
+  const subtitle = offer ? offer.bodyKey && t(offer.bodyKey) : progress;
   return (
     <View style={styles.card} testID="getting-started">
       <View style={styles.header}>
         <PennyRing steps={steps} />
         <View style={styles.words} accessible>
           <Text style={styles.title} accessibilityRole="header">
-            {t(isSample ? 'getting_started_sample_title' : 'getting_started_title')}
+            {t(offer ? offer.titleKey : 'getting_started_title')}
           </Text>
-          <Text style={styles.subtitle}>{isSample ? t('getting_started_sample_body') : progress}</Text>
+          {subtitle ? <Text style={styles.subtitle}>{subtitle}</Text> : null}
         </View>
       </View>
       {left.map(({ id }) => (
@@ -115,16 +132,16 @@ const GettingStartedCard = ({ steps, t, onStep, onOwn, onDismiss }) => {
           <Icon name="chevron-right" size={ICON_SIZE.md} color={NAVY_MUTED} />
         </Tappable>
       ))}
-      {isSample ? (
+      {offer ? (
         <Tappable
-          onPress={onOwn}
+          onPress={onOffer}
           android_ripple={INK_RIPPLE}
-          style={styles.own}
+          style={styles.offer}
           accessibilityRole="button"
-          accessibilityLabel={t('getting_started_own')}
-          testID="getting-started-own"
+          accessibilityLabel={t(offer.buttonKey)}
+          testID={offer.testID}
         >
-          <Text style={styles.ownText}>{t('getting_started_own')}</Text>
+          <Text style={styles.offerText}>{t(offer.buttonKey)}</Text>
         </Tappable>
       ) : null}
       <IconButton
@@ -141,10 +158,12 @@ const GettingStartedCard = ({ steps, t, onStep, onOwn, onDismiss }) => {
 };
 
 GettingStartedCard.propTypes = {
+  /** One of START_MODE, or TOUR_OFFER (useGettingStarted). */
+  mode: PropTypes.string.isRequired,
   steps: stepsShape.isRequired,
   t: PropTypes.func.isRequired,
   onStep: PropTypes.func.isRequired,
-  onOwn: PropTypes.func.isRequired,
+  onOffer: PropTypes.func.isRequired,
   onDismiss: PropTypes.func.isRequired,
 };
 
@@ -184,7 +203,7 @@ const styles = StyleSheet.create({
     marginHorizontal: STEP_INDENT,
     width: STEP_ICON,
   },
-  own: {
+  offer: {
     alignItems: 'center',
     backgroundColor: GOLD,
     borderRadius: BORDER_RADIUS.pill,
@@ -195,7 +214,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.sm,
   },
-  ownText: {
+  offerText: {
     color: GOLD_INK,
     fontSize: FONT_SIZE.base,
     fontWeight: FONT_WEIGHT.bold,

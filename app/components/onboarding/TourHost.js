@@ -3,12 +3,16 @@ import { Animated, StyleSheet } from 'react-native';
 import { useAccountsData } from '../../contexts/AccountsDataContext';
 import { useLocalization } from '../../contexts/LocalizationContext';
 import { useTourActions, useTourState } from '../../contexts/TourContext';
+import { TOUR_STATE, rememberTour } from '../../services/tourState';
 import { DURATION } from '../../styles/designTokens';
 import IconButton from '../IconButton';
 import { WHITE } from '../yearReview/palette';
 import Tour from './Tour';
 
-/** The tour over the app: the same pages, without the ones that open the first books. */
+/**
+ * The tour over the app: the same pages, without the ones that open the first books. All
+ * it writes is that it has been seen.
+ */
 const TourOverlay = () => {
   const { t, language } = useLocalization();
   const { visibleAccounts } = useAccountsData();
@@ -17,7 +21,8 @@ const TourOverlay = () => {
   const fade = useCallback((toValue, onEnd) => {
     Animated.timing(opacity, { toValue, duration: DURATION.normal, useNativeDriver: true }).start(onEnd);
   }, [opacity]);
-  useEffect(() => { fade(1); }, [fade]);
+  // Remembered once the app is out of sight: the card that offers the tour goes with it.
+  useEffect(() => { fade(1, () => rememberTour(TOUR_STATE.seen)); }, [fade]);
   const close = useCallback(() => fade(0, closeTour), [fade, closeTour]);
 
   return (

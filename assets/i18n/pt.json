@@ -959,6 +959,8 @@
   "tour_open_penny": "Abrir o Penny",
   "tour_replay": "Como o Penny funciona",
   "tour_replay_hint": "O tour de um minuto",
+  "tour_offer_title": "Agora temos um tutorial. Quer experimentar?",
+  "tour_offer_button": "Experimentar",
   "getting_started_title": "Primeiros passos",
   "getting_started_record": "Registre uma compra",
   "getting_started_bank": "Deixe o banco anotar",

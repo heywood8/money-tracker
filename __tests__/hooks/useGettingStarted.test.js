@@ -8,6 +8,7 @@ import { appEvents, EVENTS } from '../../app/services/eventEmitter';
 import { isNotificationAccessEnabled } from '../../app/services/NotificationAccess';
 import { isBankNotificationsEnabled } from '../../app/services/notifications/processBankNotifications';
 import { PREF_KEYS, getJsonPreference, setJsonPreference } from '../../app/services/PreferencesDB';
+import { TOUR_STATE, isTourNews, rememberTour } from '../../app/services/tourState';
 
 jest.mock('../../app/contexts/DisplaySettingsContext', () => ({ useDisplaySettings: jest.fn() }));
 jest.mock('../../app/contexts/TabFocusContext', () => ({ useTabFocused: jest.fn() }));
@@ -20,6 +21,11 @@ jest.mock('../../app/services/PreferencesDB', () => ({
   setJsonPreference: jest.fn(async () => {}),
 }));
 jest.mock('../../app/services/firstRun', () => ({ START_MODE: { own: 'own', sample: 'sample' } }));
+jest.mock('../../app/services/tourState', () => ({
+  ...jest.requireActual('../../app/services/tourState'),
+  isTourNews: jest.fn(),
+  rememberTour: jest.fn(async () => {}),
+}));
 
 describe('useGettingStarted', () => {
   // What there is: rows by table, and the two switches of the bank notifications.
@@ -41,10 +47,11 @@ describe('useGettingStarted', () => {
     isBankNotificationsEnabled.mockResolvedValue(false);
     isNotificationAccessEnabled.mockResolvedValue(false);
     getJsonPreference.mockResolvedValue({ mode: 'own' });
+    isTourNews.mockResolvedValue(false);
   });
 
   it.each([
-    ['an install older than the tour', null],
+    ['an older install that knows of the tour', null],
     ['a card that was put away', { mode: 'own', dismissed: true }],
     ['a mode a later version wrote', { mode: 'somehow' }],
   ])('has nothing for %s, and looks at nothing else', async (_name, preference) => {
@@ -55,6 +62,44 @@ describe('useGettingStarted', () => {
     expect(getJsonPreference).toHaveBeenCalledWith(PREF_KEYS.GETTING_STARTED, null);
     expect(result.current.card).toBeNull();
     expect(queryFirst).not.toHaveBeenCalled();
+  });
+
+  describe('the tour, for someone who had the app before it', () => {
+    const show = async () => {
+      getJsonPreference.mockResolvedValue(null);
+      isTourNews.mockResolvedValue(true);
+      const { result } = await renderHook(() => useGettingStarted());
+      await waitFor(() => expect(result.current.card).toEqual({ mode: 'tour', steps: [] }));
+      return result;
+    };
+
+    it('is offered, and stays on offer while records are written', async () => {
+      const result = await show();
+      rows.operations = true;
+      await act(async () => appEvents.emit(EVENTS.OPERATION_CHANGED));
+
+      expect(result.current.card).toEqual({ mode: 'tour', steps: [] });
+      expect(rememberTour).not.toHaveBeenCalled();
+      expect(setJsonPreference).not.toHaveBeenCalled();
+    });
+
+    it('is not offered again once it has been seen, wherever it was opened from', async () => {
+      const result = await show();
+      isTourNews.mockResolvedValue(false);
+      await act(async () => appEvents.emit(EVENTS.TOUR_STATE_CHANGED));
+
+      expect(result.current.card).toBeNull();
+    });
+
+    it('is not offered again once it has been put away', async () => {
+      const result = await show();
+      await act(async () => result.current.dismiss());
+
+      expect(result.current.card).toBeNull();
+      expect(rememberTour.mock.calls).toEqual([[TOUR_STATE.declined]]);
+      // That would be a first launch that never was.
+      expect(setJsonPreference).not.toHaveBeenCalled();
+    });
   });
 
   it('has the steps, with the ones done in the tour ticked off', async () => {

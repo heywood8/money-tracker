@@ -959,6 +959,8 @@
   "tour_open_penny": "Penny 열기",
   "tour_replay": "Penny 사용법",
   "tour_replay_hint": "1분 둘러보기",
+  "tour_offer_title": "튜토리얼이 생겼어요. 해 볼까요?",
+  "tour_offer_button": "해 보기",
   "getting_started_title": "첫걸음",
   "getting_started_record": "지출 기록하기",
   "getting_started_bank": "은행 알림으로 자동 기록",
