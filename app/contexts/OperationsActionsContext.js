@@ -10,8 +10,9 @@ import { useLocalization } from './LocalizationContext';
 import { useOperationsData } from './OperationsDataContext';
 import { formatDate as formatLocalDate } from '../services/BalanceHistoryDB';
 
-// Upper bound for a date range that should reach every operation from its start
-// on, future-dated ones included (dates are YYYY-MM-DD strings).
+// Bounds for a date range that should reach every operation from its start on,
+// future-dated ones included, or up to its end (dates are YYYY-MM-DD strings).
+const EARLIEST_DATE = '0000-01-01';
 const LATEST_DATE = '9999-12-31';
 
 // How many rows of history a page brings. A hard fling covers a hundred a second, so
@@ -357,24 +358,19 @@ export const OperationsActionsProvider = ({ children }) => {
 
       // Local date — operation dates are stored as local YYYY-MM-DD strings
       const before = oldestLoadedDateRef.current || formatLocalDate(new Date());
-      let moreOperations;
-      if (isFiltered) {
-        // Only a jump to a date inside a search pages; the search itself has it all.
-        const resolvedFilters = withLocalMatches(currentFilters);
-        const nextOp = await OperationsDB.getNextOldestFilteredOperation(before, resolvedFilters);
-        moreOperations = nextOp && !isOvertaken()
-          ? await OperationsDB.getFilteredOperationsByWeekFromDate(nextOp.date, resolvedFilters)
-          : [];
-      } else {
-        moreOperations = await OperationsDB.getOperationsBefore(before, HISTORY_PAGE_ROWS);
-      }
+      // A search has every match at once. Only a jump to a date inside one leaves
+      // some out, and the rest come at once too: in pages, a rare match would take
+      // dozens of them to fill the screen.
+      const moreOperations = isFiltered
+        ? await OperationsDB.getFilteredOperationsByDateRange(EARLIEST_DATE, before, withLocalMatches(currentFilters))
+        : await OperationsDB.getOperationsBefore(before, HISTORY_PAGE_ROWS);
 
-      if (isOvertaken()) {
-        // Dropped; asked for again below.
-      } else if (moreOperations.length === 0) {
+      if (!isOvertaken() && (isFiltered || moreOperations.length === 0)) {
         hasMoreOperationsRef.current = false;
         _setHasMoreOperations(false);
-      } else {
+      }
+      // One that is overtaken is dropped, and asked for again below.
+      if (!isOvertaken() && moreOperations.length > 0) {
         _setOperations(prevOps => {
           const existingIds = new Set(prevOps.map(op => op.id));
           const newOps = moreOperations.filter(op => !existingIds.has(op.id));

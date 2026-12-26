@@ -262,20 +262,23 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
       expect(ids(result)).toEqual(['hit']);
     });
 
-    it('pages on under a search that jumped to a date, up to the last match', async () => {
+    it('brings the rest of a search at once after a jump to a date inside it', async () => {
       const { result, landPage } = await startPage();
       await landPage();
       OperationsDB.getFilteredOperationsAllDates.mockResolvedValue([op('w0', '2025-03-20')]);
       await act(async () => { await result.current.actions.updateSearchFilters({ types: ['expense'] }); });
       OperationsDB.getFilteredOperationsByDateRange.mockResolvedValueOnce([op('w0', '2025-03-20')]);
       await act(async () => { await result.current.actions.jumpToDate('2025-03-20'); });
-      OperationsDB.getNextOldestFilteredOperation.mockResolvedValueOnce(op('hit', '2024-01-01')).mockResolvedValueOnce(null);
-      OperationsDB.getFilteredOperationsByWeekFromDate.mockResolvedValueOnce([op('hit', '2024-01-01')]);
-
-      await act(async () => { await result.current.actions.loadMoreOperations(); });
-      expect(ids(result)).toEqual(['w0', 'hit']);
       expect(result.current.data.hasMoreOperations).toBe(true);
+
+      OperationsDB.getFilteredOperationsByDateRange.mockResolvedValueOnce([
+        op('w0', '2025-03-20'), op('hit', '2024-01-01'), op('old', '2023-01-01'),
+      ]);
       await act(async () => { await result.current.actions.loadMoreOperations(); });
+      expect(OperationsDB.getFilteredOperationsByDateRange).toHaveBeenLastCalledWith(
+        '0000-01-01', '2025-03-20', expect.objectContaining({ types: ['expense'] }),
+      );
+      expect(ids(result)).toEqual(['w0', 'hit', 'old']);
       expect(result.current.data.hasMoreOperations).toBe(false);
     });
 

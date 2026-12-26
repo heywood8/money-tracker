@@ -2059,29 +2059,6 @@ export const getFilteredOperationsByWeekFromDate = async (endDate, filters = {})
 };
 
 /**
- * Get the next oldest operation before a given date that matches filters
- * @param {string} beforeDate - ISO date string (YYYY-MM-DD)
- * @param {Object} filters - Same filter object as getFilteredOperationsByWeekFromDate
- * @returns {Promise<Object|null>}
- */
-export const getNextOldestFilteredOperation = async (beforeDate, filters = {}) => {
-  try {
-    const { sql, params } = buildFilteredOperationsQuery(
-      'o.date < ?',
-      [beforeDate],
-      filters,
-      { order: 'DESC', limit: 1 },
-    );
-
-    const operation = await queryFirst(sql, params);
-    return mapOperationFields(operation);
-  } catch (error) {
-    console.error('Failed to get next oldest filtered operation:', error);
-    throw error;
-  }
-};
-
-/**
  * Get filtered operations for a specific week offset from today
  * @param {number} weekOffset - Week offset (0 = current week)
  * @param {Object} filters - Filter criteria

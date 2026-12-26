@@ -107,7 +107,6 @@ describe('Operations Filtering Integration', () => {
     OperationsDB.getFilteredOperationsByWeekOffset.mockResolvedValue([]);
     OperationsDB.getFilteredOperationsAllDates.mockResolvedValue([]);
     OperationsDB.getNextOldestOperation.mockResolvedValue(null);
-    OperationsDB.getNextOldestFilteredOperation.mockResolvedValue(null);
   });
 
   describe('Filter State Management', () => {
@@ -402,7 +401,7 @@ describe('Operations Filtering Integration', () => {
       });
 
       await waitFor(() => {
-        expect(OperationsDB.getNextOldestFilteredOperation).not.toHaveBeenCalled();
+        expect(OperationsDB.getFilteredOperationsByDateRange).not.toHaveBeenCalled();
       });
     });
 
