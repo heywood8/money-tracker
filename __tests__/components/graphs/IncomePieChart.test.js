@@ -2,7 +2,7 @@ import React from 'react';
 import { Text } from 'react-native';
 import { render, within } from '@testing-library/react-native';
 import IncomePieChart from '../../../app/components/graphs/IncomePieChart';
-import { CHART_SIZE } from '../../../app/components/graphs/DonutChart';
+import { CHART_SIZE } from '../../../app/utils/donutRing';
 
 jest.mock('../../../app/contexts/DisplaySettingsContext', () => ({
   useDisplaySettings: jest.fn(() => ({ hideBalances: false })),
@@ -65,8 +65,9 @@ describe('IncomePieChart', () => {
   it('anchors the donut to the top of the row so it does not move with the legend', async () => {
     const { getByTestId } = await render(<IncomePieChart {...defaultProps} />);
 
-    // donut → its own column (which also holds the drill-down chip) → the row
-    const row = getByTestId('donut-chart').parent.parent;
+    // donut → the layer that spins it in → its own column (which also holds the
+    // drill-down chip) → the row
+    const row = getByTestId('donut-chart').parent.parent.parent;
     const rowStyle = Object.assign({}, ...[].concat(row.props.style));
 
     expect(rowStyle.alignItems).toBe('flex-start');
@@ -101,13 +102,14 @@ describe('IncomePieChart', () => {
         <IncomePieChart {...defaultProps} categoryChip={chip} />,
       );
 
-      const column = getByTestId('donut-chart').parent;
+      const donut = getByTestId('donut-chart').parent;
+      const column = donut.parent;
       const columnStyle = Object.assign({}, ...[].concat(column.props.style));
 
       // Same column as the donut, capped at the donut's width, and after it
       expect(within(column).getByTestId('category-chip')).toBeTruthy();
       expect(columnStyle.width).toBe(CHART_SIZE);
-      expect(column.children.indexOf(getByTestId('donut-chart'))).toBe(0);
+      expect(column.children.indexOf(donut)).toBe(0);
     });
 
     it('keeps the chip reachable when the drill-down bottoms out in a list', async () => {

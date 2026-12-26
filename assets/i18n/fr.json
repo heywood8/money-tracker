@@ -799,6 +799,7 @@
   "rate_range_month": "Mois",
   "rate_range_year": "Année",
   "rate_range_all": "Tout",
+  "compared_with_period": "vs {period}",
   "rate_change_since": "depuis le",
   "rate_offline": "hors ligne",
   "rate_load_failed": "Impossible de charger les taux",

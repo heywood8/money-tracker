@@ -799,6 +799,7 @@
   "rate_range_month": "Ամիս",
   "rate_range_year": "Տարի",
   "rate_range_all": "Բոլորը",
+  "compared_with_period": "{period}-ի համեմատ",
   "rate_change_since": "սկսած",
   "rate_offline": "առանց ցանցի",
   "rate_load_failed": "Չհաջողվեց բեռնել փոխարժեքները",

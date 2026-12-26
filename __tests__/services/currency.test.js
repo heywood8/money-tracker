@@ -201,6 +201,18 @@ describe('Currency Service', () => {
       expect(Currency.formatMoney('500.5', 'USD', { language: 'en', compact: true })).toBe('$500.50');
     });
 
+    // A figure whose digits roll is handed over in parts; the reader must not see
+    // the difference.
+    it.each(['en', 'ru', 'de', 'fr'])('takes a compact figure apart without changing its text (%s)', async (language) => {
+      [['0', 'USD'], ['842', 'USD'], ['500.5', 'USD'], ['1200', 'USD'], ['1575', 'EUR'], ['98645', 'USD'],
+        ['999950', 'USD'], ['1240000', 'AMD'], ['12000000000000', 'USD'], ['950', 'AMD'], ['-1500', 'USD'], ['-0.004', 'USD']]
+        .forEach(([amount, code]) => {
+          const { value, prefix, suffix, format } = Currency.compactMoneyParts(amount, code);
+          expect(`${prefix}${new Intl.NumberFormat(language, format).format(value)}${suffix}`)
+            .toBe(Currency.formatMoney(amount, code, { language, compact: true }));
+        });
+    });
+
     it('leaves the minor units out of a figure that is round by nature', async () => {
       expect(Currency.formatMoney('1234.5', 'USD', { language: 'en', whole: true })).toBe('$1,235');
       expect(Currency.formatMoney('1234', 'AMD', { language: 'en', whole: true })).toBe('֏1,234');

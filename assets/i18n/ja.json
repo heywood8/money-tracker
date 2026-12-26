@@ -799,6 +799,7 @@
   "rate_range_month": "月",
   "rate_range_year": "年",
   "rate_range_all": "全期間",
+  "compared_with_period": "{period}比",
   "rate_change_since": "起点",
   "rate_offline": "オフライン",
   "rate_load_failed": "レートを読み込めませんでした",

@@ -634,6 +634,12 @@ jest.mock(
     LinearGradient: 'SkLinearGradient',
     BlurMask: 'SkBlurMask',
     vec: (x, y) => ({ x, y }),
+    // Nothing is drawn: the callback would need the native canvas.
+    createPicture: () => null,
+    Picture: 'SkPicture',
+    FillType: { Winding: 0, EvenOdd: 1 },
+    PaintStyle: { Fill: 0, Stroke: 1 },
+    TileMode: { Clamp: 0 },
   }),
   { virtual: true },
 );
