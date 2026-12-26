@@ -12,7 +12,7 @@ import { FONT_SIZE, FONT_WEIGHT } from '../../styles/designTokens';
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
 import { sliceKey } from '../../utils/chartSlices';
 import {
-  CENTER, CHART_SIZE, HOLE_RADIUS, ICON_THRESHOLD, RING_RADIUS,
+  CENTER, CHART_SIZE, HOLE_RADIUS, RING_RADIUS,
   buildRing, iconPlace, pairRings, ringAt, sliceGradient, sliceOpacity, sliceShift, tapTarget,
 } from '../../utils/donutRing';
 
@@ -328,8 +328,10 @@ const DonutChart = ({
         <Canvas style={styles.canvas} pointerEvents="none">
           <Picture picture={picture} />
         </Canvas>
+        {/* On every slice, the narrow ones' transparent: a glyph then fades as its
+            slice grows or narrows past the threshold. */}
         {data.map((item, index) => (
-          item.icon && total > 0 && item.amount / total >= ICON_THRESHOLD ? (
+          item.icon ? (
             <SliceIcon
               key={sliceKey(item, index)}
               slices={slices}

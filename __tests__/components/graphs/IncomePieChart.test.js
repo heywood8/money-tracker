@@ -86,12 +86,6 @@ describe('IncomePieChart', () => {
     expect(queryAllByTestId('icon-laptop').length).toBeGreaterThan(0);
   });
 
-  it('does not render arc icon for below-threshold segment', async () => {
-    // Other 1.6% — below 10%
-    const { queryAllByTestId } = await render(<IncomePieChart {...defaultProps} />);
-    expect(queryAllByTestId('icon-dots-horizontal').length).toBe(0);
-  });
-
   // The drill-down chip used to be an overlay on the tab strip, where it covered
   // the tab's own title. It now travels with the chart body.
   describe('drill-down chip', () => {

@@ -177,17 +177,6 @@ const GraphsScreen = () => {
     totalIncome,
   } = useIncomeData(selectedYear, selectedMonth, selectedCurrency, selectedIncomeCategory, categories, colors, t, convertAllCurrencies);
 
-  // What the middle of each donut says while nothing is picked on it.
-  const comparisonOf = {
-    year: selectedYear, month: selectedMonth, currency: selectedCurrency, categories, convertAll: convertAllCurrencies, language,
-  };
-  const expenseComparison = usePeriodComparison({
-    ...comparisonOf, type: 'expense', categoryId: selectedCategory, enabled: expandedCard === 'expense',
-  });
-  const incomeComparison = usePeriodComparison({
-    ...comparisonOf, type: 'income', categoryId: selectedIncomeCategory, enabled: expandedCard === 'income',
-  });
-
   const {
     balanceHistoryData,
     loadingBalanceHistory,
@@ -463,6 +452,27 @@ const GraphsScreen = () => {
     if (selectedIncomeCategory === 'all') return false;
     return !categories.some(c => c.parentId === selectedIncomeCategory);
   }, [selectedIncomeCategory, categories]);
+
+  // What the middle of each donut says while nothing is picked on it: in the
+  // currency the donut is drawn in, which trails the one selected while it loads.
+  // A leaf has no donut.
+  const comparisonOf = {
+    year: selectedYear, month: selectedMonth, categories, convertAll: convertAllCurrencies, language,
+  };
+  const expenseComparison = usePeriodComparison({
+    ...comparisonOf,
+    type: 'expense',
+    currency: expenseCurrency,
+    categoryId: selectedCategory,
+    enabled: expandedCard === 'expense' && !expenseCategoryIsLeaf,
+  });
+  const incomeComparison = usePeriodComparison({
+    ...comparisonOf,
+    type: 'income',
+    currency: incomeCurrency,
+    categoryId: selectedIncomeCategory,
+    enabled: expandedCard === 'income' && !incomeCategoryIsLeaf,
+  });
 
   const {
     operations: expenseOperations,

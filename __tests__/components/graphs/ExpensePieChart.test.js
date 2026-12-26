@@ -86,12 +86,6 @@ describe('ExpensePieChart', () => {
     expect(queryAllByTestId('icon-car').length).toBeGreaterThan(0);
   });
 
-  it('does not render arc icon for below-threshold segment', async () => {
-    // Other 4.5% — below 10%
-    const { queryAllByTestId } = await render(<ExpensePieChart {...defaultProps} />);
-    expect(queryAllByTestId('icon-dots-horizontal').length).toBe(0);
-  });
-
   // The drill-down chip used to be an overlay on the tab strip, where it covered
   // the tab's own title. It now travels with the chart body.
   describe('drill-down chip', () => {

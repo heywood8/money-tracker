@@ -20,8 +20,6 @@ export const DIMMED_OPACITY = 0.4;
 // Icons sit on the middle of the band, on slices wide enough to hold one.
 export const ICON_RADIUS = (RING_RADIUS + HOLE_RADIUS) / 2;
 export const ICON_THRESHOLD = 0.1;
-// How much narrower than that a growing slice still shows a fading icon.
-const ICON_FADE = 0.02;
 
 // A finger lands a little past the rim as often as on it.
 const TAP_SLOP = 10;
@@ -37,7 +35,9 @@ const RAD = Math.PI / 180;
  *
  * @param {Array} data - Slices ({ amount, color, categoryId, name, order })
  * @param {string|null} pickedKey - The slice that stands out, null for none
- * @returns {Array<{ key: string, order: number, color: string, share: number, out: number, dim: number }>}
+ * @returns {Array<{ key: string, order: number, color: string, share: number, icon: number, out: number, dim: number }>}
+ *   `icon`, `out` and `dim` are 0 or 1 here and anything between on the way to
+ *   another ring: an icon fades there, at rest it is shown or it is not.
  */
 export const buildRing = (data, pickedKey = null) => {
   const total = data.reduce((sum, item) => sum + item.amount, 0);
@@ -49,6 +49,7 @@ export const buildRing = (data, pickedKey = null) => {
       order: item.order ?? index,
       color: item.color,
       share: item.amount / total,
+      icon: item.amount / total >= ICON_THRESHOLD ? 1 : 0,
       out: key === pickedKey ? 1 : 0,
       dim: pickedKey !== null && key !== pickedKey ? 1 : 0,
     };
@@ -67,12 +68,12 @@ export const buildRing = (data, pickedKey = null) => {
 export const pairRings = (from, to) => {
   'worklet';
   const pairs = to.map((slice) => ({
-    from: from.find((other) => other.key === slice.key) ?? { ...slice, share: 0, out: 0 },
+    from: from.find((other) => other.key === slice.key) ?? { ...slice, share: 0, icon: 0, out: 0 },
     to: slice,
   }));
   from.forEach((slice) => {
     if (slice.share > 0 && !to.some((other) => other.key === slice.key)) {
-      pairs.push({ from: slice, to: { ...slice, share: 0, out: 0 } });
+      pairs.push({ from: slice, to: { ...slice, share: 0, icon: 0, out: 0 } });
     }
   });
   return pairs.sort((a, b) => a.to.order - b.to.order || (a.to.key < b.to.key ? -1 : 1));
@@ -99,6 +100,7 @@ export const ringAt = (pairs, progress) => {
       order: to.order,
       color: to.color,
       share,
+      icon: mix(from.icon, to.icon),
       out: mix(from.out, to.out),
       dim: mix(from.dim, to.dim),
       start,
@@ -141,11 +143,10 @@ export const iconPlace = (slice) => {
   if (!slice) return { x: CENTER, y: CENTER, opacity: 0 };
   const middle = (slice.start + slice.sweep / 2) * (Math.PI / 180);
   const shift = sliceShift(slice);
-  const fits = Math.min(Math.max((slice.share - ICON_THRESHOLD + ICON_FADE) / ICON_FADE, 0), 1);
   return {
     x: CENTER + ICON_RADIUS * Math.cos(middle) + shift.x,
     y: CENTER + ICON_RADIUS * Math.sin(middle) + shift.y,
-    opacity: fits * sliceOpacity(slice),
+    opacity: slice.icon * sliceOpacity(slice),
   };
 };
 

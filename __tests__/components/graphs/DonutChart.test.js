@@ -52,11 +52,13 @@ describe('DonutChart', () => {
     expect(getByTestId('donut-chart').props.accessibilityLabel).toBe('Expenses');
   });
 
-  it('puts icons only on slices wide enough for one', async () => {
-    const { queryAllByTestId, queryByTestId } = await render(<DonutChart data={mockData} />);
-    expect(queryAllByTestId('icon-food').length).toBeGreaterThan(0);
-    expect(queryAllByTestId('icon-car').length).toBeGreaterThan(0);
-    expect(queryByTestId('icon-heart')).toBeNull();
+  it('mounts an icon for every slice, the narrow ones too', async () => {
+    // Which of them are seen is iconPlace's (donutRing.test.js): a glyph has to be
+    // there to fade as its slice narrows.
+    const { queryAllByTestId } = await render(<DonutChart data={mockData} />);
+    ['icon-food', 'icon-car', 'icon-heart'].forEach((testID) => {
+      expect(queryAllByTestId(testID).length).toBeGreaterThan(0);
+    });
   });
 
   it('renders without figures or icons', async () => {

@@ -110,9 +110,14 @@ describe('iconPlace', () => {
     expect(opacity).toBe(1);
   });
 
-  it('shows a slice at the threshold its icon in full, and hides it well under', () => {
-    expect(iconPlace({ ...first, share: ICON_THRESHOLD }).opacity).toBeCloseTo(1, 6);
-    expect(iconPlace({ ...first, share: ICON_THRESHOLD / 2 }).opacity).toBe(0);
+  it('is shown in full or not at all at rest, and fades on the way', () => {
+    const wide = buildRing([slice('a', ICON_THRESHOLD * 100, 0), slice('b', 100 - ICON_THRESHOLD * 100, 1)]);
+    const narrow = buildRing([slice('a', ICON_THRESHOLD * 100 - 1, 0), slice('b', 101 - ICON_THRESHOLD * 100, 1)]);
+    const opacityAt = (progress) => iconPlace(ringAt(pairRings(wide, narrow), progress)[0]).opacity;
+
+    expect(opacityAt(0)).toBe(1);
+    expect(opacityAt(0.5)).toBeCloseTo(0.5, 6);
+    expect(opacityAt(1)).toBe(0);
   });
 
   it('goes out and fades with its slice', () => {
