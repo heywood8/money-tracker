@@ -56,7 +56,10 @@ describe('YearReviewDB', () => {
     add('2026-05-02T10:00:00', '1');
     add('2026-12-31', '1');
     add('2023-05-01', '1', { category: 'adjustment' });
-    expect(await getRecordedYears()).toEqual([{ year: 2026, records: 2 }, { year: 2024, records: 1 }]);
+    expect(await getRecordedYears()).toEqual([
+      { year: 2026, records: 2, firstDay: '2026-05-01' },
+      { year: 2024, records: 1, firstDay: '2024-05-01' },
+    ]);
   });
 
   it('counts each year on its own, in one currency', async () => {
