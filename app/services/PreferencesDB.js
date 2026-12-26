@@ -44,9 +44,12 @@ export const PREF_KEYS = {
   YEAR_REVIEW_DISMISSED: 'year_review_dismissed',
   // JSON { mode, dismissed? }, written when the first launch is done: which books the
   // user started with (START_MODE in services/firstRun.js) and whether they hid the
-  // card with the first steps. Absent on installs older than the tour, which is what
-  // keeps the card away from them. See hooks/useGettingStarted.js.
+  // card with the first steps. Absent on installs older than the tour: they are offered
+  // that instead. See hooks/useGettingStarted.js.
   GETTING_STARTED: 'getting_started',
+  // Whether the user has been shown around: 'seen' or 'declined', see TOUR_STATE in
+  // services/tourState.js. What this device knows outlives the restore of a backup.
+  TOUR_STATE: 'tour_state',
   GOOGLE_SHEETS_SPREADSHEET_ID: 'google_sheets_spreadsheet_id',
   // Google Drive automatic backup. Off unless the user turns it on; the folder id
   // is what binds the destination, so renaming or moving the folder in Drive

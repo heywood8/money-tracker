@@ -344,7 +344,13 @@ jest.mock('../../app/services/OperationsDB', () => {
 jest.mock('../../app/hooks/useYearReviewOffer', () => jest.fn(() => ({ year: null, dismiss: jest.fn() })));
 
 // Not someone new unless a test says otherwise: the real one reads the database.
-jest.mock('../../app/hooks/useGettingStarted', () => jest.fn(() => ({ card: null, dismiss: jest.fn() })));
+jest.mock('../../app/hooks/useGettingStarted', () => ({
+  __esModule: true,
+  default: jest.fn(() => ({ card: null, dismiss: jest.fn() })),
+  TOUR_OFFER: 'tour',
+}));
+const mockOpenTour = jest.fn();
+jest.mock('../../app/contexts/TourContext', () => ({ useTourActions: () => ({ openTour: mockOpenTour }) }));
 
 const mockOpenStory = jest.fn();
 jest.mock('../../app/contexts/YearReviewContext', () => ({
@@ -5632,7 +5638,7 @@ describe('OperationsScreen - find by label or category', () => {
   });
 
   describe('First steps', () => {
-    const useGettingStarted = require('../../app/hooks/useGettingStarted');
+    const useGettingStarted = require('../../app/hooks/useGettingStarted').default;
     const useYearReviewOffer = require('../../app/hooks/useYearReviewOffer');
     const { useDisplaySettings } = require('../../app/contexts/DisplaySettingsContext');
     const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
@@ -5712,6 +5718,36 @@ describe('OperationsScreen - find by label or category', () => {
       await press(screen, 'getting-started-own');
 
       expect(asked.mock.calls).toEqual([[EVENTS.OPEN_SETTINGS_PANEL, { panel: 'reset' }]]);
+      expect(mockOpenTour).not.toHaveBeenCalled();
+    });
+
+    it('opens the tour for someone who had the app before it, and nothing near the reset', async () => {
+      useGettingStarted.mockImplementation(() => ({ card: { mode: 'tour', steps: [] }, dismiss }));
+      setUp();
+      const screen = await render(<OperationsScreen />);
+      mockOpenTour.mockClear();
+      await press(screen, 'getting-started-tour');
+
+      expect(mockOpenTour).toHaveBeenCalledTimes(1);
+      expect(asked).not.toHaveBeenCalled();
+    });
+
+    it('does not answer the year being put away with the tour, but does with the first steps', async () => {
+      const cards = { tour: { mode: 'tour', steps: [] }, own: { mode: 'own', steps: STEPS } };
+      let card = cards.tour;
+      useGettingStarted.mockImplementation(() => ({ card, dismiss }));
+      useYearReviewOffer.mockImplementation(() => ({ year: 2026, dismiss: jest.fn() }));
+      setUp();
+      const screen = await render(<OperationsScreen />);
+      await press(screen, 'year-review-offer-dismiss');
+      useYearReviewOffer.mockImplementation(() => ({ year: null, dismiss: jest.fn() }));
+      await screen.rerender(<OperationsScreen />);
+      expect(screen.queryByTestId('year-review-offer')).toBeNull();
+      expect(screen.queryByTestId('getting-started')).toBeNull();
+
+      card = cards.own;
+      await screen.rerender(<OperationsScreen />);
+      expect(screen.getByTestId('getting-started')).toBeTruthy();
     });
 
     it('can be put away', async () => {

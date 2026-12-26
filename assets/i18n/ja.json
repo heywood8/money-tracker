@@ -958,6 +958,8 @@
   "tour_open_penny": "Pennyを開く",
   "tour_replay": "Pennyの使い方",
   "tour_replay_hint": "1分でわかる案内",
+  "tour_offer_title": "チュートリアルができました。やってみますか？",
+  "tour_offer_button": "やってみる",
   "getting_started_title": "はじめの一歩",
   "getting_started_record": "買い物を記録する",
   "getting_started_bank": "銀行の通知で自動記録",

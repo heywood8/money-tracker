@@ -9,8 +9,8 @@ const steps = (record, bank, plan) => [
 ];
 
 describe('GettingStartedCard', () => {
-  const handlers = { onStep: jest.fn(), onOwn: jest.fn(), onDismiss: jest.fn() };
-  const show = (list) => render(<GettingStartedCard steps={list} t={t} {...handlers} />);
+  const handlers = { onStep: jest.fn(), onOffer: jest.fn(), onDismiss: jest.fn() };
+  const show = (list, mode = 'own') => render(<GettingStartedCard mode={mode} steps={list} t={t} {...handlers} />);
   beforeEach(() => jest.clearAllMocks());
 
   it('names the steps that are left, and opens each', async () => {
@@ -42,19 +42,23 @@ describe('GettingStartedCard', () => {
     ['record', 'bank', 'plan'].forEach((id) => expect(queryByTestId(`getting-started-${id}`)).toBeNull());
   });
 
-  it('offers real books over the sample data, and no steps', async () => {
-    const { getByTestId, getByText, queryByText } = await show([]);
+  it.each([
+    ['real books over the sample data', 'sample', 'getting-started-own', 'getting_started_sample_title', 'getting_started_own'],
+    ['the tour to someone who had the app before it', 'tour', 'getting-started-tour', 'tour_offer_title', 'tour_offer_button'],
+  ])('offers %s, and no steps', async (_name, mode, button, title, label) => {
+    const { getByTestId, getByText, queryByText } = await show([], mode);
 
-    getByText(en.getting_started_sample_title);
-    expect(queryByText('0 / 0')).toBeNull();
-    await fireEvent.press(getByTestId('getting-started-own'));
-    expect(handlers.onOwn).toHaveBeenCalledTimes(1);
+    getByText(en[title]);
+    expect(queryByText(en.done)).toBeNull();
+    expect(getByTestId(button).props.accessibilityLabel).toBe(en[label]);
+    await fireEvent.press(getByTestId(button));
+    expect(handlers.onOffer).toHaveBeenCalledTimes(1);
   });
 
-  it('has no way to real books when these are the real ones', async () => {
+  it('offers nothing beside the steps', async () => {
     const { queryByTestId } = await show(steps(false, false, false));
 
-    expect(queryByTestId('getting-started-own')).toBeNull();
+    ['getting-started-own', 'getting-started-tour'].forEach((id) => expect(queryByTestId(id)).toBeNull());
   });
 
   it('can be put away', async () => {

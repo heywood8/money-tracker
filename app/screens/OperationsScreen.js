@@ -12,6 +12,7 @@ import { useOperationsActions } from '../contexts/OperationsActionsContext';
 import { useAccountsData } from '../contexts/AccountsDataContext';
 import { useCategories } from '../contexts/CategoriesContext';
 import { useTabFocused } from '../contexts/TabFocusContext';
+import { useTourActions } from '../contexts/TourContext';
 import { useYearReviewActions } from '../contexts/YearReviewContext';
 import { setLastAccessedAccount } from '../services/LastAccount';
 import { appEvents, EVENTS } from '../services/eventEmitter';
@@ -59,7 +60,7 @@ import usePendingOperationSuggestions from '../hooks/usePendingOperationSuggesti
 import useCategoryHints from '../hooks/useCategoryHints';
 import useUpcomingPulse from '../hooks/useUpcomingPulse';
 import useOnForeground from '../hooks/useOnForeground';
-import useGettingStarted from '../hooks/useGettingStarted';
+import useGettingStarted, { TOUR_OFFER } from '../hooks/useGettingStarted';
 import useYearReviewOffer from '../hooks/useYearReviewOffer';
 import { useSearch } from '../contexts/SearchContext';
 import { useDriveBackup } from '../contexts/DriveBackupContext';
@@ -1917,9 +1918,11 @@ const OperationsScreen = () => {
     () => openStory({ year: offeredYear, currency: mainCurrency }),
     [openStory, offeredYear, mainCurrency],
   );
+  const [isYearPutAway, setIsYearPutAway] = useState(false);
   const handleDismissYear = useCallback(() => {
     showUndo('year-review', null, { year: offeredYear });
     dismissYearOffer();
+    setIsYearPutAway(true);
   }, [showUndo, offeredYear, dismissYearOffer]);
   const hiddenYear = undoInfo?.year;
   const handleOpenYearInGraphs = useCallback(
@@ -1976,11 +1979,15 @@ const OperationsScreen = () => {
     flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
   }, []);
 
-  // Someone who has just been through the tour finds their first steps here. The year's
-  // offer goes first: it is only there for two weeks. So does the review deck: it is in the
-  // place of the form the first step points to, and answering it is that step.
+  // Someone who has just been through the tour finds their first steps here, and someone
+  // who had the app before it finds the tour. The year's offer goes first: it is only
+  // there for two weeks. So does the review deck: it is in the place of the form the first
+  // step points to, and answering it is that step.
   const { card: gettingStarted, dismiss: dismissGettingStarted } = useGettingStarted();
-  const showGettingStarted = gettingStarted !== null && !showYearOffer && !deckUp && !isSearchOpen && !hasActiveSearch;
+  const isTourOffered = gettingStarted?.mode === TOUR_OFFER;
+  const showGettingStarted = gettingStarted !== null && !showYearOffer && !deckUp && !isSearchOpen && !hasActiveSearch
+    // One card put away is not answered with another: the tour is for the next launch.
+    && !(isTourOffered && isYearPutAway);
   const handleFirstStep = useCallback((id) => {
     if (id === 'bank') {
       appEvents.emit(EVENTS.OPEN_SETTINGS_PANEL, { panel: 'notificationProcessing' });
@@ -1996,17 +2003,21 @@ const OperationsScreen = () => {
   // Books of one's own take the place of these, so it is the reset that is asked for,
   // with its warning.
   const handleStartOwn = useCallback(() => appEvents.emit(EVENTS.OPEN_SETTINGS_PANEL, { panel: 'reset' }), []);
+  const { openTour } = useTourActions();
   const gettingStartedCard = useMemo(() => (
     showGettingStarted ? (
       <GettingStartedCard
+        mode={gettingStarted.mode}
         steps={gettingStarted.steps}
         t={t}
         onStep={handleFirstStep}
-        onOwn={handleStartOwn}
+        onOffer={isTourOffered ? openTour : handleStartOwn}
         onDismiss={dismissGettingStarted}
       />
     ) : null
-  ), [showGettingStarted, gettingStarted, t, handleFirstStep, handleStartOwn, dismissGettingStarted]);
+  ), [
+    showGettingStarted, gettingStarted, isTourOffered, t, handleFirstStep, openTour, handleStartOwn, dismissGettingStarted,
+  ]);
 
   const listHeaderComponent = useMemo(() => (
     <>
@@ -2158,8 +2169,8 @@ const OperationsScreen = () => {
   // Once the form is open the welcome's button has nothing left to open, and the
   // + button comes back as the way to close it.
   const fabAvailable = !showQuickAddPanel && !isSearchOpen && !hasSuggestions;
-  // The first steps say what the welcome does, with more to do, also when they are only
-  // waiting for their turn.
+  // The first steps, and the tour that is offered instead of them, say what the welcome
+  // does and more, also when they are only waiting for their turn.
   const showsWelcome = ledgerEmpty && gettingStarted === null;
   const welcomeButtonVisible = fabAvailable && showsWelcome && !quickAddExpanded;
   const fabVisible = fabAvailable && !welcomeButtonVisible;

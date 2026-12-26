@@ -4,6 +4,7 @@ import OnboardingScreen from '../../app/screens/OnboardingScreen';
 import { useAccountsActions } from '../../app/contexts/AccountsActionsContext';
 import { appEvents, EVENTS } from '../../app/services/eventEmitter';
 import { hasOwnBooks, startWithOwnMoney, startWithSampleData } from '../../app/services/firstRun';
+import { TOUR_STATE, rememberTour } from '../../app/services/tourState';
 
 // What the tour does with these is its own tests' business.
 const mockTour = { current: null };
@@ -26,6 +27,10 @@ jest.mock('../../app/services/firstRun', () => ({
   hasOwnBooks: jest.fn(),
   startWithOwnMoney: jest.fn(),
   startWithSampleData: jest.fn(),
+}));
+jest.mock('../../app/services/tourState', () => ({
+  TOUR_STATE: jest.requireActual('../../app/services/tourState').TOUR_STATE,
+  rememberTour: jest.fn(async () => {}),
 }));
 
 const books = { currency: 'EUR', accounts: [{ name: 'Card', balance: '10' }], purchase: null };
@@ -76,8 +81,10 @@ describe('OnboardingScreen', () => {
     expect(reload).toHaveBeenCalledTimes(1);
     // The finale comes first.
     expect(onDone).not.toHaveBeenCalled();
+    expect(rememberTour).not.toHaveBeenCalled();
     tour().onDone();
     expect(onDone).toHaveBeenCalledWith({ panel: null });
+    expect(rememberTour.mock.calls).toEqual([[TOUR_STATE.seen]]);
   });
 
   it('opens the sample data', async () => {
@@ -121,6 +128,9 @@ describe('OnboardingScreen', () => {
       await show();
 
       expect(tour().hasSetup).toBe(false);
+      // Nothing else tells that they have seen it: no books are opened.
+      tour().onDone();
+      expect(rememberTour.mock.calls).toEqual([[TOUR_STATE.seen]]);
     });
 
     it('are taken for missing when they cannot be looked for', async () => {
@@ -185,6 +195,7 @@ describe('OnboardingScreen', () => {
       expect(onDone).toHaveBeenCalledTimes(1);
       expect(onDone).toHaveBeenCalledWith({ panel: null });
       expect(startWithOwnMoney).not.toHaveBeenCalled();
+      expect(rememberTour).not.toHaveBeenCalled();
     });
   });
 

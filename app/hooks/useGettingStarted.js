@@ -7,7 +7,11 @@ import { START_MODE } from '../services/firstRun';
 import { isNotificationAccessEnabled } from '../services/NotificationAccess';
 import { isBankNotificationsEnabled } from '../services/notifications/processBankNotifications';
 import { PREF_KEYS, getJsonPreference, setJsonPreference } from '../services/PreferencesDB';
+import { TOUR_STATE, isTourNews, rememberTour } from '../services/tourState';
 import useOnForeground from './useOnForeground';
+
+/** The mode of the card that offers the tour. The others are START_MODE. */
+export const TOUR_OFFER = 'tour';
 
 const isAnyRow = async (table) => Boolean(await queryFirst(`SELECT 1 AS present FROM ${table} LIMIT 1`));
 
@@ -21,6 +25,7 @@ const STEPS = [
 
 const findCard = async (hasBudgetTab) => {
   const { mode, dismissed } = await getJsonPreference(PREF_KEYS.GETTING_STARTED, null) ?? {};
+  if (!mode) return await isTourNews() ? { mode: TOUR_OFFER, steps: [] } : null;
   if (dismissed || !START_MODE[mode]) return null;
   if (mode === START_MODE.sample) return { mode, steps: [] };
   const offered = STEPS.filter(({ id }) => id !== 'plan' || hasBudgetTab);
@@ -37,9 +42,9 @@ const hideForGood = (mode) => {
 
 /**
  * What the Operations tab offers someone who has just been through the tour: the first
- * steps that are left, or, over the sample data, the way to real books. Installs older
- * than the tour, and everyone who has finished or hidden it, get nothing, for one read
- * of a preference.
+ * steps that are left, or, over the sample data, the way to real books. Someone who had
+ * the app before the tour is offered that, once. Everyone who has finished or hidden
+ * theirs gets nothing, for a read or two of a preference.
  *
  * The steps look after themselves: a step counts as done whichever way it was done, and
  * once the last one is, the card is there for one more look and then gone.
@@ -78,15 +83,21 @@ export default function useGettingStarted() {
 
   // A step may have been done on this tab, on another one or in the phone's settings.
   const lookAgain = useCallback(() => { if (cardRef.current) look(); }, [look]);
-  useEffect(() => appEvents.on(EVENTS.OPERATION_CHANGED, lookAgain), [lookAgain]);
+  useEffect(() => {
+    const unsubscribes = [EVENTS.OPERATION_CHANGED, EVENTS.TOUR_STATE_CHANGED]
+      .map((event) => appEvents.on(event, lookAgain));
+    return () => unsubscribes.forEach((unsubscribe) => unsubscribe());
+  }, [lookAgain]);
   const isFocused = useTabFocused('Operations');
   useEffect(() => { if (isFocused) lookAgain(); }, [isFocused, lookAgain]);
   useOnForeground(lookAgain);
 
   const dismiss = useCallback(() => {
     lookRef.current += 1;
-    hideForGood(cardRef.current?.mode);
+    const mode = cardRef.current?.mode;
     show(null);
+    if (mode === TOUR_OFFER) rememberTour(TOUR_STATE.declined);
+    else hideForGood(mode);
   }, [show]);
 
   return { card, dismiss };

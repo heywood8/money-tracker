@@ -776,6 +776,9 @@ export const restoreBackup = async (backup, cancelToken) => {
       const liveProcessedSigs = await readPreserved(
         "SELECT value FROM app_metadata WHERE key = 'bank_notifications_processed_sigs'",
       );
+      const tourRows = await readPreserved(
+        "SELECT key, value FROM app_metadata WHERE key IN ('tour_state', 'getting_started')",
+      );
       await db.runAsync('DELETE FROM pending_notifications').catch(() => {});
 
       // Clear existing data (in reverse order due to foreign keys)
@@ -1773,6 +1776,17 @@ export const restoreBackup = async (backup, cancelToken) => {
         await db.runAsync(
           'INSERT OR REPLACE INTO app_metadata (key, value, updated_at) VALUES (?, ?, ?)',
           ['bank_notifications_processed_sigs', JSON.stringify(merged), new Date().toISOString()],
+        );
+      }
+
+      // Whoever has been shown around here is not offered the tour again because the
+      // backup is older than it: "I have a backup" is one of the ways out of the tour.
+      // (Either row will do, see isTourNews in tourState.js.)
+      if (tourRows.length > 0) {
+        const tourState = tourRows.find(({ key }) => key === 'tour_state')?.value ?? 'seen';
+        await db.runAsync(
+          'INSERT OR REPLACE INTO app_metadata (key, value, updated_at) VALUES (?, ?, ?)',
+          ['tour_state', tourState, new Date().toISOString()],
         );
       }
 

@@ -89,4 +89,7 @@ export const EVENTS = {
   // notifications/categoryHints.js), so the operations list shows or drops the
   // strip of alternatives under a row without waiting for a reload.
   CATEGORY_HINTS_CHANGED: 'categoryHints:changed',
+  // Emitted when the tour has been seen or turned down (services/tourState.js), so the
+  // Operations tab stops offering it.
+  TOUR_STATE_CHANGED: 'tour:stateChanged',
 };

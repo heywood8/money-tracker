@@ -7,6 +7,7 @@ import { useAccountsActions } from '../contexts/AccountsActionsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { hasOwnBooks, startWithOwnMoney, startWithSampleData } from '../services/firstRun';
+import { TOUR_STATE, rememberTour } from '../services/tourState';
 import { ENGLISH_LANGUAGE_NAMES, LANGUAGE_FLAGS, NATIVE_LANGUAGE_NAMES } from '../utils/languages';
 
 const languageOption = (code) => {
@@ -76,7 +77,10 @@ const OnboardingScreen = ({ isReturning, onDone }) => {
     await start(books);
     panelRef.current = 'import';
   }, [start]);
-  const finish = useCallback(() => onDone({ panel: panelRef.current }), [onDone]);
+  const finish = useCallback(() => {
+    rememberTour(TOUR_STATE.seen);
+    onDone({ panel: panelRef.current });
+  }, [onDone]);
 
   const [isLanguageOpen, setIsLanguageOpen] = useState(false);
   const openLanguages = useCallback(() => setIsLanguageOpen(true), []);
