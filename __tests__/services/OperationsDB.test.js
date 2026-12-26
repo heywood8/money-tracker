@@ -1841,36 +1841,6 @@ describe('OperationsDB Service', () => {
       );
       expect(result.accountId).toBe('acc1');
     });
-
-    it('gets operations by week from date', async () => {
-      const mockOps = [
-        { id: 1, type: 'expense', date: '2025-12-05', account_id: 'acc1' },
-        { id: 2, type: 'income', date: '2025-11-30', account_id: 'acc2' },
-      ];
-      queryAll.mockResolvedValue(mockOps);
-
-      const result = await OperationsDB.getOperationsByWeekFromDate('2025-12-05');
-
-      expect(queryAll).toHaveBeenCalledWith(
-        expect.stringContaining('WHERE date >= ? AND date <= ?'),
-        expect.any(Array),
-      );
-      expect(result).toHaveLength(2);
-    });
-
-    // The anchor comes from the oldest loaded row. A timestamped one built
-    // `new Date('…ZT00:00:00')` — Invalid Date, a NaN window, zero rows, and a
-    // load-more that never advanced again.
-    it('builds a valid week window from a timestamped anchor', async () => {
-      queryAll.mockResolvedValue([]);
-
-      await OperationsDB.getOperationsByWeekFromDate('2025-12-05T09:00:00.000Z');
-
-      expect(queryAll).toHaveBeenLastCalledWith(
-        expect.stringContaining('WHERE date >= ? AND date <= ?'),
-        ['2025-11-29', '2025-12-05'],
-      );
-    });
   });
 
   describe('Field Mapping', () => {
@@ -2922,11 +2892,11 @@ describe('OperationsDB Service', () => {
       ).rejects.toThrow('Query failed');
     });
 
-    it('getOperationsByWeekFromDate throws error on failure', async () => {
+    it('getOperationsBefore throws error on failure', async () => {
       queryAll.mockRejectedValue(new Error('Query failed'));
 
       await expect(
-        OperationsDB.getOperationsByWeekFromDate('2025-12-05'),
+        OperationsDB.getOperationsBefore('2025-12-05', 10),
       ).rejects.toThrow('Query failed');
     });
 

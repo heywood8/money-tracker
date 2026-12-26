@@ -492,8 +492,7 @@ describe('Operation Management Integration Tests', () => {
       ];
 
       OperationsDB.getOperationsByWeekOffset.mockResolvedValueOnce(week1Ops);
-      OperationsDB.getNextOldestOperation.mockResolvedValue({ date: '2025-01-08' });
-      jest.spyOn(OperationsDB, 'getOperationsByWeekFromDate').mockResolvedValue(week2Ops);
+      OperationsDB.getOperationsBefore.mockResolvedValue(week2Ops);
 
       const { result } = await renderHook(() => useOperations(), { wrapper });
 
@@ -520,7 +519,7 @@ describe('Operation Management Integration Tests', () => {
       ];
 
       OperationsDB.getOperationsByWeekOffset.mockResolvedValue(initialOps);
-      OperationsDB.getNextOldestOperation.mockResolvedValue(null);
+      OperationsDB.getOperationsBefore.mockResolvedValue([]);
 
       const { result } = await renderHook(() => useOperations(), { wrapper });
 

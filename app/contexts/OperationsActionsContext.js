@@ -14,6 +14,10 @@ import { formatDate as formatLocalDate } from '../services/BalanceHistoryDB';
 // on, future-dated ones included (dates are YYYY-MM-DD strings).
 const LATEST_DATE = '9999-12-31';
 
+// How many rows of history a page brings. A hard fling covers a hundred a second, so
+// a page of one week was gone before the next could be read.
+const HISTORY_PAGE_ROWS = 150;
+
 // How many of the newest rows a background reload leaves in a list that is at its
 // top: well past the first screens, so that nothing on them moves.
 const ROWS_KEPT_AT_TOP = 100;
@@ -319,7 +323,7 @@ export const OperationsActionsProvider = ({ children }) => {
     loadInitialOperations(activeFiltersRef.current, showLoading, operationsRef.current.length > 0)
   ), [loadInitialOperations]);
 
-  // Load more operations (next week with operations)
+  // Load more operations: the next page of history
   const loadMoreOperations = useCallback(async () => {
     if (loadingMoreRef.current || !hasMoreOperationsRef.current) return;
 
@@ -352,42 +356,35 @@ export const OperationsActionsProvider = ({ children }) => {
       const isFiltered = _hasActiveFilters(currentFilters);
 
       // Local date — operation dates are stored as local YYYY-MM-DD strings
-      const todayStr = formatLocalDate(new Date());
-      const oldestLoadedDate = oldestLoadedDateRef.current;
-      let nextOp;
-      if (!oldestLoadedDate) {
-        nextOp = isFiltered
-          ? await OperationsDB.getNextOldestFilteredOperation(todayStr, withLocalMatches(currentFilters))
-          : await OperationsDB.getNextOldestOperation(todayStr);
+      const before = oldestLoadedDateRef.current || formatLocalDate(new Date());
+      let moreOperations;
+      if (isFiltered) {
+        // Only a jump to a date inside a search pages; the search itself has it all.
+        const resolvedFilters = withLocalMatches(currentFilters);
+        const nextOp = await OperationsDB.getNextOldestFilteredOperation(before, resolvedFilters);
+        moreOperations = nextOp && !isOvertaken()
+          ? await OperationsDB.getFilteredOperationsByWeekFromDate(nextOp.date, resolvedFilters)
+          : [];
       } else {
-        nextOp = isFiltered
-          ? await OperationsDB.getNextOldestFilteredOperation(oldestLoadedDate, withLocalMatches(currentFilters))
-          : await OperationsDB.getNextOldestOperation(oldestLoadedDate);
+        moreOperations = await OperationsDB.getOperationsBefore(before, HISTORY_PAGE_ROWS);
       }
 
       if (isOvertaken()) {
         // Dropped; asked for again below.
-      } else if (!nextOp) {
+      } else if (moreOperations.length === 0) {
         hasMoreOperationsRef.current = false;
         _setHasMoreOperations(false);
       } else {
-        const moreOperations = isFiltered
-          ? await OperationsDB.getFilteredOperationsByWeekFromDate(nextOp.date, withLocalMatches(currentFilters))
-          : await OperationsDB.getOperationsByWeekFromDate(nextOp.date);
+        _setOperations(prevOps => {
+          const existingIds = new Set(prevOps.map(op => op.id));
+          const newOps = moreOperations.filter(op => !existingIds.has(op.id));
+          return [...prevOps, ...newOps];
+        });
 
-        if (!isOvertaken()) {
-          _setOperations(prevOps => {
-            const existingIds = new Set(prevOps.map(op => op.id));
-            const newOps = moreOperations.filter(op => !existingIds.has(op.id));
-            return [...prevOps, ...newOps];
-          });
-
-          if (moreOperations.length > 0) {
-            oldestLoadedDateRef.current = moreOperations[moreOperations.length - 1].date;
-            loadedWindowRef.current = { filters: currentFilters, from: oldestLoadedDateRef.current };
-            _setOldestLoadedDate(moreOperations[moreOperations.length - 1].date);
-          }
-        }
+        const oldestDate = moreOperations[moreOperations.length - 1].date;
+        oldestLoadedDateRef.current = oldestDate;
+        loadedWindowRef.current = { filters: currentFilters, from: oldestDate };
+        _setOldestLoadedDate(oldestDate);
       }
     } catch (error) {
       console.error('Failed to load more operations:', error);
