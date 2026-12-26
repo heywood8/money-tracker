@@ -170,8 +170,9 @@ jobs:
             # is why every run since that Maestro change has posted "No
             # screenshots were captured".
             #
-            # flow-finished marks a complete set: only that may become the baseline.
-            maestro test --test-output-dir maestro-out .maestro/take-screenshots.yaml && touch flow-finished || true
+            # flow-finished marks a complete set: only that may become the baseline. A flow that
+            # stops leaves the app's own log and its last crash here, in the job's log.
+            maestro test --test-output-dir maestro-out .maestro/take-screenshots.yaml && touch flow-finished || timeout 30 adb logcat -d -s ReactNativeJS AndroidRuntime DEBUG | tail -n 300
 
             # Lift the frames out of the bundle, flattened, so the steps below and
             # the comment body can keep addressing them by bare name. Scoped to the
@@ -190,7 +191,7 @@ jobs:
             adb shell settings put global animator_duration_scale 1
             adb shell pm clear com.heywood8.monkeep
             adb shell am start -n com.heywood8.monkeep/.MainActivity
-            maestro test --test-output-dir maestro-out .maestro/first-launch.yaml && touch first-launch-finished || echo "::warning::The first launch does not get through with animations on"
+            maestro test --test-output-dir maestro-out .maestro/first-launch.yaml && touch first-launch-finished || { echo "::warning::The first launch does not get through with animations on"; timeout 30 adb logcat -d -s ReactNativeJS AndroidRuntime DEBUG | tail -n 300; }
 
             # Keep the debug output too (a failed step's own screenshot and logs),
             # so a broken flow stays diagnosable from the artifact. Under a

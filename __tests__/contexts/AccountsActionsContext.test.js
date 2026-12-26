@@ -13,17 +13,12 @@ import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { AccountsProvider, useAccounts } from '../../app/contexts/AccountsContext';
 import * as AccountsDB from '../../app/services/AccountsDB';
-import { dropAllTables, getDatabase } from '../../app/services/db';
+import { recreateDatabase } from '../../app/services/db';
 import { appEvents, EVENTS } from '../../app/services/eventEmitter';
 
 jest.mock('../../app/services/AccountsDB');
 jest.mock('../../app/services/db', () => ({
-  getDatabase: jest.fn().mockResolvedValue({}),
-  dropAllTables: jest.fn().mockResolvedValue(undefined),
-  closeDatabase: jest.fn().mockResolvedValue(undefined),
-}));
-jest.mock('../../app/utils/emergencyReset', () => ({
-  forceDeleteDatabase: jest.fn().mockResolvedValue(true),
+  recreateDatabase: jest.fn().mockResolvedValue(undefined),
 }));
 
 const mockShowDialog = jest.fn();
@@ -498,15 +493,16 @@ describe('AccountsActionsContext', () => {
 
       const [reset, reload] = appEvents.emit.mock.calls.map(([event]) => event);
       expect([reset, reload]).toEqual([EVENTS.DATABASE_RESET, EVENTS.RELOAD_ALL]);
-      const reloadOrder = appEvents.emit.mock.invocationCallOrder[1];
-      expect(dropAllTables.mock.invocationCallOrder[0]).toBeLessThan(getDatabase.mock.invocationCallOrder[0]);
-      expect(getDatabase.mock.invocationCallOrder[0]).toBeLessThan(reloadOrder);
+      const [resetOrder, reloadOrder] = appEvents.emit.mock.invocationCallOrder;
+      expect(recreateDatabase).toHaveBeenCalledTimes(1);
+      expect(recreateDatabase.mock.invocationCallOrder[0]).toBeGreaterThan(resetOrder);
+      expect(recreateDatabase.mock.invocationCallOrder[0]).toBeLessThan(reloadOrder);
     });
 
     it('says so when the database cannot be reset', async () => {
       const { result } = await renderHook(() => useAccounts(), { wrapper });
       await waitFor(() => expect(result.current.loading).toBe(false));
-      getDatabase.mockRejectedValueOnce(new Error('disk is read-only'));
+      recreateDatabase.mockRejectedValueOnce(new Error('disk is read-only'));
 
       await act(async () => {
         await expect(result.current.resetDatabase()).rejects.toThrow('disk is read-only');
@@ -533,8 +529,8 @@ describe('AccountsActionsContext', () => {
       });
 
       it('and not when a load of the accounts ends in the middle of it', async () => {
-        let drop;
-        dropAllTables.mockReturnValueOnce(new Promise((resolve) => { drop = resolve; }));
+        let finish;
+        recreateDatabase.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
         const { result } = await renderHook(() => useAccounts(), { wrapper });
         await waitFor(() => expect(result.current.loading).toBe(false));
         let reset;
@@ -548,13 +544,13 @@ describe('AccountsActionsContext', () => {
         expect(result.current.loading).toBe(false);
         expect(await isOver(result)).toBe(false);
 
-        await act(async () => { drop(); await reset; });
+        await act(async () => { finish(); await reset; });
         expect(await isOver(result)).toBe(true);
       });
 
       it('also when it has failed', async () => {
         const { result } = await renderHook(() => useAccounts(), { wrapper });
-        getDatabase.mockRejectedValueOnce(new Error('disk is read-only'));
+        recreateDatabase.mockRejectedValueOnce(new Error('disk is read-only'));
         await act(async () => { await result.current.resetDatabase().catch(() => {}); });
 
         expect(await isOver(result)).toBe(true);

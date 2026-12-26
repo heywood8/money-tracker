@@ -2,8 +2,7 @@ import React, { createContext, useContext, useCallback, useMemo, useRef, useEffe
 import PropTypes from 'prop-types';
 import * as AccountsDB from '../services/AccountsDB';
 import * as Currency from '../services/currency';
-import { dropAllTables, getDatabase, closeDatabase } from '../services/db';
-import { forceDeleteDatabase } from '../utils/emergencyReset';
+import { recreateDatabase } from '../services/db';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { useDialog } from './DialogContext';
 import { useLocalization } from './LocalizationContext';
@@ -230,7 +229,7 @@ export const AccountsActionsProvider = ({ children }) => {
     }
   }, [_setAccounts, reloadAccounts, showDialog, t]);
 
-  const recreateDatabase = useCallback(async () => {
+  const startOver = useCallback(async () => {
     try {
       _setLoading(true);
 
@@ -238,33 +237,7 @@ export const AccountsActionsProvider = ({ children }) => {
       console.log('Emitting DATABASE_RESET event');
       appEvents.emit(EVENTS.DATABASE_RESET);
 
-      try {
-        // Try normal reset first - drop all tables
-        console.log('Attempting normal database reset...');
-        await dropAllTables();
-        console.log('Tables dropped successfully');
-      } catch (dropError) {
-        console.warn('Normal reset failed, trying emergency reset...', dropError);
-
-        // If normal reset fails, use emergency nuclear option
-        try {
-          await closeDatabase();
-          const success = await forceDeleteDatabase();
-
-          if (!success) {
-            throw new Error('Emergency database deletion failed');
-          }
-
-          console.log('Emergency database deletion successful');
-        } catch (emergencyError) {
-          console.error('Emergency reset also failed:', emergencyError);
-          throw new Error(`Both normal and emergency reset failed: ${emergencyError.message}`);
-        }
-      }
-
-      // Force re-initialization by getting database again
-      // This will create all tables with proper schema
-      await getDatabase();
+      await recreateDatabase();
       console.log('Database reinitialized successfully');
 
       // The tables stay empty: the first launch is on screen again by now (see
@@ -288,10 +261,10 @@ export const AccountsActionsProvider = ({ children }) => {
   // the accounts that ends in the middle of it clears that.
   const resetRef = useRef(Promise.resolve());
   const resetDatabase = useCallback(() => {
-    const reset = recreateDatabase();
+    const reset = startOver();
     resetRef.current = reset.catch(() => {});
     return reset;
-  }, [recreateDatabase]);
+  }, [startOver]);
   /** Resolves once no reset is running, whichever way the last one went. */
   const whenResetIsOver = useCallback(() => resetRef.current, []);
 
