@@ -168,7 +168,7 @@ export const buildSheetsData = (backup) => {
     {
       range: 'Operations!A1',
       values: [
-        ['id', 'date', 'type', 'amount', 'currency', 'category', 'account', 'to_account', 'description', 'account_id', 'category_id', 'to_account_id', 'exchange_rate', 'destination_amount', 'destination_currency', 'original_balance', 'exclude_from_avg', 'exclude_from_charts', 'created_at'],
+        ['id', 'date', 'type', 'amount', 'currency', 'category', 'account', 'to_account', 'description', 'account_id', 'category_id', 'to_account_id', 'exchange_rate', 'destination_amount', 'destination_currency', 'original_balance', 'exclude_from_avg', 'exclude_from_charts', 'created_at', 'from_notification'],
         ...operations.map(o => [
           o.id, o.date, o.type, o.amount,
           o.source_currency || '',
@@ -189,6 +189,7 @@ export const buildSheetsData = (backup) => {
           o.exclude_from_avg ?? 0,
           o.exclude_from_charts ?? 0,
           o.created_at ?? '',
+          o.from_notification ?? 0,
         ]),
       ],
     },
@@ -542,6 +543,7 @@ export const importFromSheets = async (accessToken, onProgress) => {
     original_balance: blankToNull(o.original_balance),
     exclude_from_avg: asSheetFlag(o.exclude_from_avg, 0),
     exclude_from_charts: asSheetFlag(o.exclude_from_charts, 0),
+    from_notification: asSheetFlag(o.from_notification, 0),
   }));
 
   const budgets = budgetRows.map(b => ({

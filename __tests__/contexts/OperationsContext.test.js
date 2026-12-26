@@ -310,6 +310,33 @@ describe('OperationsContext', () => {
       expect(appEvents.emit).toHaveBeenCalledWith(EVENTS.OPERATION_CHANGED);
     });
 
+    // The card of a bank notification leaves the screen at once, and until its operation is
+    // written a placeholder stands in for it. The write returns the database's own columns,
+    // and the reload after it may fail, so what takes its place has to be a whole row.
+    it('puts the written operation, with its account and category, in the place of a placeholder', async () => {
+      OperationsDB.mapCreatedOperation.mockImplementationOnce(
+        jest.requireActual('../../app/services/OperationsDB').mapCreatedOperation,
+      );
+      const { result } = await renderHook(() => useOperations(), { wrapper });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      await act(async () => {
+        result.current.addOptimisticOperation({ id: 'waiting', type: 'expense', amount: '10.00' });
+      });
+      expect(result.current.operations).toEqual([expect.objectContaining({ id: 'waiting', _pending: true })]);
+
+      await act(async () => {
+        result.current.replaceOptimisticOperation('waiting', {
+          id: 7, type: 'expense', amount: '10.40', account_id: 3, category_id: 'cat1',
+          date: '2025-12-05', from_notification: 1,
+        });
+      });
+
+      expect(result.current.operations).toEqual([expect.objectContaining({
+        id: 7, amount: '10.40', accountId: 3, categoryId: 'cat1', fromNotification: true,
+      })]);
+      expect(result.current.operations[0]).not.toHaveProperty('_pending');
+    });
+
     // The form closes when these resolve. The balances and the other screens catch
     // up after that, and nothing that goes wrong there is a failed save.
     describe('a save does not wait for the rest of the app', () => {

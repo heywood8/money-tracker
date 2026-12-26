@@ -2,6 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
 import Tappable from '../Tappable';
+import NotificationBolt, { ICON_SLOT } from '../operations/NotificationBolt';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
@@ -229,12 +230,14 @@ const CategoryOperationsList = ({
       ...restLabels,
       accountName,
       hideBalances ? '' : formattedAmount,
+      op.fromNotification ? t('from_bank_notification') : '',
     ].filter(Boolean).join(', ');
 
     const body = (
       <View style={styles.row} testID={`category-operation-row-${op.id}`}>
         <View style={styles.iconContainer}>
           <Icon name={categoryIcon} size={ICON_SIZE.md} color={amountColor} />
+          {op.fromNotification ? <NotificationBolt surface={colors.surface} /> : null}
         </View>
 
         <View style={styles.textContainer}>
@@ -359,6 +362,7 @@ CategoryOperationsList.propTypes = {
       date: PropTypes.string,
       description: PropTypes.string,
       type: PropTypes.string,
+      fromNotification: PropTypes.bool,
       accountCurrency: PropTypes.string,
       convertedAmount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     }),
@@ -465,8 +469,10 @@ const styles = StyleSheet.create({
   },
   iconContainer: {
     alignItems: 'center',
+    height: ICON_SLOT,
+    justifyContent: 'center',
     marginRight: SPACING.md,
-    width: 32,
+    width: ICON_SLOT,
   },
   row: {
     alignItems: 'center',
@@ -478,7 +484,7 @@ const styles = StyleSheet.create({
   separator: {
     height: StyleSheet.hairlineWidth,
     // Starts where the row's text does, past the inset and the icon column.
-    marginLeft: ROW_INSET + 32 + SPACING.md,
+    marginLeft: ROW_INSET + ICON_SLOT + SPACING.md,
   },
   showAll: {
     alignItems: 'center',

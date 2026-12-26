@@ -109,6 +109,11 @@ export const operations = sqliteTable('operations', {
   // adjustments (shadow-category ops), which have no editable form and are toggled
   // from the operations list's long-press menu. Appended by migration 0023.
   excludeFromCharts: integer('exclude_from_charts').default(0),
+  // When 1, the operation was made from a bank notification: booked by the
+  // pipeline on its own, or confirmed on its review card. The lists draw a gold
+  // bolt on such a row; nothing else reads it. Written once, with the row, and
+  // not touched by an edit. Appended by migration 0034.
+  fromNotification: integer('from_notification').default(0),
 }, (table) => ({
   dateIdx: index('idx_operations_date').on(table.date),
   accountIdx: index('idx_operations_account').on(table.accountId),

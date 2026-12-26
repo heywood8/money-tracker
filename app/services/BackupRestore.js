@@ -131,7 +131,7 @@ export const createBackup = async () => {
 const TABLE_FIELDS = {
   accounts:           ['id', 'name', 'balance', 'currency', 'display_order', 'hidden', 'monthly_target', 'card_mask', 'auto_txn_rounding', 'auto_txn_rounding_mode', 'deleted_at', 'created_at', 'updated_at'],
   categories:         ['id', 'name', 'type', 'category_type', 'parent_id', 'icon', 'color', 'is_shadow', 'created_at', 'updated_at'],
-  operations:         ['id', 'type', 'amount', 'account_id', 'category_id', 'to_account_id', 'date', 'created_at', 'description', 'exchange_rate', 'destination_amount', 'source_currency', 'destination_currency', 'original_balance', 'exclude_from_avg', 'exclude_from_charts'],
+  operations:         ['id', 'type', 'amount', 'account_id', 'category_id', 'to_account_id', 'date', 'created_at', 'description', 'exchange_rate', 'destination_amount', 'source_currency', 'destination_currency', 'original_balance', 'exclude_from_avg', 'exclude_from_charts', 'from_notification'],
   budgets:            ['id', 'category_id', 'amount', 'currency', 'period_type', 'start_date', 'end_date', 'is_recurring', 'rollover_enabled', 'created_at', 'updated_at'],
   app_metadata:       ['key', 'value', 'updated_at'],
   balance_history:    ['id', 'account_id', 'date', 'balance', 'created_at'],
@@ -468,6 +468,19 @@ const parseJsonArray = (value) => {
   } catch {
     return [];
   }
+};
+
+/**
+ * The operations a backup's device had booked from bank notifications, by the ids
+ * they have in that backup (see rememberBookedOperation in duplicateOperations.js).
+ * @param {Array|undefined} metadata - The backup's app_metadata rows
+ * @returns {Set<string>}
+ */
+const bookedOperationIds = (metadata) => {
+  const stored = (metadata || []).find(row => row.key === 'bank_notifications_booked_ops');
+  return new Set(
+    parseJsonArray(stored?.value).filter(entry => entry?.id != null).map(entry => String(entry.id)),
+  );
 };
 
 /**
@@ -1046,6 +1059,7 @@ export const restoreBackup = async (backup, cancelToken) => {
         status: 'in_progress',
         data: backup.data.operations.length,
       });
+      const bookedIds = bookedOperationIds(backup.data.app_metadata);
       for (const operation of backup.data.operations) {
         // Map account IDs from old ID to new integer ID
         // First check if we have a mapping, otherwise use the original value
@@ -1072,7 +1086,7 @@ export const restoreBackup = async (backup, cancelToken) => {
         // Note: id is omitted as it's now auto-increment integer.
         const opType = VALID_OPERATION_TYPES.includes(operation.type) ? operation.type : 'expense';
         await db.runAsync(
-          'INSERT INTO operations (type, amount, account_id, category_id, to_account_id, date, created_at, description, exchange_rate, destination_amount, source_currency, destination_currency, original_balance, exclude_from_avg, exclude_from_charts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO operations (type, amount, account_id, category_id, to_account_id, date, created_at, description, exchange_rate, destination_amount, source_currency, destination_currency, original_balance, exclude_from_avg, exclude_from_charts, from_notification) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           [
             opType,
             operation.amount || '0',
@@ -1096,6 +1110,9 @@ export const restoreBackup = async (backup, cancelToken) => {
             asFlag(operation.exclude_from_avg, 0),
             // Same for the chart-exclusion flag (added in migration 0023) → 0 (shown).
             asFlag(operation.exclude_from_charts, 0),
+            // And for the bank-notification mark (added in migration 0034), which an
+            // older backup still tells by its list of booked operations.
+            asFlag(operation.from_notification, bookedIds.has(String(operation.id)) ? 1 : 0),
           ],
         );
       }

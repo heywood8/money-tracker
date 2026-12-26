@@ -107,6 +107,9 @@ const mapOperationFields = (dbOperation) => {
     // Same 0/1 storage as above: 1 hides the operation from every chart while
     // leaving its balance impact in place.
     excludeFromCharts: !!dbOperation.exclude_from_charts,
+    // Same 0/1 storage again: 1 for an operation made from a bank notification,
+    // which its row shows with a bolt.
+    fromNotification: !!dbOperation.from_notification,
   };
 };
 
@@ -647,16 +650,18 @@ export const createOperationInTx = async (db, operation) => {
     exclude_from_avg: operation.excludeFromAvg ? 1 : 0,
     // 1 when the operation is hidden from every chart; 0 (shown) by default.
     exclude_from_charts: operation.excludeFromCharts ? 1 : 0,
+    // 1 when the operation is made from a bank notification; 0 by default.
+    from_notification: operation.fromNotification ? 1 : 0,
   };
 
   const result = await db.runAsync(
-    'INSERT INTO operations (type, amount, account_id, category_id, to_account_id, date, created_at, description, exchange_rate, destination_amount, source_currency, destination_currency, exclude_from_avg, exclude_from_charts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO operations (type, amount, account_id, category_id, to_account_id, date, created_at, description, exchange_rate, destination_amount, source_currency, destination_currency, exclude_from_avg, exclude_from_charts, from_notification) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     [
       operationData.type, operationData.amount, operationData.account_id,
       operationData.category_id, operationData.to_account_id, operationData.date,
       operationData.created_at, operationData.description, operationData.exchange_rate,
       operationData.destination_amount, operationData.source_currency, operationData.destination_currency,
-      operationData.exclude_from_avg, operationData.exclude_from_charts,
+      operationData.exclude_from_avg, operationData.exclude_from_charts, operationData.from_notification,
     ],
   );
 
@@ -971,15 +976,17 @@ export const splitOperation = async (id, updates, newOperationData) => {
         exclude_from_charts: newOperationData.excludeFromCharts !== undefined
           ? (newOperationData.excludeFromCharts ? 1 : 0)
           : (oldOperation.exclude_from_charts ? 1 : 0),
+        // Both halves are the one purchase the bank reported.
+        from_notification: oldOperation.from_notification ? 1 : 0,
       };
 
       const result = await db.runAsync(
-        'INSERT INTO operations (type, amount, account_id, category_id, to_account_id, date, created_at, description, exchange_rate, destination_amount, source_currency, destination_currency, exclude_from_avg, exclude_from_charts) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO operations (type, amount, account_id, category_id, to_account_id, date, created_at, description, exchange_rate, destination_amount, source_currency, destination_currency, exclude_from_avg, exclude_from_charts, from_notification) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         [
           newRow.type, newRow.amount, newRow.account_id, newRow.category_id,
           newRow.to_account_id, newRow.date, newRow.created_at, newRow.description,
           newRow.exchange_rate, newRow.destination_amount, newRow.source_currency, newRow.destination_currency,
-          newRow.exclude_from_avg, newRow.exclude_from_charts,
+          newRow.exclude_from_avg, newRow.exclude_from_charts, newRow.from_notification,
         ],
       );
 

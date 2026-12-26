@@ -543,7 +543,8 @@ describe('GoogleSheetsService', () => {
         expect(header).toHaveLength(21);
         expect(header).not.toContain('latitude');
         expect(header.filter(h => h === 'created_at')).toHaveLength(1);
-        expect(header.slice(-2)).toEqual(['', '']);
+        // One of the two is taken by the column added since.
+        expect(header.slice(-2)).toEqual(['from_notification', '']);
         expect(operations.values[2]).toEqual(Array(21).fill(''));
       });
 
@@ -1564,7 +1565,7 @@ describe('GoogleSheetsService', () => {
             source_currency: 'USD', category_id: 'cat-1', account_id: 1,
             to_account_id: null, description: 'Lunch',
             exchange_rate: null, destination_amount: null, destination_currency: null,
-            original_balance: '450', exclude_from_avg: 1, exclude_from_charts: 1,
+            original_balance: '450', exclude_from_avg: 1, exclude_from_charts: 1, from_notification: 1,
             latitude: 41.7151, longitude: 44.8271,
             created_at: '2024-01-15T09:00:00.000Z',
           },
@@ -1573,7 +1574,7 @@ describe('GoogleSheetsService', () => {
             source_currency: 'USD', category_id: 'cat-1', account_id: 1,
             to_account_id: null, description: 'Coffee',
             exchange_rate: null, destination_amount: null, destination_currency: null,
-            original_balance: null, exclude_from_avg: 0, exclude_from_charts: 0,
+            original_balance: null, exclude_from_avg: 0, exclude_from_charts: 0, from_notification: 0,
             latitude: null, longitude: null,
             created_at: '2024-01-15T10:00:00.000Z',
           },
@@ -1624,13 +1625,14 @@ describe('GoogleSheetsService', () => {
       });
     });
 
-    it('keeps the exclusion flags, original balance and created_at of operations', async () => {
+    it('keeps the flags, original balance and created_at of operations', async () => {
       const imported = await roundTrip();
 
       expect(imported.data.operations[0]).toMatchObject({
         description: 'Lunch',
         exclude_from_avg: 1,
         exclude_from_charts: 1,
+        from_notification: 1,
         original_balance: '450',
         created_at: '2024-01-15T09:00:00.000Z',
       });
@@ -1638,6 +1640,7 @@ describe('GoogleSheetsService', () => {
         description: 'Coffee',
         exclude_from_avg: 0,
         exclude_from_charts: 0,
+        from_notification: 0,
         original_balance: null,
         // Same day as the first: created_at is the only thing that keeps their
         // order, and re-stamping it with `now` scrambled it.
@@ -1702,6 +1705,7 @@ describe('GoogleSheetsService', () => {
         description: 'Lunch',
         exclude_from_avg: 0,
         exclude_from_charts: 0,
+        from_notification: 0,
         original_balance: null,
       });
     });

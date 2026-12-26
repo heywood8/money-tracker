@@ -473,6 +473,7 @@ const bookExpenseOrQueue = async (descriptor, resolution, date, allowedPackages,
       categoryId: resolution.categoryId,
       date,
       description: label ? serializeLabels([label]) : null,
+      fromNotification: true,
     });
     // Claim the new operation so a later duplicate notification in this run pairs
     // with a different existing operation rather than re-matching this one.
@@ -609,6 +610,7 @@ const bookTransferOrQueue = async (descriptor, resolution, date, allowedPackages
       description: descriptor.merchant
         ? serializeLabels([normalizeMerchantLabel(descriptor.merchant)])
         : null,
+      fromNotification: true,
     });
     if (options.claimedOpIds && created && created.id != null) options.claimedOpIds.add(created.id);
     await rememberBookedOperation(created && created.id, [descriptor.merchant]);
@@ -967,6 +969,7 @@ export const resolvePendingNotification = async (pendingId, choices = {}) => {
     // operations.date is NOT NULL — fall back to the row's creation date / today.
     date: pending.date || localDateOf(pending.createdAt) || todayLocalDate(),
     description: prependPrimaryLabel(label, secondaryLabels) || null,
+    fromNotification: true,
   });
   await rememberBookedOperation(operation && operation.id, [label, pending.merchant]);
 
@@ -1159,6 +1162,7 @@ const resolvePendingTransfer = async (pending, choices = {}) => {
     // operations.date is NOT NULL — fall back to the row's creation date / today.
     date: pending.date || localDateOf(pending.createdAt) || todayLocalDate(),
     description: label ? serializeLabels([label]) : null,
+    fromNotification: true,
   });
   await rememberBookedOperation(operation && operation.id, [label, pending.merchant]);
 

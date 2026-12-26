@@ -5466,6 +5466,13 @@ describe('OperationsScreen', () => {
       );
     });
 
+    it('is read out like the operation that takes its place', async () => {
+      const addOptimisticOperation = await acceptWith({});
+      expect(addOptimisticOperation).toHaveBeenCalledWith(
+        expect.objectContaining({ fromNotification: true }),
+      );
+    });
+
     it('shows the typed name when one was entered', async () => {
       const addOptimisticOperation = await acceptWith({ labelOverride: 'Gurman Bistro' });
       expect(addOptimisticOperation).toHaveBeenCalledWith(

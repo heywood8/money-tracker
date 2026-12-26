@@ -184,6 +184,7 @@ describe('processBankNotifications', () => {
         // AMD is a whole-unit currency: booked at the account's precision.
         type: 'expense', amount: '3900', accountId: 7,
         categoryId: 'cat-food', date: '2026-06-28', description: 'Groceries',
+        fromNotification: true,
       }),
     );
     expect(emitSpy).toHaveBeenCalledWith(EVENTS.RELOAD_ALL);
@@ -684,7 +685,7 @@ describe('processBankNotifications', () => {
       expect(OperationsDB.createOperation).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'transfer', amount: '200000', accountId: 7, toAccountId: 9,
-          date: '2026-07-01', description: 'Atm 100 Examples 10/1',
+          date: '2026-07-01', description: 'Atm 100 Examples 10/1', fromNotification: true,
         }),
       );
       // The alert describes a transfer by its cash account, not a category.
@@ -937,7 +938,9 @@ describe('processBankNotifications', () => {
       await pipeline.resolvePendingNotification('p1', { accountId: 7, categoryId: 'cat-food' });
 
       expect(OperationsDB.createOperation).toHaveBeenCalledWith(
-        expect.objectContaining({ accountId: 7, categoryId: 'cat-food', amount: '3900.00', date: '2026-06-28' }),
+        expect.objectContaining({
+          accountId: 7, categoryId: 'cat-food', amount: '3900.00', date: '2026-06-28', fromNotification: true,
+        }),
       );
       expect(AccountsDB.addAccountCardMask).toHaveBeenCalledWith(7, '4000***4242');
       expect(NotificationRulesDB.upsertMerchantRule).toHaveBeenCalledWith(
@@ -1518,7 +1521,7 @@ describe('processBankNotifications', () => {
       expect(OperationsDB.createOperation).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'transfer', amount: '200000', accountId: 7, toAccountId: 9,
-          date: '2026-07-01', description: 'Atm 100 Examples 10/1',
+          date: '2026-07-01', description: 'Atm 100 Examples 10/1', fromNotification: true,
         }),
       );
       // Learns the card -> source-account binding.

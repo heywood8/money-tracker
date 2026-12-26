@@ -770,6 +770,36 @@ describe('OperationListItem', () => {
     });
   });
 
+  describe('Made from a bank notification', () => {
+    const booked = { ...baseOperation, fromNotification: true };
+
+    it('has a bolt on the icon, and says so to a screen reader', async () => {
+      const { getByTestId, getByLabelText } = await render(<OperationListItem {...baseProps} operation={booked} />);
+      expect(getByTestId('op-from-notification')).toBeTruthy();
+      expect(getByLabelText('expense_label, Transport, $12.00, from_bank_notification')).toBeTruthy();
+    });
+
+    it('takes no room for it: the list lays its rows out before they render', async () => {
+      const { getByTestId } = await render(<OperationListItem {...baseProps} operation={booked} />);
+      expect(StyleSheet.flatten(getByTestId('op-from-notification').props.style).position).toBe('absolute');
+    });
+
+    it('leaves an operation typed by hand as it is', async () => {
+      const { queryByTestId, queryByLabelText } = await render(<OperationListItem {...baseProps} />);
+      expect(queryByTestId('op-from-notification')).toBeNull();
+      expect(queryByLabelText(/from_bank_notification/)).toBeNull();
+    });
+
+    it('waits for the save: until then the spinner is in the icon\'s place', async () => {
+      const { queryByTestId, rerender, getByTestId } = await render(
+        <OperationListItem {...baseProps} operation={{ ...booked, _pending: true }} />,
+      );
+      expect(queryByTestId('op-from-notification')).toBeNull();
+      await rerender(<OperationListItem {...baseProps} operation={booked} />);
+      expect(getByTestId('op-from-notification')).toBeTruthy();
+    });
+  });
+
   describe('Tabular numerals', () => {
     const tabular = ['tabular-nums'];
 
