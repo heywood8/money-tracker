@@ -8,9 +8,10 @@ an album of all years.
 - **Graphs, a whole year selected:** a card at the top. It plays that year and opens the
   album. This is the permanent place.
 - **Operations, 26 December to 10 January:** a card under the quick-add form offers the
-  year. Needs at least 10 records. Hiding it is remembered per year
-  (`PREF_KEYS.YEAR_REVIEW_DISMISSED`), and the bar that follows leads to Graphs through
-  `EVENTS.OPEN_GRAPHS_YEAR`.
+  year. Needs at least 10 records, and a first record ever no later than 20 December of
+  that year: whoever joined after that has no year to look back on yet. Hiding it is
+  remembered per year (`PREF_KEYS.YEAR_REVIEW_DISMISSED`), and the bar that follows leads
+  to Graphs through `EVENTS.OPEN_GRAPHS_YEAR`.
 
 There is no notification, on purpose: the offer waits in the app.
 
