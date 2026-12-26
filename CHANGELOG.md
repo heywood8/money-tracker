@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.351.0](https://github.com/heywood8/money-tracker/compare/penny-v0.350.1...penny-v0.351.0) (2026-12-26)
+
+
+### Features
+
+* **operations:** mark only fully automatic operations with the bolt ([#2104](https://github.com/heywood8/money-tracker/issues/2104)) ([339e217](https://github.com/heywood8/money-tracker/commit/339e2178097adf98a454cf7bc7f989187ee3b5c5))
+
+
+### Bug Fixes
+
+* **year-review:** keep the bar of a seen card full ([339e217](https://github.com/heywood8/money-tracker/commit/339e2178097adf98a454cf7bc7f989187ee3b5c5))
+
 ## [0.350.1](https://github.com/heywood8/money-tracker/compare/penny-v0.350.0...penny-v0.350.1) (2026-12-26)
 
 
