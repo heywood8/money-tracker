@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.349.1](https://github.com/heywood8/money-tracker/compare/penny-v0.349.0...penny-v0.349.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **operations:** hide year in review from late december joiners ([#2093](https://github.com/heywood8/money-tracker/issues/2093)) ([f2fbbbb](https://github.com/heywood8/money-tracker/commit/f2fbbbbf6f5fea887bb034a51ce4f596ede37a22))
+
 ## [0.349.0](https://github.com/heywood8/money-tracker/compare/penny-v0.348.2...penny-v0.349.0) (2026-12-26)
 
 
