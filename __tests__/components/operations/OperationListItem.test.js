@@ -603,7 +603,7 @@ describe('OperationListItem', () => {
         />,
       );
       expect(getByText('transfer')).toBeTruthy();
-      expect(getByText(/Checking → Savings/)).toBeTruthy();
+      expect(getByText('Checking arrow-right-thick Savings')).toBeTruthy();
     });
 
     it('renders destination amount for multi-currency transfer', async () => {
@@ -623,7 +623,7 @@ describe('OperationListItem', () => {
           }}
         />,
       );
-      expect(getByText(/→ €13\.20/)).toBeTruthy();
+      expect(getByText('$12.00 arrow-right-thick €13.20')).toBeTruthy();
     });
 
     it('tints a multi-currency transfer like expense → income, landed amount larger', async () => {
@@ -691,7 +691,30 @@ describe('OperationListItem', () => {
           getAccountName={(id) => (id === 'acc1' ? 'Checking' : 'Savings')}
         />,
       );
-      expect(getByText('Checking → Savings · rent')).toBeTruthy();
+      expect(getByText('Checking arrow-right-thick Savings · rent')).toBeTruthy();
+    });
+
+    // Roboto has no "→": Android drew it from a fallback font, below the letters.
+    it('draws the arrows as icons that scale with the text', async () => {
+      const { getAllByTestId, queryByText } = await render(
+        <OperationListItem
+          {...baseProps}
+          operation={{
+            ...baseOperation,
+            type: 'transfer',
+            toAccountId: 'acc2',
+            exchangeRate: 1.1,
+            destinationAmount: '13.20',
+          }}
+        />,
+      );
+      expect(queryByText(/→/)).toBeNull();
+      const arrows = getAllByTestId('icon-arrow-right-thick');
+      expect(arrows).toHaveLength(2);
+      arrows.forEach((arrow) => {
+        expect(arrow.props.allowFontScaling).toBe(true);
+        expect(arrow.props.color).toBe(mockColors.mutedText);
+      });
     });
 
     it('does not repeat the parent category', async () => {
