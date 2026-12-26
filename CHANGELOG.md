@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.350.1](https://github.com/heywood8/money-tracker/compare/penny-v0.350.0...penny-v0.350.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **operations:** align the arrow in transfer rows with the text ([#2102](https://github.com/heywood8/money-tracker/issues/2102)) ([0ffc8e4](https://github.com/heywood8/money-tracker/commit/0ffc8e49a536ce24aa858b2af66cd972b52bbc4b))
+
 ## [0.350.0](https://github.com/heywood8/money-tracker/compare/penny-v0.349.2...penny-v0.350.0) (2026-12-26)
 
 
