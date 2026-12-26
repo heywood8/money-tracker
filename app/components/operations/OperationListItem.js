@@ -15,6 +15,20 @@ import { formatMoney } from '../../services/currency';
 
 const NOOP = () => {};
 
+// The arrow between the two sides of a transfer, set inside a line of text. An
+// icon and not the "→" character: Roboto has no such glyph, so Android draws it
+// from a fallback font, small, down at the baseline, and with that font's taller
+// line. At the text's own size the icon is centred on the letters, and the thick
+// one holds its own between two names where the plain one looks thin. Icons ignore
+// the system font scale by default; this one has to grow with the words.
+const TransferArrow = ({ color }) => (
+  <Icon name="arrow-right-thick" size={FONT_SIZE.sm} color={color} allowFontScaling />
+);
+
+TransferArrow.propTypes = {
+  color: PropTypes.string.isRequired,
+};
+
 const OperationListItem = ({
   operation,
   colors,
@@ -99,11 +113,15 @@ const OperationListItem = ({
   // The account leads, so it stands in the same place on every row and a long run
   // of labels is what gets cut. Labels are plain text: as chips they looked
   // tappable and wrapped, which made the labelled rows taller than the rest.
-  const accountText = isTransfer
-    ? `${accountName} → ${getAccountName(operation.toAccountId)}`
-    : accountName;
   // `dateLabel` comes only where no day header stands over the row to name it.
-  const subtitle = [dateLabel, accountText, labelsText].filter(Boolean).join(' · ');
+  const joinParts = (...parts) => parts.filter(Boolean).join(' · ');
+  // A transfer's line comes in two parts, with the arrow drawn between them.
+  const subtitle = isTransfer
+    ? `${joinParts(dateLabel, accountName)} `
+    : joinParts(dateLabel, accountName, labelsText);
+  const transferTarget = isTransfer
+    ? ` ${joinParts(getAccountName(operation.toAccountId), labelsText)}`
+    : null;
 
   const formattedAmount = formatCurrency(operation.accountId, operation.amount);
   const displayAmount = formattedAmount;
@@ -177,6 +195,8 @@ const OperationListItem = ({
             </View>
             <Text style={[styles.subtitle, { color: colors.mutedText }]} numberOfLines={1}>
               {subtitle}
+              {isTransfer && <TransferArrow color={colors.mutedText} />}
+              {transferTarget}
             </Text>
           </View>
 
@@ -192,7 +212,11 @@ const OperationListItem = ({
                 <Text style={[styles.sourceAmount, { color: colors.expense }]} testID="op-transfer-source-amount">
                   {displayAmount}
                 </Text>
-                <Text style={styles.sourceAmount}>{' → '}</Text>
+                <Text style={styles.sourceAmount}>
+                  {' '}
+                  <TransferArrow color={colors.mutedText} />
+                  {' '}
+                </Text>
                 <Text style={{ color: colors.income }} testID="op-transfer-destination-amount">
                   {formatCurrency(operation.toAccountId, operation.destinationAmount)}
                 </Text>
