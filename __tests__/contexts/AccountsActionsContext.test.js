@@ -13,22 +13,12 @@ import React from 'react';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import { AccountsProvider, useAccounts } from '../../app/contexts/AccountsContext';
 import * as AccountsDB from '../../app/services/AccountsDB';
+import { recreateDatabase } from '../../app/services/db';
 import { appEvents, EVENTS } from '../../app/services/eventEmitter';
 
 jest.mock('../../app/services/AccountsDB');
-jest.mock('../../app/services/OperationsDB', () => ({
-  initializeDefaultOperations: jest.fn().mockResolvedValue(undefined),
-}));
-jest.mock('../../app/services/CategoriesDB', () => ({
-  getAllCategories: jest.fn().mockResolvedValue([]),
-}));
 jest.mock('../../app/services/db', () => ({
-  getDatabase: jest.fn().mockResolvedValue({}),
-  dropAllTables: jest.fn().mockResolvedValue(undefined),
-  closeDatabase: jest.fn().mockResolvedValue(undefined),
-}));
-jest.mock('../../app/utils/emergencyReset', () => ({
-  forceDeleteDatabase: jest.fn().mockResolvedValue(true),
+  recreateDatabase: jest.fn().mockResolvedValue(undefined),
 }));
 
 const mockShowDialog = jest.fn();
@@ -484,6 +474,87 @@ describe('AccountsActionsContext', () => {
 
       expect(caughtError?.message).toBe('reorder failed');
       expect(mockShowDialog).toHaveBeenCalled();
+    });
+  });
+
+  describe('resetDatabase', () => {
+    it('leaves the tables empty and has everybody read them again', async () => {
+      const { result } = await renderHook(() => useAccounts(), { wrapper });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+
+      await act(async () => {
+        await result.current.resetDatabase();
+      });
+
+      // The first launch is on screen again and creates what the user asks for.
+      expect(AccountsDB.createAccount).not.toHaveBeenCalled();
+      expect(mockShowDialog).not.toHaveBeenCalled();
+      expect(result.current.loading).toBe(false);
+
+      const [reset, reload] = appEvents.emit.mock.calls.map(([event]) => event);
+      expect([reset, reload]).toEqual([EVENTS.DATABASE_RESET, EVENTS.RELOAD_ALL]);
+      const [resetOrder, reloadOrder] = appEvents.emit.mock.invocationCallOrder;
+      expect(recreateDatabase).toHaveBeenCalledTimes(1);
+      expect(recreateDatabase.mock.invocationCallOrder[0]).toBeGreaterThan(resetOrder);
+      expect(recreateDatabase.mock.invocationCallOrder[0]).toBeLessThan(reloadOrder);
+    });
+
+    it('says so when the database cannot be reset', async () => {
+      const { result } = await renderHook(() => useAccounts(), { wrapper });
+      await waitFor(() => expect(result.current.loading).toBe(false));
+      recreateDatabase.mockRejectedValueOnce(new Error('disk is read-only'));
+
+      await act(async () => {
+        await expect(result.current.resetDatabase()).rejects.toThrow('disk is read-only');
+      });
+
+      expect(mockShowDialog).toHaveBeenCalledTimes(1);
+      expect(mockShowDialog.mock.calls[0][1]).toContain('disk is read-only');
+      expect(appEvents.emit).not.toHaveBeenCalledWith(EVENTS.RELOAD_ALL);
+      expect(result.current.loading).toBe(false);
+    });
+
+    // The first launch looks at the tables, and writes to them, only after that.
+    describe('says when it is over', () => {
+      const isOver = async (result) => {
+        let isSettled = false;
+        await act(async () => { result.current.whenResetIsOver().then(() => { isSettled = true; }); });
+        return isSettled;
+      };
+
+      it('at once when there was none', async () => {
+        const { result } = await renderHook(() => useAccounts(), { wrapper });
+
+        expect(await isOver(result)).toBe(true);
+      });
+
+      it('and not when a load of the accounts ends in the middle of it', async () => {
+        let finish;
+        recreateDatabase.mockReturnValueOnce(new Promise((resolve) => { finish = resolve; }));
+        const { result } = await renderHook(() => useAccounts(), { wrapper });
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        let reset;
+        await act(async () => { reset = result.current.resetDatabase(); });
+        expect(result.current.loading).toBe(true);
+        // As when bank notifications are booked just then.
+        const [, load] = appEvents.on.mock.calls.findLast(([event]) => event === EVENTS.RELOAD_ALL);
+        await act(async () => load());
+
+        // The accounts are loaded, and the old tables are still there.
+        expect(result.current.loading).toBe(false);
+        expect(await isOver(result)).toBe(false);
+
+        await act(async () => { finish(); await reset; });
+        expect(await isOver(result)).toBe(true);
+      });
+
+      it('also when it has failed', async () => {
+        const { result } = await renderHook(() => useAccounts(), { wrapper });
+        recreateDatabase.mockRejectedValueOnce(new Error('disk is read-only'));
+        await act(async () => { await result.current.resetDatabase().catch(() => {}); });
+
+        expect(await isOver(result)).toBe(true);
+      });
     });
   });
 

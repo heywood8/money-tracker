@@ -1,0 +1,15 @@
+diff --git a/Common/cpp/reanimated/Fabric/ShadowTreeCloner.cpp b/Common/cpp/reanimated/Fabric/ShadowTreeCloner.cpp
+index 673aa116bc4cd568772410e1939b9cced837f190..2f10f00b63827410f906763fa9bf83b30493c230 100644
+--- a/Common/cpp/reanimated/Fabric/ShadowTreeCloner.cpp
++++ b/Common/cpp/reanimated/Fabric/ShadowTreeCloner.cpp
+@@ -24,7 +24,9 @@ Props::Shared mergeProps(const ShadowNode &shadowNode, const PropsMap &propsMap,
+   if (propsVector.size() > 1) {
+     folly::dynamic newPropsDynamic = folly::dynamic::object;
+     for (const auto &props : propsVector) {
+-      newPropsDynamic = folly::dynamic::merge(props.operator folly::dynamic(), newPropsDynamic);
++      // Penny patch, from Reanimated 4.3.4: of two values set in one frame the later one
++      // is drawn. merge() prefers its second argument, and that was the earlier one.
++      newPropsDynamic = folly::dynamic::merge(newPropsDynamic, props.operator folly::dynamic());
+     }
+     return shadowNode.getComponentDescriptor().cloneProps(propsParserContext, newProps, RawProps(newPropsDynamic));
+   }

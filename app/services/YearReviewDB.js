@@ -18,12 +18,13 @@ const HIDDEN = 'COALESCE(o.exclude_from_charts, 0)';
 const yearStart = (year) => `${year}-01-01`;
 
 /**
- * The years with at least one record, newest first, and how many records each has.
- * @returns {Promise<Array<{year: number, records: number}>>}
+ * The years with at least one record, newest first: how many records each has, and
+ * the day of its first one.
+ * @returns {Promise<Array<{year: number, records: number, firstDay: string}>>}
  */
 export const getRecordedYears = async () => {
   const rows = await queryAll(
-    `SELECT substr(o.date, 1, 4) AS year, COUNT(*) AS records
+    `SELECT substr(o.date, 1, 4) AS year, COUNT(*) AS records, MIN(${DAY}) AS firstDay
      FROM operations o
      JOIN accounts a ON o.account_id = a.id
      LEFT JOIN categories c ON o.category_id = c.id
@@ -33,7 +34,7 @@ export const getRecordedYears = async () => {
     [todayLocalDate()],
   );
   return (rows || [])
-    .map((row) => ({ year: Number(row.year), records: row.records }))
+    .map((row) => ({ year: Number(row.year), records: row.records, firstDay: row.firstDay }))
     .filter((row) => Number.isInteger(row.year) && row.year > 0);
 };
 

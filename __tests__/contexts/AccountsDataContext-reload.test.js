@@ -24,12 +24,6 @@ import { useAccountsData } from '../../app/contexts/AccountsDataContext';
 import * as AccountsDB from '../../app/services/AccountsDB';
 
 jest.mock('../../app/services/AccountsDB');
-jest.mock('../../app/services/OperationsDB', () => ({
-  initializeDefaultOperations: jest.fn().mockResolvedValue(undefined),
-}));
-jest.mock('../../app/services/CategoriesDB', () => ({
-  getAllCategories: jest.fn().mockResolvedValue([]),
-}));
 
 // Stable identity: a fresh object per render would change `loadAccounts`'
 // dependencies and re-run the mount effect on every render.

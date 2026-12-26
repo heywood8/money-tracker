@@ -42,6 +42,11 @@ export const PREF_KEYS = {
   // hooks/useYearReviewOffer.js). One number is enough: only one year is on
   // offer at a time.
   YEAR_REVIEW_DISMISSED: 'year_review_dismissed',
+  // JSON { mode, dismissed? }, written when the first launch is done: which books the
+  // user started with (START_MODE in services/firstRun.js) and whether they hid the
+  // card with the first steps. Absent on installs older than the tour, which is what
+  // keeps the card away from them. See hooks/useGettingStarted.js.
+  GETTING_STARTED: 'getting_started',
   GOOGLE_SHEETS_SPREADSHEET_ID: 'google_sheets_spreadsheet_id',
   // Google Drive automatic backup. Off unless the user turns it on; the folder id
   // is what binds the destination, so renaming or moving the folder in Drive

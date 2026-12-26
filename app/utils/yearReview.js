@@ -14,8 +14,11 @@ import { parseLabels, displayLabel, isHiddenLabel } from './labelUtils';
 export const REVIEW_OPENS_DAY = 26;
 /** In January the finished year is still offered up to this day. */
 export const REVIEW_OFFER_ENDS_DAY = 10;
-/** A year with fewer records than this is not worth interrupting anyone for. */
-export const MIN_RECORDS_FOR_OFFER = 10;
+// A year with fewer records than this is not worth interrupting anyone for.
+const MIN_RECORDS_FOR_OFFER = 10;
+// Whoever made their very first record after this day of December has days to look
+// back on, not a year.
+const LAST_JOINING_DAY = 20;
 
 const DECEMBER = 11;
 const JANUARY = 0;
@@ -43,6 +46,19 @@ export const offeredYear = (now = new Date()) => {
   if (month === DECEMBER && day >= REVIEW_OPENS_DAY) return now.getFullYear();
   if (month === JANUARY && day <= REVIEW_OFFER_ENDS_DAY) return now.getFullYear() - 1;
   return null;
+};
+
+/**
+ * Whether a year has enough behind it to be offered. There is no sign-up date to
+ * go by, so a user joined on the day of their first record: someone who brings a
+ * year of history over from another app does have a year to look back on.
+ * @param {number} year
+ * @param {Array<{year: number, records: number, firstDay: string}>} recordedYears - newest first
+ */
+export const isWorthOffering = (year, recordedYears) => {
+  const recorded = recordedYears.find((entry) => entry.year === year);
+  if (!recorded || recorded.records < MIN_RECORDS_FOR_OFFER) return false;
+  return recordedYears.at(-1).firstDay <= `${year}-12-${LAST_JOINING_DAY}`;
 };
 
 /** Whether a year's story can be opened: it is over, or in its last days. */

@@ -135,7 +135,7 @@ QuickAddForm.propTypes = {
   foreignRateSource: PropTypes.oneOf(['loading', 'live', 'offline']),
   foreignExchangeRate: PropTypes.string,
   flashError: PropTypes.shape({
-    field: PropTypes.oneOf(['category', 'account', 'toAccount', 'amount']),
+    field: PropTypes.oneOf(['category', 'account', 'toAccount', 'amount', 'start']),
     token: PropTypes.number,
   }),
   saving: PropTypes.bool,

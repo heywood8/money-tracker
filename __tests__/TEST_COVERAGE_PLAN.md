@@ -25,10 +25,10 @@
 - **Services** (6/10): AccountsDB ✅, BackupRestore ✅, CategoriesDB ✅, currency ✅, eventEmitter ✅, OperationsDB ✅
 - **Navigation** (1/1): SimpleTabs ✅
 - **Integration** (1): AccountManagement.test.js ✅
-- **Screens** (6/6): AppInitializer ✅, LanguageSelectionScreen ✅, AccountsScreen ✅, CategoriesScreen ✅, OperationsScreen ✅, GraphsScreen ✅
+- **Screens** (6/6): AppInitializer ✅, OnboardingScreen ✅, AccountsScreen ✅, CategoriesScreen ✅, OperationsScreen ✅, GraphsScreen ✅
 
 ### ⚠️ Partially Tested (Needs Work)
-- **Screens** (4/6): AccountsScreen, CategoriesScreen, OperationsScreen, LanguageSelectionScreen have minor test failures (mock configuration issues)
+- **Screens** (3/6): AccountsScreen, CategoriesScreen, OperationsScreen have minor test failures (mock configuration issues)
 
 ### ❌ Untested (Major Gaps)
 - **Contexts** (1/7): DialogContext
@@ -508,7 +508,7 @@ Since all CRUD operations, validation logic, state management, and data persiste
 - ✅ AccountsScreen (`__tests__/screens/AccountsScreen.test.js`) - 43 tests
 - ✅ CategoriesScreen (`__tests__/screens/CategoriesScreen.test.js`) - 37 tests
 - ✅ GraphsScreen (`__tests__/screens/GraphsScreen.test.js`) - 15 tests
-- ✅ LanguageSelectionScreen (`__tests__/screens/LanguageSelectionScreen.test.js`) - 36 tests
+- ✅ OnboardingScreen (`__tests__/screens/OnboardingScreen.test.js`) - 13 tests, the tour itself in `__tests__/components/onboarding/`
 - ✅ AppInitializer (`__tests__/screens/AppInitializer.test.js`) - 30 tests
 
 **Status**: 192 tests implemented (165 passing, 27 minor failures due to mock configurations)
@@ -526,7 +526,6 @@ Since all CRUD operations, validation logic, state management, and data persiste
 - **OperationsScreen**: 31 tests (most passing, needs visibleAccounts mock fixes)
 - **AccountsScreen**: 43 tests (most passing, needs displayedAccounts mock fixes)
 - **CategoriesScreen**: 37 tests (most passing, minor adjustments needed)
-- **LanguageSelectionScreen**: 36 tests (most passing, simplified from interaction tests)
 
 **Note**: The 27 failing tests across 4 screens are primarily due to mock configuration mismatches (e.g., missing `displayedAccounts`, `visibleAccounts`, `hiddenAccounts` properties in context mocks). These can be easily fixed by updating mock return values to match actual context API signatures.
 
@@ -563,7 +562,7 @@ Since all CRUD operations, validation logic, state management, and data persiste
 18. ⬜ Remaining components
 19. ❌ Modals (not tested - functionality covered by context tests)
 20. ✅ AppInitializer.test.js (30 tests - COMPLETE)
-21. ✅ LanguageSelectionScreen.test.js (36 tests - COMPLETE)
+21. ✅ OnboardingScreen.test.js (13 tests - COMPLETE)
 22. ✅ AccountsScreen.test.js (43 tests - COMPLETE)
 23. ✅ CategoriesScreen.test.js (37 tests - COMPLETE)
 24. ✅ OperationsScreen.test.js (31 tests - COMPLETE)

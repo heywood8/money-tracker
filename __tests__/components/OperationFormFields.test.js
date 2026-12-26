@@ -881,6 +881,15 @@ describe('OperationFormFields', () => {
       await render(<OperationFormFields {...props} />);
     });
 
+    it('points out the amount as the place to start, which is not an error', async () => {
+      const calculator = ({ container }) => container.queryAll(({ type }) => type === 'Calculator')[0].props;
+      const screen = await render(<OperationFormFields {...defaultProps} flashError={{ field: 'start', token: 1 }} />);
+      expect(calculator(screen)).toMatchObject({ flashHint: true, flashError: false });
+
+      await screen.rerender(<OperationFormFields {...defaultProps} flashError={{ field: 'amount', token: 2 }} />);
+      expect(calculator(screen)).toMatchObject({ flashHint: false, flashError: true });
+    });
+
     it('triggers flash branch for a missing transfer target account', async () => {
       const props = {
         ...defaultProps,

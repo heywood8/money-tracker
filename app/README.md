@@ -62,10 +62,10 @@ app/
 
 **Files:**
 - `AccountsScreen.js` - Account management screen
-- `AppInitializer.js` - App initialization and first-run setup
+- `AppInitializer.js` - App initialization: the first launch or the tabs
 - `CategoriesScreen.js` - Category management screen
 - `GraphsScreen.js` - Financial visualizations/charts screen
-- `LanguageSelectionScreen.js` - Language selection during onboarding
+- `OnboardingScreen.js` - The first launch: the tour and the first accounts (docs/ONBOARDING.md)
 - `OperationsScreen.js` - Financial operations/transactions screen
 - `BudgetScreen.js` - Unified Budgets tab: one month-scoped list of income and allocation lines
 
@@ -261,19 +261,20 @@ SimpleTabs was moved here from `components/` to resolve a circular dependency. N
 
 ---
 
-### defaults/ (3 files)
+### defaults/ (4 files)
 
-**Purpose:** Default/seed data for initial app setup
+**Purpose:** What a new database can start with
 
 **What goes here:**
-- Default data loaded on first run
-- Seed data for development/testing
-- Initial configuration
+- The default categories
+- The sample data the first launch offers (`services/firstRun.js` writes it)
+- Guesses made on the first launch
 
 **Files:**
-- `defaultAccounts.js` - Default account seed data
+- `currencyByPlace.js` - The currency of a region or time zone
+- `defaultAccounts.js` - Sample accounts
 - `defaultCategories.json` - Default category definitions
-- `defaultOperations.js` - Default operation seed data
+- `defaultOperations.js` - Sample operations
 
 **Guidelines:**
 - Use JSON for static data

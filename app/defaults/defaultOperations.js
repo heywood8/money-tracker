@@ -1,9 +1,8 @@
 /**
- * Default operations for seeding the database on first launch or reset.
- * These provide sample data for smoke testing and demonstrating app functionality.
+ * The sample operations the first launch offers to look around in (services/firstRun.js).
  *
  * All operations use today's date (dynamically generated) so balance history
- * entries are created for the current day via createOperation().
+ * entries are created for the current day via createOperationInTx().
  */
 
 import { todayLocalDate } from '../utils/dateUtils';
@@ -12,7 +11,7 @@ import { todayLocalDate } from '../utils/dateUtils';
  * Get default operations for seeding the database
  * @param {number} accountId - Primary account ID for operations
  * @param {number|null} toAccountId - Secondary account ID for transfer (optional)
- * @returns {Array} Array of operation objects ready for createOperation()
+ * @returns {Array} Array of operation objects ready for createOperationInTx()
  */
 const getDefaultOperations = (accountId, toAccountId = null) => {
   // Today's *local* calendar day: the seed rows must land on the same day the

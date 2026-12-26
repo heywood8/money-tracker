@@ -1,6 +1,6 @@
 {
   "name": "penny",
-  "version": "0.348.2",
+  "version": "0.349.1",
   "main": "index.js",
   "scripts": {
     "start": "expo start",
@@ -90,6 +90,7 @@
     }
   },
   "patchedDependencies": {
-    "react-native-android-widget@0.24.0": "patches/react-native-android-widget@0.24.0.patch"
+    "react-native-android-widget@0.24.0": "patches/react-native-android-widget@0.24.0.patch",
+    "react-native-reanimated@4.3.1": "patches/react-native-reanimated@4.3.1.patch"
   }
 }

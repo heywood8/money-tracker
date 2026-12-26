@@ -27,6 +27,10 @@ jest.mock('../../../app/contexts/ThemeConfigContext', () => ({
 jest.mock('../../../app/contexts/LocalizationContext', () => ({
   useLocalization: () => ({ t: (key) => key, language: 'en' }),
 }));
+const mockOpenTour = jest.fn();
+jest.mock('../../../app/contexts/TourContext', () => ({
+  useTourActions: () => ({ openTour: mockOpenTour }),
+}));
 jest.mock('../../../app/contexts/UpdateDownloadContext', () => ({
   useUpdateDownload: () => ({ ...downloadState }),
 }));
@@ -72,6 +76,16 @@ describe('SettingsList', () => {
 
       expect(onOpenPanel).toHaveBeenCalledWith(panel);
     });
+  });
+
+  it('shows the tour again, which covers the app and is no panel', async () => {
+    const onOpenPanel = jest.fn();
+    const { getByTestId, getByText } = await setup({ onOpenPanel });
+    getByText('tour_replay');
+    await fireEvent.press(getByTestId('settings-tour-row'));
+
+    expect(mockOpenTour).toHaveBeenCalledTimes(1);
+    expect(onOpenPanel).not.toHaveBeenCalled();
   });
 
   describe('grouping', () => {

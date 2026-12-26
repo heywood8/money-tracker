@@ -2,9 +2,10 @@
 # Captures Penny's screens in light + dark themes with Maestro, by the same flow CI
 # runs (.maestro/take-screenshots.yaml).
 #
-# Prerequisites: Maestro installed, an emulator running, Penny freshly installed and
-# open on the welcome screen. The flow needs the English seed data, and neither it
-# nor this script clears the app's data for you.
+# Prerequisites: Maestro installed, an emulator running in English, Penny freshly
+# installed and open on the first page of the tour: neither the flow nor this script
+# clears the app's data for you. The flow works on the tour's sample data and resets
+# that at the end.
 #
 # To compare two runs, bring the emulator to the same state before each install with
 # scripts/prepare-screenshot-device.sh, then run scripts/compare-screenshots.js.

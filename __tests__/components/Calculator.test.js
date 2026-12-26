@@ -205,6 +205,22 @@ describe('Calculator', () => {
     });
   });
 
+  describe('Flash', () => {
+    const colors = { ...mockColors, destructive: '#d9534f' };
+    const outline = async (props) => {
+      const { getByTestId } = await render(<Calculator value="" onValueChange={jest.fn()} colors={colors} {...props} />);
+      return StyleSheet.flatten(getByTestId('calc-display').props.style).borderColor;
+    };
+
+    it('is red for a mistake, the accent for the place to start, and otherwise not there', async () => {
+      expect(await outline({})).toBe('transparent');
+      expect(await outline({ flashHint: true })).toBe(colors.primary);
+      expect(await outline({ flashError: true })).toBe(colors.destructive);
+      // A mistake says more than a hint.
+      expect(await outline({ flashError: true, flashHint: true })).toBe(colors.destructive);
+    });
+  });
+
   describe('Key press feedback', () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());

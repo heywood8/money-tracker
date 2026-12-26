@@ -3,6 +3,7 @@ import * as SQLite from 'expo-sqlite';
 import * as schema from '../db/schema';
 import migrations from '../../drizzle/migrations';
 import { normalizeSearchText } from './searchNormalize';
+import { forceDeleteDatabase } from '../utils/emergencyReset';
 
 const DB_NAME = 'penny.db';
 
@@ -76,6 +77,11 @@ let drizzleInstance = null;
 let initPromise = null;
 let searchNormAvailable = false;
 
+// The queries that are using the connection, and the reset that has it to itself: see
+// recreateDatabase.
+const runningQueries = new Set();
+let resetPromise = null;
+
 export const isSearchNormAvailable = () => searchNormAvailable;
 
 // How many times a statement is prepared before its error is passed on.
@@ -114,10 +120,11 @@ const retryLostStatements = (rawDb) => {
 };
 
 /**
- * Get or create the database instance
+ * The open database, or a new connection to it. Unlike getDatabase it does not wait for a
+ * reset to be over, which only the reset itself may do without.
  * @returns {Promise<Object>} Object with both raw and drizzle instances
  */
-export const getDatabase = async () => {
+const openDatabase = async () => {
   if (dbInstance && drizzleInstance) {
     return { raw: dbInstance, drizzle: drizzleInstance };
   }
@@ -185,6 +192,29 @@ export const getDatabase = async () => {
   await initPromise;
   initPromise = null;
   return { raw: dbInstance, drizzle: drizzleInstance };
+};
+
+/**
+ * Get or create the database instance. During a reset that is the one it leaves behind.
+ * @returns {Promise<Object>} Object with both raw and drizzle instances
+ */
+export const getDatabase = async () => {
+  while (resetPromise) await resetPromise;
+  return openDatabase();
+};
+
+/** Runs a query, and keeps a reset off the connection until it has its answer. */
+const runQuery = async (query) => {
+  while (resetPromise) await resetPromise;
+  // Nothing is awaited between that check and the entry in the list, or a reset could begin
+  // there without knowing about this query.
+  const running = openDatabase().then(({ raw }) => query(raw));
+  runningQueries.add(running);
+  try {
+    return await running;
+  } finally {
+    runningQueries.delete(running);
+  }
 };
 
 /**
@@ -1276,15 +1306,14 @@ const initializeDatabase = async (rawDb, db) => {
  * @param {Array} params
  * @returns {Promise<any>}
  */
-export const executeQuery = async (sqlStr, params = []) => {
-  const { raw } = await getDatabase();
+export const executeQuery = (sqlStr, params = []) => runQuery(async (raw) => {
   try {
     return await raw.runAsync(sqlStr, params);
   } catch (error) {
     console.error('Query execution failed:', error.message, error);
     throw error;
   }
-};
+});
 
 /**
  * Execute a SELECT query and return all results (legacy compatibility)
@@ -1292,15 +1321,14 @@ export const executeQuery = async (sqlStr, params = []) => {
  * @param {Array} params
  * @returns {Promise<Array>}
  */
-export const queryAll = async (sqlStr, params = []) => {
-  const { raw } = await getDatabase();
+export const queryAll = (sqlStr, params = []) => runQuery(async (raw) => {
   try {
     return await raw.getAllAsync(sqlStr, params) || [];
   } catch (error) {
     console.error('Query failed:', error);
     throw error;
   }
-};
+});
 
 /**
  * Execute a SELECT query and return first result (legacy compatibility)
@@ -1308,15 +1336,14 @@ export const queryAll = async (sqlStr, params = []) => {
  * @param {Array} params
  * @returns {Promise<any>}
  */
-export const queryFirst = async (sqlStr, params = []) => {
-  const { raw } = await getDatabase();
+export const queryFirst = (sqlStr, params = []) => runQuery(async (raw) => {
   try {
     return await raw.getFirstAsync(sqlStr, params);
   } catch (error) {
     console.error('Query failed:', error);
     throw error;
   }
-};
+});
 
 // Serializes executeTransaction calls so their async statements cannot interleave
 // on the shared SQLite connection. withTransactionAsync is used (same connection,
@@ -1334,11 +1361,11 @@ let _lastTransaction = Promise.resolve();
  * withExclusiveTransactionAsync (which caused startup crashes on Android).
  */
 export const executeTransaction = async (callback) => {
-  const { raw } = await getDatabase();
-
   // _lastTransaction is always resolved (tail .catch keeps it that way), so
   // chaining with .then is safe and prevents concurrent callbacks from interleaving.
   const txPromise = _lastTransaction.then(async () => {
+    // Asked for in its turn: a reset in front of it leaves another connection behind.
+    const { raw } = await getDatabase();
     let callbackResult;
     await raw.withTransactionAsync(async () => {
       callbackResult = await callback(raw);
@@ -1355,7 +1382,8 @@ export const executeTransaction = async (callback) => {
 };
 
 /**
- * Close the database connection
+ * Close the database connection. In the app that is up to recreateDatabase: closed while
+ * a query is running, it takes the app down.
  */
 export const closeDatabase = async () => {
   if (dbInstance) {
@@ -1436,22 +1464,25 @@ export const dropAllTables = async () => {
 
     console.log('Tables to drop:', tables.map(t => t.name).join(', '));
 
-    // Drop each table (including migrations)
-    for (const table of tables) {
-      await raw.runAsync(`DROP TABLE IF EXISTS "${table.name}"`);
-      console.log(`Dropped table: ${table.name}`);
-    }
+    // All of it or nothing, should the app be killed halfway.
+    await raw.withTransactionAsync(async () => {
+      // Drop each table (including migrations)
+      for (const table of tables) {
+        await raw.runAsync(`DROP TABLE IF EXISTS "${table.name}"`);
+        console.log(`Dropped table: ${table.name}`);
+      }
+
+      // CRITICAL: clear the schema fingerprint. user_version is a DB-header value
+      // that survives table drops, so leaving it at its stamped SCHEMA_VERSION
+      // would make the next getDatabase() take the startup fast path and skip
+      // recreating the tables we just dropped — bricking the install with
+      // "no such table" until reinstall. Zeroing it forces the full init path
+      // (fresh-install branch) on the next open, which recreates the schema.
+      await raw.runAsync('PRAGMA user_version = 0');
+    });
 
     // Re-enable foreign keys
     await raw.runAsync('PRAGMA foreign_keys = ON');
-
-    // CRITICAL: clear the schema fingerprint. user_version is a DB-header value
-    // that survives table drops, so leaving it at its stamped SCHEMA_VERSION
-    // would make the next getDatabase() take the startup fast path and skip
-    // recreating the tables we just dropped — bricking the install with
-    // "no such table" until reinstall. Zeroing it forces the full init path
-    // (fresh-install branch) on the next open, which recreates the schema.
-    await raw.runAsync('PRAGMA user_version = 0');
 
     console.log('All tables dropped successfully');
 
@@ -1472,4 +1503,45 @@ export const dropAllTables = async () => {
     console.error('Failed to drop tables:', error);
     throw error;
   }
+};
+
+/** What recreateDatabase does once nobody can start a query any more. */
+const startOver = async () => {
+  await Promise.allSettled(runningQueries);
+  try {
+    await dropAllTables();
+  } catch (dropError) {
+    // Too broken for that: the whole file goes.
+    console.warn('Normal reset failed, trying emergency reset...', dropError);
+    await closeDatabase();
+    if (!await forceDeleteDatabase()) {
+      throw new Error(`Both normal and emergency reset failed: ${dropError.message}`);
+    }
+  }
+  await openDatabase();
+};
+
+/**
+ * Throw everything away and leave an empty database.
+ * WARNING: This will delete all data!
+ *
+ * It needs the connection to itself. SQLite does not drop a table while anybody is reading
+ * ("database table is locked"), and expo-sqlite closes a connection by freeing every
+ * statement on it, one that another thread is in the middle of included, which crashes the
+ * app. So it takes its turn after the transactions, lets the queries under way finish, and
+ * whoever asks for the database meanwhile waits and gets the new one.
+ */
+export const recreateDatabase = () => {
+  const reset = _lastTransaction.then(async () => {
+    let letIn;
+    resetPromise = new Promise((resolve) => { letIn = resolve; });
+    try {
+      await startOver();
+    } finally {
+      resetPromise = null;
+      letIn();
+    }
+  });
+  _lastTransaction = reset.catch(() => {});
+  return reset;
 };

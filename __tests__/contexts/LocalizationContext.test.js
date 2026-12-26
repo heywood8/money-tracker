@@ -4,8 +4,10 @@
  */
 
 import React from 'react';
+import { I18nManager } from 'react-native';
 import { renderHook, act, waitFor } from '@testing-library/react-native';
 import * as PreferencesDB from '../../app/services/PreferencesDB';
+import { appEvents, EVENTS } from '../../app/services/eventEmitter';
 import { LocalizationProvider, useLocalization } from '../../app/contexts/LocalizationContext';
 
 // Mock PreferencesDB
@@ -328,6 +330,73 @@ describe('LocalizationContext', () => {
       });
 
       expect(result.current.language).toBe('ru'); // Language should still change in memory
+    });
+  });
+
+  describe('First launch', () => {
+    const speak = (localeIdentifier) => {
+      jest.spyOn(I18nManager, 'getConstants').mockReturnValue({ isRTL: false, localeIdentifier });
+    };
+    const renderLoaded = async () => {
+      const view = await renderHook(() => useLocalization(), { wrapper });
+      await waitFor(() => expect(view.result.current.isLoading).toBe(false));
+      return view.result;
+    };
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('greets in the language of the phone', async () => {
+      speak('hy_AM');
+      const result = await renderLoaded();
+      expect(result.current).toMatchObject({ isFirstLaunch: true, language: 'hy' });
+      // Storing it would mark the first launch as done.
+      expect(PreferencesDB.setPreference).not.toHaveBeenCalled();
+    });
+
+    it('greets in English on a phone with a language it does not know', async () => {
+      speak('ka_GE');
+      const result = await renderLoaded();
+      expect(result.current).toMatchObject({ isFirstLaunch: true, language: 'en' });
+    });
+
+    it('prefers the stored language to the one of the phone', async () => {
+      speak('hy_AM');
+      PreferencesDB.getPreference.mockResolvedValue('de');
+      const result = await renderLoaded();
+      expect(result.current).toMatchObject({ isFirstLaunch: false, language: 'de' });
+    });
+
+    it('shows another language without storing it', async () => {
+      const result = await renderLoaded();
+      await act(async () => result.current.previewLanguage('fr'));
+      expect(result.current).toMatchObject({ isFirstLaunch: true, language: 'fr' });
+      expect(PreferencesDB.setPreference).not.toHaveBeenCalled();
+    });
+
+    it('ends with the language stored', async () => {
+      const result = await renderLoaded();
+      await act(async () => { await result.current.setFirstLaunchComplete('fr'); });
+      expect(result.current).toMatchObject({ isFirstLaunch: false, language: 'fr' });
+      expect(PreferencesDB.setPreference).toHaveBeenCalledWith(PreferencesDB.PREF_KEYS.LANGUAGE, 'fr');
+    });
+
+    it('comes back after a database reset, in the language the user was reading', async () => {
+      PreferencesDB.getPreference.mockResolvedValue('de');
+      const result = await renderLoaded();
+      await act(async () => { appEvents.emit(EVENTS.DATABASE_RESET); });
+      expect(result.current).toMatchObject({ isFirstLaunch: true, language: 'de' });
+      expect(PreferencesDB.deletePreference).toHaveBeenCalledWith(PreferencesDB.PREF_KEYS.LANGUAGE);
+    });
+
+    it('comes back even when the stored language cannot be cleared', async () => {
+      // Its table is about to be dropped; without the first launch the user would
+      // be left in an app with no accounts and no way to be asked for them.
+      jest.spyOn(console, 'error').mockImplementation(() => {});
+      PreferencesDB.getPreference.mockResolvedValue('de');
+      PreferencesDB.deletePreference.mockRejectedValue(new Error('locked'));
+      const result = await renderLoaded();
+      await act(async () => { appEvents.emit(EVENTS.DATABASE_RESET); });
+      expect(result.current.isFirstLaunch).toBe(true);
     });
   });
 

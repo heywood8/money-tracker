@@ -143,13 +143,14 @@ export const getAllOperations = async () => {
 };
 
 /**
- * Initialize default operations for first-time setup or database reset.
- * Creates sample operations using today's date.
- * Balance history is automatically updated via createOperation() -> updateTodayBalance().
+ * Creates the sample operations of the first launch, dated today, on the accounts there are,
+ * as part of the caller's transaction.
+ * Balance history is automatically updated via createOperationInTx() -> updateTodayBalance().
  *
+ * @param {Object} db
  * @returns {Promise<void>}
  */
-export const initializeDefaultOperations = async () => {
+export const initializeDefaultOperationsInTx = async (db) => {
   try {
     // Get all accounts
     const accounts = await AccountsDB.getAllAccounts();
@@ -186,7 +187,7 @@ export const initializeDefaultOperations = async () => {
 
     // Create each operation (this also updates account balances and balance history)
     for (const op of defaultOps) {
-      await createOperation(op);
+      await createOperationInTx(db, op);
       console.debug(`[OperationsDB] Created default operation: ${op.type}`);
     }
 

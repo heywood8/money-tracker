@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.349.1](https://github.com/heywood8/money-tracker/compare/penny-v0.349.0...penny-v0.349.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **operations:** hide year in review from late december joiners ([#2093](https://github.com/heywood8/money-tracker/issues/2093)) ([f2fbbbb](https://github.com/heywood8/money-tracker/commit/f2fbbbbf6f5fea887bb034a51ce4f596ede37a22))
+
+## [0.349.0](https://github.com/heywood8/money-tracker/compare/penny-v0.348.2...penny-v0.349.0) (2026-12-26)
+
+
+### Features
+
+* **onboarding:** add an interactive first-launch tour ([#2092](https://github.com/heywood8/money-tracker/issues/2092)) ([4ca7cf7](https://github.com/heywood8/money-tracker/commit/4ca7cf7aab401fb0e6a6ae923ba3d58de6f7c4d0))
+
 ## [0.348.2](https://github.com/heywood8/money-tracker/compare/penny-v0.348.1...penny-v0.348.2) (2026-12-25)
 
 

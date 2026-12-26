@@ -27,7 +27,9 @@ import { DisplaySettingsProvider } from './app/contexts/DisplaySettingsContext';
 import { SearchProvider } from './app/contexts/SearchContext';
 import { TabFocusProvider } from './app/contexts/TabFocusContext';
 import { YearReviewProvider, useYearReviewState } from './app/contexts/YearReviewContext';
+import { TourProvider, useTourState } from './app/contexts/TourContext';
 import ErrorBoundary from './app/components/ErrorBoundary';
+import TourHost from './app/components/onboarding/TourHost';
 import YearReviewHost from './app/components/yearReview/YearReviewHost';
 import ImportProgressModal from './app/modals/ImportProgressModal';
 import { StatusBar, Platform, StyleSheet, View } from 'react-native';
@@ -56,22 +58,23 @@ function ThemedStatusBar() {
 
 // The only subscriber to the blur count, deliberately: a modal opening or
 // closing re-renders this wrapper and nothing else. The same goes for the Year in
-// Review, which covers the app without being a window of its own, so what is under
-// it has to be taken away from a screen reader by hand. `children` arrives as an
+// Review and the tour, which cover the app without being windows of their own, so
+// what is under them has to be taken away from a screen reader by hand. `children` arrives as an
 // element built by AppContent (which does not subscribe), so its reference is
 // unchanged and React skips the whole app subtree — otherwise applying and
 // removing the blur dragged a full re-render of the tree along with it, and the
 // blur visibly outlived the modal that asked for it.
 function BlurHost({ hostRef, children }) {
   const blurCount = useAppBlurState();
-  const isCovered = useYearReviewState() !== null;
+  const isYearShown = useYearReviewState() !== null;
+  const isTourShown = useTourState();
 
   return (
     <View
       ref={hostRef}
       collapsable={false}
       style={[styles.container, blurCount > 0 && styles.blurred]}
-      importantForAccessibility={isCovered ? 'no-hide-descendants' : 'auto'}
+      importantForAccessibility={isYearShown || isTourShown ? 'no-hide-descendants' : 'auto'}
     >
       {children}
     </View>
@@ -105,6 +108,7 @@ function AppContent() {
         </BlurHost>
         <OverlayOutlet />
         <YearReviewHost />
+        <TourHost />
       </View>
     </PaperProvider>
   );
@@ -139,7 +143,9 @@ function App() {
                                             <BudgetsProvider>
                                               <BudgetPlansProvider>
                                                 <YearReviewProvider>
-                                                  <AppContent />
+                                                  <TourProvider>
+                                                    <AppContent />
+                                                  </TourProvider>
                                                 </YearReviewProvider>
                                               </BudgetPlansProvider>
                                             </BudgetsProvider>

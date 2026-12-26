@@ -96,7 +96,6 @@ describe('OperationsContext', () => {
     OperationsDB.deleteOperation.mockResolvedValue(undefined);
     OperationsDB.getNextOldestOperation.mockResolvedValue(null);
     OperationsDB.getOperationsBefore.mockResolvedValue([]);
-    OperationsDB.initializeDefaultOperations.mockResolvedValue(undefined);
   });
 
   const wrapper = ({ children }) => <OperationsProvider>{children}</OperationsProvider>;
