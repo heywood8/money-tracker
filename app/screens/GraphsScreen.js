@@ -33,6 +33,7 @@ import IncomePieChart from '../components/graphs/IncomePieChart';
 import ExpensePieChart from '../components/graphs/ExpensePieChart';
 import useExpenseData from '../hooks/useExpenseData';
 import useIncomeData from '../hooks/useIncomeData';
+import usePeriodComparison from '../hooks/usePeriodComparison';
 import useCategoryOperations from '../hooks/useCategoryOperations';
 import useBalanceHistory from '../hooks/useBalanceHistory';
 import useExchangeRateCharts from '../hooks/useExchangeRateCharts';
@@ -452,6 +453,27 @@ const GraphsScreen = () => {
     return !categories.some(c => c.parentId === selectedIncomeCategory);
   }, [selectedIncomeCategory, categories]);
 
+  // What the middle of each donut says while nothing is picked on it: in the
+  // currency the donut is drawn in, which trails the one selected while it loads.
+  // A leaf has no donut.
+  const comparisonOf = {
+    year: selectedYear, month: selectedMonth, categories, convertAll: convertAllCurrencies, language,
+  };
+  const expenseComparison = usePeriodComparison({
+    ...comparisonOf,
+    type: 'expense',
+    currency: expenseCurrency,
+    categoryId: selectedCategory,
+    enabled: expandedCard === 'expense' && !expenseCategoryIsLeaf,
+  });
+  const incomeComparison = usePeriodComparison({
+    ...comparisonOf,
+    type: 'income',
+    currency: incomeCurrency,
+    categoryId: selectedIncomeCategory,
+    enabled: expandedCard === 'income' && !incomeCategoryIsLeaf,
+  });
+
   const {
     operations: expenseOperations,
     loadingOperations: loadingExpenseOperations,
@@ -599,6 +621,9 @@ const GraphsScreen = () => {
   // remounting the content would reset both. One value drives the fade and the
   // travel; `periodDir` is set, never animated, and is which way this arrival
   // comes from.
+  //
+  // The income/expense panel stands still: it shows the change itself, its slices,
+  // rows and totals moving from the old period's figures to the new one's.
   const periodProgress = useSharedValue(1);
   const periodDir = useSharedValue(0);
   useEffect(() => {
@@ -700,156 +725,158 @@ const GraphsScreen = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* The scrolling layer as a whole is what belongs to the period, so it is
-          what moves. */}
-      <Animated.View style={[styles.contentLayer, periodTransitionStyle]} testID="graphs-period-transition">
-        <ScrollView style={styles.scrollView} contentContainerStyle={scrollContentBottomStyle} testID="graphs-scroll">
-          <View style={scrollContentStyle} testID="graphs-content">
-            {/* Warn when some account currencies can't be converted to the selected one */}
-            {conversionInUse && unconvertedCurrencies.length > 0 && (
-              <View style={[styles.convertWarning, { backgroundColor: colors.altRow, borderColor: colors.border }]}>
-                <Icon name="alert-outline" size={16} color={colors.mutedText} />
-                <Text style={[styles.convertWarningText, { color: colors.mutedText }]}>
-                  {`${t('graphs_currencies_not_converted')}: ${unconvertedCurrencies.join(', ')}`}
-                </Text>
-              </View>
-            )}
+      <ScrollView style={styles.scrollView} contentContainerStyle={scrollContentBottomStyle} testID="graphs-scroll">
+        <View style={scrollContentStyle} testID="graphs-content">
+          {/* Warn when some account currencies can't be converted to the selected one */}
+          {conversionInUse && unconvertedCurrencies.length > 0 && (
+            <View style={[styles.convertWarning, { backgroundColor: colors.altRow, borderColor: colors.border }]}>
+              <Icon name="alert-outline" size={16} color={colors.mutedText} />
+              <Text style={[styles.convertWarningText, { color: colors.mutedText }]}>
+                {`${t('graphs_currencies_not_converted')}: ${unconvertedCurrencies.join(', ')}`}
+              </Text>
+            </View>
+          )}
 
-            {selectedMonth === null && selectedCurrency ? (
-              <YearReviewCard year={selectedYear} currency={selectedCurrency} />
-            ) : null}
+          {selectedMonth === null && selectedCurrency ? (
+            <YearReviewCard year={selectedYear} currency={selectedCurrency} />
+          ) : null}
 
-            {/* Expense/income summary — one panel, two tabs (expense left, income
+          {/* Expense/income summary — one panel, two tabs (expense left, income
                 right). Collapsed by default: only the tab strip shows, each tab
                 tappable across its full width. */}
-            <Animated.View
-              style={[
-                styles.summaryPanel,
-                panelAnimStyle,
-                { backgroundColor: colors.surface, borderColor: colors.border },
-              ]}
-            >
-              <View style={styles.tabsRow}>
-                <ExpenseSummaryCard
-                  colors={colors}
-                  t={t}
-                  loading={loading}
-                  totalExpenses={totalExpenses}
-                  selectedCurrency={expenseCurrency}
-                  language={language}
-                  onPress={handleToggleExpense}
-                  expanded={expandedCard === 'expense'}
-                />
-                <View style={[styles.tabDivider, { backgroundColor: colors.border }]} />
-                <IncomeSummaryCard
-                  colors={colors}
-                  t={t}
-                  loadingIncome={loadingIncome}
-                  totalIncome={totalIncome}
-                  selectedCurrency={incomeCurrency}
-                  language={language}
-                  onPress={handleToggleIncome}
-                  expanded={expandedCard === 'income'}
-                />
-              </View>
+          <Animated.View
+            style={[
+              styles.summaryPanel,
+              panelAnimStyle,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.tabsRow}>
+              <ExpenseSummaryCard
+                colors={colors}
+                t={t}
+                loading={loading}
+                totalExpenses={totalExpenses}
+                selectedCurrency={expenseCurrency}
+                language={language}
+                onPress={handleToggleExpense}
+                expanded={expandedCard === 'expense'}
+              />
+              <View style={[styles.tabDivider, { backgroundColor: colors.border }]} />
+              <IncomeSummaryCard
+                colors={colors}
+                t={t}
+                loadingIncome={loadingIncome}
+                totalIncome={totalIncome}
+                selectedCurrency={incomeCurrency}
+                language={language}
+                onPress={handleToggleIncome}
+                expanded={expandedCard === 'income'}
+              />
+            </View>
 
-              {/* Both charts stay mounted and overlap, so they stay measured and
+            {/* Both charts stay mounted and overlap, so they stay measured and
                   switching tabs fades through instead of remounting. The closed one is
                   pulled out of the accessibility tree too — opacity 0 alone still
                   lets TalkBack read its legend. */}
-              <Animated.View
-                testID="income-chart-content"
-                pointerEvents={expandedCard === 'income' ? 'auto' : 'none'}
-                accessibilityElementsHidden={expandedCard !== 'income'}
-                importantForAccessibility={expandedCard === 'income' ? 'auto' : 'no-hide-descendants'}
-                style={[styles.chartContent, incomeChartAnimStyle]}
+            <Animated.View
+              testID="income-chart-content"
+              pointerEvents={expandedCard === 'income' ? 'auto' : 'none'}
+              accessibilityElementsHidden={expandedCard !== 'income'}
+              importantForAccessibility={expandedCard === 'income' ? 'auto' : 'no-hide-descendants'}
+              style={[styles.chartContent, incomeChartAnimStyle]}
+            >
+              <ScrollView
+                style={styles.chartScrollView}
+                contentContainerStyle={styles.chartScrollContent}
+                nestedScrollEnabled
+                showsVerticalScrollIndicator={false}
+                onContentSizeChange={(_, h) => handleChartMeasured('income', h)}
               >
-                <ScrollView
-                  style={styles.chartScrollView}
-                  contentContainerStyle={styles.chartScrollContent}
-                  nestedScrollEnabled
-                  showsVerticalScrollIndicator={false}
-                  onContentSizeChange={(_, h) => handleChartMeasured('income', h)}
+                <Animated.View
+                  key={selectedIncomeCategory}
+                  testID="income-chart-drilldown"
+                  entering={incomeDrillReq.dir === 'none' ? undefined : incomeDrillReq.dir === 'in' ? SlideInRight.duration(280) : SlideInLeft.duration(280)}
+                  exiting={incomeDrillReq.dir === 'none' ? undefined : incomeDrillReq.dir === 'in' ? SlideOutLeft.duration(220) : SlideOutRight.duration(220)}
+                  // Not decoration — this keeps the drill-down's rows tappable.
+                  // See DRILL_LAYOUT_NOTE at the foot of this file.
+                  layout={LinearTransition.duration(PANEL_OPEN_DURATION).easing(Easing.out(Easing.cubic))}
                 >
-                  <Animated.View
-                    key={selectedIncomeCategory}
-                    testID="income-chart-drilldown"
-                    entering={incomeDrillReq.dir === 'none' ? undefined : incomeDrillReq.dir === 'in' ? SlideInRight.duration(280) : SlideInLeft.duration(280)}
-                    exiting={incomeDrillReq.dir === 'none' ? undefined : incomeDrillReq.dir === 'in' ? SlideOutLeft.duration(220) : SlideOutRight.duration(220)}
-                    // Not decoration — this keeps the drill-down's rows tappable.
-                    // See DRILL_LAYOUT_NOTE at the foot of this file.
-                    layout={LinearTransition.duration(PANEL_OPEN_DURATION).easing(Easing.out(Easing.cubic))}
-                  >
-                    <IncomePieChart
-                      colors={colors}
-                      t={t}
-                      language={language}
-                      loadingIncome={loadingIncome}
-                      incomeChartData={incomeChartData}
-                      selectedCurrency={incomeCategoryIsLeaf ? incomeOperationsCurrency : incomeCurrency}
-                      onLegendItemPress={handleIncomeLegendItemPress}
-                      isLeafCategory={incomeCategoryIsLeaf}
-                      operations={incomeOperations}
-                      loadingOperations={loadingIncomeOperations}
-                      introKey={chartIntro.key}
-                      introDelay={chartIntro.delay}
-                      categoryChip={incomeCategoryChip}
-                      getAccountName={getAccountName}
-                      onOperationPress={handleOperationPress}
-                      categoryName={selectedIncomeCategoryName}
-                      categoryIcon={incomeCategoryIcon}
-                    />
-                  </Animated.View>
-                </ScrollView>
-              </Animated.View>
-
-              <Animated.View
-                testID="expense-chart-content"
-                pointerEvents={expandedCard === 'expense' ? 'auto' : 'none'}
-                accessibilityElementsHidden={expandedCard !== 'expense'}
-                importantForAccessibility={expandedCard === 'expense' ? 'auto' : 'no-hide-descendants'}
-                style={[styles.chartContent, expenseChartAnimStyle]}
-              >
-                <ScrollView
-                  style={styles.chartScrollView}
-                  contentContainerStyle={styles.chartScrollContent}
-                  nestedScrollEnabled
-                  showsVerticalScrollIndicator={false}
-                  onContentSizeChange={(_, h) => handleChartMeasured('expense', h)}
-                >
-                  <Animated.View
-                    key={selectedCategory}
-                    testID="expense-chart-drilldown"
-                    entering={expenseDrillReq.dir === 'none' ? undefined : expenseDrillReq.dir === 'in' ? SlideInRight.duration(280) : SlideInLeft.duration(280)}
-                    exiting={expenseDrillReq.dir === 'none' ? undefined : expenseDrillReq.dir === 'in' ? SlideOutLeft.duration(220) : SlideOutRight.duration(220)}
-                    // Not decoration — this keeps the drill-down's rows tappable.
-                    // See DRILL_LAYOUT_NOTE at the foot of this file.
-                    layout={LinearTransition.duration(PANEL_OPEN_DURATION).easing(Easing.out(Easing.cubic))}
-                  >
-                    <ExpensePieChart
-                      colors={colors}
-                      t={t}
-                      language={language}
-                      loading={loading}
-                      chartData={chartData}
-                      selectedCurrency={expenseCategoryIsLeaf ? expenseOperationsCurrency : expenseCurrency}
-                      onLegendItemPress={handleExpenseLegendItemPress}
-                      isLeafCategory={expenseCategoryIsLeaf}
-                      operations={expenseOperations}
-                      loadingOperations={loadingExpenseOperations}
-                      introKey={chartIntro.key}
-                      introDelay={chartIntro.delay}
-                      categoryChip={expenseCategoryChip}
-                      getAccountName={getAccountName}
-                      onOperationPress={handleOperationPress}
-                      categoryName={selectedCategoryName}
-                      categoryIcon={expenseCategoryIcon}
-                    />
-                  </Animated.View>
-                </ScrollView>
-              </Animated.View>
+                  <IncomePieChart
+                    colors={colors}
+                    t={t}
+                    language={language}
+                    loadingIncome={loadingIncome}
+                    incomeChartData={incomeChartData}
+                    selectedCurrency={incomeCategoryIsLeaf ? incomeOperationsCurrency : incomeCurrency}
+                    onLegendItemPress={handleIncomeLegendItemPress}
+                    isLeafCategory={incomeCategoryIsLeaf}
+                    operations={incomeOperations}
+                    loadingOperations={loadingIncomeOperations}
+                    introKey={chartIntro.key}
+                    introDelay={chartIntro.delay}
+                    periodKey={selectedPeriod}
+                    comparison={incomeComparison}
+                    categoryChip={incomeCategoryChip}
+                    getAccountName={getAccountName}
+                    onOperationPress={handleOperationPress}
+                    categoryName={selectedIncomeCategoryName}
+                    categoryIcon={incomeCategoryIcon}
+                  />
+                </Animated.View>
+              </ScrollView>
             </Animated.View>
 
+            <Animated.View
+              testID="expense-chart-content"
+              pointerEvents={expandedCard === 'expense' ? 'auto' : 'none'}
+              accessibilityElementsHidden={expandedCard !== 'expense'}
+              importantForAccessibility={expandedCard === 'expense' ? 'auto' : 'no-hide-descendants'}
+              style={[styles.chartContent, expenseChartAnimStyle]}
+            >
+              <ScrollView
+                style={styles.chartScrollView}
+                contentContainerStyle={styles.chartScrollContent}
+                nestedScrollEnabled
+                showsVerticalScrollIndicator={false}
+                onContentSizeChange={(_, h) => handleChartMeasured('expense', h)}
+              >
+                <Animated.View
+                  key={selectedCategory}
+                  testID="expense-chart-drilldown"
+                  entering={expenseDrillReq.dir === 'none' ? undefined : expenseDrillReq.dir === 'in' ? SlideInRight.duration(280) : SlideInLeft.duration(280)}
+                  exiting={expenseDrillReq.dir === 'none' ? undefined : expenseDrillReq.dir === 'in' ? SlideOutLeft.duration(220) : SlideOutRight.duration(220)}
+                  // Not decoration — this keeps the drill-down's rows tappable.
+                  // See DRILL_LAYOUT_NOTE at the foot of this file.
+                  layout={LinearTransition.duration(PANEL_OPEN_DURATION).easing(Easing.out(Easing.cubic))}
+                >
+                  <ExpensePieChart
+                    colors={colors}
+                    t={t}
+                    language={language}
+                    loading={loading}
+                    chartData={chartData}
+                    selectedCurrency={expenseCategoryIsLeaf ? expenseOperationsCurrency : expenseCurrency}
+                    onLegendItemPress={handleExpenseLegendItemPress}
+                    isLeafCategory={expenseCategoryIsLeaf}
+                    operations={expenseOperations}
+                    loadingOperations={loadingExpenseOperations}
+                    introKey={chartIntro.key}
+                    introDelay={chartIntro.delay}
+                    periodKey={selectedPeriod}
+                    comparison={expenseComparison}
+                    categoryChip={expenseCategoryChip}
+                    getAccountName={getAccountName}
+                    onOperationPress={handleOperationPress}
+                    categoryName={selectedCategoryName}
+                    categoryIcon={expenseCategoryIcon}
+                  />
+                </Animated.View>
+              </ScrollView>
+            </Animated.View>
+          </Animated.View>
+
+          <Animated.View style={periodTransitionStyle} testID="graphs-period-transition">
             {/* Balance History Card. A specific month draws the daily line with its
                 burndown norm; a full-year selection draws the same card in its year
                 form (weekly samples, month ticks, no norm — the card derives that
@@ -916,9 +943,9 @@ const GraphsScreen = () => {
                 language={language}
               />
             ))}
-          </View>
-        </ScrollView>
-      </Animated.View>
+          </Animated.View>
+        </View>
+      </ScrollView>
       {/* Sticky period header — the same one the Budgets tab wears
           (components/PeriodHeader), with the whole year added to what a period
           can be. A glass overlay outside the ScrollView, so the scope of
@@ -1020,11 +1047,6 @@ const styles = StyleSheet.create({
   content: {
     paddingHorizontal: HORIZONTAL_PADDING,
     paddingVertical: TOP_CONTENT_SPACING,
-  },
-  // The animated wrapper sits between the screen's column and the ScrollView, so
-  // it has to pass the remaining height through or the list collapses to nothing.
-  contentLayer: {
-    flex: 1,
   },
   convertWarning: {
     alignItems: 'center',

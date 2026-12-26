@@ -799,6 +799,7 @@
   "rate_range_month": "Month",
   "rate_range_year": "Year",
   "rate_range_all": "All",
+  "compared_with_period": "vs {period}",
   "rate_change_since": "since",
   "rate_offline": "offline",
   "rate_load_failed": "Could not load rates",

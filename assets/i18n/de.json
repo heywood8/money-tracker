@@ -799,6 +799,7 @@
   "rate_range_month": "Monat",
   "rate_range_year": "Jahr",
   "rate_range_all": "Alle",
+  "compared_with_period": "ggü. {period}",
   "rate_change_since": "seit",
   "rate_offline": "offline",
   "rate_load_failed": "Kurse konnten nicht geladen werden",

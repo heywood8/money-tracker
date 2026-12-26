@@ -799,6 +799,7 @@
   "rate_range_month": "月",
   "rate_range_year": "年",
   "rate_range_all": "全部",
+  "compared_with_period": "较{period}",
   "rate_change_since": "自",
   "rate_offline": "离线",
   "rate_load_failed": "无法加载汇率",

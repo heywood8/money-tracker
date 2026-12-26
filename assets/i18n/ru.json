@@ -799,6 +799,7 @@
   "rate_range_month": "Месяц",
   "rate_range_year": "Год",
   "rate_range_all": "Всё",
+  "compared_with_period": "к {period}",
   "rate_change_since": "с",
   "rate_offline": "нет сети",
   "rate_load_failed": "Не удалось загрузить курсы",

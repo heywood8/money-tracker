@@ -799,6 +799,7 @@
   "rate_range_month": "Mese",
   "rate_range_year": "Anno",
   "rate_range_all": "Tutto",
+  "compared_with_period": "vs {period}",
   "rate_change_since": "dal",
   "rate_offline": "offline",
   "rate_load_failed": "Impossibile caricare i tassi",

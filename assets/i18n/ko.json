@@ -799,6 +799,7 @@
   "rate_range_month": "월",
   "rate_range_year": "년",
   "rate_range_all": "전체",
+  "compared_with_period": "{period} 대비",
   "rate_change_since": "기준일",
   "rate_offline": "오프라인",
   "rate_load_failed": "환율을 불러오지 못했습니다",

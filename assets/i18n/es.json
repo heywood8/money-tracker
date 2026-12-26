@@ -799,6 +799,7 @@
   "rate_range_month": "Mes",
   "rate_range_year": "Año",
   "rate_range_all": "Todo",
+  "compared_with_period": "vs. {period}",
   "rate_change_since": "desde",
   "rate_offline": "sin conexión",
   "rate_load_failed": "No se pudieron cargar los tipos",
