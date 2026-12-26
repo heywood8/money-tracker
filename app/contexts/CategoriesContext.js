@@ -3,8 +3,6 @@ import PropTypes from 'prop-types';
 import uuid from 'react-native-uuid';
 import defaultCategories from '../defaults/defaultCategories.json';
 import * as CategoriesDB from '../services/CategoriesDB';
-import * as AccountsDB from '../services/AccountsDB';
-import * as OperationsDB from '../services/OperationsDB';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { useLocalization } from './LocalizationContext';
 import { useDialog } from './DialogContext';
@@ -52,11 +50,11 @@ export const CategoriesProvider = ({ children }) => {
 
   // Reload categories from database.
   //
-  // `initializeIfEmpty` must be false while the first-launch language picker is
-  // still on screen. Default category names are baked in at insert time (there
-  // is no nameKey column on the row), so seeding an empty table before the user
-  // has chosen a language would permanently write English names that a later
-  // language change cannot translate.
+  // `initializeIfEmpty` must be false during the first launch. Default category
+  // names are baked in at insert time (there is no nameKey column on the row), so
+  // seeding an empty table while the user can still change the language would
+  // permanently write names that a later change cannot translate.
+  // `services/firstRun.js` creates them once the language is settled.
   const reloadCategories = useCallback(async (language = 'en', { initializeIfEmpty = true } = {}) => {
     try {
       setLoading(true);
@@ -65,10 +63,9 @@ export const CategoriesProvider = ({ children }) => {
       const categoriesData = await CategoriesDB.getAllCategories(true);
 
       if (categoriesData.length === 0 && !initializeIfEmpty) {
-        // First launch: leave the table empty. The mount effect re-runs with the
-        // chosen language as soon as isFirstLaunch flips to false and seeds the
-        // defaults then.
-        console.log('Skipping default category initialization - waiting for language selection');
+        // The mount effect re-runs with the chosen language as soon as
+        // isFirstLaunch flips to false, and would seed the defaults then.
+        console.log('Skipping default category initialization - first launch in progress');
         setCategories([]);
         return;
       }
@@ -81,26 +78,6 @@ export const CategoriesProvider = ({ children }) => {
         // Reload to get the newly created categories (including shadow ones)
         const newCategories = await CategoriesDB.getAllCategories(true);
         setCategories(newCategories);
-
-        // Now that categories exist, check if we need to create default operations
-        // This handles the case where accounts were created but operations couldn't be
-        // (e.g., first launch where categories are created after language selection)
-        try {
-          const accounts = await AccountsDB.getAllAccounts();
-          if (accounts && accounts.length > 0) {
-            const existingOperations = await OperationsDB.getAllOperations();
-            if (existingOperations.length === 0) {
-              console.log('[CategoriesContext] Creating default operations after category initialization...');
-              await OperationsDB.initializeDefaultOperations();
-              console.log('[CategoriesContext] Default operations created');
-              // Emit RELOAD_ALL to refresh operations screen and account balances
-              appEvents.emit(EVENTS.RELOAD_ALL);
-            }
-          }
-        } catch (opError) {
-          console.error('[CategoriesContext] Failed to create default operations:', opError);
-          // Don't throw - category initialization succeeded, operations are secondary
-        }
       } else {
         setCategories(categoriesData);
       }
@@ -114,7 +91,7 @@ export const CategoriesProvider = ({ children }) => {
   }, []);
 
   // Load categories from SQLite on mount
-  // But skip if it's first launch - categories will be initialized after language selection
+  // But skip if it's first launch - they are created when it is done
   useEffect(() => {
     if (!isFirstLaunch) {
       console.debug('Loading categories on mount with language:', language);
@@ -129,9 +106,8 @@ export const CategoriesProvider = ({ children }) => {
   useEffect(() => {
     const unsubscribe = appEvents.on(EVENTS.RELOAD_ALL, () => {
       console.debug('Reloading categories due to RELOAD_ALL event with language:', language);
-      // AccountsDataContext emits RELOAD_ALL right after it seeds the default
-      // accounts, which on a fresh install happens while the language picker is
-      // still up. Load only in that window - never initialize.
+      // RELOAD_ALL also comes at the end of a database reset, by when the first
+      // launch is on screen again. Load only in that window - never initialize.
       reloadCategories(language, { initializeIfEmpty: !isFirstLaunch });
     });
 

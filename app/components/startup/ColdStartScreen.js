@@ -8,9 +8,6 @@ import Animated, {
   useReducedMotion,
   useSharedValue,
   withDelay,
-  withRepeat,
-  withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { useLocalization } from '../../contexts/LocalizationContext';
@@ -21,16 +18,7 @@ import { useThemeConfig } from '../../contexts/ThemeConfigContext';
 import { COLD_START, FONT_SIZE, SPACING, Z_INDEX } from '../../styles/designTokens';
 import { BRAND } from '../../styles/semanticColors';
 import PennyMark from './PennyMark';
-import {
-  CROUCH_SCALE,
-  HOP_LIFT,
-  IDLE_BOB,
-  LAND_SCALE,
-  STRETCH_SCALE,
-  TAIL_DRAG,
-  TAIL_SPRING,
-  TAIL_SWAY,
-} from './pennyPose';
+import { HOP_LENGTH, freeze, hop, idle, settle, usePennyPose } from './pennyMoves';
 
 const T = COLD_START;
 
@@ -48,15 +36,7 @@ export const LANDS_AT = LEAVES_GROUND_AT + T.rise + T.fall;
 // The idle waits for the tail's spring, not just for her to stand up: the sway
 // is summed onto the tail's rotation, so starting it while the spring still
 // rings would make it the ringing plus a sway.
-export const SETTLED_AT = LANDS_AT + T.tailSettle;
-
-// The hop is a throw: quick off the ground, slowing towards the top, and
-// quicker again coming down.
-const RISE_EASING = Easing.out(Easing.quad);
-const FALL_EASING = Easing.in(Easing.quad);
-// The idle motions are rocking, so they want to be slow at both ends of every
-// swing.
-const IDLE_EASING = Easing.inOut(Easing.sin);
+export const SETTLED_AT = T.hold + HOP_LENGTH;
 
 /**
  * Whether the cold-start sequence has already run in this launch.
@@ -92,16 +72,9 @@ const ColdStartScreen = ({ onFinish }) => {
 
   const ready = !languageLoading && !accountsLoading && !categoriesLoading && !operationsLoading;
 
-  // Rest is the identity for every one of these, which is what makes the first
-  // frame the native splash's.
-  const lift = useSharedValue(0);
-  const bob = useSharedValue(0);
-  const squash = useSharedValue(1);
-  const tail = useSharedValue(0);
-  const sway = useSharedValue(0);
+  const pose = usePennyPose();
   const overlayOpacity = useSharedValue(1);
   const captionOpacity = useSharedValue(0);
-  const pose = useRef([lift, bob, squash, tail, sway]).current;
 
   const done = useRef(false);       // the cross-fade has begun
   const dissolveTimer = useRef(null);
@@ -137,40 +110,11 @@ const ColdStartScreen = ({ onFinish }) => {
 
     // With reduced motion Penny just stands there: no hop, no loop.
     if (!reduced) {
-      // The body: press down, spring off the ground, come back down, land.
-      lift.value = withDelay(LEAVES_GROUND_AT, withSequence(
-        withTiming(HOP_LIFT, { duration: T.rise, easing: RISE_EASING }),
-        withTiming(0, { duration: T.fall, easing: FALL_EASING }),
-      ));
-      // The squash is its own timeline, which has to add up to the lift's: the
-      // flight is whatever is left of rise + fall once the stretch is out of it.
-      squash.value = withDelay(T.hold, withSequence(
-        withTiming(CROUCH_SCALE, { duration: T.crouch, easing: IDLE_EASING }),
-        withTiming(STRETCH_SCALE, { duration: T.stretch, easing: RISE_EASING }),
-        withTiming(1, { duration: T.rise + T.fall - T.stretch, easing: IDLE_EASING }),
-        withTiming(LAND_SCALE, { duration: T.landSquash, easing: FALL_EASING }),
-        withTiming(1, { duration: T.landRecover, easing: RISE_EASING }),
-      ));
-      // The ponytail is left behind on the way up and held there until she is
-      // down, then springs back past rest — a spring rather than a timing, so
-      // how far it overshoots and how long it takes to settle are the
-      // spring's to say.
-      tail.value = withDelay(LEAVES_GROUND_AT, withSequence(
-        withTiming(TAIL_DRAG, { duration: T.rise + T.fall, easing: RISE_EASING }),
-        withSpring(0, TAIL_SPRING),
-      ));
+      hop(pose, T.hold);
       // Idle repeats for as long as the reads take. Nothing here knows how long
       // that is, and an animation that ran out would leave her standing still
-      // in front of a screen that is plainly still working. Each starts from
-      // rest, so its first half-swing is the ramp in.
-      bob.value = withDelay(SETTLED_AT, withRepeat(withSequence(
-        withTiming(IDLE_BOB, { duration: T.bobHalf, easing: IDLE_EASING }),
-        withTiming(0, { duration: T.bobHalf, easing: IDLE_EASING }),
-      ), -1, false));
-      sway.value = withDelay(SETTLED_AT, withRepeat(withSequence(
-        withTiming(TAIL_SWAY, { duration: T.swayHalf, easing: IDLE_EASING }),
-        withTiming(-TAIL_SWAY, { duration: T.swayHalf, easing: IDLE_EASING }),
-      ), -1, false));
+      // in front of a screen that is plainly still working.
+      idle(pose, SETTLED_AT);
     }
 
     // The slow path needs words on both routes: reduced motion makes the wait
@@ -182,7 +126,7 @@ const ColdStartScreen = ({ onFinish }) => {
 
     return () => {
       if (dissolveTimer.current) clearTimeout(dissolveTimer.current);
-      pose.forEach(cancelAnimation);
+      freeze(pose);
       cancelAnimation(overlayOpacity);
       cancelAnimation(captionOpacity);
     };
@@ -195,23 +139,13 @@ const ColdStartScreen = ({ onFinish }) => {
     // Nothing is worth saying any more.
     if (captionOpacity.value === 0) cancelAnimation(captionOpacity);
 
-    if (!reduced) {
-      // Wherever the hop or the idle had got to, she eases back to rest. The
-      // new animation replaces whatever the value was running — the endless
-      // repeats and a hop still waiting to start included — so there is
-      // nothing to cancel first. It rides the cross-fade rather than delaying
-      // it: a cold start is not the place to spend time finishing a gesture
-      // nobody is waiting on.
-      const easing = Easing.out(Easing.quad);
-      lift.value = withTiming(0, { duration: dissolveMs, easing });
-      bob.value = withTiming(0, { duration: dissolveMs, easing });
-      squash.value = withTiming(1, { duration: dissolveMs, easing });
-      tail.value = withTiming(0, { duration: dissolveMs, easing });
-      sway.value = withTiming(0, { duration: dissolveMs, easing });
-    }
+    // Wherever the hop or the idle had got to, she eases back to rest. It rides
+    // the cross-fade rather than delaying it: a cold start is not the place to
+    // spend time finishing a gesture nobody is waiting on.
+    if (!reduced) settle(pose, dissolveMs);
 
     startDissolve();
-  }, [ready, reduced, dissolveMs, captionOpacity, lift, bob, squash, tail, sway, startDissolve]);
+  }, [ready, reduced, dissolveMs, captionOpacity, pose, startDissolve]);
 
   const overlayStyle = useAnimatedStyle(() => ({ opacity: overlayOpacity.value }));
   const captionStyle = useAnimatedStyle(() => ({ opacity: captionOpacity.value }));
@@ -234,14 +168,7 @@ const ColdStartScreen = ({ onFinish }) => {
         {/* Centred by the overlay, and nothing else shares its flow, so the
             caption below cannot push her off the spot the native splash left
             her in. */}
-        <PennyMark
-          size={MARK_SIZE}
-          lift={lift}
-          bob={bob}
-          squash={squash}
-          tail={tail}
-          sway={sway}
-        />
+        <PennyMark size={MARK_SIZE} {...pose} />
         <Animated.Text
           testID="cold-start-caption"
           style={[styles.caption, captionStyle]}

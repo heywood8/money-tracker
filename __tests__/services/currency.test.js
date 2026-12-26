@@ -201,6 +201,13 @@ describe('Currency Service', () => {
       expect(Currency.formatMoney('500.5', 'USD', { language: 'en', compact: true })).toBe('$500.50');
     });
 
+    it('leaves the minor units out of a figure that is round by nature', async () => {
+      expect(Currency.formatMoney('1234.5', 'USD', { language: 'en', whole: true })).toBe('$1,235');
+      expect(Currency.formatMoney('1234', 'AMD', { language: 'en', whole: true })).toBe('֏1,234');
+      // The sign goes with what is printed, here too.
+      expect(Currency.formatMoney('-0.4', 'USD', { language: 'en', whole: true })).toBe('$0');
+    });
+
     it('omits the symbol on request', async () => {
       expect(Currency.formatMoney('1234.5', 'USD', { language: 'en', symbol: false })).toBe('1,234.50');
     });

@@ -170,8 +170,9 @@ jobs:
             # is why every run since that Maestro change has posted "No
             # screenshots were captured".
             #
-            # flow-finished marks a complete set: only that may become the baseline.
-            maestro test --test-output-dir maestro-out .maestro/take-screenshots.yaml && touch flow-finished || true
+            # flow-finished marks a complete set: only that may become the baseline. A flow that
+            # stops leaves the app's own log and its last crash here, in the job's log.
+            maestro test --test-output-dir maestro-out .maestro/take-screenshots.yaml && touch flow-finished || timeout 30 adb logcat -d -s ReactNativeJS AndroidRuntime DEBUG | tail -n 300
 
             # Lift the frames out of the bundle, flattened, so the steps below and
             # the comment body can keep addressing them by bare name. Scoped to the
@@ -183,6 +184,14 @@ jobs:
             # `sh -c` a line at a time, so a multi-line pipeline or loop would be
             # split across invocations and die.
             find maestro-out -type f -path '*takeScreenshot*' -name '*.png' -exec cp {} screenshots/ \; 2>/dev/null || true
+
+            # The first launch once more, as a new user goes through it: with animations
+            # on, which the pictures do without. Last, because it starts by wiping the app.
+            adb shell settings put global transition_animation_scale 1
+            adb shell settings put global animator_duration_scale 1
+            adb shell pm clear com.heywood8.monkeep
+            adb shell am start -n com.heywood8.monkeep/.MainActivity
+            maestro test --test-output-dir maestro-out .maestro/first-launch.yaml && touch first-launch-finished || { echo "::warning::The first launch does not get through with animations on"; timeout 30 adb logcat -d -s ReactNativeJS AndroidRuntime DEBUG | tail -n 300; }
 
             # Keep the debug output too (a failed step's own screenshot and logs),
             # so a broken flow stays diagnosable from the artifact. Under a
@@ -306,8 +315,18 @@ jobs:
             const rawBase = `${rawRoot}/${{ steps.publish.outputs.sha || 'ci-screenshots' }}/pr-${prNumber}`;
             const rawBaseline = `${rawRoot}/${{ steps.compare.outputs.baseline_sha }}/baseline`;
 
-            // Welcome screen (no light/dark variants)
-            const welcomeScreen = { file: '00_language_selection', desc: 'Welcome / Language Selection' };
+            // The first launch: navy in either theme, so there is one picture of each
+            const singleScreens = [
+              { file: '00_tour_hello', desc: 'Tour: Hello' },
+              { file: '34_tour_record', desc: 'Tour: First Record' },
+              { file: '35_tour_bank', desc: 'Tour: Bank Notifications' },
+              { file: '36_tour_ahead', desc: 'Tour: Forecast' },
+              { file: '37_tour_plan', desc: 'Tour: Plan' },
+              { file: '38_tour_setup', desc: 'Tour: Balances' },
+              { file: '39_sample_data_card', desc: 'Sample Data Card' },
+              { file: '40_tour_finale', desc: 'Tour: Finale' },
+              { file: '41_first_steps', desc: 'First Steps' },
+            ];
 
             // Screens with light/dark variants
             const themedScreens = [
@@ -349,7 +368,7 @@ jobs:
             // Maestro stops at the first step it cannot do and the job carries on,
             // so frames that never happened have to be named here to be noticed.
             const expectedFiles = [
-              welcomeScreen.file,
+              ...singleScreens.map(s => s.file),
               ...themedScreens.flatMap(s => [`${s.file}_light`, `${s.file}_dark`]),
             ];
             const missingFiles = expectedFiles.filter(f => !fs.existsSync(`screenshots/${f}.png`));
@@ -359,15 +378,13 @@ jobs:
               '',
             ];
 
-            // Check if welcome screen exists
-            const hasWelcome = fs.existsSync(`screenshots/${welcomeScreen.file}.png`);
-
-            // Check which themed screenshots exist
+            // Check which screenshots exist
+            const availableSingle = singleScreens.filter(s => fs.existsSync(`screenshots/${s.file}.png`));
             const availableThemed = themedScreens.filter(s =>
               fs.existsSync(`screenshots/${s.file}_light.png`) || fs.existsSync(`screenshots/${s.file}_dark.png`)
             );
 
-            if (hasWelcome || availableThemed.length > 0) {
+            if (availableSingle.length > 0 || availableThemed.length > 0) {
               if (missingFiles.length > 0) {
                 lines.push(
                   `> The flow did not finish: ${missingFiles.length} of ${expectedFiles.length} screenshots are missing. The failed step is in the run's artifact, under \`_debug\`.`,
@@ -377,11 +394,19 @@ jobs:
                 );
               }
 
+              // Not a picture but a flow of its own, see .maestro/first-launch.yaml
+              if (!fs.existsSync('first-launch-finished')) {
+                lines.push(
+                  '> **The first launch does not get through** with animations on: a new user may be stuck in the tour. The failed step is in the run\'s artifact, under `_debug`.',
+                  '',
+                );
+              }
+
               // What this PR changes, against the last baseline of main
               const image = (url) => `<img src="${url}" width="200" />`;
               const describe = (name) => {
                 const [, file, theme] = name.match(/^(.*?)(?:_(light|dark))?$/);
-                const screen = [welcomeScreen, ...themedScreens].find(s => s.file === file);
+                const screen = [...singleScreens, ...themedScreens].find(s => s.file === file);
                 return `**${screen ? screen.desc : file}**${theme ? `, ${theme}` : ''}`;
               };
               if (fs.existsSync('comparison/result.json')) {
@@ -411,15 +436,13 @@ jobs:
 
               lines.push('<details><summary>All screens</summary>', '');
 
-              // Welcome screen section (single image, no light/dark)
-              if (hasWelcome) {
-                const welcomeUrl = `${rawBase}/${welcomeScreen.file}.png`;
-                lines.push(
-                  '### Welcome Screen',
-                  '',
-                  `<img src="${welcomeUrl}" width="270" />`,
-                  '',
-                );
+              // The first launch, in the order it goes (single images, no light/dark)
+              if (availableSingle.length > 0) {
+                lines.push('### First Launch', '', '| Screen | |', '|--------|--|');
+                for (const s of availableSingle) {
+                  lines.push(`| **${s.desc}** | ${image(`${rawBase}/${s.file}.png`)} |`);
+                }
+                lines.push('');
               }
 
               // Themed screens in a 3-column table

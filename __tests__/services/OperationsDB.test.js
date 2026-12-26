@@ -3688,7 +3688,7 @@ describe('OperationsDB Service', () => {
     });
   });
 
-  describe('initializeDefaultOperations', () => {
+  describe('initializeDefaultOperationsInTx', () => {
     beforeEach(() => {
       // Reset mocks for these tests
       AccountsDB.getAllAccounts.mockReset();
@@ -3706,7 +3706,7 @@ describe('OperationsDB Service', () => {
     it('skips initialization when no accounts exist', async () => {
       AccountsDB.getAllAccounts.mockResolvedValue([]);
 
-      await OperationsDB.initializeDefaultOperations();
+      await OperationsDB.initializeDefaultOperationsInTx(mockDb);
 
       expect(AccountsDB.getAllAccounts).toHaveBeenCalled();
       expect(getDefaultOperations).not.toHaveBeenCalled();
@@ -3715,7 +3715,7 @@ describe('OperationsDB Service', () => {
     it('skips initialization when accounts is null', async () => {
       AccountsDB.getAllAccounts.mockResolvedValue(null);
 
-      await OperationsDB.initializeDefaultOperations();
+      await OperationsDB.initializeDefaultOperationsInTx(mockDb);
 
       expect(getDefaultOperations).not.toHaveBeenCalled();
     });
@@ -3728,7 +3728,7 @@ describe('OperationsDB Service', () => {
       AccountsDB.getAllAccounts.mockResolvedValue(accounts);
       getDefaultOperations.mockReturnValue([]);
 
-      await OperationsDB.initializeDefaultOperations();
+      await OperationsDB.initializeDefaultOperationsInTx(mockDb);
 
       expect(getDefaultOperations).toHaveBeenCalledWith(1, 2);
     });
@@ -3742,7 +3742,7 @@ describe('OperationsDB Service', () => {
       AccountsDB.getAllAccounts.mockResolvedValue(accounts);
       getDefaultOperations.mockReturnValue([]);
 
-      await OperationsDB.initializeDefaultOperations();
+      await OperationsDB.initializeDefaultOperationsInTx(mockDb);
 
       expect(getDefaultOperations).toHaveBeenCalledWith(1, 2);
     });
@@ -3754,7 +3754,7 @@ describe('OperationsDB Service', () => {
       AccountsDB.getAllAccounts.mockResolvedValue(accounts);
       getDefaultOperations.mockReturnValue([]);
 
-      await OperationsDB.initializeDefaultOperations();
+      await OperationsDB.initializeDefaultOperationsInTx(mockDb);
 
       expect(getDefaultOperations).toHaveBeenCalledWith(1, null);
     });
@@ -3767,7 +3767,7 @@ describe('OperationsDB Service', () => {
       AccountsDB.getAllAccounts.mockResolvedValue(accounts);
       getDefaultOperations.mockReturnValue([]);
 
-      await OperationsDB.initializeDefaultOperations();
+      await OperationsDB.initializeDefaultOperationsInTx(mockDb);
 
       expect(getDefaultOperations).toHaveBeenCalledWith(2, null);
     });
@@ -3780,7 +3780,7 @@ describe('OperationsDB Service', () => {
       AccountsDB.getAllAccounts.mockResolvedValue(accounts);
       getDefaultOperations.mockReturnValue([]);
 
-      await OperationsDB.initializeDefaultOperations();
+      await OperationsDB.initializeDefaultOperationsInTx(mockDb);
 
       // Falls back to first account when no visible accounts
       expect(getDefaultOperations).toHaveBeenCalledWith(1, null);
@@ -3800,17 +3800,18 @@ describe('OperationsDB Service', () => {
       AccountsDB.getAllAccounts.mockResolvedValue(accounts);
       getDefaultOperations.mockReturnValue(defaultOps);
 
-      await OperationsDB.initializeDefaultOperations();
+      await OperationsDB.initializeDefaultOperationsInTx(mockDb);
 
-      // Each operation should trigger a transaction
-      // createOperation is called 3 times, each with executeTransaction
-      expect(executeTransaction).toHaveBeenCalledTimes(3);
+      // All of them in the transaction of the caller, none in one of its own
+      const inserts = mockDb.runAsync.mock.calls.filter(([sql]) => sql.includes('INSERT INTO operations'));
+      expect(inserts.map(([, [type]]) => type)).toEqual(['income', 'expense', 'transfer']);
+      expect(executeTransaction).not.toHaveBeenCalled();
     });
 
     it('throws error on database failure', async () => {
       AccountsDB.getAllAccounts.mockRejectedValue(new Error('Database error'));
 
-      await expect(OperationsDB.initializeDefaultOperations()).rejects.toThrow('Database error');
+      await expect(OperationsDB.initializeDefaultOperationsInTx(mockDb)).rejects.toThrow('Database error');
     });
 
     it('handles operation creation failure', async () => {
@@ -3819,12 +3820,12 @@ describe('OperationsDB Service', () => {
 
       AccountsDB.getAllAccounts.mockResolvedValue(accounts);
       getDefaultOperations.mockReturnValue(defaultOps);
-      executeTransaction.mockRejectedValue(new Error('Insert failed'));
+      mockDb.runAsync.mockRejectedValue(new Error('Insert failed'));
 
-      await expect(OperationsDB.initializeDefaultOperations()).rejects.toThrow('Insert failed');
+      await expect(OperationsDB.initializeDefaultOperationsInTx(mockDb)).rejects.toThrow('Insert failed');
     });
 
-    it('updates account balances via createOperation', async () => {
+    it('updates account balances via createOperationInTx', async () => {
       const accounts = [{ id: 1, name: 'Main', hidden: 0, balance: '1000' }];
       const defaultOps = [
         { type: 'income', amount: '500', accountId: 1, categoryId: 'income-salary', date: '2025-01-15' },
@@ -3836,15 +3837,13 @@ describe('OperationsDB Service', () => {
       // Mock for balance lookup and update within transaction
       mockDb.getFirstAsync.mockResolvedValue({ balance: '1000' });
 
-      await OperationsDB.initializeDefaultOperations();
+      await OperationsDB.initializeDefaultOperationsInTx(mockDb);
 
-      // Verify transaction was called (balance updates happen inside createOperation)
-      expect(executeTransaction).toHaveBeenCalled();
-      // Verify balance update was called within transaction
-      expect(mockDb.runAsync).toHaveBeenCalled();
+      const balanceUpdate = mockDb.runAsync.mock.calls.find(([sql]) => sql.startsWith('UPDATE accounts SET balance'));
+      expect(balanceUpdate[1]).toEqual(['1500', expect.any(String), 1]);
     });
 
-    it('updates balance history via createOperation', async () => {
+    it('updates balance history via createOperationInTx', async () => {
       const accounts = [{ id: 1, name: 'Main', hidden: 0 }];
       const defaultOps = [
         { type: 'expense', amount: '50', accountId: 1, categoryId: 'expense-food', date: '2025-01-15' },
@@ -3854,10 +3853,9 @@ describe('OperationsDB Service', () => {
       getDefaultOperations.mockReturnValue(defaultOps);
       mockDb.getFirstAsync.mockResolvedValue({ balance: '1000' });
 
-      await OperationsDB.initializeDefaultOperations();
+      await OperationsDB.initializeDefaultOperationsInTx(mockDb);
 
-      // The createOperation function updates balance history via updateTodayBalance
-      // which is called within the transaction
+      // createOperationInTx updates balance history via updateTodayBalance
       expect(mockDb.runAsync).toHaveBeenCalled();
       // Check that INSERT OR REPLACE for balance history was called
       const calls = mockDb.runAsync.mock.calls;

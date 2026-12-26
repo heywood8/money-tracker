@@ -589,6 +589,13 @@ const db = await getDrizzle();
 Expo can report a statement it has just created as "already released" when several
 queries run at once; the query has not run by then, so it is simply prepared again.
 
+`recreateDatabase` (Settings → Reset database) is the only thing in the app that drops the
+tables or closes the connection, and it has the connection to itself while it does. SQLite
+refuses to drop a table while a read is open ("database table is locked"), and expo-sqlite
+closes a connection by freeing every statement on it: a query that is in the middle of one
+crashes the app. So a reset waits for the transactions and the queries under way, and
+everything that asks for the database meanwhile waits for the new one.
+
 ### Query Patterns
 
 #### Using Drizzle (Recommended for new code)

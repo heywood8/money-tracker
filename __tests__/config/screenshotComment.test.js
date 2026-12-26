@@ -53,7 +53,7 @@ describe('screenshots PR comment', () => {
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'comment-'));
-    write('screenshots/00_language_selection.png');
+    write('screenshots/00_tour_hello.png');
     write('screenshots/02_graphs_light.png');
     write('screenshots/02_graphs_dark.png');
   });
@@ -66,7 +66,7 @@ describe('screenshots PR comment', () => {
   it('shows a changed screen before, after and as a difference, pinned to commits', () => {
     withResult({
       changed: [{ name: '02_graphs_dark', changedPixels: 900, hasDiff: true }],
-      unchanged: ['00_language_selection', '02_graphs_light'],
+      unchanged: ['00_tour_hello', '02_graphs_light'],
     });
 
     const comment = buildComment();
@@ -80,12 +80,12 @@ describe('screenshots PR comment', () => {
   });
 
   it('says so when nothing changed, and names a screen that is new', () => {
-    withResult({ unchanged: ['02_graphs_light'], added: ['00_language_selection'] });
+    withResult({ unchanged: ['02_graphs_light'], added: ['00_tour_hello'] });
 
     const comment = buildComment();
 
     expect(comment).toContain('None of the 1 compared screens looks different from main at main-sha.');
-    expect(comment).toContain('New, nothing to compare with: **Welcome / Language Selection**.');
+    expect(comment).toContain('New, nothing to compare with: **Tour: Hello**.');
     expect(comment).not.toContain('| Before |');
   });
 
@@ -94,7 +94,25 @@ describe('screenshots PR comment', () => {
 
     expect(comment).toContain('There is no baseline of main to compare with yet.');
     expect(comment).toContain('<details><summary>All screens</summary>');
+    expect(comment).toContain('| **Tour: Hello** | <img src="https://raw.githubusercontent.com/o/r/abc123/pr-7/00_tour_hello.png"');
     expect(comment).toContain('pr-7/02_graphs_light.png');
+  });
+
+  it('names the pictures the flow did not get to, of both kinds', () => {
+    const comment = buildComment();
+
+    expect(comment).toContain('> The flow did not finish');
+    expect(comment).toContain('`38_tour_setup`');
+    expect(comment).toContain('`01_operations_light`');
+    expect(comment).not.toContain('`00_tour_hello`');
+  });
+
+  it('says when a new user would not get through the first launch', () => {
+    expect(buildComment()).toContain('> **The first launch does not get through**');
+
+    write('first-launch-finished');
+
+    expect(buildComment()).not.toContain('The first launch');
   });
 
   it('does not pass a failed comparison off as a missing baseline', () => {

@@ -173,7 +173,7 @@ CalcButton.propTypes = {
  * - Optional muted `placeholder` in the amount's place while nothing is typed
  *   (display only: it never becomes the value)
  */
-export default function Calculator({ t = (key) => key, value = '', onValueChange = () => {}, colors, placeholder = '', onAdd = null, addDisabled = false, containerBackground = null, compact = false, currencyCode, currencyLabel = currencyCode, onCurrencyPress, flashError = false }) {
+export default function Calculator({ t = (key) => key, value = '', onValueChange = () => {}, colors, placeholder = '', onAdd = null, addDisabled = false, containerBackground = null, compact = false, currencyCode, currencyLabel = currencyCode, onCurrencyPress, flashError = false, flashHint = false }) {
   const { language } = useLocalization();
   const [expression, setExpression] = useState(value || '');
   const syncedFromPropRef = useRef(false);
@@ -306,7 +306,14 @@ export default function Calculator({ t = (key) => key, value = '', onValueChange
     // Use provided containerBackground or fallback to altRow for compatibility
     <View style={[styles.container, compact && styles.containerCompact, { backgroundColor: containerBackground || colors.altRow }]}>
       {/* Display */}
-      <View style={[styles.display, flashError && { borderColor: colors.destructive }]} testID="calc-display">
+      <View
+        style={[
+          styles.display,
+          flashHint && { borderColor: colors.primary },
+          flashError && { borderColor: colors.destructive },
+        ]}
+        testID="calc-display"
+      >
         {onCurrencyPress ? (
           <Tappable
             onPress={onCurrencyPress}
@@ -537,6 +544,8 @@ Calculator.propTypes = {
   currencyLabel: PropTypes.string,
   onCurrencyPress: PropTypes.func,
   flashError: PropTypes.bool,
+  // The same outline in the accent: this is where to begin.
+  flashHint: PropTypes.bool,
 };
 
 const styles = StyleSheet.create({
@@ -595,8 +604,8 @@ const styles = StyleSheet.create({
   },
   display: {
     alignItems: 'center',
-    // Transparent border reserved so the validation flash (red border) can toggle
-    // in without shifting the keypad below by a pixel.
+    // Transparent border reserved so the flash (a red or an accent border) can
+    // toggle in without shifting the keypad below by a pixel.
     borderColor: 'transparent',
     borderRadius: BORDER_RADIUS.sm,
     borderWidth: 1,

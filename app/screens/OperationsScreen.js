@@ -4,7 +4,7 @@ import Animated, { useSharedValue, useAnimatedStyle, withTiming, withSpring, run
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
-import { TOP_CONTENT_SPACING, HORIZONTAL_PADDING, SPACING, BORDER_RADIUS, HEIGHTS, Z_INDEX } from '../styles/designTokens';
+import { TOP_CONTENT_SPACING, HORIZONTAL_PADDING, SPACING, BORDER_RADIUS, HEIGHTS, SEARCH_BAR_HEIGHT, Z_INDEX } from '../styles/designTokens';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { useDialog } from '../contexts/DialogContext';
 import { useOperationsData } from '../contexts/OperationsDataContext';
@@ -42,6 +42,7 @@ import FacetStripReveal from '../components/search/FacetStripReveal';
 import SearchBacking from '../components/search/SearchBacking';
 import FacetSheet from '../components/search/FacetSheet';
 import SearchInsightCard from '../components/operations/SearchInsightCard';
+import GettingStartedCard from '../components/operations/GettingStartedCard';
 import YearReviewOffer from '../components/yearReview/YearReviewOffer';
 import { buildSearchInsight, getSearchChartType } from '../utils/searchInsight';
 import { splitUpcoming, sumSpending } from '../utils/upcomingOperations';
@@ -57,6 +58,7 @@ import usePendingOperationSuggestions from '../hooks/usePendingOperationSuggesti
 import useCategoryHints from '../hooks/useCategoryHints';
 import useUpcomingPulse from '../hooks/useUpcomingPulse';
 import useOnForeground from '../hooks/useOnForeground';
+import useGettingStarted from '../hooks/useGettingStarted';
 import useYearReviewOffer from '../hooks/useYearReviewOffer';
 import { useSearch } from '../contexts/SearchContext';
 import { useDriveBackup } from '../contexts/DriveBackupContext';
@@ -248,9 +250,11 @@ const OperationsScreen = () => {
   const [activeFacet, setActiveFacet] = useState(null);
   // The search field, for flushing its debounced text before search is left.
   const searchBarRef = useRef(null);
-  // Seeded with an estimate of the collapsed search-pill area so the list's top
-  // inset is roughly right on first paint; the real value arrives via onLayout.
-  const [searchBarAreaHeight, setSearchBarAreaHeight] = useState(48);
+  // Starts at the bar's real height, not at an estimate for onLayout to put right.
+  // The list takes the height through an animated style, and Reanimated drops a value
+  // set while the JS thread is blocked for over two seconds, as a start with a lot to
+  // load can do: the list then stood 2 dp low until search was opened.
+  const [searchBarAreaHeight, setSearchBarAreaHeight] = useState(SEARCH_BAR_HEIGHT);
   // How tall the facet strip is right now, 0 while search is closed. FacetStripReveal
   // tweens it; the list adds it to its top inset and the scroll-to-top button rides
   // on it, all on the UI thread, so the content slides with the strip instead of
@@ -262,10 +266,14 @@ const OperationsScreen = () => {
   // only when the answer changes, not on every scroll event.
   const scrolledUnderSearch = useSharedValue(0);
   const scrolledUnderSearchRef = useRef(false);
-  // Which QuickAdd field failed validation, if any. `token` bumps on every failed
-  // attempt so re-omitting the same field re-triggers the red flash.
+  // Which QuickAdd field failed validation, if any, or 'start' to point out where a
+  // record begins. `token` bumps on every flash so that the same field flashes again.
   const [quickAddFlash, setQuickAddFlash] = useState(null);
   const quickAddFlashTokenRef = useRef(0);
+  const flashQuickAdd = useCallback((field) => {
+    quickAddFlashTokenRef.current += 1;
+    setQuickAddFlash({ field, token: quickAddFlashTokenRef.current });
+  }, []);
   // True while a quick-add save is in flight. The ref is the actual guard (it flips
   // synchronously, so two taps in the same frame cannot both get through); the state
   // only drives the button's disabled/busy appearance.
@@ -1464,8 +1472,7 @@ const OperationsScreen = () => {
       // the flashed field matches the error that would have been shown.
       const flashField = getQuickAddFlashField(operationData);
       if (flashField) {
-        quickAddFlashTokenRef.current += 1;
-        setQuickAddFlash({ field: flashField, token: quickAddFlashTokenRef.current });
+        flashQuickAdd(flashField);
         return;
       }
       showDialog(t('error'), error, [{ text: t('ok') }]);
@@ -1513,7 +1520,7 @@ const OperationsScreen = () => {
     } catch (error) {
       // Errors from addOperation are already shown via dialog.
     }
-  }, [quickAddValuesStore, sourceAccount, validateOperation, addOperation, t, showDialog, accounts, resetForm, lastEditedField, showUndo, offerLabels]);
+  }, [quickAddValuesStore, sourceAccount, validateOperation, addOperation, t, showDialog, accounts, resetForm, lastEditedField, showUndo, offerLabels, flashQuickAdd]);
 
   // A second tap on Add while the first save is still pending used to book the same
   // operation twice — the DB write is async, and a cross-currency entry awaits a live
@@ -1981,13 +1988,50 @@ const OperationsScreen = () => {
     ) : null
   ), [showYearOffer, offeredYear, t, handleOpenYear, handleDismissYear]);
 
+  const scrollToTop = useCallback(() => {
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
+  }, []);
+
+  // Someone who has just been through the tour finds their first steps here. The year's
+  // offer goes first: it is only there for two weeks. So does the review deck: it is in the
+  // place of the form the first step points to, and answering it is that step.
+  const { card: gettingStarted, dismiss: dismissGettingStarted } = useGettingStarted();
+  const showGettingStarted = gettingStarted !== null && !showYearOffer && !deckUp && !isSearchOpen && !hasActiveSearch;
+  const handleFirstStep = useCallback((id) => {
+    if (id === 'bank') {
+      appEvents.emit(EVENTS.OPEN_SETTINGS_PANEL, { panel: 'notificationProcessing' });
+    } else if (id === 'plan') {
+      appEvents.emit(EVENTS.OPEN_BUDGET);
+    } else {
+      // The form is right above, open already unless the setting is off.
+      scrollToTop();
+      setQuickAddExpanded(true);
+      flashQuickAdd('start');
+    }
+  }, [scrollToTop, flashQuickAdd]);
+  // Books of one's own take the place of these, so it is the reset that is asked for,
+  // with its warning.
+  const handleStartOwn = useCallback(() => appEvents.emit(EVENTS.OPEN_SETTINGS_PANEL, { panel: 'reset' }), []);
+  const gettingStartedCard = useMemo(() => (
+    showGettingStarted ? (
+      <GettingStartedCard
+        steps={gettingStarted.steps}
+        t={t}
+        onStep={handleFirstStep}
+        onOwn={handleStartOwn}
+        onDismiss={dismissGettingStarted}
+      />
+    ) : null
+  ), [showGettingStarted, gettingStarted, t, handleFirstStep, handleStartOwn, dismissGettingStarted]);
+
   const listHeaderComponent = useMemo(() => (
     <>
       {quickAddFormComponent}
       {searchInsightCard}
       {yearOffer}
+      {gettingStartedCard}
     </>
-  ), [quickAddFormComponent, searchInsightCard, yearOffer]);
+  ), [quickAddFormComponent, searchInsightCard, yearOffer, gettingStartedCard]);
 
   const getFilterCategoryName = useCallback((categoryId) => {
     if (!categories.some(category => category.id === categoryId)) return null;
@@ -2064,11 +2108,6 @@ const OperationsScreen = () => {
     reportListAtTop(offsetY <= 0 || (movesUp && offsetY <= LIST_TOP_OFFSET));
   }, [scrolledUnderSearch, reportListAtTop]);
 
-  // Scroll to top handler
-  const scrollToTop = useCallback(() => {
-    flatListRef.current?.scrollToOffset({ offset: 0, animated: true });
-  }, []);
-
   // The undo bar floats over the same bottom-right corner as the + button, and
   // it appears on every add — which, with the panel collapsed, is exactly when
   // the button is on screen. So the button steps up over the bar for as long as
@@ -2135,7 +2174,10 @@ const OperationsScreen = () => {
   // Once the form is open the welcome's button has nothing left to open, and the
   // + button comes back as the way to close it.
   const fabAvailable = !showQuickAddPanel && !isSearchOpen && !hasSuggestions;
-  const welcomeButtonVisible = fabAvailable && ledgerEmpty && !quickAddExpanded;
+  // The first steps say what the welcome does, with more to do, also when they are only
+  // waiting for their turn.
+  const showsWelcome = ledgerEmpty && gettingStarted === null;
+  const welcomeButtonVisible = fabAvailable && showsWelcome && !quickAddExpanded;
   const fabVisible = fabAvailable && !welcomeButtonVisible;
 
   // Opens the same form the + button does, but never closes it: a button that
@@ -2391,7 +2433,7 @@ const OperationsScreen = () => {
         defaultOffers={defaultOffers}
         onAcceptDefaultOffer={acceptDefaultOffer}
         onDeclineDefaultOffer={declineDefaultOffer}
-        firstRun={ledgerEmpty}
+        firstRun={showsWelcome}
         onAddFirstOperation={welcomeButtonVisible ? handleAddFirstOperation : undefined}
         searchActive={hasActiveSearch}
       />

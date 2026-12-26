@@ -1,8 +1,6 @@
 import React, { createContext, useContext, useEffect, useState, useMemo, useCallback, useRef } from 'react';
 import PropTypes from 'prop-types';
-import defaultAccounts from '../defaults/defaultAccounts';
 import * as AccountsDB from '../services/AccountsDB';
-import * as OperationsDB from '../services/OperationsDB';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import { useDialog } from './DialogContext';
 import { useLocalization } from './LocalizationContext';
@@ -28,27 +26,6 @@ export const AccountsDataProvider = ({ children }) => {
   const [error, setError] = useState(null);
   const [showHiddenAccounts, setShowHiddenAccounts] = useState(false);
 
-  // Initialize default accounts if none exist
-  const initializeDefaultAccounts = useCallback(async () => {
-    try {
-      const accountsToCreate = defaultAccounts.map(acc => ({
-        ...acc,
-        balance: String(acc.balance),
-      }));
-
-      const createdAccounts = [];
-      for (const account of accountsToCreate) {
-        const created = await AccountsDB.createAccount(account);
-        createdAccounts.push(created);
-      }
-
-      return createdAccounts;
-    } catch (err) {
-      console.error('Failed to create default accounts:', err);
-      throw err;
-    }
-  }, []);
-
   const isLoadingRef = useRef(false);
   // Which of the two flags a load raises is decided by what is *currently on
   // screen*, not by how many loads have run: a load with nothing to show is a
@@ -63,8 +40,9 @@ export const AccountsDataProvider = ({ children }) => {
     accountsRef.current = accounts;
   });
 
-  // Reusable function to load accounts
-  const loadAccounts = useCallback(async (createDefaultsIfEmpty = true) => {
+  // Reusable function to load accounts. An empty table stays empty: the first ones are
+  // created by the first launch (services/firstRun.js), and a user may delete the last.
+  const loadAccounts = useCallback(async () => {
     if (isLoadingRef.current) return;
     isLoadingRef.current = true;
     const hasDataOnScreen = accountsRef.current.length > 0;
@@ -75,42 +53,8 @@ export const AccountsDataProvider = ({ children }) => {
         setRefreshing(true);
       }
       // Load accounts from SQLite
-      let accountsData = await AccountsDB.getAllAccounts();
-      console.debug(`[AccountsDataContext] loadAccounts: found ${accountsData.length} accounts, createDefaultsIfEmpty=${createDefaultsIfEmpty}`);
-
-      let defaultsCreated = false;
-      // If no accounts exist and we should create defaults, create default ones
-      if (accountsData.length === 0 && createDefaultsIfEmpty) {
-        console.log('[AccountsDataContext] No accounts found, creating defaults...');
-        accountsData = await initializeDefaultAccounts();
-        console.log(`[AccountsDataContext] Created ${accountsData.length} default accounts`);
-
-        // Create default operations only if categories exist
-        // On first launch, categories are created after language selection
-        const CategoriesDB = require('../services/CategoriesDB');
-        const categories = await CategoriesDB.getAllCategories();
-        if (categories && categories.length > 0) {
-          console.log('[AccountsDataContext] Creating default operations...');
-          await OperationsDB.initializeDefaultOperations();
-          console.log('[AccountsDataContext] Default operations created');
-        } else {
-          console.log('[AccountsDataContext] Skipping default operations - categories not initialized yet');
-        }
-
-        // Reload accounts to reflect balance changes from operations
-        accountsData = await AccountsDB.getAllAccounts();
-        defaultsCreated = true;
-      }
-
-      setAccounts(accountsData);
+      setAccounts(await AccountsDB.getAllAccounts());
       setError(null);
-
-      if (defaultsCreated) {
-        // Emit synchronously after state is updated so other screens see fresh data immediately.
-        // The isLoadingRef guard above prevents the RELOAD_ALL listener from re-entering loadAccounts.
-        console.debug('Emitting RELOAD_ALL after default data creation');
-        appEvents.emit(EVENTS.RELOAD_ALL);
-      }
     } catch (err) {
       console.error('Failed to load accounts:', err);
       setError(err.message);
@@ -124,7 +68,7 @@ export const AccountsDataProvider = ({ children }) => {
       setRefreshing(false);
       isLoadingRef.current = false;
     }
-  }, [initializeDefaultAccounts, showDialog]);
+  }, [showDialog]);
 
   // Load accounts on mount
   useEffect(() => {
@@ -190,8 +134,7 @@ export const AccountsDataProvider = ({ children }) => {
     _setAccounts: setAccounts,
     _setLoading: setLoading,
     _setShowHiddenAccounts: setShowHiddenAccounts,
-    _initializeDefaultAccounts: initializeDefaultAccounts,
-  }), [accounts, visibleAccounts, hiddenAccounts, displayedAccounts, showHiddenAccounts, loading, refreshing, error, initializeDefaultAccounts]);
+  }), [accounts, visibleAccounts, hiddenAccounts, displayedAccounts, showHiddenAccounts, loading, refreshing, error]);
 
   return (
     <AccountsDataContext.Provider value={value}>

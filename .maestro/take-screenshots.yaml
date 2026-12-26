@@ -4,23 +4,16 @@ appId: com.heywood8.monkeep
 # (.github/workflows/emulator-screenshots.yml, "/screenshots" on a PR) and
 # scripts/screenshot.sh.
 #
-# It expects a FRESH install left on the welcome screen: the screens are recognised
-# by their English labels and by the seed data (Checking, EUR Cash, the five demo
-# operations). It never clears the app's data itself, so running it by mistake over
-# a real database fails on the first step instead of wiping it.
+# It expects a FRESH install left on the first page of the tour, on a phone set to
+# English: the screens are recognised by their English labels and by the sample data the
+# tour offers (Checking, EUR Cash, the five demo operations). That data it resets at the
+# end. Run by mistake over a real database it never gets that far: there is no tour for
+# its first step to find.
 #
 # The screens themselves are in flows/screens.yaml, run once per theme.
 
-# Wait for language selection screen to fully load
-- extendedWaitUntil:
-    visible: "Welcome to Penny"
-    timeout: 30000
-
-# Language selection (only captured once, no dark/light variant)
-- takeScreenshot: 00_language_selection
-
-- tapOn: "English"
-- tapOn: "Continue"
+# The tour of the first launch, a picture of every page. It has no dark/light variant.
+- runFlow: flows/tour.yaml
 
 # The release build checks for updates on launch, and on CI there is always a newer
 # release than the one just built — the prompt then covers the app and takes
@@ -42,6 +35,16 @@ appId: com.heywood8.monkeep
       id: "tab-Operations"
     timeout: 30000
 
+# The card over sample data. It is put away for the rest, which is there for the screens
+# as they are day to day.
+- extendedWaitUntil:
+    visible:
+      id: "getting-started-own"
+    timeout: 10000
+- takeScreenshot: 39_sample_data_card
+- tapOn:
+    id: "getting-started-dismiss"
+
 # The theme is set explicitly rather than left on "System", which follows the device.
 - runFlow:
     file: flows/set-theme.yaml
@@ -60,3 +63,36 @@ appId: com.heywood8.monkeep
     file: flows/screens.yaml
     env:
       THEME: dark
+
+# Last, the tour as most people finish it: with books of their own. They need an empty
+# database, so the sample data goes. A reset ends on the tour's last page, the balances.
+- tapOn:
+    id: "settings-reset-row"
+- waitForAnimationToEnd:
+    timeout: 2000
+- tapOn:
+    id: "settings-reset-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "tour-next"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: "tour-next"
+- extendedWaitUntil:
+    visible:
+      id: "tour-done"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 40_tour_finale
+- tapOn:
+    id: "tour-done"
+- extendedWaitUntil:
+    visible:
+      id: "getting-started-record"
+    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 41_first_steps

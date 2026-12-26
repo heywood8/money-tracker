@@ -64,6 +64,25 @@ describe('Maestro flows', () => {
     expect(missing).toEqual([]);
   });
 
+  // The ones that are not a part of another.
+  it('are all run by the workflow', () => {
+    const workflow = read('.github/workflows/emulator-screenshots.yml');
+    const idle = flowFiles.filter((file) => path.dirname(file) === '.maestro')
+      .filter((file) => !workflow.includes(`maestro test --test-output-dir maestro-out ${file}`));
+
+    expect(idle).toEqual([]);
+  });
+
+  // The light pass leaves the settings list at its end, and the dark one taps its rows
+  // from the first on. Stopping at a later row leaves the first out of reach.
+  it('scroll the settings list back to its first row', () => {
+    const [, firstRow] = read('app/components/settings/SettingsList.js').match(/testID="([\w-]+)"/);
+    const [, scrolledTo] = read('.maestro/flows/set-theme.yaml')
+      .match(/scrollUntilVisible:\s+element:\s+id: "([^"]+)"/);
+
+    expect(scrolledTo).toBe(firstRow);
+  });
+
   it('photograph exactly the screens the PR comment lists', () => {
     const photographed = flows.flatMap(({ source }) => (
       [...source.matchAll(/(?:takeScreenshot|SHOT): "?([^\s"]+)"?/g)].map((match) => match[1])

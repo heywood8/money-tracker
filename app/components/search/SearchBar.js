@@ -4,15 +4,13 @@ import Animated, { useSharedValue, useAnimatedStyle, withTiming, interpolateColo
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import Tappable from '../Tappable';
-import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, PILL_BORDER_ALPHA, PILL_SURFACE_ALPHA, SPACING } from '../../styles/designTokens';
+import {
+  BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, PILL_BORDER_ALPHA, PILL_SURFACE_ALPHA, SEARCH_BAR_PADDING, SEARCH_PILL_HEIGHT, SPACING,
+} from '../../styles/designTokens';
 import { withAlpha, selectionTint } from '../../utils/colorUtils';
 import { TIMING_ENTER, TIMING_EXIT, DURATION_ENTER, DURATION_EXIT } from '../../utils/motion';
 import { isReduceMotionEnabled } from '../../utils/reducedMotion';
 
-
-// Both states share one pill of this height so the resting bar matches the
-// Расход/Доход/Перевод type buttons and the open bar is exactly the same size.
-const SEARCH_PILL_HEIGHT = 38;
 // Resting pill spans ~70% of the available width; it grows to the full width
 // when opened. The width is tweened (both ways) so one morphs into the other.
 const COLLAPSED_WIDTH_RATIO = 0.7;
@@ -620,7 +618,7 @@ const styles = StyleSheet.create({
   container: {
     alignItems: 'center',
     paddingHorizontal: HORIZONTAL_PADDING,
-    paddingVertical: SPACING.xs,
+    paddingVertical: SEARCH_BAR_PADDING,
     width: '100%',
   },
   contentHolder: {

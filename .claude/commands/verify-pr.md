@@ -88,6 +88,10 @@ Where `$DEVICE` is the device serial from Check 1 (e.g. `emulator-5554` or the U
 If the command returns empty output (non-zero exit or blank), stop and tell the user to
 launch Penny on the device first. Do not dispatch subagents.
 
+**The data:** the baseline scenarios expect the sample accounts (Checking, Cash) or data like
+them. A fresh install opens on the first-launch tour and has none: tap "Skip the tour", then
+"Try sample data". Never reset or reinstall an app that has data in it to get there.
+
 ---
 
 ## Step 6 — Run scenarios via e2e-verifier subagent
@@ -139,7 +143,7 @@ Verified against `com.heywood8.monkeep` on device `<serial>`.
 
 _Scenarios matched from diff: <baseline-ids>_
 _PR-specific scenarios: <pr-specific-ids or "none">_
-_Data note: a fresh install comes with demo accounts, categories and operations, which is enough for every baseline scenario._
+_Data note: the first launch's "Try sample data" gives accounts, categories and operations, which is enough for every baseline scenario._
 ```
 
 Use ✅ for PASS, ❌ for BUG, ⚠️ for INCONCLUSIVE.

@@ -73,6 +73,14 @@ export const EVENTS = {
   // Graphs tab. Handled by SimpleTabs (switch to it) and GraphsScreen (show that
   // year).
   OPEN_GRAPHS_YEAR: 'navigate:graphsYear',
+  // Emitted with { panel } (a name from SettingsScreen, e.g. 'import') when something
+  // outside the Settings tab leads to one of its panels: a first step on the Operations
+  // tab, the end of the first launch. Handled by SimpleTabs, which switches to the tab
+  // and hands the panel on, so it opens even if the screen is not mounted yet.
+  OPEN_SETTINGS_PANEL: 'navigate:settingsPanel',
+  // Emitted when a first step leads to the month's plan. Handled by SimpleTabs only
+  // (switch to the Budget tab, which has to be shown).
+  OPEN_BUDGET: 'navigate:budget',
   // Emitted with the saved list whenever the exchange-rate charts are added,
   // edited, reordered or removed in Settings → Graphs, so the Graphs tab (which
   // stays mounted) redraws without a restart.

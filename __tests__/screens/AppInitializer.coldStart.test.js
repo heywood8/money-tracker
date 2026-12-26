@@ -1,23 +1,20 @@
 /* eslint-disable react/prop-types */
 /**
- * Wiring between AppInitializer and the cold-start screen.
+ * Wiring between AppInitializer, the cold-start screen and the first-launch tour.
  *
- * The screen's own behaviour is covered in
- * __tests__/components/ColdStartScreen.test.js; here it is stubbed so these
- * tests are about who mounts it, and when it goes away.
+ * Their own behaviour is covered in __tests__/components/ColdStartScreen.test.js and
+ * __tests__/screens/OnboardingScreen.test.js; here both are stubbed so these tests are
+ * about who mounts them, when they go away and what one hands to the other.
  */
 
 import React from 'react';
 import { render, act } from '@testing-library/react-native';
 import AppInitializer from '../../app/screens/AppInitializer';
 import { useLocalization } from '../../app/contexts/LocalizationContext';
+import { appEvents, EVENTS } from '../../app/services/eventEmitter';
 
 jest.mock('../../app/contexts/LocalizationContext', () => ({
   useLocalization: jest.fn(),
-}));
-
-jest.mock('../../app/contexts/ThemeColorsContext', () => ({
-  useThemeColors: jest.fn(() => ({ colors: { background: '#fff', primary: '#000' } })),
 }));
 
 jest.mock('../../app/contexts/DialogContext', () => ({
@@ -67,13 +64,14 @@ jest.mock('../../app/navigation/SimpleTabs', () => {
 
 jest.mock('../../app/modals/UpdateAvailableModal', () => () => null);
 
-// Not under test here, and it reads `availableLanguages` off the localization
-// module at import time — which this file replaces with a bare hook mock.
-jest.mock('../../app/screens/LanguageSelectionScreen', () => {
+// Hands its props to the tests, which end the tour through `onDone`.
+let mockTour = null;
+jest.mock('../../app/screens/OnboardingScreen', () => {
   const React = require('react');
   const { View } = require('react-native');
-  return function MockLanguageSelectionScreen() {
-    return <View testID="language-selection" />;
+  return function MockOnboardingScreen(props) {
+    mockTour = props;
+    return <View testID="onboarding-screen" />;
   };
 });
 
@@ -147,5 +145,82 @@ describe('AppInitializer cold start', () => {
 
     expect(queryByTestId('cold-start-screen')).toBeNull();
     expect(queryByTestId('simple-tabs')).toBeNull();
+  });
+
+  describe('around the tour', () => {
+    const setFirstLaunchComplete = jest.fn();
+    const localization = (isFirstLaunch) => ({
+      t: (key) => key, language: 'pt', isLoading: false, isFirstLaunch, setFirstLaunchComplete,
+    });
+    /** Ends the tour as the real contexts do: the language is kept, and it is no first launch any more. */
+    const endTour = async (screen, result) => {
+      setFirstLaunchComplete.mockImplementation(() => useLocalization.mockReturnValue(localization(false)));
+      await act(async () => { mockTour.onDone(result); });
+      await screen.rerender(<AppInitializer />);
+    };
+
+    beforeEach(() => {
+      mockTour = null;
+      setFirstLaunchComplete.mockReset();
+      useLocalization.mockReturnValue(localization(true));
+    });
+
+    it('goes from the splash straight into the tour, which covers the loading itself', async () => {
+      const { getByTestId, queryByTestId } = await render(<AppInitializer />);
+
+      expect(getByTestId('onboarding-screen')).toBeTruthy();
+      expect(queryByTestId('cold-start-screen')).toBeNull();
+      expect(mockTour.isReturning).toBe(false);
+    });
+
+    it('takes the app over from the tour with the cold start, in the language of the tour', async () => {
+      const screen = await render(<AppInitializer />);
+      await endTour(screen, { panel: null });
+
+      expect(setFirstLaunchComplete).toHaveBeenCalledTimes(1);
+      expect(setFirstLaunchComplete).toHaveBeenCalledWith('pt');
+      expect(screen.queryByTestId('onboarding-screen')).toBeNull();
+      expect(screen.getByTestId('simple-tabs')).toBeTruthy();
+      expect(screen.getByTestId('cold-start-screen')).toBeTruthy();
+    });
+
+    it('knows a reset from a first launch, and plays the cold start again after it', async () => {
+      useLocalization.mockReturnValue(localization(false));
+      const screen = await render(<AppInitializer />);
+      await act(async () => { mockFinishColdStart(); });
+
+      // The reset puts the app back to its first launch without a restart.
+      useLocalization.mockReturnValue(localization(true));
+      await screen.rerender(<AppInitializer />);
+      expect(mockTour.isReturning).toBe(true);
+
+      await endTour(screen, { panel: null });
+      expect(screen.getByTestId('cold-start-screen')).toBeTruthy();
+    });
+
+    it('opens the settings panel the user left the tour for, once, when the tabs are there', async () => {
+      const opened = jest.fn();
+      const stop = appEvents.on(EVENTS.OPEN_SETTINGS_PANEL, opened);
+      const screen = await render(<AppInitializer />);
+      expect(opened).not.toHaveBeenCalled();
+
+      await endTour(screen, { panel: 'import' });
+      await screen.rerender(<AppInitializer />);
+      stop();
+
+      expect(opened).toHaveBeenCalledTimes(1);
+      expect(opened).toHaveBeenCalledWith({ panel: 'import' });
+    });
+
+    it('stays on the operations when the tour ends in the ordinary way', async () => {
+      const opened = jest.fn();
+      const stop = appEvents.on(EVENTS.OPEN_SETTINGS_PANEL, opened);
+      const screen = await render(<AppInitializer />);
+
+      await endTour(screen, { panel: null });
+      stop();
+
+      expect(opened).not.toHaveBeenCalled();
+    });
   });
 });

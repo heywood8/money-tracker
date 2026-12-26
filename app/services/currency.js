@@ -250,12 +250,14 @@ const groupingFormat = (language, decimals) => {
  *   figures in tight space. Never for a per-line amount: "99K / 100K" throws
  *   away the digits that make the comparison possible.
  * @param {boolean} [options.symbol] - Set false for a bare number.
+ * @param {boolean} [options.whole] - Without the minor units, for a figure that
+ *   is round by nature: an estimate, an example. Never for a recorded amount.
  * @returns {string} e.g. `$1,234.50`, `-֏322.6K`
  */
 export const formatMoney = (amount, currencyCode = 'USD', options = {}) => {
-  const { language, compact = false, symbol = true } = options;
+  const { language, compact = false, symbol = true, whole = false } = options;
   const decimal = toDecimal(amount);
-  const decimals = getDecimalPlaces(currencyCode);
+  const decimals = whole ? 0 : getDecimalPlaces(currencyCode);
   // The sign leads, before the symbol: `${symbol}${signed}` yields "$-12.34".
   // It is read off the amount as printed, so a sliver that rounds away (-0.3
   // in a whole-unit currency) prints "₽0", not "-₽0".

@@ -146,9 +146,11 @@ const GraphsScreen = () => {
   const expenseChartHeightRef = useRef(0);
   const incomeChartHeightRef = useRef(0);
   // dir + target bundled so a single setState triggers a render that refreshes
-  // the exiting prop on the old component BEFORE the key changes in the next render
-  const [expenseDrillReq, setExpenseDrillReq] = useState({ dir: 'in', target: null });
-  const [incomeDrillReq, setIncomeDrillReq] = useState({ dir: 'in', target: null });
+  // the exiting prop on the old component BEFORE the key changes in the next render.
+  // The first charts mount without a slide: see DRILL_FIRST_MOUNT_NOTE at the foot of
+  // this file.
+  const [expenseDrillReq, setExpenseDrillReq] = useState({ dir: 'none', target: null });
+  const [incomeDrillReq, setIncomeDrillReq] = useState({ dir: 'none', target: null });
 
   // Derive selectedYear and the 0-based selectedMonth (null for a whole year)
   // from the period key. This must be defined before the hooks that use them.
@@ -1091,6 +1093,20 @@ const styles = StyleSheet.create({
  * the wrapper. That is the moment the list appears, not a moment anyone is
  * pressing in — but a zero-duration transition would be the way to close it
  * outright if it ever proves otherwise.
+ */
+
+/*
+ * DRILL_FIRST_MOUNT_NOTE — why the first charts do not slide in.
+ *
+ * They mount with the tab, behind a collapsed panel, where nobody sees a slide. It is
+ * not only wasted: on Android Reanimated hides a view that is about to slide (opacity
+ * 0) and gives the opacity back with the first frame it delivers. A `layout`
+ * transition that starts before that frame takes the slide's place and forgets the
+ * opacity, and React, which never set one, does not send it again: the chart stays
+ * invisible until the app is restarted. The figures arrive right after the mount and
+ * change the chart's size, so a busy start with the books already filled ran into
+ * exactly that. A drill-down starts from an app at rest: its first frame is out before
+ * the list grows.
  */
 
 export default GraphsScreen;

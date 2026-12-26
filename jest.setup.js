@@ -318,6 +318,7 @@ jest.mock('./app/contexts/AccountsActionsContext', () => {
       reloadAccounts: jest.fn(),
       reorderAccounts: jest.fn(),
       resetDatabase: jest.fn(),
+      whenResetIsOver: jest.fn(() => Promise.resolve()),
       validateAccount: jest.fn(),
       getOperationCount: jest.fn(),
       toggleShowHiddenAccounts: jest.fn(),
@@ -335,6 +336,7 @@ jest.mock('./app/contexts/AccountsActionsContext', () => {
       reloadAccounts: jest.fn(),
       reorderAccounts: jest.fn(),
       resetDatabase: jest.fn(),
+      whenResetIsOver: jest.fn(() => Promise.resolve()),
       validateAccount: jest.fn(),
       getOperationCount: jest.fn(),
       toggleShowHiddenAccounts: jest.fn(),
@@ -679,6 +681,7 @@ jest.mock('react-native-svg', () => ({
   Text: 'Text',
   Defs: 'Defs',
   LinearGradient: 'LinearGradient',
+  RadialGradient: 'RadialGradient',
   Stop: 'Stop',
 }));
 

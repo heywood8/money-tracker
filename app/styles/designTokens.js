@@ -224,6 +224,12 @@ export const OPACITY = {
  */
 export const PILL_SURFACE_ALPHA = 0.87;
 export const PILL_BORDER_ALPHA = 0.5;
+// The resting pill and the open field share one height, the same as the quick-add
+// type buttons under them.
+export const SEARCH_PILL_HEIGHT = 38;
+export const SEARCH_BAR_PADDING = SPACING.xs;
+// The bar: the pill plus the padding above and below. The list starts under it.
+export const SEARCH_BAR_HEIGHT = SEARCH_PILL_HEIGHT + 2 * SEARCH_BAR_PADDING;
 // Vertical padding of the facet strip above and below its chips; the strip's
 // measured height (and FacetStripReveal's fallback for it) includes it.
 export const FACET_STRIP_PADDING = SPACING.sm;

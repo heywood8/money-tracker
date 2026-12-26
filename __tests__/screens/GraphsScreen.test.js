@@ -1092,21 +1092,56 @@ describe('GraphsScreen', () => {
       return found;
     };
 
+    // One category with a child in it, and the tab's panel open.
+    const openPanel = async (tab) => {
+      const GraphsScreen = require('../../app/screens/GraphsScreen').default;
+      const { useCategories } = require('../../app/contexts/CategoriesContext');
+      const { useAccountsData } = require('../../app/contexts/AccountsDataContext');
+      const OperationsDB = require('../../app/services/OperationsDB');
+      const totals = tab === 'expense'
+        ? OperationsDB.getSpendingByCategoryAndCurrency
+        : OperationsDB.getIncomeByCategoryAndCurrency;
+      const base = { categoryType: tab, isShadow: false, createdAt: '2026-01-01T00:00:00.000Z' };
+      useAccountsData.mockReturnValue({
+        accounts: [{ id: 'account-1', name: 'Cash', currency: 'USD', balance: '0', displayOrder: 0 }],
+      });
+      useCategories.mockReturnValue({
+        categories: [
+          { ...base, id: 'folder', name: 'Folder', parentId: null },
+          { ...base, id: 'entry', name: 'Entry', parentId: 'folder' },
+        ],
+      });
+      totals.mockResolvedValue([{ category_id: 'entry', total: '42.00' }]);
+
+      const screen = await render(<GraphsScreen />);
+      await act(async () => { fireEvent.press(screen.getByTestId(`${tab}-summary-card`)); });
+      return screen;
+    };
+
     it.each([['expense'], ['income']])(
       'gives every entering view in the %s chart a layout transition',
       async (tab) => {
-        const GraphsScreen = require('../../app/screens/GraphsScreen').default;
+        const screen = await openPanel(tab);
+        await act(async () => { fireEvent.press(await screen.findByText('Folder')); });
 
-        const { getByTestId } = await render(<GraphsScreen />);
-        await act(async () => { fireEvent.press(getByTestId(`${tab}-summary-card`)); });
-
-        const animated = enteringViewsIn(getByTestId(`${tab}-chart-content`));
-
+        expect(screen.getByTestId(`${tab}-chart-drilldown`).props.entering).toBeDefined();
+        const animated = enteringViewsIn(screen.getByTestId(`${tab}-chart-content`));
         expect(animated.length).toBeGreaterThan(0);
         for (const view of animated) {
           expect(view.props.layout).toBeDefined();
         }
       },
     );
+
+    // The first chart mounts behind the collapsed panel and changes its size as the
+    // figures arrive. With a slide of its own it could stay invisible for good on
+    // Android (see DRILL_FIRST_MOUNT_NOTE in the screen).
+    it.each([['expense'], ['income']])('shows the first %s chart without a slide', async (tab) => {
+      const screen = await openPanel(tab);
+
+      expect(await screen.findByText('Folder')).toBeTruthy();
+      expect(screen.getByTestId(`${tab}-chart-drilldown`).props.layout).toBeDefined();
+      expect(enteringViewsIn(screen.getByTestId(`${tab}-chart-content`))).toEqual([]);
+    });
   });
 });

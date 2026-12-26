@@ -32,7 +32,7 @@ import { appEvents, EVENTS } from '../services/eventEmitter';
 import AccountsScreen from './AccountsScreen';
 import CategoriesScreen from './CategoriesScreen';
 
-export default function SettingsScreen({ setSubPanelActive }) {
+export default function SettingsScreen({ setSubPanelActive, panelRequest = null }) {
   const insets = useSafeAreaInsets();
   // Bottom padding applied to each subpanel's scrollable content so the last
   // items clear the floating tab bar while the scroll viewport itself still
@@ -271,6 +271,19 @@ export default function SettingsScreen({ setSubPanelActive }) {
   useEffect(() => (
     appEvents.on(EVENTS.OPEN_PENDING_OPERATIONS, () => resetToListRef.current())
   ), []);
+
+  // A panel asked for from outside the tab (EVENTS.OPEN_SETTINGS_PANEL). It takes the
+  // place of the one that is open, unless that one holds something of the user's.
+  const openRequestedRef = useRef(null);
+  openRequestedRef.current = (panel) => {
+    if (isBackDisabled || hasUnsavedInputRef.current) return;
+    // The same panel stays mounted, and so must what it has registered.
+    if (activeSubPanel !== panel) closeSubPanel();
+    openSubPanel(panel);
+  };
+  useEffect(() => {
+    if (panelRequest) openRequestedRef.current(panelRequest.panel);
+  }, [panelRequest]);
 
   // When Sheets import dead-ends on "no spreadsheet configured", this CTA sends the user
   // straight to the export subpanel to set one up. The subpanel is already slid in, so we
@@ -572,4 +585,6 @@ const styles = StyleSheet.create({
 
 SettingsScreen.propTypes = {
   setSubPanelActive: PropTypes.func.isRequired,
+  // The panel to open, as a new object for every time it is asked for.
+  panelRequest: PropTypes.shape({ panel: PropTypes.string.isRequired }),
 };

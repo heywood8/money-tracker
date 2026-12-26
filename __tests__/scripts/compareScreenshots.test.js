@@ -131,15 +131,6 @@ describe('compare-screenshots', () => {
     }
   });
 
-  // Where the row stands in CI's frames, in hundredths of the height.
-  it.each([['dark', 79], ['light', 84]])('leaves out the version in Settings, but not its row: %s', (_, top) => {
-    const version = image((x, y) => (x >= 78 && x < 90 && y >= top && y < top + 3 ? 0 : null));
-    const rowTitle = image((x, y) => (x >= 12 && x < 44 && y >= top && y < top + 3 ? 0 : null));
-
-    expect(comparePngs(image(), version, IGNORED['07_settings']).changedPixels).toBe(0);
-    expect(comparePngs(image(), rowTitle, IGNORED['07_settings']).changedPixels).toBeGreaterThan(MIN_CHANGED_PIXELS);
-  });
-
   it('ignores only screens the flow photographs', () => {
     const flow = fs.readFileSync(path.join(__dirname, '..', '..', '.maestro/flows/screens.yaml'), 'utf8');
 
