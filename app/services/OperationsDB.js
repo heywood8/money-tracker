@@ -1993,34 +1993,26 @@ export const getNextOldestOperation = async (beforeDate) => {
 };
 
 /**
- * Get operations for a week starting from (and including) a specific date, going back 6 days
- * @param {string} endDate - ISO date string (YYYY-MM-DD) - the most recent date in the range
- * @returns {Promise<Array>}
+ * The next page of history: at least `minRows` operations dated before `beforeDate`
+ * (fewer only at the end of the ledger), newest first. A page never stops in the
+ * middle of a day, so its oldest date is where the next one starts.
+ * @param {string} beforeDate - ISO date string (YYYY-MM-DD), exclusive
+ * @param {number} minRows
+ * @returns {Promise<Array>} Empty when there is nothing older
  */
-export const getOperationsByWeekFromDate = async (endDate) => {
+export const getOperationsBefore = async (beforeDate, minRows) => {
   try {
-    // Parse the end date
-    const end = parseLocalDay(endDate);
-
-    // Calculate start date (6 days before end date)
-    const start = new Date(end);
-    start.setDate(start.getDate() - 6);
-
-    const startDateStr = formatLocalDate(start);
-    const endDateStr = formatLocalDate(end);
-
-    console.debug(`Loading week from ${startDateStr} to ${endDateStr}`);
-
     const operations = await queryAll(
-      'SELECT * FROM operations WHERE date >= ? AND date <= ? ORDER BY date DESC, created_at DESC',
-      [startDateStr, endDateStr],
+      `SELECT * FROM operations
+       WHERE date < ? AND date >= COALESCE(
+         (SELECT date FROM operations WHERE date < ? ORDER BY date DESC LIMIT 1 OFFSET ?), ''
+       )
+       ORDER BY date DESC, created_at DESC`,
+      [beforeDate, beforeDate, minRows - 1],
     );
-
-    console.debug(`Week loaded: ${operations?.length || 0} operations`);
-
     return (operations || []).map(mapOperationFields).filter(Boolean);
   } catch (error) {
-    console.error('Failed to get operations by week from date:', error);
+    console.error('Failed to get operations before date:', error);
     throw error;
   }
 };
@@ -2063,29 +2055,6 @@ export const getFilteredOperationsByWeekFromDate = async (endDate, filters = {})
     return (operations || []).map(mapOperationFields).filter(Boolean);
   } catch (error) {
     console.error('Failed to get filtered operations by week from date:', error);
-    throw error;
-  }
-};
-
-/**
- * Get the next oldest operation before a given date that matches filters
- * @param {string} beforeDate - ISO date string (YYYY-MM-DD)
- * @param {Object} filters - Same filter object as getFilteredOperationsByWeekFromDate
- * @returns {Promise<Object|null>}
- */
-export const getNextOldestFilteredOperation = async (beforeDate, filters = {}) => {
-  try {
-    const { sql, params } = buildFilteredOperationsQuery(
-      'o.date < ?',
-      [beforeDate],
-      filters,
-      { order: 'DESC', limit: 1 },
-    );
-
-    const operation = await queryFirst(sql, params);
-    return mapOperationFields(operation);
-  } catch (error) {
-    console.error('Failed to get next oldest filtered operation:', error);
     throw error;
   }
 };

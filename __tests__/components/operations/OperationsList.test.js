@@ -131,6 +131,10 @@ const defaultProps = {
 // Render OperationsList and return the underlying SectionList's props so we can
 // invoke renderItem / renderSectionHeader / ListFooterComponent without relying
 // on SectionList scroll.
+const scrollEvent = (y, height = 100000) => ({
+  nativeEvent: { contentOffset: { y }, contentSize: { height }, layoutMeasurement: { height: 800 } },
+});
+
 async function getSectionListProps(extraProps = {}) {
   _capturedSLProps = null;
   const utils = await render(<OperationsList {...defaultProps} {...extraProps} />);
@@ -1118,9 +1122,47 @@ describe('OperationsList', () => {
       expect(onLoadMore).toHaveBeenCalledTimes(2);
     });
 
-    it('asks for more history well before the end is on screen', async () => {
-      const { sp } = await getSectionListProps(props);
-      expect(sp.onEndReachedThreshold).toBeGreaterThanOrEqual(2);
+    it('asks for more history while scrolling, screens before the end, once per length', async () => {
+      const onLoadMore = jest.fn();
+      const day = (date, count) => ({
+        date, operations: Array.from({ length: count }, (_, i) => ({ ...props.groupedOperations[0].operations[0], id: `${date}-${i}` })),
+      });
+      const first = day('2025-03-10', 300);
+      const shown = { ...defaultProps, ...props, groupedOperations: [first], onLoadMore, hasMoreOperations: true };
+      const { rerender } = await render(<OperationsList {...shown} />);
+      const height = () => {
+        const { offset, length } = _capturedSLProps.getItemLayout(null, 301);
+        return offset + length;
+      };
+      const near = height() - 800 * 5;
+      // The height the event names is not to be relied on: see the footer.
+      const scroll = (y, contentHeight = height()) => _capturedSLProps.onScroll(scrollEvent(y, contentHeight));
+
+      scroll(100);
+      expect(onLoadMore).not.toHaveBeenCalled();
+      scroll(near);
+      scroll(near + 100);
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+      // Nothing while the page is on its way, nor again for the same list if it failed.
+      await rerender(<OperationsList {...shown} loadingMore />);
+      scroll(near + 200, height() + 60);
+      await rerender(<OperationsList {...shown} />);
+      scroll(near + 300, height() + 60);
+      scroll(near + 300);
+      expect(onLoadMore).toHaveBeenCalledTimes(1);
+      // Unless the end is come back to.
+      scroll(100);
+      scroll(near);
+      expect(onLoadMore).toHaveBeenCalledTimes(2);
+
+      // It landed: a scroll event still on its way from the shorter list asks nothing.
+      const oldHeight = height();
+      await rerender(<OperationsList {...shown} groupedOperations={[first, day('2025-03-09', 150)]} />);
+      scroll(near + 400, oldHeight + 60);
+      expect(onLoadMore).toHaveBeenCalledTimes(2);
+      scroll(near + 150 * 50);
+      expect(onLoadMore).toHaveBeenCalledTimes(3);
     });
 
     it('leaves the pull to the drawer while it is closed, and to the refresh otherwise', async () => {
@@ -1198,7 +1240,7 @@ describe('OperationsList', () => {
       });
       const { getByTestId } = await render(sp.ListHeaderComponent);
       await fireEvent(getByTestId('upcoming-operations'), 'layout', { nativeEvent: { layout: { y: 50, height: 120 } } });
-      const at = (y) => ({ nativeEvent: { contentOffset: { y } } });
+      const at = (y) => (scrollEvent(y));
 
       // Within the drawer and back: it is being read.
       sp.onScrollBeginDrag();
@@ -1221,7 +1263,7 @@ describe('OperationsList', () => {
       const { rerender } = await render(<OperationsList {...shown} upcomingPulse={0} />);
       const { getByTestId } = await render(_capturedSLProps.ListHeaderComponent);
       await fireEvent(getByTestId('upcoming-operations'), 'layout', { nativeEvent: { layout: { y: 0, height: 120 } } });
-      const at = (y) => ({ nativeEvent: { contentOffset: { y } } });
+      const at = (y) => (scrollEvent(y));
       _capturedSLProps.onScrollBeginDrag();
       _capturedSLProps.onScroll(at(300));
       _capturedSLProps.onScroll(at(60));
@@ -1238,7 +1280,7 @@ describe('OperationsList', () => {
     it('passes the scroll on to the screen', async () => {
       const onScroll = jest.fn();
       const { sp } = await getSectionListProps({ ...props, onScroll });
-      const event = { nativeEvent: { contentOffset: { y: 40 } } };
+      const event = scrollEvent(40);
       await act(async () => sp.onScroll(event));
 
       expect(onScroll).toHaveBeenCalledWith(event);

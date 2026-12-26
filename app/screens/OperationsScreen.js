@@ -46,6 +46,7 @@ import GettingStartedCard from '../components/operations/GettingStartedCard';
 import YearReviewOffer from '../components/yearReview/YearReviewOffer';
 import { buildSearchInsight, getSearchChartType } from '../utils/searchInsight';
 import { splitUpcoming, sumSpending } from '../utils/upcomingOperations';
+import { groupByDay } from '../utils/operationDays';
 import { buildAppliedFilterLabel } from '../utils/appliedFilters';
 import { FACET_CLEARS } from '../utils/searchFacets';
 import { getCategoryNames } from '../utils/categoryUtils';
@@ -839,29 +840,11 @@ const OperationsScreen = () => {
     !listLoading && !hasActiveSearch && resultsFilters === activeFilters,
   );
 
+  const lastDaysRef = useRef(null);
   const groupedOperations = useMemo(() => {
-    const sorted = [...listedOperations].sort((a, b) => new Date(b.date) - new Date(a.date));
-    const groups = [];
-    let currentGroup = null;
-
-    sorted.forEach((operation) => {
-      if (!currentGroup || operation.date !== currentGroup.date) {
-        currentGroup = {
-          type: 'dateGroup',
-          id: `group-${operation.date}`,
-          date: operation.date,
-          operations: [],
-        };
-        groups.push(currentGroup);
-      }
-
-      currentGroup.operations.push(operation);
-    });
-
-    return groups.map(group => ({
-      ...group,
-      spendingSums: sumSpending(group.operations, currencyByAccountId),
-    }));
+    const days = groupByDay(listedOperations, currencyByAccountId, lastDaysRef.current);
+    lastDaysRef.current = { days, currencyByAccountId };
+    return days;
   }, [listedOperations, currencyByAccountId]);
 
   // Which side the card's month bars draw: set when exactly one category (or,

@@ -95,7 +95,7 @@ describe('OperationsContext', () => {
     OperationsDB.updateOperation.mockResolvedValue(undefined);
     OperationsDB.deleteOperation.mockResolvedValue(undefined);
     OperationsDB.getNextOldestOperation.mockResolvedValue(null);
-    OperationsDB.getOperationsByWeekFromDate.mockResolvedValue([]);
+    OperationsDB.getOperationsBefore.mockResolvedValue([]);
   });
 
   const wrapper = ({ children }) => <OperationsProvider>{children}</OperationsProvider>;
@@ -671,7 +671,7 @@ describe('OperationsContext', () => {
   });
 
   describe('Lazy Loading', () => {
-    it('loads more operations by paging the next week out of the database', async () => {
+    it('loads more operations by paging them out of the database', async () => {
       const initialOps = [
         { id: 1, date: '2025-12-05', type: 'expense', amount: '100', accountId: 'acc1' },
       ];
@@ -681,11 +681,9 @@ describe('OperationsContext', () => {
       ];
 
       OperationsDB.getOperationsByWeekOffset.mockResolvedValue(initialOps);
-      // Pagination reads the database: find the next operation older than the
-      // loaded window, then fetch the week ending on its date. (This used to be
-      // answered from an in-memory copy of the whole operations table.)
-      OperationsDB.getNextOldestOperation.mockResolvedValue(olderOps[0]);
-      OperationsDB.getOperationsByWeekFromDate.mockResolvedValue(olderOps);
+      // Pagination reads the database. (This used to be answered from an in-memory
+      // copy of the whole operations table.)
+      OperationsDB.getOperationsBefore.mockResolvedValue(olderOps);
 
       const { result } = await renderHook(() => useOperations(), { wrapper });
 
@@ -699,8 +697,9 @@ describe('OperationsContext', () => {
 
       expect(result.current.operations).toHaveLength(3);
       expect(result.current.loadingMore).toBe(false);
-      expect(OperationsDB.getNextOldestOperation).toHaveBeenCalledWith('2025-12-05');
-      expect(OperationsDB.getOperationsByWeekFromDate).toHaveBeenCalledWith('2025-11-28');
+      expect(OperationsDB.getOperationsBefore.mock.calls).toEqual([['2025-12-05', expect.any(Number)]]);
+      // A page has to outlast a fling, which a week of operations does not.
+      expect(OperationsDB.getOperationsBefore.mock.calls[0][1]).toBeGreaterThanOrEqual(100);
       // The whole table is never read into memory
       expect(OperationsDB.getAllOperations).not.toHaveBeenCalled();
     });
@@ -710,8 +709,7 @@ describe('OperationsContext', () => {
         { id: 1, date: '2025-12-05', type: 'expense', amount: '100', accountId: 'acc1' },
       ];
       OperationsDB.getOperationsByWeekOffset.mockResolvedValue(initialOps);
-      // Nothing older than the loaded window — the pagination probe comes back empty
-      OperationsDB.getNextOldestOperation.mockResolvedValue(null);
+      // Nothing older than the loaded window — the page comes back empty
 
       const { result } = await renderHook(() => useOperations(), { wrapper });
 
@@ -733,8 +731,7 @@ describe('OperationsContext', () => {
       OperationsDB.getOperationsByWeekOffset.mockResolvedValue([op1]);
       // The next page overlaps the loaded window: it returns op1 again alongside
       // the genuinely new op2, so the merge must drop the repeat.
-      OperationsDB.getNextOldestOperation.mockResolvedValue(op2);
-      OperationsDB.getOperationsByWeekFromDate.mockResolvedValue([op1, op2]);
+      OperationsDB.getOperationsBefore.mockResolvedValue([op1, op2]);
 
       const { result } = await renderHook(() => useOperations(), { wrapper });
 
@@ -757,7 +754,6 @@ describe('OperationsContext', () => {
         { id: 1, date: '2025-12-05', type: 'expense', amount: '100', accountId: 'acc1' },
       ];
       OperationsDB.getOperationsByWeekOffset.mockResolvedValue(initialOps);
-      OperationsDB.getNextOldestOperation.mockResolvedValue(null); // no older data
 
       const { result } = await renderHook(() => useOperations(), { wrapper });
 
@@ -1066,7 +1062,7 @@ describe('OperationsContext', () => {
       // Current week is empty; the database still has an older operation
       OperationsDB.getOperationsByWeekOffset.mockResolvedValue([]);
       OperationsDB.getNextOldestOperation.mockResolvedValue(olderOp);
-      OperationsDB.getOperationsByWeekFromDate.mockResolvedValue([olderOp]);
+      OperationsDB.getOperationsBefore.mockResolvedValue([olderOp]);
 
       const { result } = await renderHook(() => useOperations(), { wrapper });
 
@@ -1080,7 +1076,7 @@ describe('OperationsContext', () => {
 
       expect(result.current.operations).toHaveLength(1);
       expect(result.current.operations[0].id).toBe(2);
-      expect(OperationsDB.getOperationsByWeekFromDate).toHaveBeenCalledWith('2025-12-15');
+      expect(OperationsDB.getOperationsBefore).toHaveBeenCalledTimes(1);
     });
 
     it('preserves operation IDs across operations', async () => {

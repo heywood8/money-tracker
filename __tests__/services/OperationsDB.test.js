@@ -1841,36 +1841,6 @@ describe('OperationsDB Service', () => {
       );
       expect(result.accountId).toBe('acc1');
     });
-
-    it('gets operations by week from date', async () => {
-      const mockOps = [
-        { id: 1, type: 'expense', date: '2025-12-05', account_id: 'acc1' },
-        { id: 2, type: 'income', date: '2025-11-30', account_id: 'acc2' },
-      ];
-      queryAll.mockResolvedValue(mockOps);
-
-      const result = await OperationsDB.getOperationsByWeekFromDate('2025-12-05');
-
-      expect(queryAll).toHaveBeenCalledWith(
-        expect.stringContaining('WHERE date >= ? AND date <= ?'),
-        expect.any(Array),
-      );
-      expect(result).toHaveLength(2);
-    });
-
-    // The anchor comes from the oldest loaded row. A timestamped one built
-    // `new Date('…ZT00:00:00')` — Invalid Date, a NaN window, zero rows, and a
-    // load-more that never advanced again.
-    it('builds a valid week window from a timestamped anchor', async () => {
-      queryAll.mockResolvedValue([]);
-
-      await OperationsDB.getOperationsByWeekFromDate('2025-12-05T09:00:00.000Z');
-
-      expect(queryAll).toHaveBeenLastCalledWith(
-        expect.stringContaining('WHERE date >= ? AND date <= ?'),
-        ['2025-11-29', '2025-12-05'],
-      );
-    });
   });
 
   describe('Field Mapping', () => {
@@ -2922,11 +2892,11 @@ describe('OperationsDB Service', () => {
       ).rejects.toThrow('Query failed');
     });
 
-    it('getOperationsByWeekFromDate throws error on failure', async () => {
+    it('getOperationsBefore throws error on failure', async () => {
       queryAll.mockRejectedValue(new Error('Query failed'));
 
       await expect(
-        OperationsDB.getOperationsByWeekFromDate('2025-12-05'),
+        OperationsDB.getOperationsBefore('2025-12-05', 10),
       ).rejects.toThrow('Query failed');
     });
 
@@ -2935,14 +2905,6 @@ describe('OperationsDB Service', () => {
 
       await expect(
         OperationsDB.getFilteredOperationsByWeekFromDate('2025-12-05', {}),
-      ).rejects.toThrow('Query failed');
-    });
-
-    it('getNextOldestFilteredOperation throws error on failure', async () => {
-      queryFirst.mockRejectedValue(new Error('Query failed'));
-
-      await expect(
-        OperationsDB.getNextOldestFilteredOperation('2025-12-05', {}),
       ).rejects.toThrow('Query failed');
     });
 
@@ -3126,71 +3088,6 @@ describe('OperationsDB Service', () => {
       await expect(
         OperationsDB.splitOperation(1, { amount: '60' }, newOperationData),
       ).rejects.toThrow('Account acc1 not found');
-    });
-  });
-
-  describe('getNextOldestFilteredOperation - Additional Filters', () => {
-    it('applies amount range min filter', async () => {
-      queryFirst.mockResolvedValue(null);
-
-      const filters = { amountRange: { min: 50, max: null } };
-      await OperationsDB.getNextOldestFilteredOperation('2025-12-05', filters);
-
-      const sqlCall = queryFirst.mock.calls[0][0];
-      expect(sqlCall).toContain('CAST(o.amount AS REAL) >= ?');
-    });
-
-    it('applies amount range max filter', async () => {
-      queryFirst.mockResolvedValue(null);
-
-      const filters = { amountRange: { min: null, max: 200 } };
-      await OperationsDB.getNextOldestFilteredOperation('2025-12-05', filters);
-
-      const sqlCall = queryFirst.mock.calls[0][0];
-      expect(sqlCall).toContain('CAST(o.amount AS REAL) <= ?');
-    });
-
-    it('applies date range startDate filter', async () => {
-      queryFirst.mockResolvedValue(null);
-
-      const filters = { dateRange: { startDate: '2025-11-01' } };
-      await OperationsDB.getNextOldestFilteredOperation('2025-12-05', filters);
-
-      const sqlCall = queryFirst.mock.calls[0][0];
-      expect(sqlCall).toContain('o.date >= ?');
-    });
-
-    it('applies date range endDate filter', async () => {
-      queryFirst.mockResolvedValue(null);
-
-      const filters = { dateRange: { endDate: '2025-12-31' } };
-      await OperationsDB.getNextOldestFilteredOperation('2025-12-05', filters);
-
-      const sqlCall = queryFirst.mock.calls[0][0];
-      expect(sqlCall).toContain('o.date <= ?');
-    });
-
-    it('applies search text filter', async () => {
-      queryFirst.mockResolvedValue(null);
-
-      const filters = { searchText: 'coffee' };
-      await OperationsDB.getNextOldestFilteredOperation('2025-12-05', filters);
-
-      const sqlCall = queryFirst.mock.calls[0][0];
-      expect(sqlCall).toContain('SEARCH_NORM(o.description) LIKE ?');
-    });
-
-    it('applies category filters to getNextOldestFilteredOperation', async () => {
-      queryFirst.mockResolvedValue(null);
-
-      const filters = { categoryIds: ['cat1', 'cat2'] };
-      await OperationsDB.getNextOldestFilteredOperation('2025-12-05', filters);
-
-      const sqlCall = queryFirst.mock.calls[0][0];
-      expect(sqlCall).toContain('o.category_id IN (?,?)');
-      const params = queryFirst.mock.calls[0][1];
-      expect(params).toContain('cat1');
-      expect(params).toContain('cat2');
     });
   });
 
@@ -3418,54 +3315,6 @@ describe('OperationsDB Service', () => {
 
         const sqlCall = queryAll.mock.calls[0][0];
         expect(sqlCall).toContain('ORDER BY o.date DESC, o.created_at DESC');
-      });
-    });
-
-    describe('getNextOldestFilteredOperation', () => {
-      it('finds next operation before given date matching filters', async () => {
-        const mockOperation = {
-          id: 1,
-          type: 'expense',
-          amount: '100',
-          account_id: 'acc1',
-          date: '2025-12-01',
-          created_at: '2025-12-01T10:00:00Z',
-        };
-        queryFirst.mockResolvedValue(mockOperation);
-
-        const filters = { types: ['expense'] };
-        const result = await OperationsDB.getNextOldestFilteredOperation('2025-12-05', filters);
-
-        expect(queryFirst).toHaveBeenCalled();
-        const sqlCall = queryFirst.mock.calls[0][0];
-        expect(sqlCall).toContain('WHERE o.date < ?');
-        expect(sqlCall).toContain('LIMIT 1');
-        expect(result.id).toBe(1);
-      });
-
-      it('returns null when no older operations match filters', async () => {
-        queryFirst.mockResolvedValue(null);
-
-        const filters = { types: ['expense'] };
-        const result = await OperationsDB.getNextOldestFilteredOperation('2025-12-05', filters);
-
-        expect(result).toBeNull();
-      });
-
-      it('applies same filters as getFilteredOperationsByWeekFromDate', async () => {
-        queryFirst.mockResolvedValue(null);
-
-        const filters = {
-          types: ['expense'],
-          accountIds: ['acc1'],
-          searchText: 'test',
-        };
-        await OperationsDB.getNextOldestFilteredOperation('2025-12-05', filters);
-
-        const sqlCall = queryFirst.mock.calls[0][0];
-        expect(sqlCall).toContain('o.type IN (?)');
-        expect(sqlCall).toContain('o.account_id IN (?)');
-        expect(sqlCall).toContain('SEARCH_NORM(o.description) LIKE ?');
       });
     });
 

@@ -124,18 +124,15 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
       OperationsDB.getOperationsByWeekOffset.mockResolvedValue([op('w0', '2025-03-20')]);
       const { result } = await setupHook();
       await waitFor(() => expect(ids(result)).toEqual(['w0']));
-      OperationsDB.getNextOldestOperation.mockImplementation(async (before) => {
-        if (before === '2025-03-20') return op('w1', '2025-03-12');
-        return before === '2025-03-12' ? op('w2', '2025-03-04') : null;
+      OperationsDB.getOperationsBefore.mockImplementation(async (before) => {
+        if (before === '2025-03-20') return [op('w1', '2025-03-12')];
+        return before === '2025-03-12' ? [op('w2', '2025-03-04')] : [];
       });
-      OperationsDB.getOperationsByWeekFromDate.mockImplementation(async (date) => (
-        date === '2025-03-12' ? [op('w1', '2025-03-12')] : [op('w2', '2025-03-04')]
-      ));
       await act(async () => { await result.current.actions.loadMoreOperations(); });
       expect(ids(result)).toEqual(['w0', 'w1']);
 
       let land;
-      OperationsDB.getOperationsByWeekFromDate.mockImplementationOnce(
+      OperationsDB.getOperationsBefore.mockImplementationOnce(
         () => new Promise((resolve) => { land = () => resolve([op('w2', '2025-03-04')]); }),
       );
       let page;
@@ -143,10 +140,7 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
       return { result, landPage: () => act(async () => { land(); await page; }) };
     };
 
-    afterEach(() => {
-      OperationsDB.getNextOldestOperation.mockReset();
-      OperationsDB.getOperationsByWeekFromDate.mockReset();
-    });
+    afterEach(() => OperationsDB.getOperationsBefore.mockReset());
 
     it('leaves no hole after a reload, and goes on from the new end', async () => {
       const { result, landPage } = await startPage();
@@ -268,6 +262,26 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
       expect(ids(result)).toEqual(['hit']);
     });
 
+    it('brings the rest of a search at once after a jump to a date inside it', async () => {
+      const { result, landPage } = await startPage();
+      await landPage();
+      OperationsDB.getFilteredOperationsAllDates.mockResolvedValue([op('w0', '2025-03-20')]);
+      await act(async () => { await result.current.actions.updateSearchFilters({ types: ['expense'] }); });
+      OperationsDB.getFilteredOperationsByDateRange.mockResolvedValueOnce([op('w0', '2025-03-20')]);
+      await act(async () => { await result.current.actions.jumpToDate('2025-03-20'); });
+      expect(result.current.data.hasMoreOperations).toBe(true);
+
+      OperationsDB.getFilteredOperationsByDateRange.mockResolvedValueOnce([
+        op('w0', '2025-03-20'), op('hit', '2024-01-01'), op('old', '2023-01-01'),
+      ]);
+      await act(async () => { await result.current.actions.loadMoreOperations(); });
+      expect(OperationsDB.getFilteredOperationsByDateRange).toHaveBeenLastCalledWith(
+        '0000-01-01', '2025-03-20', expect.objectContaining({ types: ['expense'] }),
+      );
+      expect(ids(result)).toEqual(['w0', 'hit', 'old']);
+      expect(result.current.data.hasMoreOperations).toBe(false);
+    });
+
     it('goes on from the day jumped to', async () => {
       const { result, landPage } = await startPage();
       OperationsDB.getOperationsByDateRange.mockResolvedValueOnce([op('w0', '2025-03-20'), op('w1', '2025-03-12')]);
@@ -297,13 +311,17 @@ describe('OperationsActionsContext - structural filter reload detection', () => 
       OperationsDB.getNextOldestOperation.mockImplementation(async (before) => (
         ledger.find(o => o.date < before) ?? null
       ));
-      OperationsDB.getOperationsByWeekFromDate.mockImplementation(async (date) => ledger.filter(o => o.date === date));
+      // A page here is one day.
+      OperationsDB.getOperationsBefore.mockImplementation(async (before) => {
+        const next = ledger.find(o => o.date < before);
+        return next ? ledger.filter(o => o.date === next.date) : [];
+      });
     });
 
     afterEach(() => {
       OperationsDB.getOperationsByDateRange.mockReset();
       OperationsDB.getNextOldestOperation.mockReset();
-      OperationsDB.getOperationsByWeekFromDate.mockReset();
+      OperationsDB.getOperationsBefore.mockReset();
     });
 
     const setupPaged = async () => {

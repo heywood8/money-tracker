@@ -44,10 +44,10 @@ const SECTION_FOOTER_HEIGHT = BORDER_RADIUS.md + SPACING.xs;
 // DateSeparator, plus the cardTop cap (BORDER_RADIUS.md).
 const SECTION_HEADER_HEIGHT_FALLBACK = SPACING.sm + 17 + SPACING.xs + BORDER_RADIUS.md;
 
-// How many screens before the end the next week of history is asked for. A hard
-// fling covers a screen in about a quarter of a second, so half a screen's notice
-// had the rows mounting right under the finger.
-const END_REACHED_SCREENS = 2;
+// How many screens before the end the next page of history is asked for: about a
+// second of a hard fling. VirtualizedList also takes half of it as the distance from
+// the last mounted row at which it stops waiting between batches.
+const HISTORY_LEAD_SCREENS = 6;
 
 // Hoisted so an omitted prop keeps a stable identity across renders. Inline
 // `[]` / `() => {}` defaults would allocate anew on every render and, since
@@ -596,13 +596,32 @@ const OperationsList = forwardRef(({
   // An operation that has just joined is to be seen, whatever trip came before it.
   useEffect(upcomingTuck.forget, [upcomingPulse, upcomingTuck]);
 
+  // VirtualizedList reports the end only once the last row is mounted, which on a fling
+  // is when the finger is there. So the scroll itself asks for the next page, once per
+  // length of the list: a page that fails is not asked for on every frame. The length
+  // is counted in rows, since the event's content height includes the loading footer
+  // and may be older than the page that has just landed.
+  const askedAtCountRef = useRef(0);
+  const askAhead = useCallback(({ contentOffset, layoutMeasurement }) => {
+    const { totalCount } = layoutCache;
+    const lastCell = getItemLayout(null, totalCount - 1);
+    const left = lastCell.offset + lastCell.length - layoutMeasurement.height - contentOffset.y;
+    if (left > HISTORY_LEAD_SCREENS * layoutMeasurement.height) {
+      askedAtCountRef.current = 0;
+    } else if (hasMoreOperations && !loadingMore && askedAtCountRef.current !== totalCount) {
+      askedAtCountRef.current = totalCount;
+      handleEndReached();
+    }
+  }, [layoutCache, getItemLayout, hasMoreOperations, loadingMore, handleEndReached]);
+
   const pullAreaRef = useRef(null);
   const handleScroll = useCallback((event) => {
     const offset = event.nativeEvent.contentOffset.y;
     pullAreaRef.current?.reportOffset(offset);
     upcomingTuck.onScroll(offset);
+    askAhead(event.nativeEvent);
     onScroll(event);
-  }, [onScroll, upcomingTuck]);
+  }, [onScroll, upcomingTuck, askAhead]);
   // Android reports the end of momentum after every lifted finger, fling or not.
   const handleScrollRest = useCallback(
     (event) => upcomingTuck.onRest(event.nativeEvent.contentOffset.y),
@@ -765,12 +784,13 @@ const OperationsList = forwardRef(({
           />
         ) : undefined}
         onEndReached={handleEndReached}
-        onEndReachedThreshold={END_REACHED_SCREENS}
+        onEndReachedThreshold={HISTORY_LEAD_SCREENS}
         onScrollToIndexFailed={onScrollToIndexFailed}
         onContentSizeChange={onContentSizeChange}
         stickySectionHeadersEnabled={false}
         windowSize={10}
-        maxToRenderPerBatch={5}
+        // Five at a time fell behind a hard fling, and the list ran into blank space.
+        maxToRenderPerBatch={10}
         initialNumToRender={10}
         updateCellsBatchingPeriod={50}
         // NEVER toggle this at runtime. On Fabric (New Architecture, enabled for
