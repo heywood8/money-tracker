@@ -2,7 +2,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import { TouchableRipple } from 'react-native-paper';
 import Tappable from '../Tappable';
-import NotificationBolt, { ICON_SLOT } from '../operations/NotificationBolt';
+import NotificationBolt, { BOLT_LABEL_KEYS } from '../operations/NotificationBolt';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
@@ -230,20 +230,22 @@ const CategoryOperationsList = ({
       ...restLabels,
       accountName,
       hideBalances ? '' : formattedAmount,
-      op.fromNotification ? t('from_bank_notification') : '',
+      op.fromNotification ? t(BOLT_LABEL_KEYS[op.fromNotification]) : '',
     ].filter(Boolean).join(', ');
 
     const body = (
       <View style={styles.row} testID={`category-operation-row-${op.id}`}>
         <View style={styles.iconContainer}>
           <Icon name={categoryIcon} size={ICON_SIZE.md} color={amountColor} />
-          {op.fromNotification ? <NotificationBolt surface={colors.surface} /> : null}
         </View>
 
         <View style={styles.textContainer}>
-          <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
-            {title}
-          </Text>
+          <View style={styles.titleRow}>
+            <Text style={[styles.title, { color: colors.text }]} numberOfLines={1}>
+              {title}
+            </Text>
+            {op.fromNotification ? <NotificationBolt kind={op.fromNotification} color={colors.primary} /> : null}
+          </View>
           {subtitle ? (
             <Text style={[styles.subtitle, { color: colors.mutedText }]} numberOfLines={1}>
               {subtitle}
@@ -362,7 +364,7 @@ CategoryOperationsList.propTypes = {
       date: PropTypes.string,
       description: PropTypes.string,
       type: PropTypes.string,
-      fromNotification: PropTypes.bool,
+      fromNotification: PropTypes.oneOf(['automatic', 'confirmed']),
       accountCurrency: PropTypes.string,
       convertedAmount: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     }),
@@ -469,10 +471,8 @@ const styles = StyleSheet.create({
   },
   iconContainer: {
     alignItems: 'center',
-    height: ICON_SLOT,
-    justifyContent: 'center',
     marginRight: SPACING.md,
-    width: ICON_SLOT,
+    width: 32,
   },
   row: {
     alignItems: 'center',
@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
   separator: {
     height: StyleSheet.hairlineWidth,
     // Starts where the row's text does, past the inset and the icon column.
-    marginLeft: ROW_INSET + ICON_SLOT + SPACING.md,
+    marginLeft: ROW_INSET + 32 + SPACING.md,
   },
   showAll: {
     alignItems: 'center',
@@ -512,9 +512,15 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   title: {
+    flexShrink: 1,
     fontSize: FONT_SIZE.md + 1,
     fontWeight: FONT_WEIGHT.medium,
     includeFontPadding: false,
+  },
+  titleRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: SPACING.xs,
   },
 });
 

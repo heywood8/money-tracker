@@ -3,6 +3,7 @@
  */
 import {
   normalizeOperationDates, renameMotorcycleIcon, clearStoredLocations, clearSecondaryLabels,
+  markAutomaticOperations,
 } from '../../drizzle/dataRepairs';
 
 jest.mock('expo-file-system/legacy', () => ({
@@ -185,5 +186,30 @@ describe('clearSecondaryLabels', () => {
     expect(migrations.postMigrationHandlers.clearSecondaryLabels).toBe(clearSecondaryLabels);
     expect(migrations.postMigrationTags.clearSecondaryLabels).toBe('0032_merchant_rule_secondary_labels');
     expect(migrations.journal.entries.some(entry => entry.tag === '0032_merchant_rule_secondary_labels')).toBe(true);
+  });
+});
+
+// What it does to the operations: __tests__/services/OperationsDB.fromNotification.test.js.
+describe('markAutomaticOperations', () => {
+  it('leaves the completion flag unset when a statement fails, so it is retried', async () => {
+    const db = {
+      getFirstAsync: jest.fn(async () => null),
+      getAllAsync: jest.fn(async () => []),
+      runAsync: jest.fn(async () => { throw new Error('locked'); }),
+    };
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    await markAutomaticOperations(db);
+
+    expect(db.runAsync).toHaveBeenCalledTimes(1);
+    errorSpy.mockRestore();
+  });
+
+  it('is registered with the migration that added the column', () => {
+    // The setup file stubs the migrations module; this reads the real one.
+    const migrations = jest.requireActual('../../drizzle/migrations').default;
+    expect(migrations.postMigrationHandlers.markAutomaticOperations).toBe(markAutomaticOperations);
+    expect(migrations.postMigrationTags.markAutomaticOperations).toBe('0034_operation_from_notification');
+    expect(migrations.journal.entries.some(entry => entry.tag === '0034_operation_from_notification')).toBe(true);
   });
 });

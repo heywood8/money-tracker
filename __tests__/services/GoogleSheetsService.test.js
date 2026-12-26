@@ -1578,6 +1578,14 @@ describe('GoogleSheetsService', () => {
             latitude: null, longitude: null,
             created_at: '2024-01-15T10:00:00.000Z',
           },
+          {
+            id: 12, date: '2024-01-15', type: 'expense', amount: '7',
+            source_currency: 'USD', category_id: 'cat-1', account_id: 1,
+            to_account_id: null, description: 'Usual shop',
+            exchange_rate: null, destination_amount: null, destination_currency: null,
+            original_balance: null, exclude_from_avg: 0, exclude_from_charts: 0, from_notification: 2,
+            created_at: '2024-01-15T11:00:00.000Z',
+          },
         ],
         budgets: [],
         balance_history: [],
@@ -1646,6 +1654,8 @@ describe('GoogleSheetsService', () => {
         // order, and re-stamping it with `now` scrambled it.
         created_at: '2024-01-15T10:00:00.000Z',
       });
+      // Not a flag: 1 is an operation the user confirmed, 2 one booked without them.
+      expect(imported.data.operations[2]).toMatchObject({ description: 'Usual shop', from_notification: 2 });
     });
 
     it('drops the legacy location columns on the way out', async () => {

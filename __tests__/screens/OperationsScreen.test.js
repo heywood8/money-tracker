@@ -5466,10 +5466,10 @@ describe('OperationsScreen', () => {
       );
     });
 
-    it('is read out like the operation that takes its place', async () => {
+    it('has the same bolt as the operation that takes its place', async () => {
       const addOptimisticOperation = await acceptWith({});
       expect(addOptimisticOperation).toHaveBeenCalledWith(
-        expect.objectContaining({ fromNotification: true }),
+        expect.objectContaining({ fromNotification: 'confirmed' }),
       );
     });
 

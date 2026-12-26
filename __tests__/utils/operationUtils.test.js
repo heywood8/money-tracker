@@ -57,7 +57,7 @@ describe('buildRepeatedOperation', () => {
       longitude: 37.61,
       excludeFromAvg: true,
       excludeFromCharts: true,
-      fromNotification: true,
+      fromNotification: 'automatic',
     };
 
     const result = buildRepeatedOperation(source, TODAY);

@@ -814,7 +814,7 @@ createOperation({
   // The learned name (or the tidied merchant). A review save adds the card's
   // secondary labels after it, for that operation only.
   description: serializeLabels([name]),
-  fromNotification: true,         // the bolt on its row
+  fromNotification: 'automatic',  // the bolt on its row; 'confirmed' from a review save
 });
 ```
 
@@ -823,24 +823,35 @@ on the operation directly. Balance is ignored.
 
 ### The bolt
 
-An operation made from a bank notification has a small gold bolt on its icon
-(`NotificationBolt.js`), in the operations list and in the list under a chart, and
-its row says "From a bank notification" to a screen reader. The first-launch tour
-shows the same bolt.
+An operation made from a bank notification has a small bolt after its title, in the
+accent colour (`NotificationBolt.js`), in the operations list and in the list under a
+chart. There are two:
 
-- **It means where the record came from, not who approved it.** One booked in the
-  background and one confirmed on its review card both have it, as do the ones added
-  again from the notification list. So every `createOperation` in
-  `processBankNotifications.js` passes `fromNotification: true`.
+| Bolt | `fromNotification` | Column | When | To a screen reader |
+|---|---|---|---|---|
+| Filled | `'automatic'` | 2 | Penny booked it on its own | "Added automatically" |
+| Hollow | `'confirmed'` | 1 | The user confirmed its review card: the first time a shop comes up, and every time for one that always asks | "From a bank notification" |
+
+The first-launch tour shows the filled one, in gold.
+
+- **It means how the record was made.** So every `createOperation` in
+  `processBankNotifications.js` passes one of the two. One added again from the
+  notification list and booked at once is automatic: the user picked nothing.
 - **It stays with the record** (`operations.from_notification`): an edit keeps it, and
   both halves of a split have it. A repeated operation is the user's own and has none,
   and neither has a hand-typed one that a notification was matched to.
 - **It is in every kind of backup and in Google Sheets.** A backup from before the
   column still has the pipeline's list of what it booked
   (`bank_notifications_booked_ops`), and a restore marks the operations by that.
-- **Operations booked before the update** were marked from the same list by migration
+- **Operations booked before the column** were marked from the same list by migration
   0034, as far back as it goes: 45 days, at most 500, without the cash withdrawals that
   had no merchant.
+- **An older 1 can be either kind.** Migration 0034, Penny 0.350.0 and the backups made
+  with it did not tell them apart, so their bolt is hollow: it is true of both. The
+  one-off `markAutomaticOperations` repair (`drizzle/dataRepairs.js`) fills it where
+  there is proof that Penny booked the operation on its own: its category is the one its
+  shop's rule already held by then, and no rule of that shop has changed since. Cash
+  withdrawals stay hollow.
 
 ## Privacy
 

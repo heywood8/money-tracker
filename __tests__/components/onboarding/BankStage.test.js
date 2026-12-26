@@ -82,6 +82,15 @@ describe('BankStage', () => {
     expect(onLand).not.toHaveBeenCalled();
   });
 
+  it('has a bolt after the name of what came from the bank, as the lists of the app do', async () => {
+    useReducedMotion.mockReturnValue(true);
+    const screen = await render(stage());
+
+    const bolts = screen.getAllByTestId('op-from-notification');
+    expect(bolts.map(({ props }) => props.name)).toEqual(['lightning-bolt', 'lightning-bolt']);
+    expect(bolts.map((bolt) => bolt.parent.children[0].props.children)).toEqual([en.taxi, en.groceries]);
+  });
+
   it('drops the oldest records where there is no room for them', async () => {
     useReducedMotion.mockReturnValue(true);
     const { rowCount } = bankLayout(small);

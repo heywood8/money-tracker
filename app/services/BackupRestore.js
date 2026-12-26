@@ -445,6 +445,14 @@ const asFlag = (value, fallback = 0) => {
 };
 
 /**
+ * Read operations.from_notification: a flag with a third value, 2.
+ * @param {*} value - Raw column value from JSON, CSV or SQLite
+ * @param {0|1} fallback - Result for an absent, blank or unreadable value
+ * @returns {0|1|2}
+ */
+const asNotificationMark = (value, fallback) => (Number(value) === 2 ? 2 : asFlag(value, fallback));
+
+/**
  * Read a nullable column, treating a blank cell as "not stated".
  *
  * A Google Sheets cell comes back as '' rather than null, and '' is not the
@@ -1112,7 +1120,7 @@ export const restoreBackup = async (backup, cancelToken) => {
             asFlag(operation.exclude_from_charts, 0),
             // And for the bank-notification mark (added in migration 0034), which an
             // older backup still tells by its list of booked operations.
-            asFlag(operation.from_notification, bookedIds.has(String(operation.id)) ? 1 : 0),
+            asNotificationMark(operation.from_notification, bookedIds.has(String(operation.id)) ? 1 : 0),
           ],
         );
       }
