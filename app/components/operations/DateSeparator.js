@@ -1,11 +1,17 @@
 import React, { memo, useCallback } from 'react';
 import { View, Text, StyleSheet, Pressable } from 'react-native';
 import PropTypes from 'prop-types';
+import useRollingSums from '../../hooks/useRollingSums';
 import * as Currency from '../../services/currency';
 import { SPACING, FONT_SIZE, FONT_WEIGHT } from '../../styles/designTokens';
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
 
-const DateSeparator = ({ date, spendingSums, formatDate, colors, language, t = (key) => key, onPress }) => {
+const NO_SUMS = {};
+
+const DateSeparator = ({
+  date, spendingSums: newSums = NO_SUMS, rolls = false, formatDate, colors, language, t = (key) => key, onPress,
+}) => {
+  const spendingSums = useRollingSums(newSums, rolls);
   const hasSpending = spendingSums && Object.keys(spendingSums).length > 0;
 
   // Bind the date here so the parent can pass a STABLE onPress (onDateSeparatorPress)
@@ -43,6 +49,8 @@ DateSeparator.propTypes = {
   t: PropTypes.func,
   date: PropTypes.string.isRequired,
   spendingSums: PropTypes.object,
+  // A row is just coming into this day: its total counts up instead of jumping.
+  rolls: PropTypes.bool,
   formatDate: PropTypes.func.isRequired,
   colors: PropTypes.object.isRequired,
   onPress: PropTypes.func,

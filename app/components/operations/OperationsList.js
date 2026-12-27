@@ -6,6 +6,8 @@ import PropTypes from 'prop-types';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DateSeparator from './DateSeparator';
 import OperationListItem from './OperationListItem';
+import ArrivingRow from './ArrivingRow';
+import { isArriving } from '../../hooks/useArrivalClock';
 import OperationsListPlaceholder from './OperationsListPlaceholder';
 import UpcomingOperations, { OPEN_ROW_STEP, upcomingRowOffset } from './UpcomingOperations';
 import UpcomingPullArea from './UpcomingPullArea';
@@ -64,6 +66,11 @@ const REVEAL_DELAY = DURATION_ENTER + 40;
 const NO_HINTS = {};
 const NO_HINT_ROWS = new Map();
 const NO_OFFERS = {};
+const NO_ARRIVALS = new Map();
+
+// A row saved from a review card stays the same row when its operation gets its own id:
+// mounted anew, it would lose its place in the arrival for a frame or two.
+const rowKey = (item, arrival) => arrival?.rowKey ?? item.id;
 
 // Shown where a reference cannot be resolved to a name. An em dash is
 // language-neutral and reads as "not available", which is what it means.
@@ -138,6 +145,7 @@ const OperationsList = forwardRef(({
   firstRun = false,
   onAddFirstOperation = null,
   searchActive = false,
+  arrivals = NO_ARRIVALS,
 }, ref) => {
 
   // Format date label for the separator header. Shared with the quick-add date
@@ -436,6 +444,7 @@ const OperationsList = forwardRef(({
       <DateSeparator
         date={section.title}
         spendingSums={section.spendingSums}
+        rolls={arrivals.size > 0 && section.data.some(({ id }) => isArriving(arrivals.get(String(id))))}
         formatDate={formatDate}
         colors={colors}
         language={language}
@@ -446,7 +455,7 @@ const OperationsList = forwardRef(({
           the fill against the page background is what sets the day apart. */}
       <View style={[styles.cardTop, { backgroundColor: colors.surface }]} />
     </View>
-  ), [formatDate, colors, onDateSeparatorPress, handleSectionHeaderLayout]);
+  ), [formatDate, colors, onDateSeparatorPress, handleSectionHeaderLayout, arrivals]);
 
   // Render a closing cap at the bottom of each section's card
   const renderSectionFooter = useCallback(({ section }) => (
@@ -494,9 +503,9 @@ const OperationsList = forwardRef(({
   // One operation row, as the day cards and the upcoming drawer both draw it.
   // Its props are plain values and stable callbacks: OperationListItem is
   // memoized, and must stay so in either place.
-  const renderRow = useCallback((item, { testID, isLast, dateLabel = null }) => (
+  const renderRow = useCallback((item, { testID, isLast, dateLabel = null, arrival }) => (
     <OperationListItem
-      key={item.id}
+      key={rowKey(item, arrival)}
       testID={testID}
       operation={item}
       colors={colors}
@@ -519,18 +528,24 @@ const OperationsList = forwardRef(({
       onAcceptDefaultOffer={onAcceptDefaultOffer}
       onDeclineDefaultOffer={onDeclineDefaultOffer}
       dateLabel={dateLabel}
+      arrival={arrival}
     />
   ), [colors, t, categories, getCategoryInfo, getAccountName, formatCurrency, language, onEditOperation, handleItemLongPress, pendingSuggestionId, pendingSuggestions, onApplySuggestion, onDismissSuggestion, hintRows, onApplyCategoryHint, onDismissCategoryHint, offerRows, onAcceptDefaultOffer, onDeclineDefaultOffer]);
 
   // Render an individual operation row inside the card
-  const renderItem = useCallback(({ item, index, section }) => (
-    <View style={[styles.itemWrapper, { backgroundColor: colors.surface }]}>
-      {renderRow(item, {
-        testID: `operation-item-${index}`,
-        isLast: index === section.data.length - 1,
-      })}
-    </View>
-  ), [colors, renderRow]);
+  const renderItem = useCallback(({ item, index, section }) => {
+    const arrival = arrivals.get(String(item.id));
+    const row = renderRow(item, {
+      testID: `operation-item-${index}`,
+      isLast: index === section.data.length - 1,
+      arrival,
+    });
+    return (
+      <View style={[styles.itemWrapper, { backgroundColor: colors.surface }]}>
+        {arrival ? <ArrivingRow arrival={arrival} color={colors.primary}>{row}</ArrivingRow> : row}
+      </View>
+    );
+  }, [colors, renderRow, arrivals]);
 
   const renderUpcomingRow = useCallback(
     (item, index, isLast) => renderRow(item, {
@@ -628,14 +643,14 @@ const OperationsList = forwardRef(({
     [upcomingTuck],
   );
 
-  const keyExtractor = useCallback((item) => item.id, []);
+  const keyExtractor = useCallback((item) => rowKey(item, arrivals.get(String(item.id))), [arrivals]);
 
   // Stable identity for the SectionList's extraData. An inline array literal
   // allocates anew every render, so the list's shallow-compare bailout never
   // holds and rows re-render even when nothing they depend on changed.
   const listExtraData = useMemo(
-    () => [accountsById, categories, pendingSuggestionId, hintRows, offerRows],
-    [accountsById, categories, pendingSuggestionId, hintRows, offerRows],
+    () => [accountsById, categories, pendingSuggestionId, hintRows, offerRows, arrivals],
+    [accountsById, categories, pendingSuggestionId, hintRows, offerRows, arrivals],
   );
 
   // Expose FlatList-compatible scroll methods so OperationsScreen can call
@@ -723,6 +738,9 @@ const OperationsList = forwardRef(({
             )
             : null
         }
+        // Over the rows: a review card that is saved leaves the header for its row.
+        // Never switched, as with removeClippedSubviews below.
+        ListHeaderComponentStyle={styles.header}
         ListFooterComponent={renderFooter}
         ListEmptyComponent={
           showPlaceholder ? (
@@ -868,6 +886,8 @@ OperationsList.propTypes = {
   // A search or filter is active, so an empty list means "nothing matches", not
   // "no operations yet".
   searchActive: PropTypes.bool,
+  // The rows new to the list, by operation id as a string (see ArrivingRow).
+  arrivals: PropTypes.instanceOf(Map),
 };
 
 // Wrapped in memo so a parent re-render with unchanged props skips re-rendering
@@ -912,6 +932,9 @@ const styles = StyleSheet.create({
     paddingBottom: 180,
   },
   groupContainer: {},
+  header: {
+    zIndex: 1,
+  },
   itemWrapper: {
     marginHorizontal: SPACING.lg,
     overflow: 'hidden',

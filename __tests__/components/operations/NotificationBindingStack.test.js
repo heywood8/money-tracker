@@ -17,6 +17,7 @@ import NotificationBindingStack, {
   deckPeekAllowance,
 } from '../../../app/components/operations/NotificationBindingStack';
 import { kindRequiresCategory } from '../../../app/services/notifications/parseBankNotification';
+import { createArrival } from '../../../app/hooks/useArrivalClock';
 
 jest.mock('../../../app/services/notifications/parseBankNotification', () => ({
   kindRequiresCategory: jest.fn(),
@@ -101,6 +102,90 @@ const defaultProps = {
 
 const renderStack = (overrides = {}) =>
   render(<NotificationBindingStack {...defaultProps} {...overrides} />);
+
+describe('a saved card on its way into its row', () => {
+  // Shared by every host view of the preset, so it answers for the card here.
+  const native = require('@react-native/jest-preset/jest/MockNativeMethods').default;
+  const answer = (rect) => (callback) => callback(rect.x, rect.y, rect.width, rect.height);
+  const CARD = { x: 8, y: 200, width: 384, height: 480 };
+  const ROW = { x: 16, y: 720, width: 368, height: 49 };
+
+  const saved = (row, gap = 0) => {
+    const arrival = createArrival('fold', '_pending_notif_p1');
+    arrival.rowRef.current = row && { measureInWindow: answer(row) };
+    return { item: EXPENSE, choice: defaultProps.choices.p1, arrival, formHeight: 0, gap };
+  };
+
+  // The card as the user left it, then the pass that takes it off the deck.
+  const save = async (folding, { suggestions = [], onFolded = jest.fn(), measured = true } = {}) => {
+    const utils = await renderStack({ suggestions: [EXPENSE, ...suggestions] });
+    if (measured) {
+      await fireEvent(utils.getByTestId('notification-binding-front'), 'layout', {
+        nativeEvent: { layout: { x: 0, y: 0, width: 384, height: 480 } },
+      });
+    }
+    await utils.rerender(
+      <NotificationBindingStack {...defaultProps} suggestions={suggestions} folding={folding} onFolded={onFolded} />,
+    );
+    return { ...utils, onFolded };
+  };
+  const pass = (ms) => act(async () => { jest.advanceTimersByTime(ms); });
+  const leaving = (utils) => utils.queryByTestId('notification-binding-leaving', { includeHiddenElements: true });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    native.measureInWindow.mockImplementation(answer(CARD));
+  });
+  afterEach(() => {
+    native.measureInWindow.mockReset();
+    jest.useRealTimers();
+  });
+
+  it('stays over the deck until it is in the row, out of reach of a tap and TalkBack', async () => {
+    const folding = saved(ROW);
+    const utils = await save(folding);
+
+    expect(leaving(utils).props.pointerEvents).toBe('none');
+    expect(leaving(utils).props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(StyleSheet.flatten(leaving(utils).props.style)).toMatchObject({ position: 'absolute', width: 384, height: 480 });
+    expect(folding.arrival.startedAt).not.toBeNull();
+    expect(utils.onFolded).not.toHaveBeenCalled();
+
+    await pass(1000);
+    expect(utils.onFolded).toHaveBeenCalledTimes(1);
+  });
+
+  it('leaves the next card in front', async () => {
+    const next = { ...EXPENSE, id: 'p9', merchant: 'NEXT SHOP' };
+    const utils = await save(saved(ROW), { suggestions: [next] });
+    expect(within(utils.getByTestId('notification-binding-front')).getByText('NEXT SHOP')).toBeTruthy();
+    expect(leaving(utils)).not.toBeNull();
+  });
+
+  it.each([
+    ['the list has not drawn the row', () => saved(null)],
+    ['the row is under the tab bar', () => saved({ ...ROW, y: 5000 })],
+  ])('gives up at once when %s', async (_, makeFolding) => {
+    const { onFolded } = await save(makeFolding());
+    expect(onFolded).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks for the row where the closed gap leaves it', async () => {
+    const { onFolded } = await save(saved({ ...ROW, y: 5000 }, 4600));
+    expect(onFolded).not.toHaveBeenCalled();
+  });
+
+  it('gives up when the card was never laid out', async () => {
+    const { onFolded } = await save(saved(ROW), { measured: false });
+    expect(onFolded).toHaveBeenCalledTimes(1);
+  });
+
+  it('is an ordinary card again when its save failed', async () => {
+    const utils = await save(saved(ROW), { suggestions: [EXPENSE] });
+    expect(leaving(utils)).toBeNull();
+    expect(utils.getByTestId('notification-binding-front')).toBeTruthy();
+  });
+});
 
 describe('deckPeekAllowance', () => {
   it('needs no headroom for zero or one card', async () => {

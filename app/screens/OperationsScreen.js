@@ -33,6 +33,7 @@ import OperationActionMenu from '../components/operations/OperationActionMenu';
 import QuickAddForm from '../components/operations/QuickAddForm';
 import QuickAddRateSync from '../components/operations/QuickAddRateSync';
 import NotificationBindingStack from '../components/operations/NotificationBindingStack';
+import { FoldGap } from '../components/operations/CardFold';
 import PickerModal from '../components/operations/PickerModal';
 import UndoSnackbar, { UNDO_DURATION_MS } from '../components/operations/UndoSnackbar';
 import StatusSnackbar from '../components/operations/StatusSnackbar';
@@ -57,6 +58,8 @@ import useMultiCurrencyTransfer from '../hooks/useMultiCurrencyTransfer';
 import useOperationPicker from '../hooks/useOperationPicker';
 import useQuickAddForm from '../hooks/useQuickAddForm';
 import usePendingOperationSuggestions from '../hooks/usePendingOperationSuggestions';
+import useArrivals from '../hooks/useArrivals';
+import useAutoBookedArrivals from '../hooks/useAutoBookedArrivals';
 import useCategoryHints from '../hooks/useCategoryHints';
 import useUpcomingPulse from '../hooks/useUpcomingPulse';
 import useOnForeground from '../hooks/useOnForeground';
@@ -575,6 +578,29 @@ const OperationsScreen = () => {
     return opId;
   }, [accounts, addOptimisticOperation]);
 
+  const { arrivals, arrive, passArrival, folding, foldCard, finishFold } = useArrivals();
+  const settleOptimisticSuggestion = useCallback((placeholderId, created) => {
+    passArrival(placeholderId, String(created.id));
+    replaceOptimisticOperation(placeholderId, created);
+  }, [passArrival, replaceOptimisticOperation]);
+  // The save failed: the row goes and the card is back in the deck.
+  const dropOptimisticSuggestion = useCallback((placeholderId) => {
+    finishFold();
+    removeOptimisticOperation(placeholderId);
+  }, [finishFold, removeOptimisticOperation]);
+  // The saved card folds into its row, whether the next card takes its place, the form
+  // opens there, or the list closes up. A form that has never been laid out has no height
+  // to reckon with: then the card just leaves.
+  const foldSavedCard = useCallback((item, choice, placeholderId) => {
+    const isLast = suggestionsCountRef.current === 1;
+    const formOpens = isLast && (showQuickAddPanel || quickAddExpanded);
+    const formHeight = formOpens ? quickAddClipHeightRef.current : 0;
+    if (placeholderId === null || (formOpens && formHeight === 0)) return;
+    // The next card is as tall as this one, give or take its own fields.
+    const gap = isLast ? deckHostHeightRef.current - formHeight : 0;
+    foldCard({ item, choice, rowId: placeholderId, formHeight, gap });
+  }, [foldCard, showQuickAddPanel, quickAddExpanded]);
+
   // Suggested operations parsed from bank notifications (the same pending queue
   // the settings review panel manages), surfaced as a deck of full binding
   // cards laid over the quick-add form so nothing requires a trip to settings.
@@ -591,8 +617,9 @@ const OperationsScreen = () => {
     dismiss: dismissSuggestion,
   } = usePendingOperationSuggestions({
     onOptimisticAdd: insertOptimisticSuggestion,
-    onOptimisticSettle: replaceOptimisticOperation,
-    onOptimisticRemove: removeOptimisticOperation,
+    onOptimisticSettle: settleOptimisticSuggestion,
+    onOptimisticRemove: dropOptimisticSuggestion,
+    onCardSaved: foldSavedCard,
   });
 
   const hasSuggestions = operationSuggestions.length > 0;
@@ -765,9 +792,11 @@ const OperationsScreen = () => {
     // took the panel's place instead of being laid over the form inside it — so
     // a queue landing is a plain collapse and the deck's own entrance is the
     // only motion the arrival plays.
-    else if (hasSuggestions) mode = 'instant';
+    // And under the last card, on its way into its row, the form is simply there: the
+    // card uncovers it, and the list does not go up and down again around it.
+    else if (hasSuggestions || folding !== null) mode = 'instant';
     applyQuickAddCollapse(quickAddCollapsed, mode);
-  }, [quickAddCollapsed, isSearchOpen, showQuickAddPanel, hasSuggestions, applyQuickAddCollapse]);
+  }, [quickAddCollapsed, isSearchOpen, showQuickAddPanel, hasSuggestions, folding, applyQuickAddCollapse]);
 
   // Pull-to-refresh: reload the transactions the list shows AND re-run the
   // notification ingestion pipeline + reload the suggestion stack. Reloading the
@@ -842,12 +871,20 @@ const OperationsScreen = () => {
     !listLoading && !hasActiveSearch && resultsFilters === activeFilters,
   );
 
+  // Without the ones Penny has just booked on its own, for the moment before they come in.
+  const shownOperations = useAutoBookedArrivals(listedOperations, {
+    holds: !showScrollToTop && !isSearchOpen && !modalVisible,
+    canPlay: operationsTabFocused && !listLoading,
+    searching: hasActiveSearch,
+    onArrive: arrive,
+  });
+
   const lastDaysRef = useRef(null);
   const groupedOperations = useMemo(() => {
-    const days = groupByDay(listedOperations, currencyByAccountId, lastDaysRef.current);
+    const days = groupByDay(shownOperations, currencyByAccountId, lastDaysRef.current);
     lastDaysRef.current = { days, currencyByAccountId };
     return days;
-  }, [listedOperations, currencyByAccountId]);
+  }, [shownOperations, currencyByAccountId]);
 
   // Which side the card's month bars draw: set when exactly one category (or,
   // with none, one label) is selected and no Period is applied, however it was
@@ -1794,9 +1831,11 @@ const OperationsScreen = () => {
           edges, so the container takes its height from the card's content. A
           height pinned here from the form clipped the card whenever the form
           had not been measured yet. */}
-      {deckUp && (
+      {(deckUp || folding !== null) && (
         <View
           ref={deckHostRef}
+          // Over the form that opens in its place while the last card folds.
+          style={styles.deckHost}
           onLayout={handleDeckHostLayout}
         >
           <NotificationBindingStack
@@ -1811,6 +1850,8 @@ const OperationsScreen = () => {
             onChoiceChange={setSuggestionChoice}
             onSave={acceptSuggestion}
             onDismiss={dismissSuggestion}
+            folding={folding}
+            onFolded={finishFold}
           />
         </View>
       )}
@@ -1819,6 +1860,9 @@ const OperationsScreen = () => {
         style={[
           animatedQuickAddClipStyle,
           quickAddCollapsed && quickAddCollapseSettled ? styles.quickAddClipShut : null,
+          // Open in the very pass that takes the last card off: the animated height
+          // comes a frame later, and the list would jump up for that frame.
+          !quickAddCollapsed && folding !== null ? { minHeight: folding.formHeight } : null,
         ]}
         // A zero-height clip drops touches on Android, but not TalkBack: without
         // this the whole form stays reachable by screen reader while invisible.
@@ -1874,8 +1918,9 @@ const OperationsScreen = () => {
           </View>
         </Animated.View>
       </Animated.View>
+      {folding !== null && <FoldGap arrival={folding.arrival} height={folding.gap} />}
     </>
-  ), [animatedQuickAddClipStyle, animatedQuickAddSlideStyle, handleQuickAddClipLayout, quickAddCollapsed, quickAddCollapseSettled, deckUp, colors, t, quickAddValuesStore, setQuickAddValues, isMultiCurrencyTransfer, sourceAccount, destinationAccount, lastEditedField, setLastEditedField, setRateSource, visibleAccounts, filteredCategories, topCategoriesForType, getCategoryInfo, getAccountName, getAccountBalance, getCategoryName, openPicker, handleQuickAdd, handleAmountChange, handleExchangeRateChange, handleDestinationAmountChange, handleAutoAddWithCategory, topTransferAccountsForForm, handleAutoAddWithAccount, TYPES, rateSource, handleOperationCurrencyChange, foreignRateSource, foreignExchangeRate, quickAddFlash, quickAddSaving, operationSuggestions, hasSuggestions, quickAddHeight, handleQuickAddLayout, handleDeckHostLayout, accounts, categories, suggestionSaveErrors, suggestionChoices, setSuggestionChoice, acceptSuggestion, dismissSuggestion]);
+  ), [animatedQuickAddClipStyle, animatedQuickAddSlideStyle, handleQuickAddClipLayout, quickAddCollapsed, quickAddCollapseSettled, deckUp, colors, t, quickAddValuesStore, setQuickAddValues, isMultiCurrencyTransfer, sourceAccount, destinationAccount, lastEditedField, setLastEditedField, setRateSource, visibleAccounts, filteredCategories, topCategoriesForType, getCategoryInfo, getAccountName, getAccountBalance, getCategoryName, openPicker, handleQuickAdd, handleAmountChange, handleExchangeRateChange, handleDestinationAmountChange, handleAutoAddWithCategory, topTransferAccountsForForm, handleAutoAddWithAccount, TYPES, rateSource, handleOperationCurrencyChange, foreignRateSource, foreignExchangeRate, quickAddFlash, quickAddSaving, operationSuggestions, hasSuggestions, quickAddHeight, handleQuickAddLayout, handleDeckHostLayout, accounts, categories, suggestionSaveErrors, suggestionChoices, setSuggestionChoice, acceptSuggestion, dismissSuggestion, folding, finishFold]);
 
   // The card's Reset ends the search outright, the way the menu chip started it:
   // every filter goes and a bar that was not open returns to rest. An open bar
@@ -2431,6 +2476,7 @@ const OperationsScreen = () => {
         firstRun={showsWelcome}
         onAddFirstOperation={welcomeButtonVisible ? handleAddFirstOperation : undefined}
         searchActive={hasActiveSearch}
+        arrivals={arrivals}
       />
 
       <TabBarFade />
@@ -2641,6 +2687,9 @@ const OperationsScreen = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  deckHost: {
+    zIndex: 1,
   },
   floatingSearchArea: {
     left: 0,

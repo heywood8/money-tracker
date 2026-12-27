@@ -1,8 +1,10 @@
-import React, { useRef, useEffect, memo } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
 import PropTypes from 'prop-types';
 import { View, Text, StyleSheet, Animated, Easing, useWindowDimensions } from 'react-native';
 import NotificationBindingCard from './NotificationBindingCard';
-import { SPACING, BORDER_RADIUS } from '../../styles/designTokens';
+import CardFold from './CardFold';
+import { arrivalShape } from './ArrivingRow';
+import { SPACING, BORDER_RADIUS, HEIGHTS } from '../../styles/designTokens';
 import { motionDuration } from '../../utils/reducedMotion';
 import { BADGE, BADGE_TEXT } from '../../styles/componentStyles';
 
@@ -49,16 +51,39 @@ export const deckCardMaxHeight = (windowHeight, minHeight) =>
 export const deckPeekAllowance = (count) =>
   Math.max(0, Math.min(count, MAX_DECK) - 1) * PEEK_OFFSET;
 
+const NOOP = () => {};
+
+const measure = (node) => new Promise((resolve) => {
+  if (!node) resolve(null);
+  else node.measureInWindow((x, y, width, height) => resolve({ x, y, width, height }));
+});
+
+/**
+ * Where the row of a saved card is, from the card's own corner, or null when the card
+ * cannot fold into it: the list did not draw it, or it is under the tab bar.
+ *
+ * The row is looked for where it will be once the card's place has closed up (`gap`).
+ */
+const measureFold = async ({ card, folding: { arrival, gap }, bottom }) => {
+  const [from, row] = await Promise.all([card, arrival.rowRef.current].map(measure));
+  if (!from || !row || row.height === 0) return null;
+  const y = row.y - gap;
+  if (y + row.height > bottom) return null;
+  return { x: row.x - from.x, y: y - from.y, width: row.width, height: row.height };
+};
+
 /**
  * Wraps a card so it fades/slides in exactly once, when it first appears in the
  * deck — the key is the stable pending id, so promotions (depth changes) don't
  * re-trigger the entrance.
  */
 const DeckSlot = memo(function DeckSlot({
+  ref = null,
   style = null,
   pointerEvents = 'auto',
   importantForAccessibility = 'auto',
   testID = undefined,
+  onLayout = undefined,
   children = null,
 }) {
   const enterAnim = useRef(new Animated.Value(0)).current;
@@ -79,6 +104,8 @@ const DeckSlot = memo(function DeckSlot({
   };
   return (
     <Animated.View
+      ref={ref}
+      onLayout={onLayout}
       style={[style, enterStyle]}
       pointerEvents={pointerEvents}
       importantForAccessibility={importantForAccessibility}
@@ -90,6 +117,8 @@ const DeckSlot = memo(function DeckSlot({
 });
 
 DeckSlot.propTypes = {
+  ref: PropTypes.object,
+  onLayout: PropTypes.func,
   style: PropTypes.oneOfType([PropTypes.object, PropTypes.array]),
   pointerEvents: PropTypes.string,
   importantForAccessibility: PropTypes.string,
@@ -119,6 +148,8 @@ const NotificationBindingStack = memo(function NotificationBindingStack({
   onChoiceChange,
   onSave,
   onDismiss,
+  folding = null,
+  onFolded = NOOP,
 }) {
   const count = suggestions ? suggestions.length : 0;
   const { height: windowHeight } = useWindowDimensions();
@@ -132,13 +163,45 @@ const NotificationBindingStack = memo(function NotificationBindingStack({
     }
   }, [count, minCardHeight, maxCardHeight, quickAddHeight]);
 
+  // The frame of the front card, which a saved card keeps while it folds.
+  const frontLayoutRef = useRef(null);
+  const handleFrontLayout = useCallback((event) => { frontLayoutRef.current = event.nativeEvent.layout; }, []);
+  // A card that came back (its save failed) is in the deck again.
+  const leaving = folding && !suggestions.some(({ id }) => id === folding.item.id) ? folding : null;
+  const leavingFrame = useMemo(() => (leaving ? frontLayoutRef.current : null), [leaving]);
+  const leavingRef = useRef(null);
+  const [row, setRow] = useState(null);
+  // After the commit that put the row in the list. It is laid out by then, wherever the
+  // rows around it still are on the screen.
+  useEffect(() => {
+    if (!leaving) return undefined;
+    let isCurrent = true;
+    if (leavingFrame) {
+      measureFold({ card: leavingRef.current, folding: leaving, bottom: windowHeight - HEIGHTS.tabBar })
+        .then((found) => {
+          if (!isCurrent) return;
+          if (found) setRow({ ...found, x: leavingFrame.x + found.x, y: leavingFrame.y + found.y });
+          else onFolded();
+        });
+    } else {
+      onFolded();
+    }
+    return () => {
+      isCurrent = false;
+      setRow(null);
+    };
+  }, [leaving, leavingFrame, windowHeight, onFolded]);
+
   // An unmeasured panel (quickAddHeight 0) is not a reason to hold the cards
   // back — the front card sizes to its own content either way.
-  if (count === 0) return null;
+  if (count === 0 && !leaving) return null;
 
   const visible = suggestions.slice(0, MAX_DECK);
   const overflowCount = suggestions.length - visible.length;
   const peekDepth = visible.length - 1;
+  const cardProps = {
+    colors, t, accounts, categories, minHeight: minCardHeight, maxHeight: maxCardHeight,
+  };
 
   return (
     <View
@@ -185,25 +248,48 @@ const NotificationBindingStack = memo(function NotificationBindingStack({
               key={item.id}
               testID="notification-binding-front"
               style={{ marginHorizontal: inset }}
+              onLayout={handleFrontLayout}
             >
-              <NotificationBindingCard
-                item={item}
-                choice={choices[item.id] || {}}
-                colors={colors}
-                t={t}
-                accounts={accounts}
-                categories={categories}
-                saveError={!!saveErrors[item.id]}
-                minHeight={minCardHeight}
-                maxHeight={maxCardHeight}
-                onChoiceChange={(patch) => onChoiceChange(item.id, patch)}
-                // The card passes overrides only for a label still being typed at Save.
-                onSave={(overrides) => (overrides ? onSave(item, overrides) : onSave(item))}
-                onDismiss={() => onDismiss(item)}
-              />
+              <CardFold colors={colors}>
+                <NotificationBindingCard
+                  {...cardProps}
+                  item={item}
+                  choice={choices[item.id] || {}}
+                  saveError={!!saveErrors[item.id]}
+                  onChoiceChange={(patch) => onChoiceChange(item.id, patch)}
+                  // The card passes overrides only for a label still being typed at Save.
+                  onSave={(overrides) => (overrides ? onSave(item, overrides) : onSave(item))}
+                  onDismiss={() => onDismiss(item)}
+                />
+              </CardFold>
             </DeckSlot>
           );
-        })}
+        })
+        // The saved card, over the rest of the deck and out of its flow. The same slot
+        // under the same key as when it was in front, so it stays as it was.
+        .concat(leaving && leavingFrame ? (
+          <DeckSlot
+            key={leaving.item.id}
+            ref={leavingRef}
+            testID="notification-binding-leaving"
+            style={[styles.leaving, {
+              left: leavingFrame.x, top: leavingFrame.y, width: leavingFrame.width, height: leavingFrame.height,
+            }]}
+            pointerEvents="none"
+            importantForAccessibility="no-hide-descendants"
+          >
+            <CardFold from={leavingFrame} to={row} arrival={leaving.arrival} colors={colors} onFolded={onFolded}>
+              <NotificationBindingCard
+                {...cardProps}
+                item={leaving.item}
+                choice={leaving.choice}
+                onChoiceChange={NOOP}
+                onSave={NOOP}
+                onDismiss={NOOP}
+              />
+            </CardFold>
+          </DeckSlot>
+        ) : [])}
       {overflowCount > 0 ? (
         // Drawn last (on top) but positioned over the deepest card's visible
         // strip, so the count survives the front cards covering that card's body.
@@ -234,9 +320,20 @@ NotificationBindingStack.propTypes = {
   onChoiceChange: PropTypes.func.isRequired,
   onSave: PropTypes.func.isRequired,
   onDismiss: PropTypes.func.isRequired,
+  // The card just saved, on its way into its row; `onFolded` says it is there.
+  folding: PropTypes.shape({
+    item: PropTypes.object.isRequired,
+    choice: PropTypes.object.isRequired,
+    arrival: arrivalShape.isRequired,
+    gap: PropTypes.number.isRequired,
+  }),
+  onFolded: PropTypes.func,
 };
 
 const styles = StyleSheet.create({
+  leaving: {
+    position: 'absolute',
+  },
   overflowBadge: {
     ...BADGE,
     minWidth: 26,

@@ -50,6 +50,11 @@ let played = false;
 
 export const hasColdStartPlayed = () => played;
 
+let showing = false;
+
+/** Whether the screen is over the app right now, for a motion that is to be seen. */
+export const isColdStartShowing = () => showing;
+
 /**
  * The screen shown while the first database reads of a launch are in flight.
  *
@@ -107,6 +112,7 @@ const ColdStartScreen = ({ onFinish }) => {
   // launch, not to a render.
   useEffect(() => {
     played = true;
+    showing = true;
 
     // With reduced motion Penny just stands there: no hop, no loop.
     if (!reduced) {
@@ -125,6 +131,7 @@ const ColdStartScreen = ({ onFinish }) => {
     );
 
     return () => {
+      showing = false;
       if (dissolveTimer.current) clearTimeout(dissolveTimer.current);
       freeze(pose);
       cancelAnimation(overlayOpacity);
