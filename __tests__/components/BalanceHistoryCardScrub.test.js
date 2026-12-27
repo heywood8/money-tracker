@@ -152,4 +152,40 @@ describe('BalanceHistoryCard day counter', () => {
 
     expect(queryByText('day 12/31')).toBeTruthy();
   });
+
+  const press = (day) => jest.spyOn(victoryNative, 'useChartPressState').mockReturnValue({
+    state: {
+      isActive: { value: true },
+      matchedIndex: { value: 1 },
+      x: { value: { value: day }, position: { value: 40 } },
+      y: new Proxy({}, { get: () => ({ value: { value: 0 }, position: { value: 0 } }) }),
+    },
+    isActive: true,
+  });
+
+  it('says under the balance how it changed, for the day on show', async () => {
+    const { getByTestId } = await renderCard();
+    await act(async () => { jest.runAllTimers(); });
+
+    // Today: 268 against 450 the record before and 520 on the 1st.
+    expect(getByTestId('balance-change').props.accessibilityLabel).toContain('-USD252.00');
+  });
+
+  it('follows the finger, and pales the line past it', async () => {
+    press(10);
+    const view = await renderCard();
+    await act(async () => { jest.runAllTimers(); });
+
+    expect(view.getByTestId('balance-change').props.accessibilityLabel).toContain('-USD70.00');
+    const tree = JSON.stringify(view.toJSON());
+    expect(tree).toMatch(/"type":"SkGroup","props":\{[^}]*"clip"/);
+    expect(tree).toMatch(/"opacity":0\.22/);
+  });
+
+  it('draws the line once, in full, at rest', async () => {
+    const view = await renderCard();
+    await act(async () => { jest.runAllTimers(); });
+
+    expect(JSON.stringify(view.toJSON())).not.toMatch(/"opacity":0\.22/);
+  });
 });

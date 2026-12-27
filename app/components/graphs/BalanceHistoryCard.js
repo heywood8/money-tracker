@@ -14,7 +14,9 @@ import {
   DashPathEffect,
   LinearGradient,
   Circle,
+  Group,
   Line as SkiaLine,
+  rect,
   vec,
 } from '@shopify/react-native-skia';
 import { runOnJS, useAnimatedReaction, useDerivedValue } from 'react-native-reanimated';
@@ -27,6 +29,8 @@ import { getJsonPreference, setJsonPreference, PREF_KEYS } from '../../services/
 import { isNetWorthSelection } from '../../services/BalanceHistorySource';
 import { balanceLineColors, primarySeriesColor } from '../../styles/chartPalette';
 import { forecastMonthEndBalance, spendingAheadWithDaysLeft } from '../../utils/spendingPrediction';
+import { balanceChange } from '../../utils/balanceChange';
+import BalanceChangeLine from './BalanceChangeLine';
 import BalanceHistoryCalendarView from './BalanceHistoryCalendarView';
 import ForecastLabel from './ForecastLabel';
 import {
@@ -758,6 +762,41 @@ ChartCursor.propTypes = {
   y: PropTypes.object.isRequired,
 };
 
+// How much of the balance line is left past the finger.
+const AHEAD_OPACITY = 0.22;
+// Strokes reach a little past the plot; the clip must not trim them.
+const CLIP_MARGIN = 24;
+
+// Draws its children in full up to the finger and pale past it, so the line reads
+// as "so far" while it is being scrubbed. At rest they are drawn once, in full.
+const ScrubSplit = ({ active, x, bounds, children }) => {
+  const { left, right, top, bottom } = bounds;
+  const behind = useDerivedValue(() => {
+    const from = left - CLIP_MARGIN;
+    const to = active ? x.value : right + CLIP_MARGIN;
+    return rect(from, top - CLIP_MARGIN, Math.max(to - from, 0), bottom - top + CLIP_MARGIN * 2);
+  }, [active, x, left, right, top, bottom]);
+  const ahead = useDerivedValue(() => rect(
+    x.value,
+    top - CLIP_MARGIN,
+    Math.max(right + CLIP_MARGIN - x.value, 0),
+    bottom - top + CLIP_MARGIN * 2,
+  ), [x, right, top, bottom]);
+  return (
+    <>
+      {active ? <Group clip={ahead} opacity={AHEAD_OPACITY}>{children}</Group> : null}
+      <Group clip={behind}>{children}</Group>
+    </>
+  );
+};
+
+ScrubSplit.propTypes = {
+  active: PropTypes.bool.isRequired,
+  bounds: PropTypes.object.isRequired,
+  children: PropTypes.node,
+  x: PropTypes.object.isRequired,
+};
+
 // Shaded band between the actual balance and the burndown norm: it reads as
 // "how far ahead of / behind plan you are" without a second axis. Points are
 // paired by index and gaps (forecast days) dropped so the band never collapses.
@@ -895,6 +934,26 @@ const BalanceChart = ({
     enableRescaling: true,
   }]), [axisFont, colors.border, colors.mutedText, hideBalances, language]);
 
+  const renderLine = (s, points) => (
+    <Line
+      key={s.yKey}
+      points={points[s.yKey]}
+      color={s.color}
+      strokeWidth={s.strokeWidth}
+      curveType={s.curveType}
+      animate={CHART_ANIMATION}
+      connectMissingData
+    >
+      {/* DashPathEffect is a Skia paint child; guarded so the
+          system stays robust if the effect is unavailable. */}
+      {s.dashed && DashPathEffect ? (
+        <DashPathEffect intervals={[6, 6]} />
+      ) : null}
+    </Line>
+  );
+  // The balance itself, known and forecast; the rest are there to compare it with.
+  const isBalance = (s) => s.yKey === 'actual' || s.yKey === 'forecast';
+
   return (
     <CartesianChart
       data={chartData}
@@ -919,37 +978,24 @@ const BalanceChart = ({
               color={seriesColor}
             />
           )}
-          {/* Gradient fill under the actual balance, fading to transparent at the axis. */}
-          <Area
-            points={points.actual}
-            y0={chartBounds.bottom}
-            curveType="monotoneX"
-            animate={CHART_ANIMATION}
-            connectMissingData
-          >
-            <LinearGradient
-              start={vec(0, chartBounds.top)}
-              end={vec(0, chartBounds.bottom)}
-              colors={[toRgba(seriesColor, 0.35), toRgba(seriesColor, 0)]}
-            />
-          </Area>
-          {chartSeries.map((s) => (
-            <Line
-              key={s.yKey}
-              points={points[s.yKey]}
-              color={s.color}
-              strokeWidth={s.strokeWidth}
-              curveType={s.curveType}
+          <ScrubSplit active={isActive} x={pressState.x.position} bounds={chartBounds}>
+            {/* Gradient fill under the actual balance, fading to transparent at the axis. */}
+            <Area
+              points={points.actual}
+              y0={chartBounds.bottom}
+              curveType="monotoneX"
               animate={CHART_ANIMATION}
               connectMissingData
             >
-              {/* DashPathEffect is a Skia paint child; guarded so the
-                  system stays robust if the effect is unavailable. */}
-              {s.dashed && DashPathEffect ? (
-                <DashPathEffect intervals={[6, 6]} />
-              ) : null}
-            </Line>
-          ))}
+              <LinearGradient
+                start={vec(0, chartBounds.top)}
+                end={vec(0, chartBounds.bottom)}
+                colors={[toRgba(seriesColor, 0.35), toRgba(seriesColor, 0)]}
+              />
+            </Area>
+            {chartSeries.filter(isBalance).map((s) => renderLine(s, points))}
+          </ScrubSplit>
+          {chartSeries.filter((s) => !isBalance(s)).map((s) => renderLine(s, points))}
           {chartSeries.some((s) => s.yKey === 'forecast') && (
             <ForecastLabel
               text={forecastLabel}
@@ -1178,18 +1224,23 @@ const BalanceHistoryCard = ({
   // the latest one — the chart itself carries no numbers. The year view is
   // sampled weekly, so the scrubbed day rarely lands exactly on a record: take
   // the nearest sample rather than reporting nothing.
-  const scrubbedBalance = useMemo(() => {
+  const scrubbedPoint = useMemo(() => {
     if (scrubDay == null) return null;
     let point = chartData.find((d) => d.day === scrubDay);
     if (!point && isYearView && chartData.length > 0) {
       point = chartData.reduce((closest, candidate) =>
         (Math.abs(candidate.day - scrubDay) < Math.abs(closest.day - scrubDay) ? candidate : closest));
     }
-    if (!point) return null;
-    return point.actual ?? point.forecast ?? null;
+    if (!point || (point.actual ?? point.forecast ?? null) === null) return null;
+    return point;
   }, [scrubDay, chartData, isYearView]);
 
-  const headerBalance = scrubbedBalance != null ? scrubbedBalance : currentBalance;
+  const headerBalance = scrubbedPoint ? (scrubbedPoint.actual ?? scrubbedPoint.forecast) : currentBalance;
+  // Goes with the balance above it: the day under the finger, or the last one known.
+  const headerChange = useMemo(() => {
+    const point = scrubbedPoint ?? chartData.findLast((d) => d.actual !== null);
+    return point ? balanceChange(chartData, point.day, { daily: !isYearView }) : null;
+  }, [scrubbedPoint, chartData, isYearView]);
   // The day-zero anchor sits at x = 0 (the start of the 1st, before any of that
   // day's operations), so a finger on it still belongs to day 1 as far as the
   // "day N of M" counter is concerned.
@@ -1332,6 +1383,21 @@ const BalanceHistoryCard = ({
           )}
         </View>
       </View>
+      {/* Under the whole header and not inside the title block: beside the buttons
+          it would not fit. Its place is kept on the first day too. */}
+      {headerBalance !== null && !hideBalances && (
+        <View style={styles.balanceChange}>
+          <BalanceChangeLine
+            change={headerChange}
+            currency={currency}
+            selectedYear={selectedYear}
+            selectedMonth={selectedMonth}
+            colors={colors}
+            t={t}
+            language={language}
+          />
+        </View>
+      )}
 
       {/* The chart may trail the selection, the calendar may not: it is edited, and
           a save goes to the account that is picked. Leaving the tree also drops the
@@ -1613,6 +1679,12 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
     justifyContent: 'flex-end',
     marginTop: 4,
+  },
+  balanceChange: {
+    // Closer to the balance than to the chart: the header leaves a full gap
+    // under itself.
+    marginBottom: SPACING.md,
+    marginTop: -SPACING.md,
   },
   balanceDayContext: {
     fontSize: 13,

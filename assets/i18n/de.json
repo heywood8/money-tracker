@@ -430,6 +430,7 @@
   "comparison_none": "Kein Vergleich",
   "no_balance_history": "Keine Saldohistorie für diesen Monat verfügbar",
   "no_balance_history_year": "Keine Saldohistorie für dieses Jahr verfügbar",
+  "balance_change_day": "{amount} am Tag",
   "balance_history_load_failed": "Die Saldohistorie konnte nicht geladen werden",
   "actions": "Aktionen",
   "trends": "Trends",
