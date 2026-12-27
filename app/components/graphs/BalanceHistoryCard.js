@@ -768,32 +768,35 @@ const AHEAD_OPACITY = 0.22;
 const CLIP_MARGIN = 24;
 
 // Draws its children in full up to the finger and pale past it, so the line reads
-// as "so far" while it is being scrubbed. At rest they are drawn once, in full.
-const ScrubSplit = ({ active, x, bounds, children }) => {
+// as "so far" while it is being scrubbed. Both halves are always mounted and take
+// the finger from shared values: a half that came and went with a render would be
+// missing for a frame when the finger lifts.
+const ScrubSplit = ({ isActive, x, bounds, children }) => {
   const { left, right, top, bottom } = bounds;
+  const start = left - CLIP_MARGIN;
+  const end = right + CLIP_MARGIN;
+  const clipTop = top - CLIP_MARGIN;
+  const height = bottom - top + CLIP_MARGIN * 2;
   const behind = useDerivedValue(() => {
-    const from = left - CLIP_MARGIN;
-    const to = active ? x.value : right + CLIP_MARGIN;
-    return rect(from, top - CLIP_MARGIN, Math.max(to - from, 0), bottom - top + CLIP_MARGIN * 2);
-  }, [active, x, left, right, top, bottom]);
-  const ahead = useDerivedValue(() => rect(
-    x.value,
-    top - CLIP_MARGIN,
-    Math.max(right + CLIP_MARGIN - x.value, 0),
-    bottom - top + CLIP_MARGIN * 2,
-  ), [x, right, top, bottom]);
+    const split = isActive.value ? x.value : end;
+    return rect(start, clipTop, Math.max(split - start, 0), height);
+  }, [isActive, x, start, end, clipTop, height]);
+  const ahead = useDerivedValue(() => {
+    const split = isActive.value ? x.value : end;
+    return rect(split, clipTop, Math.max(end - split, 0), height);
+  }, [isActive, x, end, clipTop, height]);
   return (
     <>
-      {active ? <Group clip={ahead} opacity={AHEAD_OPACITY}>{children}</Group> : null}
+      <Group clip={ahead} opacity={AHEAD_OPACITY}>{children}</Group>
       <Group clip={behind}>{children}</Group>
     </>
   );
 };
 
 ScrubSplit.propTypes = {
-  active: PropTypes.bool.isRequired,
   bounds: PropTypes.object.isRequired,
   children: PropTypes.node,
+  isActive: PropTypes.object.isRequired,
   x: PropTypes.object.isRequired,
 };
 
@@ -978,7 +981,7 @@ const BalanceChart = ({
               color={seriesColor}
             />
           )}
-          <ScrubSplit active={isActive} x={pressState.x.position} bounds={chartBounds}>
+          <ScrubSplit isActive={pressState.isActive} x={pressState.x.position} bounds={chartBounds}>
             {/* Gradient fill under the actual balance, fading to transparent at the axis. */}
             <Area
               points={points.actual}

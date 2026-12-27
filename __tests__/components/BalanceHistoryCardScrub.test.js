@@ -113,6 +113,26 @@ const renderCard = async () => render(
   />,
 );
 
+// The clips of the balance line's two halves: in full up to the finger, pale past it.
+const halves = (view) => {
+  const clips = [];
+  const walk = (node) => {
+    if (!node || typeof node === 'string') return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    if (node.type === 'SkGroup' && node.props.clip) clips.push(node.props);
+    walk(node.children);
+  };
+  walk(view.toJSON());
+  const rectOf = (props) => props.clip.value ?? props.clip;
+  return {
+    full: rectOf(clips.find(({ opacity }) => opacity === undefined)),
+    pale: rectOf(clips.find(({ opacity }) => opacity !== undefined)),
+  };
+};
+
 describe('BalanceHistoryCard day counter', () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -177,15 +197,18 @@ describe('BalanceHistoryCard day counter', () => {
     await act(async () => { jest.runAllTimers(); });
 
     expect(view.getByTestId('balance-change').props.accessibilityLabel).toContain('-USD70.00');
-    const tree = JSON.stringify(view.toJSON());
-    expect(tree).toMatch(/"type":"SkGroup","props":\{[^}]*"clip"/);
-    expect(tree).toMatch(/"opacity":0\.22/);
+    // The pale half starts where the full one ends, at the finger.
+    const { full, pale } = halves(view);
+    expect(pale.x).toBe(40);
+    expect(full.x + full.width).toBe(40);
   });
 
-  it('draws the line once, in full, at rest', async () => {
+  it('leaves nothing pale at rest', async () => {
     const view = await renderCard();
     await act(async () => { jest.runAllTimers(); });
 
-    expect(JSON.stringify(view.toJSON())).not.toMatch(/"opacity":0\.22/);
+    const { full, pale } = halves(view);
+    expect(pale.width).toBe(0);
+    expect(full.width).toBeGreaterThan(0);
   });
 });

@@ -2,7 +2,7 @@ import React from 'react';
 import { Text, StyleSheet } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
-import { compare } from '../../services/currency';
+import { compare, formatAmount } from '../../services/currency';
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
 import { FONT_SIZE, FONT_WEIGHT } from '../../styles/designTokens';
 import { formatLocalDate, relativeDayLabel } from '../../utils/dateUtils';
@@ -27,7 +27,10 @@ const BalanceChangeLine = ({ change, currency, selectedYear, selectedMonth, colo
   let content = null;
   let label;
   if (change) {
-    const { sinceDay, sinceStart, inDay } = change;
+    const { sinceDay } = change;
+    // As printed: a sliver that rounds away has no sign and no colour.
+    const sinceStart = formatAmount(change.sinceStart, currency);
+    const inDay = change.inDay === null ? null : formatAmount(change.inDay, currency);
     // A year's days are counted from January 1.
     const since = formatLocalDate(new Date(selectedYear, selectedMonth ?? 0, sinceDay));
     const sinceText = `${money(sinceStart)} ${t('net_worth_since')
