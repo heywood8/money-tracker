@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
 import ExpenseSummaryCard from '../../../app/components/graphs/ExpenseSummaryCard';
 
@@ -238,9 +239,7 @@ describe('ExpenseSummaryCard', () => {
       );
 
       const text = getByText(/\$1\.5K/);
-      expect(text.props.style).toEqual(
-        expect.arrayContaining([expect.objectContaining({ color: '#FF0000' })]),
-      );
+      expect(StyleSheet.flatten(text.props.style).color).toBe('#FF0000');
     });
   });
 

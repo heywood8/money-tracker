@@ -1,8 +1,7 @@
 import React from 'react';
 import { View, Text, StyleSheet, ActivityIndicator } from 'react-native';
 import PropTypes from 'prop-types';
-import DonutChart, { CHART_SIZE } from './DonutChart';
-import CustomLegend from './CustomLegend';
+import DonutWithLegend from './DonutWithLegend';
 import CategoryOperationsList from './CategoryOperationsList';
 import EmptyState from '../EmptyState';
 import { FONT_SIZE } from '../../styles/designTokens';
@@ -20,6 +19,8 @@ const IncomePieChart = ({
   loadingOperations = false,
   introKey = 0,
   introDelay = 0,
+  periodKey = null,
+  comparison = null,
   categoryChip = null,
   getAccountName = null,
   onOperationPress = null,
@@ -79,33 +80,20 @@ const IncomePieChart = ({
   }
 
   return (
-    <View style={styles.row}>
-      <View style={styles.donutColumn}>
-        <DonutChart
-          data={incomeChartData}
-          title={t('income_by_category')}
-          currency={selectedCurrency}
-          language={language}
-          insetColor={colors.surface}
-          introKey={introKey}
-          introDelay={introDelay}
-        />
-        {categoryChip ? (
-          <View style={styles.donutChip}>{categoryChip}</View>
-        ) : null}
-      </View>
-      <View style={styles.legendWrapper}>
-        <CustomLegend
-          data={incomeChartData}
-          currency={selectedCurrency}
-          colors={colors}
-          language={language}
-          t={t}
-          onItemPress={onLegendItemPress}
-          isClickable
-        />
-      </View>
-    </View>
+    <DonutWithLegend
+      data={incomeChartData}
+      title={t('income_by_category')}
+      currency={selectedCurrency}
+      language={language}
+      colors={colors}
+      t={t}
+      introKey={introKey}
+      introDelay={introDelay}
+      periodKey={periodKey}
+      comparison={comparison}
+      categoryChip={categoryChip}
+      onItemPress={onLegendItemPress}
+    />
   );
 };
 
@@ -124,6 +112,10 @@ IncomePieChart.propTypes = {
   introKey: PropTypes.number,
   // Holds that replay back until the outgoing chart has faded out.
   introDelay: PropTypes.number,
+  // The period on screen, and how it compares with the one before it (see
+  // DonutWithLegend).
+  periodKey: PropTypes.string,
+  comparison: PropTypes.object,
   // Drill-down chip owned by the screen; placed under the donut by this chart.
   categoryChip: PropTypes.node,
   // Resolves an account id to its name for the leaf operations list.
@@ -140,17 +132,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 10,
   },
-  donutChip: {
-    marginTop: 10,
-    maxWidth: '100%',
-  },
-  donutColumn: {
-    alignItems: 'center',
-    width: CHART_SIZE,
-  },
-  legendWrapper: {
-    flex: 1,
-  },
   loadingContainer: {
     alignItems: 'center',
     paddingVertical: 32,
@@ -158,15 +139,6 @@ const styles = StyleSheet.create({
   loadingText: {
     fontSize: FONT_SIZE.md,
     marginTop: 8,
-  },
-  row: {
-    // Top-aligned, not centred: the legend's height follows the category count,
-    // so centring made the donut sit at a different offset on each tab and jump
-    // as you switched between them.
-    alignItems: 'flex-start',
-    flex: 1,
-    flexDirection: 'row',
-    gap: 10,
   },
 });
 

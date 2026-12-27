@@ -1,5 +1,6 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
+import Animated, { Easing, LinearTransition } from 'react-native-reanimated';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import Tappable from '../Tappable';
@@ -7,8 +8,12 @@ import * as Currency from '../../services/currency';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../../styles/designTokens';
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
+import { sliceKey } from '../../utils/chartSlices';
+import { MORPH_DURATION } from './DonutChart';
 
-const CustomLegend = ({ data, currency, colors, language, t = (key) => key, onItemPress, isClickable }) => {
+const ROW_MOVE = LinearTransition.duration(MORPH_DURATION).easing(Easing.out(Easing.cubic));
+
+const CustomLegend = ({ data, currency, colors, language, t = (key) => key, onItemPress, isClickable, pickedKey = null }) => {
   const { hideBalances } = useDisplaySettings();
   const total = data.reduce((sum, item) => sum + item.amount, 0);
 
@@ -31,49 +36,59 @@ const CustomLegend = ({ data, currency, colors, language, t = (key) => key, onIt
             : t('double_tap_to_view_operations'),
         } : {};
 
+        const key = sliceKey(item, index);
         return (
-          <ItemWrapper
-            key={index}
-            style={[
-              styles.legendItem,
-              { borderBottomColor: colors.border },
-              isPressable && styles.legendItemClickable,
-            ]}
-            {...wrapperProps}
-          >
-            {/* Category column (flexible width) */}
-            <View style={styles.categoryColumn}>
-              <View style={[styles.colorIndicator, { backgroundColor: item.color }]} />
-              <Text style={[styles.legendName, { color: colors.text }]} numberOfLines={1}>
-                {item.name}
-              </Text>
-              {isPressable && (
-                <Icon
-                  name={item.hasChildren ? 'chevron-right' : 'format-list-bulleted'}
-                  size={16}
-                  color={colors.mutedText}
-                  style={styles.legendChevron}
-                />
-              )}
-            </View>
+          // Keyed by category: when the ranking changes with the period, a row
+          // travels to its new place, for as long as the donut's slices do.
+          <Animated.View key={key} layout={ROW_MOVE}>
+            {key === pickedKey ? (
+              <View
+                testID={`legend-picked-${item.name}`}
+                style={[styles.pickedMark, { backgroundColor: colors.selected }]}
+              />
+            ) : null}
+            <ItemWrapper
+              style={[
+                styles.legendItem,
+                { borderBottomColor: colors.border },
+                isPressable && styles.legendItemClickable,
+              ]}
+              {...wrapperProps}
+            >
+              {/* Category column (flexible width) */}
+              <View style={styles.categoryColumn}>
+                <View style={[styles.colorIndicator, { backgroundColor: item.color }]} />
+                <Text style={[styles.legendName, { color: colors.text }]} numberOfLines={1}>
+                  {item.name}
+                </Text>
+                {isPressable && (
+                  <Icon
+                    name={item.hasChildren ? 'chevron-right' : 'format-list-bulleted'}
+                    size={16}
+                    color={colors.mutedText}
+                    style={styles.legendChevron}
+                  />
+                )}
+              </View>
 
-            {/* Amount column (fixed width) */}
-            <View style={styles.amountColumn}>
-              <Text style={[styles.legendAmount, { color: colors.text }]} numberOfLines={1}>
-                {hideBalances ? '••••' : Currency.formatMoney(item.amount, currency, { language, compact: true })}
-              </Text>
-            </View>
+              {/* Amount column (fixed width) */}
+              <View style={styles.amountColumn}>
+                <Text style={[styles.legendAmount, { color: colors.text }]} numberOfLines={1}>
+                  {hideBalances ? '••••' : Currency.formatMoney(item.amount, currency, { language, compact: true })}
+                </Text>
+              </View>
 
-            {/* Separator */}
-            <View style={styles.verticalDivider} />
+              {/* Separator */}
+              <View style={styles.verticalDivider} />
 
-            {/* Percentage column (fixed width) */}
-            <View style={styles.percentageColumn}>
-              <Text style={[styles.legendPercentage, { color: colors.text }]}>
-                {percentage}%
-              </Text>
-            </View>
-          </ItemWrapper>
+              {/* Percentage column (fixed width) */}
+              <View style={styles.percentageColumn}>
+                <Text style={[styles.legendPercentage, { color: colors.text }]}>
+                  {percentage}%
+                </Text>
+              </View>
+            </ItemWrapper>
+          </Animated.View>
         );
       })}
     </View>
@@ -98,9 +113,12 @@ CustomLegend.propTypes = {
     border: PropTypes.string,
     text: PropTypes.string,
     mutedText: PropTypes.string,
+    selected: PropTypes.string,
   }).isRequired,
   onItemPress: PropTypes.func,
   isClickable: PropTypes.bool,
+  // The category picked on the donut (see sliceKey); its row is marked.
+  pickedKey: PropTypes.string,
 };
 
 const styles = StyleSheet.create({
@@ -154,6 +172,18 @@ const styles = StyleSheet.create({
     alignItems: 'flex-end',
     justifyContent: 'center',
     width: 38,
+  },
+  // Behind the row and a little wider than it, so the figures do not touch the
+  // edge; outside the pressable, which clips to its own bounds. Pale: it answers
+  // a tap on the donut, it is not a selected control.
+  pickedMark: {
+    borderRadius: BORDER_RADIUS.md,
+    bottom: 3,
+    left: -5,
+    opacity: 0.5,
+    position: 'absolute',
+    right: -5,
+    top: 3,
   },
   verticalDivider: {
     alignSelf: 'center',

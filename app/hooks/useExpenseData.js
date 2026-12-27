@@ -7,7 +7,7 @@ import useLateSpinner from './useLateSpinner';
 import * as Currency from '../services/currency';
 import { adjustmentSliceColor, seriesColorForSlot } from '../styles/chartPalette';
 import { getCategoryColorSlot } from '../utils/categoryUtils';
-import { foldSliceTail, separateSliceColors } from '../utils/chartSlices';
+import { ADJUSTMENTS_ORDER, foldSliceTail, separateSliceColors } from '../utils/chartSlices';
 
 /**
  * Custom hook for loading and managing expense data for GraphsScreen.
@@ -144,10 +144,13 @@ const useExpenseData = (selectedYear, selectedMonth, selectedCurrency, selectedC
     // colour would repaint every category whenever the month changed.
     const data = Object.values(aggregatedSpending).map((item) => {
       const hasChildren = categories.some(cat => cat.parentId === item.category.id);
+      const slot = getCategoryColorSlot(item.category, categories);
       return {
         name: item.category.name,
         amount: parseFloat(item.total),
-        color: seriesColorForSlot(getCategoryColorSlot(item.category, categories), colors),
+        color: seriesColorForSlot(slot, colors),
+        // Its place on the ring, the same in every month (see DonutChart).
+        order: slot,
         legendFontColor: colors.text,
         legendFontSize: 13,
         icon: item.category.icon || null,
@@ -163,6 +166,7 @@ const useExpenseData = (selectedYear, selectedMonth, selectedCurrency, selectedC
         // Neutral, not a categorical slot: adjustments are bookkeeping, not one
         // more spending category competing for identity.
         color: adjustmentSliceColor(colors),
+        order: ADJUSTMENTS_ORDER,
         legendFontColor: colors.text,
         legendFontSize: 13,
         icon: null,

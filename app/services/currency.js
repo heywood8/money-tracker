@@ -152,26 +152,13 @@ const decimalSeparator = (language) => {
 export const localizeDecimalPoint = (text, language) => text.replace('.', decimalSeparator(language));
 
 /**
- * Format an amount as a short magnitude for AGGREGATE figures — summary strips,
- * headers, totals — where space is tight and the minor units carry no decision
- * value: 842 → "842", 1575 → "1.58K", 98645 → "98.6K", 1240000 → "1.24M".
+ * A magnitude cut to its unit: 1575 → { text: '1.58', suffix: 'K' }. The text
+ * keeps a dot whatever the language; null below the smallest unit.
  *
- * Deliberately NOT for per-line amounts: an envelope's "98 645 / 100 000" is a
- * number the user compares against their own spending, and "99K / 100K" throws
- * away exactly the digits that make the comparison possible.
- *
- * Precision follows the leading digit rather than a fixed decimal count, so
- * every output is 3-4 significant characters wide regardless of magnitude
- * (a fixed 1 decimal would render 1.6K next to 986.5K, which don't align).
- *
- * @param {Decimal|string|number} amount - Amount to format
- * @param {string} [language] - The app's language, for the decimal separator
- * @returns {string} Compact representation, with a leading '-' for negatives
+ * @param {Decimal} magnitude - Not negative
+ * @returns {{ text: string, suffix: string }|null}
  */
-export const formatCompact = (amount, language) => {
-  const decimal = toDecimal(amount);
-  const sign = decimal.isNegative() ? '-' : '';
-  const magnitude = decimal.abs();
+const compactParts = (magnitude) => {
   const value = magnitude.toNumber();
 
   for (let i = 0; i < COMPACT_UNITS.length; i++) {
@@ -195,8 +182,35 @@ export const formatCompact = (amount, language) => {
     // on the decimal point: a bare integer (12000B, past the largest unit) must
     // keep its zeros.
     const text = scaled.toFixed(decimals).replace(/\.(\d*?)0+$/, (_, keep) => (keep ? `.${keep}` : ''));
-    return `${sign}${localizeDecimalPoint(text, language)}${suffix}`;
+    return { text, suffix };
   }
+
+  return null;
+};
+
+/**
+ * Format an amount as a short magnitude for AGGREGATE figures — summary strips,
+ * headers, totals — where space is tight and the minor units carry no decision
+ * value: 842 → "842", 1575 → "1.58K", 98645 → "98.6K", 1240000 → "1.24M".
+ *
+ * Deliberately NOT for per-line amounts: an envelope's "98 645 / 100 000" is a
+ * number the user compares against their own spending, and "99K / 100K" throws
+ * away exactly the digits that make the comparison possible.
+ *
+ * Precision follows the leading digit rather than a fixed decimal count, so
+ * every output is 3-4 significant characters wide regardless of magnitude
+ * (a fixed 1 decimal would render 1.6K next to 986.5K, which don't align).
+ *
+ * @param {Decimal|string|number} amount - Amount to format
+ * @param {string} [language] - The app's language, for the decimal separator
+ * @returns {string} Compact representation, with a leading '-' for negatives
+ */
+export const formatCompact = (amount, language) => {
+  const decimal = toDecimal(amount);
+  const sign = decimal.isNegative() ? '-' : '';
+  const magnitude = decimal.abs();
+  const parts = compactParts(magnitude);
+  if (parts) return `${sign}${localizeDecimalPoint(parts.text, language)}${parts.suffix}`;
 
   return `${sign}${magnitude.toFixed(0)}`;
 };
@@ -284,6 +298,31 @@ export const formatMoney = (amount, currencyCode = 'USD', options = {}) => {
     // just ungrouped.
   }
   return `${sign}${prefix}${body}`;
+};
+
+/**
+ * A compact `formatMoney` taken apart for a figure whose digits roll
+ * (`NumberFlow`): the number, what stands around it and the format that prints
+ * it. Put together it is the same text.
+ *
+ * @param {Decimal|string|number} amount
+ * @param {string} currencyCode
+ * @returns {{ value: number, prefix: string, suffix: string, format: Object }}
+ */
+export const compactMoneyParts = (amount, currencyCode = 'USD') => {
+  const decimal = toDecimal(amount);
+  const magnitude = decimal.abs();
+  const parts = compactParts(magnitude);
+  const decimals = getDecimalPlaces(currencyCode);
+  const text = parts ? parts.text : magnitude.toFixed(decimals);
+  const digits = parts ? (text.split('.')[1] ?? '').length : decimals;
+  const sign = decimal.isNegative() && Number(text) !== 0 ? '-' : '';
+  return {
+    value: Number(text),
+    prefix: `${sign}${getCurrencySymbol(currencyCode)}`,
+    suffix: parts ? parts.suffix : '',
+    format: { minimumFractionDigits: digits, maximumFractionDigits: digits, useGrouping: !parts },
+  };
 };
 
 /**

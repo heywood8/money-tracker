@@ -127,10 +127,12 @@ const useIncomeData = (selectedYear, selectedMonth, selectedCurrency, selectedIn
     // never repaints a series the reader has already learned.
     const data = Object.values(aggregatedIncome).map((item) => {
       const hasChildren = categories.some(cat => cat.parentId === item.category.id);
+      const slot = getCategoryColorSlot(item.category, categories);
       return {
         name: item.category.name,
         amount: parseFloat(item.total),
-        color: seriesColorForSlot(getCategoryColorSlot(item.category, categories), colors),
+        color: seriesColorForSlot(slot, colors),
+        order: slot,
         legendFontColor: colors.text,
         legendFontSize: 13,
         icon: item.category.icon || null,

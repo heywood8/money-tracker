@@ -1,83 +1,22 @@
-import React, { useMemo, useCallback, useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming, withDelay, interpolate, Easing } from 'react-native-reanimated';
-import { Pie, PolarChart } from 'victory-native';
-import { LinearGradient, vec } from '@shopify/react-native-skia';
+import React, { useMemo, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import { Pressable, Text, View, StyleSheet } from 'react-native';
+import Animated, { useSharedValue, useAnimatedStyle, useDerivedValue, withTiming, withDelay, interpolate, runOnUI, Easing } from 'react-native-reanimated';
+import { Canvas, FillType, PaintStyle, Picture, Skia, TileMode, createPicture, vec } from '@shopify/react-native-skia';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import { inkOn } from '../../styles/chartPalette';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import * as Currency from '../../services/currency';
+import * as haptics from '../../services/haptics';
+import { FONT_SIZE, FONT_WEIGHT } from '../../styles/designTokens';
+import { AMOUNT_TEXT } from '../../styles/componentStyles';
+import { sliceKey } from '../../utils/chartSlices';
+import {
+  CENTER, CHART_SIZE, HOLE_RADIUS, RING_RADIUS,
+  buildRing, iconPlace, pairRings, ringAt, sliceGradient, sliceOpacity, sliceShift, tapTarget,
+} from '../../utils/donutRing';
 
-// Victory Native fills its container, so the container size doubles as the
-// donut diameter and as the coordinate space for the icon overlay below.
-export const CHART_SIZE = 140;
-export const CENTER = CHART_SIZE / 2;
-// Donut hole as a fraction of the outer radius. Mirrors the old hand-rolled
-// ring (inner edge 35 / outer edge 61 ≈ 0.57) closely enough to read the same.
-export const INNER_RADIUS_RATIO = 0.6;
-export const INNER_RADIUS = `${INNER_RADIUS_RATIO * 100}%`;
-// Icons sit on the middle of the donut band.
-export const ICON_RADIUS = CENTER * ((1 + INNER_RADIUS_RATIO) / 2);
-export const ICON_THRESHOLD = 0.1;
 export const ICON_SIZE = 14;
-
-// Map the shared slice shape ({ amount, color, icon }) onto the keys Victory
-// Native's Pie expects. `label` only needs to be unique per slice — the legend
-// renders category names itself — so we derive it from the icon + index.
-export const mapPieData = (data) =>
-  data.map((item, index) => ({
-    label: `${item.icon ?? 'slice'}-${index}`,
-    value: item.amount,
-    color: item.color,
-  }));
-
-// Victory Native draws pie slices in Skia's angular convention: 0° points at
-// 3 o'clock (the +x axis) and angles grow clockwise, since screen y grows
-// downwards. The slice geometry VN hands to the render function below uses that
-// same convention (see computeSliceGradient, which feeds startAngle/endAngle
-// straight into cos/sin), so the icon overlay has to share it — laying the
-// markers out from 12 o'clock instead rotates every glyph a quarter turn off
-// its slice. We mirror the sweep here because VN has no vector-icon slice label.
-export const computeIconMarkers = (data) => {
-  const total = data.reduce((sum, item) => sum + item.amount, 0);
-  if (total === 0) return [];
-
-  let cumulative = 0;
-  return data.map((item) => {
-    const fraction = item.amount / total;
-    const midAngle = (cumulative + fraction / 2) * 2 * Math.PI;
-    const marker = {
-      color: item.color,
-      icon: item.icon,
-      showIcon: fraction >= ICON_THRESHOLD && !!item.icon,
-      x: CENTER + ICON_RADIUS * Math.cos(midAngle),
-      y: CENTER + ICON_RADIUS * Math.sin(midAngle),
-    };
-    cumulative += fraction;
-    return marker;
-  });
-};
-
-// Gradient endpoints for a slice: start halfway out along its leading edge, end at
-// the outer rim of its midline. Exported for unit testing — the render function it
-// feeds runs inside the Skia canvas and is not reachable from the test tree.
-export const computeSliceGradient = (slice) => {
-  const { radius, startAngle, endAngle, center } = slice;
-  const midAngle = (startAngle + endAngle) / 2;
-  const startRad = (Math.PI / 180) * startAngle;
-  const midRad = (Math.PI / 180) * midAngle;
-  return {
-    start: {
-      x: center.x + radius * 0.5 * Math.cos(startRad),
-      y: center.y + radius * 0.5 * Math.sin(startRad),
-    },
-    end: {
-      x: center.x + radius * Math.cos(midRad),
-      y: center.y + radius * Math.sin(midRad),
-    },
-  };
-};
 
 // Slice fill fades towards the rim (`CC` is the hex alpha suffix, 80%). Kept
 // shallow on purpose: a deeper fade drifts the slice away from the solid swatch
@@ -86,26 +25,245 @@ export const computeSliceGradient = (slice) => {
 const SLICE_FADE_ALPHA = 'CC';
 const INSET_WIDTH = 2;
 
-// The donut spins up into place rather than snapping in. Victory Native has no
-// entering animation for Pie.Chart, and its `startAngle` is a plain prop — driving
-// it per frame would re-render the chart on the JS thread. Animating the container
-// instead keeps the whole thing on the UI thread for the cost of one transform.
+// The picked slice reaches a hair past the box, so the canvas is larger than it.
+const BLEED = 4;
+const CANVAS_SIZE = CHART_SIZE + BLEED * 2;
+
+// The donut spins up into place rather than snapping in, on the UI thread and
+// for the cost of one transform.
 export const INTRO_DURATION = 460;
 export const INTRO_SCALE_FROM = 0.86;
 export const INTRO_ROTATION_FROM = -14;
 
-const DonutChart = ({ data, insetColor, introKey = 0, introDelay = 0, title = null, currency = null, language }) => {
-  const hideBalances = useDisplaySettings()?.hideBalances;
+// New figures: the slices grow and shrink from the old ones. The legend's rows
+// move for as long (CustomLegend).
+export const MORPH_DURATION = 320;
+export const PICK_DURATION = 220;
+const CENTER_FADE_DURATION = 180;
+
+// The hole does not grow with the system font.
+const MAX_FONT_SCALE = 1.2;
+
+const slicePath = (slice) => {
+  'worklet';
+  const builder = Skia.PathBuilder.Make();
+  if (slice.sweep >= 359.9) {
+    // An arc of 360° is empty; the only slice there is, is a ring.
+    builder.addCircle(CENTER, CENTER, RING_RADIUS);
+    builder.addCircle(CENTER, CENTER, HOLE_RADIUS);
+    builder.setFillType(FillType.EvenOdd);
+    return builder.build();
+  }
+  const box = (radius) => Skia.XYWHRect(CENTER - radius, CENTER - radius, radius * 2, radius * 2);
+  builder.arcToOval(box(RING_RADIUS), slice.start, slice.sweep, true);
+  builder.arcToOval(box(HOLE_RADIUS), slice.start + slice.sweep, -slice.sweep, false);
+  builder.close();
+  return builder.build();
+};
+
+const drawRing = (canvas, slices, insetColor) => {
+  'worklet';
+  const fill = Skia.Paint();
+  fill.setAntiAlias(true);
+  const inset = Skia.Paint();
+  inset.setAntiAlias(true);
+  inset.setStyle(PaintStyle.Stroke);
+  inset.setStrokeWidth(INSET_WIDTH);
+  if (insetColor) inset.setColor(Skia.Color(insetColor));
+
+  // The picked slice goes last: it overlaps its neighbours' edges on its way out.
+  const order = slices.filter((slice) => slice.out === 0).concat(slices.filter((slice) => slice.out > 0));
+  canvas.save();
+  canvas.translate(BLEED, BLEED);
+  order.forEach((slice) => {
+    const path = slicePath(slice);
+    const { start, end } = sliceGradient(slice);
+    const shift = sliceShift(slice);
+    fill.setShader(Skia.Shader.MakeLinearGradient(
+      vec(start.x, start.y),
+      vec(end.x, end.y),
+      [Skia.Color(slice.color), Skia.Color(`${slice.color}${SLICE_FADE_ALPHA}`)],
+      [0, 1],
+      TileMode.Clamp,
+    ));
+    fill.setAlphaf(sliceOpacity(slice));
+    canvas.save();
+    canvas.translate(shift.x, shift.y);
+    canvas.drawPath(path, fill);
+    if (insetColor && slices.length > 1) canvas.drawPath(path, inset);
+    canvas.restore();
+  });
+  canvas.restore();
+};
+
+// A category's glyph, riding on its slice.
+const SliceIcon = ({ slices, itemKey, icon, color }) => {
+  const place = useAnimatedStyle(() => {
+    const { x, y, opacity } = iconPlace(slices.value.find((slice) => slice.key === itemKey));
+    return {
+      opacity,
+      transform: [{ translateX: x - ICON_SIZE / 2 }, { translateY: y - ICON_SIZE / 2 }],
+    };
+  });
+  return (
+    <Animated.View testID={`icon-${icon}`} pointerEvents="none" style={[styles.icon, place]}>
+      {/* Ink follows the slice: white on the yellow slot measures ~1.4:1,
+          which is not a readable glyph. */}
+      <Icon name={icon} size={ICON_SIZE} color={inkOn(color)} />
+    </Animated.View>
+  );
+};
+
+SliceIcon.propTypes = {
+  slices: PropTypes.shape({ value: PropTypes.array }).isRequired,
+  itemKey: PropTypes.string.isRequired,
+  icon: PropTypes.string.isRequired,
+  color: PropTypes.string.isRequired,
+};
+
+// Fades in as it mounts. Keyed by what it says, so a new text is never on screen
+// in full before its fade starts.
+const CenterText = ({ children }) => {
+  const appear = useSharedValue(0);
+  useEffect(() => {
+    appear.value = withTiming(1, { duration: CENTER_FADE_DURATION });
+  }, [appear]);
+  const appearStyle = useAnimatedStyle(() => ({ opacity: appear.value }));
+  return (
+    <Animated.View testID="donut-center" pointerEvents="none" style={[styles.center, appearStyle]}>
+      {children}
+    </Animated.View>
+  );
+};
+
+CenterText.propTypes = { children: PropTypes.node };
+
+// What stands in the hole: the picked category, or how the period compares with
+// the one before it. The total is not repeated here, the tab above says it.
+const DonutCenter = ({ picked, comparison, currency, language, hideBalances, colors }) => {
+  if (!picked && !comparison) return null;
+  const muted = [styles.centerText, { color: colors.mutedText }];
+  return (
+    <CenterText key={picked ? picked.key : `${comparison.change}|${comparison.period}`}>
+      {picked ? (
+        <>
+          <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={muted} numberOfLines={1}>{picked.name}</Text>
+          <Text
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            style={[styles.centerAmount, { color: colors.text }]}
+            numberOfLines={1}
+            adjustsFontSizeToFit
+            minimumFontScale={0.7}
+          >
+            {hideBalances ? '••••' : Currency.formatMoney(picked.amount, currency, { language, compact: true })}
+          </Text>
+          <View style={styles.centerRow}>
+            <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={muted}>{`${picked.percent}%`}</Text>
+            {/* The hole opens the category, like its legend row. */}
+            {picked.canOpen ? <Icon name="chevron-right" size={ICON_SIZE} color={colors.mutedText} /> : null}
+          </View>
+        </>
+      ) : (
+        <>
+          <Text
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            style={[styles.centerChange, { color: colors.text }]}
+            numberOfLines={1}
+          >
+            {comparison.change}
+          </Text>
+          <Text
+            maxFontSizeMultiplier={MAX_FONT_SCALE}
+            style={muted}
+            numberOfLines={2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.8}
+          >
+            {comparison.period}
+          </Text>
+        </>
+      )}
+    </CenterText>
+  );
+};
+
+DonutCenter.propTypes = {
+  picked: PropTypes.shape({
+    key: PropTypes.string.isRequired,
+    name: PropTypes.string,
+    amount: PropTypes.number.isRequired,
+    percent: PropTypes.number.isRequired,
+    canOpen: PropTypes.bool,
+  }),
+  comparison: PropTypes.shape({ change: PropTypes.string, period: PropTypes.string }),
+  currency: PropTypes.string,
+  language: PropTypes.string,
+  hideBalances: PropTypes.bool,
+  colors: PropTypes.object.isRequired,
+};
+
+/**
+ * The donut of the Graphs tab.
+ *
+ * A tap on a slice picks it: it moves out, the others fade, and the hole names
+ * it. A tap on it again, or past the ring, lets it go; a tap on the hole opens
+ * the picked category. What is picked belongs to the host, which marks the same
+ * category in the legend.
+ *
+ * Slices are drawn here rather than by Victory Native, whose pie cannot animate
+ * from one set of figures to the next.
+ */
+const DonutChart = ({
+  data, colors = {}, insetColor, introKey = 0, introDelay = 0, title = null, currency = null, language,
+  pickedKey = null, onPick, onOpen, comparison = null,
+}) => {
+  const hideBalances = !!useDisplaySettings()?.hideBalances;
+  const total = useMemo(() => data.reduce((sum, item) => sum + item.amount, 0), [data]);
   // What a screen reader says for the whole ring. The slices are not named one
   // by one: the legend beside it lists them.
   const label = useMemo(() => {
-    if (!title || !currency || hideBalances) return title ?? undefined;
-    const total = data.reduce((sum, item) => sum + item.amount, 0);
-    return `${title}: ${Currency.formatMoney(total, currency, { language })}`;
-  }, [title, currency, language, data, hideBalances]);
-  const pieData = useMemo(() => mapPieData(data), [data]);
-  const markers = useMemo(() => computeIconMarkers(data), [data]);
+    if (!title) return undefined;
+    const figures = [
+      currency && !hideBalances ? Currency.formatMoney(total, currency, { language }) : null,
+      comparison ? `${comparison.change} ${comparison.period}` : null,
+    ].filter(Boolean).join(', ');
+    return figures ? `${title}: ${figures}` : title;
+  }, [title, currency, language, total, hideBalances, comparison]);
+
+  const ring = useMemo(() => buildRing(data, pickedKey), [data, pickedKey]);
+  const pairs = useSharedValue(pairRings(ring, ring));
+  const progress = useSharedValue(1);
+  const slices = useDerivedValue(() => ringAt(pairs.value, progress.value));
   const intro = useSharedValue(0);
+  const picture = useDerivedValue(() => {
+    // Drawn anew on every frame of the intro. Android shows a new canvas's first
+    // frame only when the next one is drawn, so a ring drawn once stays blank
+    // until something else on the screen moves.
+    const visible = intro.value > 0;
+    return createPicture(
+      (canvas) => {
+        'worklet';
+        if (visible) drawRing(canvas, slices.value, insetColor);
+      },
+      { width: CANVAS_SIZE, height: CANVAS_SIZE },
+    );
+  }, [insetColor]);
+
+  // From wherever the ring is now, a move still running included, to the new one.
+  // With the commit and not after it: the legend's rows set off with theirs, and a
+  // passive effect waits for whatever else the new period renders.
+  const shown = useRef({ ring, data });
+  useLayoutEffect(() => {
+    if (shown.current.ring === ring) return;
+    const duration = shown.current.data === data ? PICK_DURATION : MORPH_DURATION;
+    shown.current = { ring, data };
+    runOnUI((target, ms) => {
+      'worklet';
+      pairs.value = pairRings(ringAt(pairs.value, progress.value), target);
+      progress.value = 0;
+      progress.value = withTiming(1, { duration: ms, easing: Easing.out(Easing.cubic) });
+    })(ring, duration);
+  }, [ring, data, pairs, progress]);
 
   // Replays whenever introKey changes — the screen bumps it as a tab opens, so
   // the donut animates when it becomes visible, not when it silently mounts
@@ -127,62 +285,71 @@ const DonutChart = ({ data, insetColor, introKey = 0, introDelay = 0, title = nu
     ],
   }));
 
-  const renderSlice = useCallback(({ slice }) => {
-    const { start, end } = computeSliceGradient(slice);
-    return (
-      <>
-        <Pie.Slice>
-          <LinearGradient
-            start={vec(start.x, start.y)}
-            end={vec(end.x, end.y)}
-            colors={[slice.color, `${slice.color}${SLICE_FADE_ALPHA}`]}
-            positions={[0, 1]}
-          />
-        </Pie.Slice>
-        {insetColor ? (
-          <Pie.SliceAngularInset
-            angularInset={{ angularStrokeWidth: INSET_WIDTH, angularStrokeColor: insetColor }}
-          />
-        ) : null}
-      </>
-    );
-  }, [insetColor]);
+  const picked = useMemo(() => {
+    const index = pickedKey === null ? -1 : data.findIndex((item, i) => sliceKey(item, i) === pickedKey);
+    if (index === -1) return null;
+    const { name, amount, categoryId } = data[index];
+    return {
+      key: pickedKey,
+      name,
+      amount,
+      // Rounded the way the legend rounds it.
+      percent: total > 0 ? Math.round((amount / total) * 100) : 0,
+      canOpen: !!categoryId && !!onOpen,
+      categoryId,
+    };
+  }, [data, pickedKey, total, onOpen]);
+
+  const handlePress = useCallback(({ nativeEvent }) => {
+    const { zone, key } = tapTarget(ring, nativeEvent.locationX, nativeEvent.locationY);
+    if (zone === 'center') {
+      if (picked?.canOpen) onOpen(picked.categoryId);
+      return;
+    }
+    const next = key === pickedKey ? null : key;
+    if (next === pickedKey) return;
+    haptics.selection();
+    onPick?.(next);
+  }, [ring, picked, pickedKey, onPick, onOpen]);
 
   return (
-    <Animated.View
-      testID="donut-chart"
-      style={[styles.container, introStyle]}
-      // One stop for a screen reader: grouped, the icon glyphs over the slices
-      // are not read out as stray characters.
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={label}
-    >
-      <PolarChart data={pieData} labelKey="label" valueKey="value" colorKey="color">
-        <Pie.Chart innerRadius={INNER_RADIUS}>
-          {renderSlice}
-        </Pie.Chart>
-      </PolarChart>
-      {markers
-        .filter((marker) => marker.showIcon)
-        .map((marker, i) => (
-          <View
-            key={i}
-            testID={`icon-${marker.icon}`}
-            pointerEvents="none"
-            style={[
-              styles.iconWrapper,
-              {
-                left: marker.x - ICON_SIZE / 2,
-                top: marker.y - ICON_SIZE / 2,
-              },
-            ]}
-          >
-            {/* Ink follows the slice: white on the yellow slot measures ~1.4:1,
-                which is not a readable glyph. */}
-            <Icon name={marker.icon} size={ICON_SIZE} color={inkOn(marker.color)} />
-          </View>
+    <Animated.View style={[styles.container, introStyle]}>
+      <Pressable
+        testID="donut-chart"
+        style={styles.container}
+        onPress={onPick ? handlePress : undefined}
+        // One stop for a screen reader: grouped, the icon glyphs over the slices
+        // are not read out as stray characters. What a tap here does, the legend
+        // rows offer by name.
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={label}
+      >
+        <Canvas style={styles.canvas} pointerEvents="none">
+          <Picture picture={picture} />
+        </Canvas>
+        {/* On every slice, the narrow ones' transparent: a glyph then fades as its
+            slice grows or narrows past the threshold. */}
+        {data.map((item, index) => (
+          item.icon ? (
+            <SliceIcon
+              key={sliceKey(item, index)}
+              slices={slices}
+              itemKey={sliceKey(item, index)}
+              icon={item.icon}
+              color={item.color}
+            />
+          ) : null
         ))}
+        <DonutCenter
+          picked={picked}
+          comparison={comparison}
+          currency={currency}
+          language={language}
+          hideBalances={hideBalances}
+          colors={colors}
+        />
+      </Pressable>
     </Animated.View>
   );
 };
@@ -190,11 +357,17 @@ const DonutChart = ({ data, insetColor, introKey = 0, introDelay = 0, title = nu
 DonutChart.propTypes = {
   data: PropTypes.arrayOf(
     PropTypes.shape({
+      name: PropTypes.string,
       amount: PropTypes.number.isRequired,
       color: PropTypes.string.isRequired,
       icon: PropTypes.string,
+      categoryId: PropTypes.string,
+      // The slice's place on the ring, the same for a category in every period.
+      order: PropTypes.number,
     }),
   ).isRequired,
+  // Text colours for the hole.
+  colors: PropTypes.object,
   // Colour of the hairline drawn between slices; omit to draw none.
   insetColor: PropTypes.string,
   // Bump to replay the intro animation (e.g. when the owning tab is opened).
@@ -206,15 +379,62 @@ DonutChart.propTypes = {
   title: PropTypes.string,
   currency: PropTypes.string,
   language: PropTypes.string,
+  // The slice that stands out (see sliceKey), null for none.
+  pickedKey: PropTypes.string,
+  // Called with the tapped slice's key, or null to let the picked one go.
+  // Without it the donut takes no taps.
+  onPick: PropTypes.func,
+  // Opens the picked category; called with its id.
+  onOpen: PropTypes.func,
+  // What the hole says while nothing is picked.
+  comparison: PropTypes.shape({ change: PropTypes.string, period: PropTypes.string }),
 };
 
 const styles = StyleSheet.create({
+  canvas: {
+    height: CANVAS_SIZE,
+    left: -BLEED,
+    position: 'absolute',
+    top: -BLEED,
+    width: CANVAS_SIZE,
+  },
+  center: {
+    alignItems: 'center',
+    height: HOLE_RADIUS * 2,
+    justifyContent: 'center',
+    left: CENTER - HOLE_RADIUS,
+    // Inside the circle, where its sides already come in.
+    paddingHorizontal: 7,
+    position: 'absolute',
+    top: CENTER - HOLE_RADIUS,
+    width: HOLE_RADIUS * 2,
+  },
+  centerAmount: {
+    ...AMOUNT_TEXT,
+    fontSize: FONT_SIZE.row,
+    fontWeight: FONT_WEIGHT.bold,
+  },
+  centerChange: {
+    ...AMOUNT_TEXT,
+    fontSize: FONT_SIZE.lg,
+    fontWeight: FONT_WEIGHT.bold,
+  },
+  centerRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+  },
+  centerText: {
+    fontSize: FONT_SIZE.caption,
+    textAlign: 'center',
+  },
   container: {
     height: CHART_SIZE,
     width: CHART_SIZE,
   },
-  iconWrapper: {
+  icon: {
+    left: 0,
     position: 'absolute',
+    top: 0,
   },
 });
 

@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { render, fireEvent } from '@testing-library/react-native';
 import IncomeSummaryCard from '../../../app/components/graphs/IncomeSummaryCard';
 
@@ -231,9 +232,7 @@ describe('IncomeSummaryCard', () => {
       );
 
       const text = getByText(/\$3\.5K/);
-      expect(text.props.style).toEqual(
-        expect.arrayContaining([expect.objectContaining({ color: '#00FF00' })]),
-      );
+      expect(StyleSheet.flatten(text.props.style).color).toBe('#00FF00');
     });
   });
 

@@ -32,9 +32,25 @@ export const foldSliceTail = (data, colors, label) => {
       icon: null,
       // No categoryId: "Other" is an aggregate, so it must not be drillable.
       foldedCount: tail.length,
+      order: FOLDED_TAIL_ORDER,
     },
   ];
 };
+
+// Where the two slices that are no category stand on the ring: after all of them.
+export const ADJUSTMENTS_ORDER = 1e6;
+export const FOLDED_TAIL_ORDER = ADJUSTMENTS_ORDER + 1;
+
+/**
+ * What a slice is, whatever its amount or place: how the ring and the legend
+ * recognise a category in the next month. Two slices are no category (balance
+ * adjustments, the folded tail) and go by their name.
+ *
+ * @param {{ categoryId?: string, name?: string }} item
+ * @param {number} index - Tells apart slices with neither
+ * @returns {string}
+ */
+export const sliceKey = (item, index) => String(item.categoryId ?? `~${item.name ?? index}`);
 
 /**
  * Give every category in one chart a colour of its own.
