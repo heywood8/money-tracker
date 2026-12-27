@@ -924,12 +924,13 @@ export default function SimpleTabs() {
     });
   }, [checkNav, handleTabPress]);
 
-  // Whether the app was left after the last touch on a tab button. The swipe home can
-  // start on the bar, and Android stops an app's timers as it goes. Once they ran
-  // again, in a background task or on the way back, that touch counted as a hold with
-  // no finger on the screen, and the tab switched by itself.
+  // Whether the app was left after the last touch on a tab button, or before that touch
+  // got here. The swipe home can start on the bar, and Android stops an app's timers as
+  // it goes. Once they ran again, in a background task or on the way back, that touch
+  // counted as a hold with no finger on the screen, and the tab switched by itself.
   const leftSinceTabTouchRef = useRef(false);
-  const handleTabButtonPressIn = useCallback(() => { leftSinceTabTouchRef.current = false; }, []);
+  const isAwayRef = useRef(false);
+  const handleTabButtonPressIn = useCallback(() => { leftSinceTabTouchRef.current = isAwayRef.current; }, []);
 
   // The snapshot is taken before switching, so it shows the state the user
   // flagged; the switch then happens as for a tap, so a hold never strands
@@ -979,8 +980,9 @@ export default function SimpleTabs() {
   React.useEffect(() => {
     const subscription = AppState.addEventListener?.('change', (state) => {
       recordNav('app-state', { state, active: activeRef.current }, { log: false });
-      if (state === 'active') scheduleNavCheckRef.current('foreground');
-      else leftSinceTabTouchRef.current = true;
+      isAwayRef.current = state !== 'active';
+      if (isAwayRef.current) leftSinceTabTouchRef.current = true;
+      else scheduleNavCheckRef.current('foreground');
     });
     return () => subscription?.remove?.();
   }, []);

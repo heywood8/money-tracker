@@ -2680,9 +2680,9 @@ describe('SimpleTabs left with a finger on a tab button', () => {
     currentTarget: { measure: () => {} },
     nativeEvent: {},
   });
-  const appGoes = (...states) => act(async () => {
-    const listeners = AppState.addEventListener.mock.calls.filter(([type]) => type === 'change');
-    states.forEach((state) => listeners.forEach(([, listener]) => listener(state)));
+  const appGoes = (state) => act(async () => {
+    AppState.addEventListener.mock.calls
+      .forEach(([type, listener]) => { if (type === 'change') listener(state); });
   });
   const holdTimePasses = () => act(async () => { jest.advanceTimersByTime(1500); });
 
@@ -2701,12 +2701,14 @@ describe('SimpleTabs left with a finger on a tab button', () => {
   });
 
   it.each([
-    ['while the app is away', ['background']],
-    ['as the user comes back', ['background', 'active']],
-  ])('does not take that touch for a hold %s', async (_, states) => {
+    ['while the app is away', ['touch', 'background']],
+    ['as the user comes back', ['touch', 'background', 'active']],
+    ['when it got here only after the app was left', ['background', 'touch', 'active']],
+  ])('does not take that touch for a hold %s', async (_, steps) => {
     const view = await render(<SimpleTabs />);
-    await touch(view, 'Budget');
-    await appGoes(...states);
+    for (const step of steps) {
+      await (step === 'touch' ? touch(view, 'Budget') : appGoes(step));
+    }
     await holdTimePasses();
 
     expect(isSelected(view, 'Operations')).toBe(true);
@@ -2717,7 +2719,8 @@ describe('SimpleTabs left with a finger on a tab button', () => {
   it('takes the next touch for a hold again', async () => {
     const view = await render(<SimpleTabs />);
     await touch(view, 'Budget');
-    await appGoes('background', 'active');
+    await appGoes('background');
+    await appGoes('active');
     await holdTimePasses();
 
     await touch(view, 'Graphs');
