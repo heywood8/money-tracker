@@ -49,7 +49,9 @@ export const scalePosition = (amount, scaleMax) => Math.min(Math.max(amount / sc
  * @returns {?{direction: 'usual'|'more'|'less', percent: string}} Null for no amount
  */
 export const compareWithUsual = (amount, usual) => {
-  const value = Currency.isValid(amount) ? parseFloat(amount) : 0;
+  // "250." is an amount on its way to "250.5".
+  const typed = amount.replace(/\.$/, '');
+  const value = Currency.isValid(typed) ? parseFloat(typed) : 0;
   if (!(value > 0)) return null;
   const off = (value - usual) / usual;
   if (Math.abs(off) <= OFF_BY) return { direction: 'usual', percent: '0' };

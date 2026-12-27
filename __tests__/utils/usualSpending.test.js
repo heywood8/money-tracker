@@ -49,6 +49,7 @@ describe('compareWithUsual', () => {
     ['204', 'usual', '0'],
     ['320', 'more', '33'],
     ['180', 'less', '25'],
+    ['180.', 'less', '25'],
     ['99999', 'more', '>999'],
   ])('reads %s against 240 as %s', (amount, direction, percent) => {
     expect(compareWithUsual(amount, 240)).toEqual({ direction, percent });

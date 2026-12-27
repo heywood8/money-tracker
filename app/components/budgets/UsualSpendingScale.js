@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import PropTypes from 'prop-types';
@@ -11,6 +11,9 @@ const DOT = 6;
 const MARKER_WIDTH = 3;
 const MARKER_HEIGHT = 26;
 const MARKER_DURATION = 180;
+// How near an edge the middle of the range's label may come, in percent: the longest
+// one takes about half of the width.
+const LABEL_INSET = 25;
 // The accent's tint, as elsewhere in the budget editor.
 const TINT = '1F';
 
@@ -33,10 +36,14 @@ export default function UsualSpendingScale({ usual, amount, currency, language, 
   const comparison = compareWithUsual(amount, usual.usual);
   const position = comparison ? percentOf(parseFloat(amount), scaleMax) : 0;
 
+  // It moves from one amount to the next, and with the first one it is simply there.
+  const hasMarker = comparison !== null;
+  const hadMarkerRef = useRef(hasMarker);
   const marker = useSharedValue(position);
-  useEffect(() => {
-    marker.value = withTiming(position, { duration: MARKER_DURATION });
-  }, [position, marker]);
+  useLayoutEffect(() => {
+    marker.value = hadMarkerRef.current ? withTiming(position, { duration: MARKER_DURATION }) : position;
+    hadMarkerRef.current = hasMarker;
+  }, [position, hasMarker, marker]);
   const markerStyle = useAnimatedStyle(() => ({ left: `${marker.value}%` }));
 
   const range = useMemo(
@@ -48,11 +55,13 @@ export default function UsualSpendingScale({ usual, amount, currency, language, 
     : '';
   const from = percentOf(low, scaleMax);
   const to = percentOf(high, scaleMax);
+  const labelCenter = Math.min(Math.max((from + to) / 2, LABEL_INSET), 100 - LABEL_INSET);
 
   return (
     <View
       style={[styles.container, isLoading && styles.hidden]}
-      accessible
+      accessible={!isLoading}
+      importantForAccessibility={isLoading ? 'no-hide-descendants' : 'auto'}
       accessibilityLabel={said ? `${range}, ${said}` : range}
       testID="usual-spending"
     >
@@ -72,7 +81,7 @@ export default function UsualSpendingScale({ usual, amount, currency, language, 
             testID="usual-spending-month"
           />
         ))}
-        {comparison && (
+        {hasMarker && (
           <Animated.View
             style={[styles.marker, { backgroundColor: colors.text }, markerStyle]}
             testID="usual-spending-marker"
@@ -80,7 +89,7 @@ export default function UsualSpendingScale({ usual, amount, currency, language, 
         )}
       </View>
       <Text
-        style={[styles.text, styles.range, { left: `${(from + to) / 2}%`, color: colors.mutedText }]}
+        style={[styles.text, styles.range, { left: `${labelCenter}%`, color: colors.mutedText }]}
         numberOfLines={1}
       >
         {range}

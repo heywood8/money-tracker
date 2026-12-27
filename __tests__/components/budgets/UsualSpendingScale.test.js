@@ -56,6 +56,14 @@ describe('UsualSpendingScale', () => {
   it('keeps its place unseen while other figures load', async () => {
     const view = await renderScale({ isLoading: true });
 
-    expect(StyleSheet.flatten(view.getByTestId('usual-spending').props.style).opacity).toBe(0);
+    const scale = view.getByTestId('usual-spending', { includeHiddenElements: true });
+    expect(StyleSheet.flatten(scale.props.style).opacity).toBe(0);
+    expect(scale.props.importantForAccessibility).toBe('no-hide-descendants');
+  });
+
+  it('keeps the label of a range near the edge inside', async () => {
+    const view = await renderScale({ usual: { ...usual, low: 0, high: 60 } });
+
+    expect(StyleSheet.flatten(view.getByText('usually $0.00–60.00').props.style).left).toBe('25%');
   });
 });
