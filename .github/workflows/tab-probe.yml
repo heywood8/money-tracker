@@ -1,0 +1,86 @@
+name: Tab probe (temporary)
+
+# For pull request 2108 only, and gone before it is merged: leaves the app in two ways on
+# an emulator, once with main's code and once with the branch's, and logs which page is on
+# the screen after the return.
+on:
+  push:
+    branches: [claude/lucid-darwin-fqd056]
+    paths:
+      - '.github/workflows/tab-probe.yml'
+      - 'scripts/tab-probe.cjs'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: Tab probe, ${{ matrix.variant }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [before, after]
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Take the app and its libraries from main
+        if: matrix.variant == 'before'
+        run: |
+          git fetch --depth=1 origin 0ceb6581578c34a1ac93e09a95970be3accf2774
+          git checkout FETCH_HEAD -- app package.json bun.lock patches
+          git status --short
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: |
+          bun install
+          node -p "'Reanimated ' + require('react-native-reanimated/package.json').version"
+
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Maestro
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Build the app
+        shell: bash
+        env:
+          APP_VARIANT: production
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+        run: |
+          bunx expo prebuild --platform android
+          ./android/gradlew -p android assembleRelease -PreactNativeArchitectures=x86_64 | grep -v "^w: \|^warning"
+
+      - name: Leave the app and come back
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          VARIANT: ${{ matrix.variant }}
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_7_pro
+          force-avd-creation: false
+          ram-size: 2048
+          heap-size: 512
+          disk-size: 4096M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -cores 2 -memory 2048
+          disable-animations: true
+          emulator-boot-timeout: 300
+          script: |
+            adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
+            bash scripts/prepare-screenshot-device.sh
+            adb install android/app/build/outputs/apk/release/app-release.apk
+            node scripts/tab-probe.cjs
