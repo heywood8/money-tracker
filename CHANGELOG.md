@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.353.0](https://github.com/heywood8/money-tracker/compare/penny-v0.352.0...penny-v0.353.0) (2026-12-27)
+
+
+### Features
+
+* **graphs:** pick a category on the donut and follow it between months ([#2101](https://github.com/heywood8/money-tracker/issues/2101)) ([a94dac0](https://github.com/heywood8/money-tracker/commit/a94dac0564a5d8968a7a89e73275d6b531c1caab))
+
 ## [0.352.0](https://github.com/heywood8/money-tracker/compare/penny-v0.351.0...penny-v0.352.0) (2026-12-26)
 
 
