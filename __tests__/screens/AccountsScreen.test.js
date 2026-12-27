@@ -2041,6 +2041,30 @@ describe('AccountsScreen', () => {
       expect(reorderAccounts).toHaveBeenCalledWith([mockAccounts[1], mockAccounts[0]]);
     });
 
+    // Regression: the caps of the card were set on its end rows only. Android reads a
+    // border width that goes away as NaN, and the rounded clip then hides the whole
+    // content, so the first account dragged to the bottom was left blank.
+    it('states both cap borders on every row, wherever it is in the card', async () => {
+      const { StyleSheet } = require('react-native');
+      const { CARD_SURFACE } = require('../../app/styles/componentStyles');
+      await renderScreen();
+
+      const { data, renderItem } = mockDraggableProps[mockDraggableProps.length - 1];
+      const item = data.find(({ account }) => account);
+      const capsAt = (isFirst, isLast) => {
+        const { borderTopWidth, borderBottomWidth } = StyleSheet.flatten(
+          renderItem({ item: { ...item, isFirst, isLast }, drag: jest.fn(), isActive: false }).props.style,
+        );
+        return [borderTopWidth, borderBottomWidth];
+      };
+
+      const cap = CARD_SURFACE.borderWidth;
+      expect(capsAt(true, false)).toEqual([cap, 0]);
+      expect(capsAt(false, false)).toEqual([0, 0]);
+      expect(capsAt(false, true)).toEqual([0, cap]);
+      expect(capsAt(true, true)).toEqual([cap, cap]);
+    });
+
     // The row has no drag handle: a long press on it is the only way to reorder.
     it('starts a reorder from a long press on the row', async () => {
       await renderScreen();
