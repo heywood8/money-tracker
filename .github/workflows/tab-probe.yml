@@ -12,6 +12,11 @@ on:
 
 permissions:
   contents: read
+  actions: read
+
+env:
+  # A run that has already built both, to take the app from instead of building it again.
+  BUILT_BY: ''
 
 jobs:
   probe:
@@ -56,6 +61,7 @@ jobs:
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
       - name: Build the app
+        if: env.BUILT_BY == ''
         shell: bash
         env:
           APP_VARIANT: production
@@ -63,6 +69,23 @@ jobs:
         run: |
           bunx expo prebuild --platform android
           ./android/gradlew -p android assembleRelease -PreactNativeArchitectures=x86_64 | grep -v "^w: \|^warning"
+          mv android/app/build/outputs/apk/release/app-release.apk probe.apk
+
+      - name: Keep the app for the next run
+        if: env.BUILT_BY == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: probe-apk-${{ matrix.variant }}
+          path: probe.apk
+          retention-days: 3
+
+      - name: Take the app from an earlier run
+        if: env.BUILT_BY != ''
+        uses: actions/download-artifact@v8
+        with:
+          name: probe-apk-${{ matrix.variant }}
+          run-id: ${{ env.BUILT_BY }}
+          github-token: ${{ github.token }}
 
       - name: Leave the app and come back
         uses: reactivecircus/android-emulator-runner@v2
@@ -82,5 +105,10 @@ jobs:
           script: |
             adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
             bash scripts/prepare-screenshot-device.sh
-            adb install android/app/build/outputs/apk/release/app-release.apk
+            # A launcher that has just come up may not answer, and the system says so over the app.
+            adb shell settings put global hide_error_dialogs 1
+            sleep 60
+            adb shell input keyevent KEYCODE_HOME
+            sleep 10
+            adb install probe.apk
             node scripts/tab-probe.cjs
