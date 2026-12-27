@@ -167,7 +167,7 @@ UpdateProgressIcon.propTypes = {
 };
 
 // Memoized tab button with icon + label, pill active state
-const TabButton = memo(({ tab, isActive = false, colors, onPress = () => {}, onLongPress = () => {}, isUpdating = false, updatePhase = null, updateProgress = null }) => {
+const TabButton = memo(({ tab, isActive = false, colors, onPressIn = () => {}, onPress = () => {}, onLongPress = () => {}, isUpdating = false, updatePhase = null, updateProgress = null }) => {
   // `onPress`, not `onPressIn`. Switching on touch-DOWN felt instant, but it
   // broke the tab bar two ways: React Native routes an accessibility click to
   // `onPress` only, so a TalkBack double-tap announced the tab and then nothing
@@ -199,6 +199,7 @@ const TabButton = memo(({ tab, isActive = false, colors, onPress = () => {}, onL
   return (
     <Pressable
       style={styles.tab}
+      onPressIn={onPressIn}
       onPress={handlePress}
       onLongPress={handleLongPress}
       // Long enough that a slow tap still switches tabs: the hold is a
@@ -246,6 +247,7 @@ TabButton.propTypes = {
     mutedText: PropTypes.string,
     primaryStrong: PropTypes.string,
   }).isRequired,
+  onPressIn: PropTypes.func,
   onPress: PropTypes.func,
   onLongPress: PropTypes.func,
   isUpdating: PropTypes.bool,
@@ -922,10 +924,21 @@ export default function SimpleTabs() {
     });
   }, [checkNav, handleTabPress]);
 
+  // Whether the app was left after the last touch on a tab button. The swipe home can
+  // start on the bar, and Android stops an app's timers as it goes. Once they ran
+  // again, in a background task or on the way back, that touch counted as a hold with
+  // no finger on the screen, and the tab switched by itself.
+  const leftSinceTabTouchRef = useRef(false);
+  const handleTabButtonPressIn = useCallback(() => { leftSinceTabTouchRef.current = false; }, []);
+
   // The snapshot is taken before switching, so it shows the state the user
   // flagged; the switch then happens as for a tap, so a hold never strands
   // the user on the wrong tab.
   const handleTabButtonLongPress = useCallback((tabKey) => {
+    if (leftSinceTabTouchRef.current) {
+      recordNav('hold-ignored', { tab: tabKey, reason: 'app-left' });
+      return;
+    }
     const sent = reportNavAnomaly(
       'user-flagged', { where: 'long-press', pressed: tabKey, ...navSnapshot() }, { force: true },
     );
@@ -967,6 +980,7 @@ export default function SimpleTabs() {
     const subscription = AppState.addEventListener?.('change', (state) => {
       recordNav('app-state', { state, active: activeRef.current }, { log: false });
       if (state === 'active') scheduleNavCheckRef.current('foreground');
+      else leftSinceTabTouchRef.current = true;
     });
     return () => subscription?.remove?.();
   }, []);
@@ -1163,6 +1177,7 @@ export default function SimpleTabs() {
                     tab={tab}
                     isActive={displayedTab === tab.key}
                     colors={colors}
+                    onPressIn={handleTabButtonPressIn}
                     onPress={handleTabButtonPress}
                     onLongPress={handleTabButtonLongPress}
                     isUpdating={tab.key === 'Settings' && isDownloading}
