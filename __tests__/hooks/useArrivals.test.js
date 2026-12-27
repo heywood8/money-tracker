@@ -57,6 +57,15 @@ describe('useArrivals', () => {
     expect(result.current.arrivals.get('_pending_notif_p1').startedAt).not.toBeNull();
   });
 
+  it('is called off only by the failure of its own save', async () => {
+    const result = await start();
+    await act(async () => result.current.foldCard(CARD));
+    await act(async () => result.current.cancelFold('_pending_notif_other'));
+    expect(result.current.folding).not.toBeNull();
+    await act(async () => result.current.cancelFold('_pending_notif_p1'));
+    expect(result.current.folding).toBeNull();
+  });
+
   it('shows the first row when a second card is saved on its heels', async () => {
     const result = await start();
     await act(async () => result.current.foldCard(CARD));

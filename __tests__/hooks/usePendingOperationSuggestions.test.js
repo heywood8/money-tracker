@@ -812,6 +812,18 @@ describe('usePendingOperationSuggestions', () => {
       expect(onCardSaved).toHaveBeenCalledWith(EXPENSE, EXPENSE_CHOICE, '_temp_1');
     });
 
+    it('saves the card even if showing it leave fails', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      pipeline.resolvePendingNotification.mockResolvedValue({ id: 'op1' });
+      const onCardSaved = jest.fn(() => { throw new Error('no animation'); });
+      const { result } = await renderHook(() => usePendingOperationSuggestions({ onCardSaved }));
+      await waitFor(() => expect(result.current.choices.p1).toEqual(EXPENSE_CHOICE));
+
+      await act(async () => { await result.current.accept(EXPENSE); });
+      expect(pipeline.resolvePendingNotification).toHaveBeenCalledWith('p1', expect.anything());
+      warn.mockRestore();
+    });
+
     it('inserts a placeholder row and hides the card the instant the save starts', async () => {
       let resolveSave;
       pipeline.resolvePendingNotification.mockImplementation(

@@ -53,6 +53,9 @@ export const deckPeekAllowance = (count) =>
 
 const NOOP = () => {};
 
+// How long a saved card waits to learn where its row is.
+const MEASURE_TIMEOUT = 300;
+
 const measure = (node) => new Promise((resolve) => {
   if (!node) resolve(null);
   else node.measureInWindow((x, y, width, height) => resolve({ x, y, width, height }));
@@ -170,25 +173,38 @@ const NotificationBindingStack = memo(function NotificationBindingStack({
   const leaving = folding && !suggestions.some(({ id }) => id === folding.item.id) ? folding : null;
   const leavingFrame = useMemo(() => (leaving ? frontLayoutRef.current : null), [leaving]);
   const leavingRef = useRef(null);
-  const [row, setRow] = useState(null);
+  // Where the row is, with the arrival it was found for: a card saved on the heels of
+  // another must not set out for the other's row.
+  const [target, setTarget] = useState(null);
+  const row = leaving && target?.arrival === leaving.arrival ? target.rect : null;
   // After the commit that put the row in the list. It is laid out by then, wherever the
   // rows around it still are on the screen.
   useEffect(() => {
     if (!leaving) return undefined;
-    let isCurrent = true;
-    if (leavingFrame) {
-      measureFold({ card: leavingRef.current, folding: leaving, bottom: windowHeight - HEIGHTS.tabBar })
-        .then((found) => {
-          if (!isCurrent) return;
-          if (found) setRow({ ...found, x: leavingFrame.x + found.x, y: leavingFrame.y + found.y });
-          else onFolded();
-        });
-    } else {
+    if (!leavingFrame) {
       onFolded();
+      return undefined;
     }
+    let isCurrent = true;
+    // The row shows nothing until the card is on its way, and a view that is not on the
+    // screen may never answer.
+    const giveUp = setTimeout(onFolded, MEASURE_TIMEOUT);
+    measureFold({ card: leavingRef.current, folding: leaving, bottom: windowHeight - HEIGHTS.tabBar })
+      .then((found) => {
+        if (!isCurrent) return;
+        clearTimeout(giveUp);
+        if (!found) {
+          onFolded();
+          return;
+        }
+        setTarget({
+          arrival: leaving.arrival,
+          rect: { ...found, x: leavingFrame.x + found.x, y: leavingFrame.y + found.y },
+        });
+      });
     return () => {
       isCurrent = false;
-      setRow(null);
+      clearTimeout(giveUp);
     };
   }, [leaving, leavingFrame, windowHeight, onFolded]);
 

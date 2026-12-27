@@ -6,7 +6,8 @@ export const ROLL_DURATION = 300;
 const between = (from, to, progress) => Object.fromEntries(
   Object.entries(to).map(([currency, amount]) => {
     const start = parseFloat(from[currency] ?? '0');
-    return [currency, String(start + (parseFloat(amount) - start) * progress)];
+    // No currency has more than 2 decimals; the header rounds further where it needs to.
+    return [currency, (start + (parseFloat(amount) - start) * progress).toFixed(2)];
   }),
 );
 

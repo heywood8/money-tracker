@@ -44,11 +44,15 @@ export default function useArrivals() {
     foldingArrivalRef.current = null;
     setFolding(null);
   }, []);
+  /** The row is gone: its save failed, and the card is back in the deck. */
+  const cancelFold = useCallback((rowId) => {
+    if (foldingArrivalRef.current?.rowKey === rowId) finishFold();
+  }, [finishFold]);
 
   /** The placeholder's row goes on under the saved operation's own id. */
   const passArrival = useCallback((fromId, toId) => setArrivals((prev) => (
     prev.has(fromId) ? new Map([...prev, [toId, prev.get(fromId)]]) : prev
   )), []);
 
-  return { arrivals, arrive, passArrival, folding, foldCard, finishFold };
+  return { arrivals, arrive, passArrival, folding, foldCard, finishFold, cancelFold };
 }

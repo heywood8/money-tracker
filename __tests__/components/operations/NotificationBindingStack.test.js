@@ -170,6 +170,27 @@ describe('a saved card on its way into its row', () => {
     expect(onFolded).toHaveBeenCalledTimes(1);
   });
 
+  // The row shows nothing until the card is on its way: without this it would stay blank.
+  it('gives up on a row that never says where it is', async () => {
+    const folding = saved(ROW);
+    folding.arrival.rowRef.current = { measureInWindow: () => {} };
+    const { onFolded } = await save(folding);
+    expect(onFolded).not.toHaveBeenCalled();
+    await pass(300);
+    expect(onFolded).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not set out for the row of the card saved just before it', async () => {
+    const next = { ...EXPENSE, id: 'p9' };
+    const utils = await save(saved(ROW), { suggestions: [next] });
+    const second = { ...saved(ROW), item: next };
+    second.arrival.rowRef.current = { measureInWindow: () => {} };
+    await utils.rerender(
+      <NotificationBindingStack {...defaultProps} suggestions={[]} folding={second} onFolded={utils.onFolded} />,
+    );
+    expect(second.arrival.startedAt).toBeNull();
+  });
+
   it('looks for the row where the closed gap leaves it', async () => {
     const { onFolded } = await save(saved({ ...ROW, y: 5000 }, 4600));
     expect(onFolded).not.toHaveBeenCalled();

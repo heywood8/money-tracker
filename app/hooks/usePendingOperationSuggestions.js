@@ -491,7 +491,12 @@ export default function usePendingOperationSuggestions({
 
     // Hide the card from the deck (it now lives in the list) and clear any stale
     // error, revealing the next suggestion — or the quick-add form — beneath it.
-    onCardSaved?.(item, choice, optimisticId);
+    try {
+      onCardSaved?.(item, choice, optimisticId);
+    } catch (error) {
+      // Only the way the card leaves: the save goes on without it.
+      console.warn('[usePendingOperationSuggestions] Failed to show the card leaving:', error);
+    }
     LayoutAnimation.configureNext(CARD_LEAVE_ANIMATION);
     setCommittingIds((prev) => ({ ...prev, [item.id]: true }));
     setSaveErrors((prev) => {

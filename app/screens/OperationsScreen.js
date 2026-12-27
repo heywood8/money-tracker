@@ -578,16 +578,16 @@ const OperationsScreen = () => {
     return opId;
   }, [accounts, addOptimisticOperation]);
 
-  const { arrivals, arrive, passArrival, folding, foldCard, finishFold } = useArrivals();
+  const { arrivals, arrive, passArrival, folding, foldCard, finishFold, cancelFold } = useArrivals();
   const settleOptimisticSuggestion = useCallback((placeholderId, created) => {
     passArrival(placeholderId, String(created.id));
     replaceOptimisticOperation(placeholderId, created);
   }, [passArrival, replaceOptimisticOperation]);
   // The save failed: the row goes and the card is back in the deck.
   const dropOptimisticSuggestion = useCallback((placeholderId) => {
-    finishFold();
+    cancelFold(placeholderId);
     removeOptimisticOperation(placeholderId);
-  }, [finishFold, removeOptimisticOperation]);
+  }, [cancelFold, removeOptimisticOperation]);
   // The saved card folds into its row, whether the next card takes its place, the form
   // opens there, or the list closes up. A form that has never been laid out has no height
   // to reckon with: then the card just leaves.
