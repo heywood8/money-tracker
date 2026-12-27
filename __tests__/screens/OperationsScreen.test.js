@@ -6176,6 +6176,29 @@ describe('OperationsScreen - find by label or category', () => {
         expect(screen.getByTestId('search-insight-totals')).toHaveTextContent('-$9.20');
       });
 
+      it('goes with its last operation', async () => {
+        const { screen } = await start();
+        const shown = useOperationsData();
+        useOperationsData.mockImplementation(() => ({ ...shown, operations: results.slice(0, 1) }));
+        await screen.rerender(<OperationsScreen />);
+
+        await waitFor(() => expect(listed()).toEqual(['a']));
+      });
+
+      it('gives way to a day picked outside it, which needs no loading', async () => {
+        const { actions } = await start();
+        actions.jumpToDate = jest.fn(() => Promise.resolve());
+        const pickerSpy = jest.spyOn(require('@react-native-community/datetimepicker'), 'default')
+          .mockImplementation(() => null);
+        await act(async () => mockListProps.current.onDateSeparatorPress(results[1].date));
+        const { onChange } = pickerSpy.mock.calls.at(-1)[0];
+        await act(async () => onChange({ type: 'set' }, new Date(`${results[0].date}T12:00:00`)));
+        pickerSpy.mockRestore();
+
+        expect(listed()).toEqual(['a', 'b', 'c']);
+        expect(actions.jumpToDate).not.toHaveBeenCalled();
+      });
+
       it('goes with the search it was picked in', async () => {
         const { screen } = await start();
         setUp({ searchState: { ...BLANK, labels: ['coffee'], text: 'x' }, operations: results });

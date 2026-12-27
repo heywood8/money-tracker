@@ -892,10 +892,10 @@ const OperationsScreen = () => {
   // The month picked on the card's bars, narrowing the list below them. It is not
   // the Period filter, which would take the bars away: every match stays loaded and
   // the bars go on covering all of it. It holds for the filters it was picked under,
-  // and only while there is a bar to let it go with.
+  // and only while its bar is there with anything behind it.
   const [pickedMonth, setPickedMonth] = useState(null);
   const insightMonth = pickedMonth !== null && pickedMonth.filters === activeFilters
-    && searchInsight?.chart?.months.some(({ key }) => key === pickedMonth.key)
+    && searchInsight?.chart?.months.some(({ key, count }) => key === pickedMonth.key && count > 0)
     ? pickedMonth.key
     : null;
   const handlePickMonth = useCallback((key) => {
@@ -1255,17 +1255,17 @@ const OperationsScreen = () => {
           viewPosition: 0, // Position at the top of the viewport
         });
       } else {
-        // Date is not in current list - load everything from that date on
-        // Set the target date for scrolling after load completes. The day may lie
-        // outside the month the results are narrowed to.
+        // Date is not in current list - load everything from that date on, unless it is
+        // only outside the month the results are narrowed to: letting that go is enough.
+        // Set the target date for scrolling after load completes
         setPickedMonth(null);
         scrollScheduledRef.current = false;
         setScrollToDateString(dateString);
         setPendingScroll(true);
-        await jumpToDate(dateString);
+        if (!listedOperations.some(operation => operation.date === dateString)) await jumpToDate(dateString);
       }
     }
-  }, [groupedOperations, jumpToDate, reportListAtTop, todayKey, hasUpcoming]);
+  }, [groupedOperations, listedOperations, jumpToDate, reportListAtTop, todayKey, hasUpcoming]);
 
   // Offer quick label tagging for a freshly-created operation. Suggestions are
   // distinct labels (category-first), minus any already present on the operation.

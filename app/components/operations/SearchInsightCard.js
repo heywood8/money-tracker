@@ -87,7 +87,7 @@ const SearchInsightCard = ({ insight, month = null, onPickMonth, colors, t, lang
         empty: value === 0,
         // The month the card is about: the picked one, or the one running now.
         marked: month === null ? index === chart.months.length - 1 : entry.key === month,
-        pickable: entry.count > 0 || entry.key === month,
+        pickable: entry.count > 0,
         spoken: `${formatMonthLabel(entry.key, language)}, ${Currency.formatMoney(entry.amount, chart.currency, { language })}`,
       };
     });
