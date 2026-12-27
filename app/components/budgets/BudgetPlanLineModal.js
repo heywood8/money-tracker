@@ -34,6 +34,8 @@ import EmptyState from '../EmptyState';
 import { SECTION_LABEL } from '../../styles/componentStyles';
 import useDiscardDialog from '../../hooks/useDiscardDialog';
 import useSheetSubPanel from '../../hooks/useSheetSubPanel';
+import useUsualSpending from '../../hooks/useUsualSpending';
+import UsualSpendingScale from './UsualSpendingScale';
 import { hasFieldChanges } from '../../utils/formChanges';
 
 const KINDS = ['income', 'expense', 'transfer'];
@@ -248,6 +250,7 @@ export default function BudgetPlanLineModal({
   currency = 'USD',
   inheritedCurrency = null,
   month = null,
+  convertAll = true,
   expenseCategories = [],
   incomeCategories = [],
   accounts = [],
@@ -337,6 +340,17 @@ export default function BudgetPlanLineModal({
   // left bare. (May still be '' if the plan has no currency yet — no accounts
   // exist.)
   const displayCurrency = effectiveCurrency || planOwnCurrency;
+
+  // Only spending has a usual size to compare with: a transfer line is a goal, and
+  // an income line states what is expected.
+  const { usual, isLoading: loadingUsual } = useUsualSpending({
+    enabled: visible && kind === 'expense',
+    categoryIds,
+    sourceAccountIds,
+    currency: displayCurrency,
+    month,
+    convertAll,
+  });
 
   // Currency options: every currency in use across the user's accounts, the
   // plan's own currency (always offered, even if no account currently uses it),
@@ -1037,6 +1051,18 @@ export default function BudgetPlanLineModal({
             testID="plan-line-amount"
           />
 
+          {usual && (
+            <UsualSpendingScale
+              usual={usual}
+              amount={amount}
+              currency={displayCurrency}
+              language={language}
+              isLoading={loadingUsual}
+              colors={colors}
+              t={t}
+            />
+          )}
+
           {/* Currency picker — offered for any line without an execution
               account: with an account the amount is by definition in that
               account's currency and there is nothing to pick. A one-off line
@@ -1259,6 +1285,8 @@ BudgetPlanLineModal.propTypes = {
   // The month the sheet was opened over (YYYY-MM) — where a recurring budget
   // starts applying from.
   month: PropTypes.string,
+  // The multi-currency toggle: off, only spending in the line's currency is counted.
+  convertAll: PropTypes.bool,
   expenseCategories: PropTypes.array,
   incomeCategories: PropTypes.array,
   accounts: PropTypes.array,

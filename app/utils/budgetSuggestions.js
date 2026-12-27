@@ -18,7 +18,7 @@ import { addMonths, currentMonthKey } from './monthUtils';
 
 export const HISTORY_MONTHS = 6;
 export const MIN_MONTHS_OFF = 4;
-const OFF_BY = 0.15;
+export const OFF_BY = 0.15;
 
 // How long a suggestion the user turned down stays quiet.
 const SNOOZE_MONTHS = 3;
@@ -28,7 +28,7 @@ const SNOOZE_MONTHS = 3;
 const LAST_DAYS = 5;
 const FIRST_DAYS = 7;
 
-const median = (values) => {
+export const median = (values) => {
   if (values.length === 0) return 0;
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);

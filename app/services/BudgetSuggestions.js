@@ -14,6 +14,7 @@ import {
   HISTORY_MONTHS, MIN_MONTHS_OFF, budgetTargetKey, isSnoozed, monthlySpending, suggestBudget, withSnoozed,
 } from '../utils/budgetSuggestions';
 import { addMonths } from '../utils/monthUtils';
+import { usualSpending } from '../utils/usualSpending';
 
 /**
  * A budget's spending by day in the budget's own currency, or null when it cannot be
@@ -34,6 +35,38 @@ const loadDays = async (line, currency, { startDate, endDate, convertAll }) => {
     days.push({ date: row.date, amount: parseFloat(amount) });
   }
   return days;
+};
+
+/** The months before `targetMonth` that a budget for it is compared with. */
+const historyRange = (targetMonth, convertAll) => ({
+  startDate: `${addMonths(targetMonth, -HISTORY_MONTHS)}-01`,
+  endDate: BudgetPlansDB.getMonthDateRange(addMonths(targetMonth, -1)).endDate,
+  convertAll,
+});
+
+const loadFirstExpense = () => queryFirst('SELECT MIN(date) as date FROM operations WHERE type = \'expense\'');
+
+/**
+ * What a target usually costs in a month, for a budget being typed in.
+ *
+ * @param {Object} params
+ * @param {Array<string>} params.categoryIds
+ * @param {Array<string|number>} params.sourceAccountIds
+ * @param {string} params.currency - The budget's
+ * @param {string} params.month - YYYY-MM the budget is for
+ * @param {boolean} params.convertAll - The screen's multi-currency toggle
+ * @param {Date} [params.now]
+ * @returns {Promise<?Object>} See usualSpending. Null also when it cannot be told.
+ */
+export const loadUsualSpending = async ({
+  categoryIds, sourceAccountIds, currency, month, convertAll, now = new Date(),
+}) => {
+  const [days, first] = await Promise.all([
+    loadDays({ categoryIds, sourceAccountIds }, currency, historyRange(month, convertAll)),
+    loadFirstExpense(),
+  ]);
+  if (!days) return null;
+  return usualSpending(monthlySpending(days, { targetMonth: month, firstDate: first?.date ?? null, now }));
 };
 
 /**
@@ -59,17 +92,13 @@ export const loadBudgetSuggestions = async ({
     BudgetPlansDB.getLinesForMonth(targetMonth),
     BudgetPlansDB.getLineGroups(),
     BudgetPlansDB.getPlanByMonth(copyFrom ?? targetMonth),
-    queryFirst('SELECT MIN(date) as date FROM operations WHERE type = \'expense\''),
+    loadFirstExpense(),
     getJsonPreference(PREF_KEYS.BUDGET_SUGGESTION_SNOOZES, null),
   ]);
   const copied = copyFrom && plan ? await BudgetPlansDB.getPlanLines(plan.id) : [];
   const lines = [...monthLines, ...copied];
 
-  const range = {
-    startDate: `${addMonths(targetMonth, -HISTORY_MONTHS)}-01`,
-    endDate: BudgetPlansDB.getMonthDateRange(addMonths(targetMonth, -1)).endDate,
-    convertAll,
-  };
+  const range = historyRange(targetMonth, convertAll);
   const latestStart = addMonths(targetMonth, -MIN_MONTHS_OFF);
 
   // Two budgets for the same spending share it, and neither can be compared with the
