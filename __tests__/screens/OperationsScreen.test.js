@@ -6135,6 +6135,56 @@ describe('OperationsScreen - find by label or category', () => {
       expect(queryByTestId('search-insight')).toBeNull();
     });
 
+    describe('a month picked on the bars', () => {
+      const monthsAgo = (back) => {
+        const now = new Date();
+        const first = new Date(now.getFullYear(), now.getMonth() - back, 1);
+        return `${first.getFullYear()}-${String(first.getMonth() + 1).padStart(2, '0')}`;
+      };
+      const results = [
+        coffee('a', '4.20'),
+        { ...coffee('b', '3.00'), date: `${monthsAgo(1)}-05` },
+        { ...coffee('c', '2.00'), date: `${monthsAgo(1)}-03` },
+      ];
+      const listed = () => mockListProps.current.groupedOperations.flatMap(group => group.operations.map(({ id }) => id));
+      const start = async () => {
+        const mocks = setUp({ searchState: { ...BLANK, labels: ['coffee'] }, operations: results });
+        const screen = await render(<OperationsScreen />);
+        const tap = async (testID) => act(async () => { fireEvent.press(screen.getByTestId(testID)); });
+        await tap(`search-insight-month-${monthsAgo(1)}`);
+        return { ...mocks, screen, tap };
+      };
+
+      it('narrows the list and the figures to it, and keeps the bars', async () => {
+        const { screen, actions } = await start();
+
+        expect(listed()).toEqual(['b', 'c']);
+        expect(screen.getByTestId('search-insight-totals')).toHaveTextContent('-$5.00');
+        expect(screen.getByTestId(`search-insight-month-${monthsAgo(0)}`)).toBeTruthy();
+        // Every match is loaded already: it asks the database for nothing.
+        expect(actions.updateSearchFilters).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ['the same month', () => `search-insight-month-${monthsAgo(1)}`],
+        ['show all', () => 'search-insight-show-all'],
+      ])('goes with a tap on %s', async (_name, testID) => {
+        const { screen, tap } = await start();
+        await tap(testID());
+
+        expect(listed()).toEqual(['a', 'b', 'c']);
+        expect(screen.getByTestId('search-insight-totals')).toHaveTextContent('-$9.20');
+      });
+
+      it('goes with the search it was picked in', async () => {
+        const { screen } = await start();
+        setUp({ searchState: { ...BLANK, labels: ['coffee'], text: 'x' }, operations: results });
+        await screen.rerender(<OperationsScreen />);
+
+        await waitFor(() => expect(listed()).toEqual(['a', 'b', 'c']));
+      });
+    });
+
     it('keeps the last whole answer up while the next one loads, then shows the new one', async () => {
       setUp({ searchState: { ...BLANK, labels: ['coffee'] }, operations: [coffee('a', '4.20')] });
       const screen = await render(<OperationsScreen />);

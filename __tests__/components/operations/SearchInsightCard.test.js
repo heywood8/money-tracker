@@ -18,6 +18,7 @@ const colors = {
 const t = (key) => ({
   operations_count: 'Transactions: {count}',
   operations_insight_months: 'Last 6 months',
+  operations_insight_show_all: 'show all',
   month_short_june: 'Jun',
   month_short_july: 'Jul',
   month_short_august: 'Aug',
@@ -31,6 +32,7 @@ const months = (amounts) => ['06', '07', '08', '09', '10', '11'].map((m, i) => (
   year: 2026,
   month: Number(m) - 1,
   amount: amounts[i],
+  count: amounts[i] === '0' ? 0 : 2,
 }));
 
 const insight = (overrides = {}) => ({
@@ -47,6 +49,7 @@ const renderCard = (props = {}) => render(
     t={t}
     language="en"
     onReset={jest.fn()}
+    onPickMonth={jest.fn()}
     {...props}
   />,
 );
@@ -96,11 +99,48 @@ describe('SearchInsightCard', () => {
     expect(style('2026-11').height).toBe(Math.round((2040 / 3500) * 36));
   });
 
-  it('reads the period, the months and their amounts to a screen reader', async () => {
-    const { getByTestId } = await renderCard();
-    const label = getByTestId('search-insight-chart').props.accessibilityLabel;
-    expect(label).toMatch(/^Last 6 months: Jun .*2,400/);
-    expect(label).toMatch(/Nov .*2,040$/);
+  it('reads each month and its amount to a screen reader, as a button', async () => {
+    const { getByTestId } = await renderCard({ month: '2026-11' });
+    const june = getByTestId('search-insight-month-2026-06').props;
+    expect(june.accessibilityRole).toBe('button');
+    expect(june.accessibilityLabel).toMatch(/^June 2026, .*2,400$/);
+    expect(june.accessibilityState).toEqual({ selected: false, disabled: false });
+    expect(getByTestId('search-insight-month-2026-11').props.accessibilityState.selected).toBe(true);
+  });
+
+  describe('picking a month', () => {
+    it('reports the tapped month', async () => {
+      const onPickMonth = jest.fn();
+      const { getByTestId } = await renderCard({ onPickMonth });
+      await fireEvent.press(getByTestId('search-insight-month-2026-09'));
+      expect(onPickMonth).toHaveBeenCalledWith('2026-09');
+    });
+
+    it('marks the picked month instead of the current one', async () => {
+      const { getByTestId } = await renderCard({ month: '2026-09' });
+      const style = (key) => StyleSheet.flatten(getByTestId(`search-insight-bar-${key}`).props.style);
+      expect(style('2026-09').backgroundColor).toBe('#007AFF');
+      expect(style('2026-11').backgroundColor).toBe(colors.mutedText);
+    });
+
+    it('names it in place of the period, with a way back to everything', async () => {
+      const onPickMonth = jest.fn();
+      const { getByTestId, queryByTestId } = await renderCard({ month: '2026-09', onPickMonth });
+      expect(queryByTestId('search-insight-chart-period')).toBeNull();
+      const showAll = getByTestId('search-insight-show-all');
+      expect(showAll).toHaveTextContent('September 2026 · show all');
+      await fireEvent.press(showAll);
+      expect(onPickMonth).toHaveBeenCalledWith(null);
+    });
+
+    it('does not offer a month without a match', async () => {
+      const onPickMonth = jest.fn();
+      const { getByTestId } = await renderCard({ onPickMonth });
+      const august = getByTestId('search-insight-month-2026-08');
+      expect(august.props.accessibilityState.disabled).toBe(true);
+      await fireEvent.press(august);
+      expect(onPickMonth).not.toHaveBeenCalled();
+    });
   });
 
   it('captions the bars with the period they cover, muted and on one line', async () => {

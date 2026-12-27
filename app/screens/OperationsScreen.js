@@ -45,7 +45,9 @@ import FacetSheet from '../components/search/FacetSheet';
 import SearchInsightCard from '../components/operations/SearchInsightCard';
 import GettingStartedCard from '../components/operations/GettingStartedCard';
 import YearReviewOffer from '../components/yearReview/YearReviewOffer';
-import { buildSearchInsight, getSearchChartType } from '../utils/searchInsight';
+import {
+  buildSearchInsight, getSearchChartType, operationsOfMonth, sumOperations,
+} from '../utils/searchInsight';
 import { splitUpcoming, sumSpending } from '../utils/upcomingOperations';
 import { groupByDay } from '../utils/operationDays';
 import { buildAppliedFilterLabel } from '../utils/appliedFilters';
@@ -842,13 +844,6 @@ const OperationsScreen = () => {
     !listLoading && !hasActiveSearch && resultsFilters === activeFilters,
   );
 
-  const lastDaysRef = useRef(null);
-  const groupedOperations = useMemo(() => {
-    const days = groupByDay(listedOperations, currencyByAccountId, lastDaysRef.current);
-    lastDaysRef.current = { days, currencyByAccountId };
-    return days;
-  }, [listedOperations, currencyByAccountId]);
-
   // Which side the card's month bars draw: set when exactly one category (or,
   // with none, one label) is selected and no Period is applied, however it was
   // chosen (the Category facet's sheet or "Find by"). Null means no bars; see
@@ -893,6 +888,36 @@ const OperationsScreen = () => {
     lastSearchInsightRef.current = liveSearchInsight;
   }
   const searchInsight = lastSearchInsightRef.current;
+
+  // The month picked on the card's bars, narrowing the list below them. It is not
+  // the Period filter, which would take the bars away: every match stays loaded and
+  // the bars go on covering all of it. It holds for the filters it was picked under,
+  // and only while there is a bar to let it go with.
+  const [pickedMonth, setPickedMonth] = useState(null);
+  const insightMonth = pickedMonth !== null && pickedMonth.filters === activeFilters
+    && searchInsight?.chart?.months.some(({ key }) => key === pickedMonth.key)
+    ? pickedMonth.key
+    : null;
+  const handlePickMonth = useCallback((key) => {
+    haptics.selection();
+    setPickedMonth(key === null || key === insightMonth ? null : { key, filters: activeFilters });
+  }, [insightMonth, activeFilters]);
+
+  const shownOperations = useMemo(() => (
+    insightMonth === null ? listedOperations : operationsOfMonth(listedOperations, insightMonth)
+  ), [listedOperations, insightMonth]);
+  const shownInsight = useMemo(() => (
+    insightMonth === null
+      ? searchInsight
+      : { ...searchInsight, ...sumOperations(shownOperations, currencyByAccountId) }
+  ), [searchInsight, insightMonth, shownOperations, currencyByAccountId]);
+
+  const lastDaysRef = useRef(null);
+  const groupedOperations = useMemo(() => {
+    const days = groupByDay(shownOperations, currencyByAccountId, lastDaysRef.current);
+    lastDaysRef.current = { days, currencyByAccountId };
+    return days;
+  }, [shownOperations, currencyByAccountId]);
 
   // A search started while a jump is still loading takes its place: the results
   // open at their top, not at the day the jump was after.
@@ -1231,7 +1256,9 @@ const OperationsScreen = () => {
         });
       } else {
         // Date is not in current list - load everything from that date on
-        // Set the target date for scrolling after load completes
+        // Set the target date for scrolling after load completes. The day may lie
+        // outside the month the results are narrowed to.
+        setPickedMonth(null);
         scrollScheduledRef.current = false;
         setScrollToDateString(dateString);
         setPendingScroll(true);
@@ -1952,16 +1979,18 @@ const OperationsScreen = () => {
   }, [undoInfo?.kind, t, handleUndoDelete, handleUndoAdd, handleUndoSearchReset, handleOpenYearInGraphs]);
 
   const searchInsightCard = useMemo(() => (
-    searchInsight ? (
+    shownInsight ? (
       <SearchInsightCard
-        insight={searchInsight}
+        insight={shownInsight}
+        month={insightMonth}
+        onPickMonth={handlePickMonth}
         colors={colors}
         t={t}
         language={language}
         onReset={handleResetSearch}
       />
     ) : null
-  ), [searchInsight, colors, t, language, handleResetSearch]);
+  ), [shownInsight, insightMonth, handlePickMonth, colors, t, language, handleResetSearch]);
 
   // The card sits under the quick-add block, so it lands directly above the first
   // result. One shape whether or not the card
