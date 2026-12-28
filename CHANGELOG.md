@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.353.1](https://github.com/heywood8/money-tracker/compare/penny-v0.353.0...penny-v0.353.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **accounts:** keep an account visible after dragging it to the end ([#2109](https://github.com/heywood8/money-tracker/issues/2109)) ([e21b18a](https://github.com/heywood8/money-tracker/commit/e21b18a6e055042f6c377012389ace80c23441b5))
+
 ## [0.353.0](https://github.com/heywood8/money-tracker/compare/penny-v0.352.0...penny-v0.353.0) (2026-12-27)
 
 
