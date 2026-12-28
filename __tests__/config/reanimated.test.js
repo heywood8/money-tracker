@@ -41,24 +41,52 @@ describe('Reanimated', () => {
 
   /**
    * The patch. React and Reanimated change the views from a thread each, and on Android
-   * nothing kept the two in order: React could remove a view while the last step of its
-   * animation was still on the way to it. React Native answers an update of a view that is
-   * gone by taking the whole screen down, and expo-updates swallows the exception, so the app
-   * stayed open and empty. With the patch React waits for the step that is under way.
+   * nothing kept the two in order: React removed a view under the last step of its animation,
+   * or a view that left with an animation was gone before React had put the new ones beside
+   * it. React Native answers a change to a view that is not there by taking the whole screen
+   * down, and expo-updates swallows the exception, so the app stayed open and empty. With the
+   * patch the two threads wait for each other.
    *
-   * This fails when an upgrade leaves the patch behind. No Reanimated up to 4.9 does without
+   * These fail when an upgrade leaves the patch behind. No Reanimated up to 4.9 does without
    * it: make it anew with `bun patch`. It can go with a React Native that hands changes to the
    * views on the UI thread alone (enableMountingCoordinatorPullModelAndroid, off in 0.89).
    */
-  it('lets an animation finish its step before React removes the view', () => {
+  describe('patched to keep changes of the views in order', () => {
     const step = bodyOf('NativeModules/ReanimatedModuleProxy.cpp', 'ReanimatedModuleProxy::performOperations');
-    expect(step.indexOf('lockMount()')).toBeGreaterThan(0);
-    expect(step.indexOf('lockMount()')).toBeLessThan(step.indexOf('notifyDelegatesOfUpdates()'));
-    expect(step.indexOf('lockMount()')).toBeLessThan(step.indexOf('commitUpdates('));
-
     const commit = bodyOf('Fabric/ReanimatedCommitHook.cpp', 'ReanimatedCommitHook::shadowTreeWillCommit');
-    expect(commit.indexOf('waitForMount()')).toBeGreaterThan(0);
-    // The UI thread needs that lock to finish: waiting with it in hand would stop both.
-    expect(commit.indexOf('waitForMount()')).toBeLessThan(commit.indexOf('updatesRegistryManager_->lock()'));
+    const order = bodyOf('Fabric/ReanimatedCommitHook.cpp', 'ReanimatedCommitHook::keepOrderWithUIThread');
+
+    it('lets an animation finish its step before React changes the views', () => {
+      expect(step.indexOf('lockMount()')).toBeGreaterThan(0);
+      expect(step.indexOf('lockMount()')).toBeLessThan(step.indexOf('notifyDelegatesOfUpdates()'));
+      expect(step.indexOf('lockMount()')).toBeLessThan(step.indexOf('commitUpdates('));
+
+      expect(order).toContain('waitForMount()');
+      expect(commit.indexOf('keepOrderWithUIThread()')).toBeGreaterThan(0);
+      // The UI thread needs that lock to finish: waiting with it in hand would stop both.
+      expect(commit.indexOf('keepOrderWithUIThread()')).toBeLessThan(commit.indexOf('updatesRegistryManager_->lock()'));
+    });
+
+    it('lets the changes of React reach the views before an animation goes on', () => {
+      // Said before the wait, so that a step begun after it knows.
+      expect(order.indexOf('setReactOnItsWay(true)')).toBeGreaterThan(0);
+      expect(order.indexOf('setReactOnItsWay(true)')).toBeLessThan(order.indexOf('waitForMount()'));
+      // React Native hands its changes over between these two.
+      expect(order.match(/scheduleRenderingUpdate\(\s*noSurface,\s*\S+/g)).toEqual([
+        expect.stringMatching(/\[weakScheduler$/),
+        expect.stringMatching(/arrive\);$/),
+      ]);
+
+      const putOff = step.search(/if \(isReactOnItsWay\) \{[^}]*shouldFlushRegistry_ = [^}]*requestRender_\(\[\]\(double\) \{\}\);\s*return;/);
+      expect(putOff).toBeGreaterThan(0);
+      expect(putOff).toBeLessThan(step.indexOf('commitUpdates('));
+      expect(step).toMatch(/if \(!isReactOnItsWay\) \{\s*flushRequestsCopy\.swap\(layoutAnimationFlushRequests_\);/);
+    });
+
+    it('does not lose the last step of a layout animation that ends meanwhile', () => {
+      const steps = bodyOf('LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp', 'LayoutAnimationsProxy_Legacy::addOngoingAnimations');
+      const onReactsThread = steps.slice(steps.indexOf('if (!maybeCorrectedTags.has_value())'), steps.indexOf('maybeCorrectedTags->get()'));
+      expect(onReactsThread).toMatch(/for \(const auto tag : finishedAnimationTags_\)[\s\S]*UpdateMutation\(/);
+    });
   });
 });
