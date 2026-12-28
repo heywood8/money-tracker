@@ -640,6 +640,7 @@ jest.mock(
     FillType: { Winding: 0, EvenOdd: 1 },
     PaintStyle: { Fill: 0, Stroke: 1 },
     TileMode: { Clamp: 0 },
+    rect: (x, y, width, height) => ({ x, y, width, height }),
   }),
   { virtual: true },
 );

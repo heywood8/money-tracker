@@ -113,6 +113,26 @@ const renderCard = async () => render(
   />,
 );
 
+// The clips of the balance line's two halves: in full up to the finger, pale past it.
+const halves = (view) => {
+  const clips = [];
+  const walk = (node) => {
+    if (!node || typeof node === 'string') return;
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    if (node.type === 'SkGroup' && node.props.clip) clips.push(node.props);
+    walk(node.children);
+  };
+  walk(view.toJSON());
+  const rectOf = (props) => props.clip.value ?? props.clip;
+  return {
+    full: rectOf(clips.find(({ opacity }) => opacity === undefined)),
+    pale: rectOf(clips.find(({ opacity }) => opacity !== undefined)),
+  };
+};
+
 describe('BalanceHistoryCard day counter', () => {
   beforeEach(() => {
     jest.useFakeTimers();
@@ -151,5 +171,44 @@ describe('BalanceHistoryCard day counter', () => {
     await act(async () => { jest.runAllTimers(); });
 
     expect(queryByText('day 12/31')).toBeTruthy();
+  });
+
+  const press = (day) => jest.spyOn(victoryNative, 'useChartPressState').mockReturnValue({
+    state: {
+      isActive: { value: true },
+      matchedIndex: { value: 1 },
+      x: { value: { value: day }, position: { value: 40 } },
+      y: new Proxy({}, { get: () => ({ value: { value: 0 }, position: { value: 0 } }) }),
+    },
+    isActive: true,
+  });
+
+  it('says under the balance how it changed, for the day on show', async () => {
+    const { getByTestId } = await renderCard();
+    await act(async () => { jest.runAllTimers(); });
+
+    // Today: 268 against 450 the record before and 520 on the 1st.
+    expect(getByTestId('balance-change').props.accessibilityLabel).toContain('-USD252.00');
+  });
+
+  it('follows the finger, and pales the line past it', async () => {
+    press(10);
+    const view = await renderCard();
+    await act(async () => { jest.runAllTimers(); });
+
+    expect(view.getByTestId('balance-change').props.accessibilityLabel).toContain('-USD70.00');
+    // The pale half starts where the full one ends, at the finger.
+    const { full, pale } = halves(view);
+    expect(pale.x).toBe(40);
+    expect(full.x + full.width).toBe(40);
+  });
+
+  it('leaves nothing pale at rest', async () => {
+    const view = await renderCard();
+    await act(async () => { jest.runAllTimers(); });
+
+    const { full, pale } = halves(view);
+    expect(pale.width).toBe(0);
+    expect(full.width).toBeGreaterThan(0);
   });
 });
