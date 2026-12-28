@@ -13,7 +13,12 @@ const LOAD = Number(process.env.LOAD ?? 0);
 const MINUTES = Number(process.env.MINUTES ?? 32);
 const QUICK = Number(process.env.PROBE_SPEED ?? 1); // the dry run with a fake adb does not wait
 const STOPS = Number(process.env.STOPS ?? 5); // enough of them: a job's log can be read only when it has ended
-const TURNS = process.env.TURNS === '1'; // the fix is off in every other round
+// What of the patch is on, by turns (reanimated.patch): 0 nothing, 1 React waits for the UI thread,
+// 2 layout animations wait for React too.
+const LEVELS = (process.env.LEVELS || '2').split(',').map(Number);
+const nameOfLevel = (level) => (level ? `fix ${level}` : 'NO FIX');
+// The first builds with the fix knew only of on and off, by the other name.
+const setLevel = (level) => { sh(`setprop debug.penny.fix ${level}`); sh(`setprop debug.penny.nowait ${level ? 0 : 1}`); };
 const FLOWS = '.maestro/flows';
 const OUT = 'probe-out';
 
@@ -171,19 +176,38 @@ const printSystemLog = () => {
 
 /** How long React waited for the UI thread, and how often a thread was held up on purpose (reanimated.patch). */
 const newWaits = () => {
-  const times = []; let inVain = 0; const stalls = { UI: 0, JS: 0 };
+  const times = []; let inVain = 0; const stalls = { UI: 0, JS: 0 }; const early = { held: 0, ended: 0 }; let putOff = 0; let commits = 0;
+  // How long Reanimated keeps quiet after a commit by React: an animation stands still meanwhile.
+  const pauses = []; let pausedAt = null; let isStill = false; let still = 0;
+  const clock = (line) => { const [, hours, minutes, seconds] = line.match(/ (\d\d):(\d\d):(\d\d\.\d+) /) ?? []; return (hours * 3600 + minutes * 60 + Number(seconds)) * 1000; };
   return {
     add: (line) => {
+      if (line.includes('stall: put into')) pausedAt = null; // the app has started anew
+      else if (line.includes('commit by React')) { if (pausedAt === null) { pausedAt = clock(line); isStill = false; } }
+      else if (line.includes(' put off')) isStill = true;
+      else if (line.includes('mounted, by React') && !line.includes('the pause holds') && pausedAt !== null) {
+        const length = clock(line) - pausedAt;
+        pauses.push(length);
+        if (length > 300 && isStill) still += 1;
+        pausedAt = null;
+      }
       const time = line.match(/React waited (\d+) us/)?.[1];
       if (time) times.push(Number(time) / 1000);
       if (line.includes(', in vain')) inVain += 1;
       const thread = line.match(/ (UI|JS) thread stalls with/)?.[1];
       if (thread) stalls[thread] += 1;
+      if (line.includes('EARLY, the pause holds')) early.held += 1;
+      if (line.includes('EARLY, ends the pause')) early.ended += 1;
+      if (line.includes('layout steps put off')) putOff += 1;
+      if (line.includes('commit by React')) commits += 1;
     },
     told: () => {
-      const sorted = [...times].sort((a, b) => a - b);
-      const at = (share) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))].toFixed(1) : '0');
-      return `React waited for the UI thread ${sorted.length} times: ${at(0.5)} ms in the middle, ${at(0.9)} ms for one in ten, ${at(1)} ms at the longest, ${inVain} in vain; held up on purpose: UI thread ${stalls.UI} times, JS thread ${stalls.JS} times`;
+      const spread = (list) => {
+        const sorted = [...list].sort((a, b) => a - b);
+        const at = (share) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))].toFixed(1) : '0');
+        return `${sorted.length} times: ${at(0.5)} ms in the middle, ${at(0.9)} ms for one in ten, ${at(1)} ms at the longest`;
+      };
+      return `React waited for the UI thread ${spread(times)}, ${inVain} in vain; Reanimated paused ${spread(pauses)}, ${still} times an animation stood still for more than 300 ms; held up on purpose: UI thread ${stalls.UI} times, JS thread ${stalls.JS} times; ${commits} commits by React; reports of an earlier mount: ${early.ended} ended the pause, ${early.held} did not; layout steps put off ${putOff} times`;
     },
   };
 };
@@ -236,12 +260,13 @@ const main = () => {
   sh(`setprop debug.penny.stall_js ${STALL_JS}`);
   const load = Array.from({ length: LOAD }, () => spawn(process.execPath, ['-e', 'for (;;) {}'], { stdio: 'ignore' }));
   const until = Date.now() + (MINUTES * 60000) / QUICK;
-  const seen = { 'fix on': { rounds: 0, panels: 0, stops: [] }, 'fix off': { rounds: 0, panels: 0, stops: [] } };
+  const seen = Object.fromEntries(LEVELS.map((level) => [nameOfLevel(level), { rounds: 0, panels: 0, stops: [] }]));
   try {
     for (let number = 1; Date.now() < until; number += 1) {
-      const name = TURNS && number % 2 ? 'fix off' : 'fix on';
+      const level = LEVELS[(number - 1) % LEVELS.length];
+      const name = nameOfLevel(level);
       const count = seen[name];
-      sh(`setprop debug.penny.nowait ${name === 'fix off' ? 1 : 0}`);
+      setLevel(level);
       sh('logcat -c');
       const { isDone, steps } = maestro('probe-round.yaml');
       const missing = missingPanels();
@@ -269,5 +294,5 @@ const main = () => {
   }
 };
 
-module.exports = { describeStop, elements, firstLaunch, logLine, restart, say, sh, sleep, waits };
+module.exports = { describeStop, elements, firstLaunch, LEVELS, logLine, nameOfLevel, newWaits, restart, say, setLevel, sh, sleep };
 if (require.main === module) main();

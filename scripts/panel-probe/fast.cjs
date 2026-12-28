@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Temporary, like probe.cjs: opens and closes the Settings panels by plain taps, as fast as the
-// app follows, and counts how often its whole screen goes empty. The fix is off and on by
+// app follows, and counts how often its whole screen goes empty. The levels of the fix take
 // turns, on the same emulator, and a thread can be made to stall in the dangerous moment, so
 // that it comes every time and not once in a few hundred (reanimated.patch).
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
-const { describeStop, elements, firstLaunch, logLine, say, sh, waits } = require('./probe.cjs');
+const { describeStop, elements, firstLaunch, LEVELS, logLine, nameOfLevel, newWaits, say, setLevel, sh } = require('./probe.cjs');
 
-const { MODE = 'panels', STALL_UI = '0', STALL_JS = '0' } = process.env; // MODE: panels | form
+const { MODE = 'panels', STALL_UI = '0', STALL_JS = '0' } = process.env; // MODE: panels | form | browse | graphs
 const LOAD = Number(process.env.LOAD ?? 0); // busy loops beside the emulator
 const GUEST_LOAD = Number(process.env.GUEST_LOAD ?? 0); // busy loops in it
 const IS_MOVING = process.env.MOTION === '1'; // with animations, as most people have them
@@ -98,7 +98,25 @@ const tap = async (name, answer) => {
 const LIST = /\[probe\] Settings shows its list/;
 const shows = (panel) => new RegExp(`\\[probe\\] Settings shows ${panel},`);
 const PANELS = ['language', 'privacy', 'appearance', 'graphs'];
+/**
+ * Taps that do not wait for each other, so that a view goes while its layout animation still runs:
+ * the category browser of the quick-add form, whose way in and way out are in one place, or the
+ * two cards of the Graphs tab.
+ */
+const HURRIED = { browse: ['browse'], graphs: ['expense', 'income'] }[MODE];
+const hurriedRound = async () => {
+  const answered = waitFor(/commit by React/, 6000);
+  for (let number = 0; number < 12 && !broken; number += 1) {
+    now.taps += 1;
+    shell.stdin.write(`input tap ${places[HURRIED[Math.floor(Math.random() * HURRIED.length)]]}\n`);
+    await pause(between(50, 420));
+  }
+  if (!(await answered) && !broken) { now.lost += 1; say('LOST: twelve taps and no answer'); if (told < 9) { told += 3; describeStop(); } return false; }
+  await pause(500);
+  return !broken;
+};
 const round = async (index) => {
+  if (HURRIED) return hurriedRound();
   if (MODE === 'form') {
     return await tap('categories', shows('categories')) && (await pause(between(350, 600)), true)
       && await tap('add', /\[probe\] Categories shows form/) && (await pause(between(350, 600)), true)
@@ -110,7 +128,7 @@ const round = async (index) => {
     && await tap('back', LIST) && (await pause(between(120, 350)), !broken);
 };
 
-const openSettings = async () => { shell.stdin.write(`input tap ${places.settings}\n`); await pause(2500); };
+const openTab = async () => { if (places.tab) shell.stdin.write(`input tap ${places.tab}\n`); await pause(2500); };
 const restart = async () => {
   broken = null;
   sh(`am force-stop ${APP}`);
@@ -119,7 +137,7 @@ const restart = async () => {
   sh(`am start -n ${APP}/.MainActivity`);
   await isUp;
   await pause(3500);
-  await openSettings();
+  await openTab();
 };
 
 const reportEmpty = async (name) => {
@@ -132,11 +150,7 @@ const reportEmpty = async (name) => {
   if (told < 4) { told += 1; printLines(at - 40, at + 12); }
 };
 
-const main = async () => {
-  if (IS_MOVING) ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'].forEach((scale) => sh(`settings put global ${scale} 1`));
-  firstLaunch();
-  await locate({ settings: byId('tab-Settings') });
-  await openSettings();
+const locateSettings = async () => {
   await locate(Object.fromEntries([...PANELS, 'categories'].map((panel) => [panel, byId(`settings-${panel}-row`)])));
   shell.stdin.write(`input tap ${places.categories}\n`);
   await pause(3000);
@@ -148,6 +162,19 @@ const main = async () => {
   await pause(2000);
   shell.stdin.write(`input tap ${places.back}\n`);
   await pause(2000);
+};
+
+const main = async () => {
+  if (IS_MOVING) ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'].forEach((scale) => sh(`settings put global ${scale} 1`));
+  firstLaunch();
+  if (MODE === 'browse') {
+    await locate({ browse: byId('all-categories-button') });
+  } else {
+    await locate({ tab: byId(MODE === 'graphs' ? 'tab-Graphs' : 'tab-Settings') });
+    await openTab();
+  }
+  if (MODE === 'graphs') await locate({ expense: byId('expense-summary-card'), income: byId('income-summary-card') });
+  if (!HURRIED) await locateSettings();
 
   follow();
   const load = Array.from({ length: LOAD }, () => spawn(process.execPath, ['-e', 'for (;;) {}'], { stdio: 'ignore' }));
@@ -158,7 +185,8 @@ const main = async () => {
   let index = 0;
   let turn = -1;
   let name = '';
-  waiting.add((line) => waits.add(line));
+  const waits = {};
+  waiting.add((line) => waits[name]?.add(line));
   try {
     while (Date.now() - start < (MINUTES * 60000) / QUICK) {
       const current = Math.floor((Date.now() - start) / (TURN / QUICK));
@@ -167,8 +195,10 @@ const main = async () => {
         await pause(1500);
         if (broken) { await reportEmpty(name); await restart(); }
         turn = current;
-        name = turn % 2 ? 'fix on' : 'fix off';
-        sh(`setprop debug.penny.nowait ${turn % 2 ? 0 : 1}`);
+        const level = LEVELS[turn % LEVELS.length];
+        name = nameOfLevel(level);
+        waits[name] ??= newWaits();
+        setLevel(level);
         now = counts[name] ??= newCounts();
         now.minutes += TURN / 60000;
         say(`minute ${Math.round(((Date.now() - start) * QUICK) / 60000)}: ${name}; so far ${JSON.stringify(counts)}`);
@@ -184,9 +214,11 @@ const main = async () => {
     isOver = true;
     [...load, ...guests, logcat, shell].forEach((one) => one.kill('SIGKILL'));
     const how = `${MODE}, UI thread stalls ${STALL_UI} ms, JS thread ${STALL_JS} ms, load ${LOAD}, in it ${GUEST_LOAD}${IS_MOVING ? ', animated' : ''}`;
-    Object.entries(counts).forEach(([name, count]) => say(`SUMMARY fast ${how}, ${name}: ${count.empty} EMPTY SCREENS in ${count.rounds} rounds (${count.taps} taps, ${count.minutes} minutes); ${count.lost} taps lost, ${count.late} late`));
+    Object.entries(counts).forEach(([which, count]) => {
+      say(`SUMMARY fast ${how}, ${which}: ${count.empty} EMPTY SCREENS in ${count.rounds} rounds (${count.taps} taps, ${count.minutes} minutes); ${count.lost} taps lost, ${count.late} late`);
+      say(`SUMMARY    ${waits[which].told()}`);
+    });
     Object.entries(reasons).forEach(([reason, count]) => say(`SUMMARY    ${count} x ${reason}`));
-    say(`SUMMARY    ${waits.told()}`);
   }
 };
 

@@ -1,8 +1,8 @@
 name: Panel probe (temporary)
 
 # Temporary, and gone before anything is merged: proves the patch to Reanimated on emulators.
-# One build has the fix and a switch that turns it off, and can make a thread sleep in the
-# moment in which the app's screen used to go empty (scripts/panel-probe/).
+# One build has the fix and a switch for how much of it is on, and can make a thread sleep in
+# the moment in which the app's screen used to go empty (scripts/panel-probe/).
 on:
   push:
     branches: [claude/lucid-darwin-fqd056]
@@ -16,7 +16,7 @@ permissions:
 
 env:
   # A run that has already built the app, to take it from instead of building it again.
-  BUILT_BY: ''
+  BUILT_BY: '52269555498'
 
 jobs:
   build:
@@ -72,23 +72,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The dangerous moment made long, the fix off and on by turns.
-          - { n: 1, script: fast, flow: panels, ui: 40, js: 0, load: 0, minutes: 12 }
-          - { n: 2, script: fast, flow: panels, ui: 40, js: 0, load: 0, minutes: 12, motion: 1 }
-          - { n: 3, script: fast, flow: form, ui: 40, js: 0, load: 0, minutes: 12 }
-          # The same moment of the other thread.
-          - { n: 4, script: fast, flow: panels, ui: 0, js: 40, load: 0, minutes: 12 }
-          - { n: 5, script: fast, flow: form, ui: 0, js: 40, load: 0, minutes: 12, motion: 1 }
-          # Every screen, with the fix and the long moments.
-          - { n: 6, script: probe, flow: full, ui: 40, js: 0, load: 0, minutes: 20 }
-          - { n: 7, script: probe, flow: full, ui: 0, js: 40, load: 0, minutes: 20 }
-          # The app's window made anew, by a change of the font or the colours of the system.
-          - { n: 12, script: relaunch, flow: settings, ui: 40, js: 0, load: 0, minutes: 24 }
-          # As it is, nothing made longer.
-          - { n: 8, script: probe, flow: settings, ui: 0, js: 0, load: 0, minutes: 26, turns: 1 }
-          - { n: 9, script: probe, flow: settings, ui: 0, js: 0, load: 3, minutes: 26, turns: 1 }
-          - { n: 10, script: probe, flow: settings, ui: 0, js: 0, load: 3, minutes: 26, turns: 1 }
-          - { n: 11, script: probe, flow: full, ui: 0, js: 0, load: 0, minutes: 20 }
+          # Layout animations: views that React takes away while they still move. First with the
+          # dangerous moment made long, then as it is.
+          - { n: 1, script: fast, flow: browse, ui: 40, js: 0, load: 0, minutes: 12, motion: 1, levels: '0,1' }
+          - { n: 2, script: fast, flow: graphs, ui: 40, js: 0, load: 0, minutes: 12, motion: 1, levels: '0,1' }
+          - { n: 3, script: fast, flow: browse, ui: 0, js: 0, load: 0, minutes: 22, motion: 1, levels: '1' }
+          - { n: 4, script: fast, flow: browse, ui: 0, js: 0, load: 2, minutes: 22, motion: 1, levels: '1' }
+          - { n: 5, script: fast, flow: browse, ui: 0, js: 0, load: 0, minutes: 22, motion: 1, levels: '0,1', guests: 1 }
+          - { n: 6, script: fast, flow: graphs, ui: 0, js: 0, load: 2, minutes: 16, motion: 1, levels: '1' }
     steps:
       - uses: actions/checkout@v7
 
@@ -125,7 +116,8 @@ jobs:
           STALL_JS: ${{ matrix.js }}
           LOAD: ${{ matrix.load }}
           MOTION: ${{ matrix.motion }}
-          TURNS: ${{ matrix.turns }}
+          LEVELS: ${{ matrix.levels || '2' }}
+          GUEST_LOAD: ${{ matrix.guests }}
           MINUTES: ${{ matrix.minutes }}
           STOPS: 4
         with:

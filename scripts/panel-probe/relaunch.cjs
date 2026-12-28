@@ -3,7 +3,7 @@
 // configuration that the app does not take itself, and looks whether the app comes back.
 const { execFileSync } = require('node:child_process');
 const { PNG } = require('pngjs');
-const { describeStop, elements, firstLaunch, restart, say, sh, sleep } = require('./probe.cjs');
+const { describeStop, elements, firstLaunch, LEVELS, nameOfLevel, restart, say, setLevel, sh, sleep } = require('./probe.cjs');
 
 const { STALL_UI = '0', STALL_JS = '0' } = process.env;
 const MINUTES = Number(process.env.MINUTES ?? 13);
@@ -38,16 +38,17 @@ const main = () => {
     ['an overlay of the system', (turn) => `cmd overlay ${turn % 2 ? 'disable' : 'enable'} ${corner}`],
     ['the bold font', (turn) => `settings put secure font_weight_adjustment ${turn % 2 ? '0' : '300'}`],
   ];
-  const seen = { 'fix off': { done: 0, relaunched: 0, empty: 0 }, 'fix on': { done: 0, relaunched: 0, empty: 0 } };
+  const seen = Object.fromEntries(LEVELS.map((level) => [nameOfLevel(level), { done: 0, relaunched: 0, empty: 0 }]));
   sh(`setprop debug.penny.stall_ui ${STALL_UI}`);
   sh(`setprop debug.penny.stall_js ${STALL_JS}`);
   const until = Date.now() + (MINUTES * 60000) / QUICK;
   let described = 0;
   try {
     for (let turn = 0; Date.now() < until; turn += 1) {
-      // Two turns each way: every change is made and taken back with the fix off and with it on.
-      const fix = turn % 4 < 2 ? 'fix off' : 'fix on';
-      sh(`setprop debug.penny.nowait ${fix === 'fix off' ? 1 : 0}`);
+      // Two turns each: every change is made and taken back at every level of the fix.
+      const level = LEVELS[Math.floor(turn / 2) % LEVELS.length];
+      const fix = nameOfLevel(level);
+      setLevel(level);
       for (const [name, command] of changes) {
         const mark = now();
         const answer = sh(command(turn)).trim();
