@@ -73,6 +73,16 @@ describe('Maestro flows', () => {
     expect(idle).toEqual([]);
   });
 
+  // A comment's run belongs to main, so what it saved would reach every later build there,
+  // and it builds the code of a PR.
+  it('save no Gradle cache from the run a PR comment starts', () => {
+    const steps = read('.github/workflows/emulator-screenshots.yml').split(/\n {6}- /);
+    const saving = steps.filter((step) => /uses: actions\/cache(\/save)?@/.test(step));
+
+    expect(saving).toHaveLength(1);
+    expect(saving[0]).toMatch(/if: .*github\.event_name != 'issue_comment'/);
+  });
+
   // The light pass leaves the settings list at its end, and the dark one taps its rows
   // from the first on. Stopping at a later row leaves the first out of reach.
   it('scroll the settings list back to its first row', () => {
