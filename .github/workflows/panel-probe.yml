@@ -65,21 +65,21 @@ jobs:
 
   probe:
     needs: build
-    name: Probe ${{ matrix.n }}, ${{ matrix.script }} ${{ matrix.flow }}, UI ${{ matrix.ui }}, JS ${{ matrix.js }}, load ${{ matrix.load }}${{ matrix.motion && ', animated' || '' }}
+    name: Probe ${{ matrix.n }}, ${{ matrix.script }} ${{ matrix.flow }}${{ matrix.released }}, UI ${{ matrix.ui || 0 }}, JS ${{ matrix.js || 0 }}, load ${{ matrix.load }}${{ matrix.motion && ', animated' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Layout animations: views that React takes away while they still move. First with the
-          # dangerous moment made long, then as it is.
-          - { n: 1, script: fast, flow: browse, ui: 40, js: 0, load: 0, minutes: 12, motion: 1, levels: '0,1' }
-          - { n: 2, script: fast, flow: graphs, ui: 40, js: 0, load: 0, minutes: 12, motion: 1, levels: '0,1' }
-          - { n: 3, script: fast, flow: browse, ui: 0, js: 0, load: 0, minutes: 22, motion: 1, levels: '1' }
-          - { n: 4, script: fast, flow: browse, ui: 0, js: 0, load: 2, minutes: 22, motion: 1, levels: '1' }
-          - { n: 5, script: fast, flow: browse, ui: 0, js: 0, load: 0, minutes: 22, motion: 1, levels: '0,1', guests: 1 }
-          - { n: 6, script: fast, flow: graphs, ui: 0, js: 0, load: 2, minutes: 16, motion: 1, levels: '1' }
+          # The app crashed once on its first launch, a second after it: how often, where, and
+          # whether the released app does the same.
+          - { n: 1, script: launch, load: 0, minutes: 20, motion: 1, levels: '1' }
+          - { n: 2, script: launch, load: 0, minutes: 20, motion: 1, levels: '1', released: penny-v0.357.0 }
+          - { n: 3, script: launch, load: 2, minutes: 20, motion: 1, levels: '1' }
+          - { n: 4, script: launch, load: 2, minutes: 20, motion: 1, levels: '1', released: penny-v0.357.0 }
+          - { n: 5, script: launch, load: 0, minutes: 20, levels: '1' }
+          - { n: 6, script: launch, load: 0, minutes: 20, levels: '1', released: penny-v0.357.0 }
     steps:
       - uses: actions/checkout@v7
 
@@ -94,6 +94,14 @@ jobs:
           name: panel-probe-apk
           run-id: ${{ env.BUILT_BY || github.run_id }}
           github-token: ${{ github.token }}
+
+      - name: Take a released app instead
+        if: matrix.released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm probe.apk
+          gh release download ${{ matrix.released }} --pattern '*_x86_64.apk' --output probe.apk
 
       - name: Enable KVM
         run: |
@@ -112,12 +120,13 @@ jobs:
         env:
           FLOW: ${{ matrix.flow }}
           MODE: ${{ matrix.flow }}
-          STALL_UI: ${{ matrix.ui }}
-          STALL_JS: ${{ matrix.js }}
+          STALL_UI: ${{ matrix.ui || 0 }}
+          STALL_JS: ${{ matrix.js || 0 }}
           LOAD: ${{ matrix.load }}
           MOTION: ${{ matrix.motion }}
           LEVELS: ${{ matrix.levels || '2' }}
           GUEST_LOAD: ${{ matrix.guests }}
+          APP_BUILD: ${{ matrix.released }}
           MINUTES: ${{ matrix.minutes }}
           STOPS: 4
         with:
