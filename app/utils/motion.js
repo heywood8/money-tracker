@@ -263,3 +263,24 @@ export function recommitSharedValue(sharedValue, target) {
   // stand-in (tests, a non-Reanimated caller) still gets the assignment.
   sharedValue.modify?.();
 }
+
+/**
+ * SPRING_SETTLE's twin for React Native's own `Animated` API with the native driver,
+ * for one view pushing another away: critically damped, about 285ms of response.
+ *
+ * A spring rather than a timing for a reason of its own. The native driver plays an
+ * `Animated.timing` from a table of 60 values a second, so on a 120Hz screen it moves
+ * on every second frame at best; a spring is computed for the time of each frame.
+ *
+ * The thresholds end it within half a point of rest on a full-width slide. The
+ * defaults keep it running for a quarter second more with nothing left to see.
+ */
+export const SPRING_PUSH_NATIVE = {
+  stiffness: 484,
+  damping: 44,
+  mass: 1,
+  overshootClamping: true,
+  restDisplacementThreshold: 0.001,
+  restSpeedThreshold: 0.05,
+  useNativeDriver: true,
+};

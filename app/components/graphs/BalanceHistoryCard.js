@@ -1576,6 +1576,9 @@ const BalanceHistoryCard = ({
 };
 
 BalanceHistoryCard.propTypes = {
+  // The local date. The card reads the clock itself; this is what renders it anew when
+  // the day changes, memoized as it is.
+  today: PropTypes.string,
   colors: PropTypes.object.isRequired,
   t: PropTypes.func.isRequired,
   language: PropTypes.string,
@@ -1790,4 +1793,6 @@ const styles = StyleSheet.create({
   },
 });
 
-export default BalanceHistoryCard;
+// Memoized: the Graphs screen renders on every step of a drill-down, which is none of
+// this card's business, and each render of a card redraws its canvas.
+export default React.memo(BalanceHistoryCard);

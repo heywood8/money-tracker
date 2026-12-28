@@ -1214,4 +1214,6 @@ const styles = StyleSheet.create({
   },
 });
 
-export default TrendsCard;
+// Memoized: the Graphs screen renders on every step of a drill-down, which is none of
+// this card's business, and each render of a card redraws its canvas.
+export default React.memo(TrendsCard);

@@ -39,6 +39,9 @@ export const INTRO_ROTATION_FROM = -14;
 // move for as long (CustomLegend).
 export const MORPH_DURATION = 320;
 export const PICK_DURATION = 220;
+// How many times a ring at rest is drawn after it mounts, and over how long (see `beat`).
+const REST_DRAWS = 8;
+const REST_DRAWS_DURATION = 400;
 const CENTER_FADE_DURATION = 180;
 
 // The hole does not grow with the system font.
@@ -122,11 +125,12 @@ SliceIcon.propTypes = {
 };
 
 // Fades in as it mounts. Keyed by what it says, so a new text is never on screen
-// in full before its fade starts.
-const CenterText = ({ children }) => {
-  const appear = useSharedValue(0);
+// in full before its fade starts. One that comes with the donut itself does not fade.
+const CenterText = ({ fades, children }) => {
+  const appear = useSharedValue(fades ? 0 : 1);
+  const fadesRef = useRef(fades);
   useEffect(() => {
-    appear.value = withTiming(1, { duration: CENTER_FADE_DURATION });
+    if (fadesRef.current) appear.value = withTiming(1, { duration: CENTER_FADE_DURATION });
   }, [appear]);
   const appearStyle = useAnimatedStyle(() => ({ opacity: appear.value }));
   return (
@@ -136,15 +140,15 @@ const CenterText = ({ children }) => {
   );
 };
 
-CenterText.propTypes = { children: PropTypes.node };
+CenterText.propTypes = { fades: PropTypes.bool, children: PropTypes.node };
 
 // What stands in the hole: the picked category, or how the period compares with
 // the one before it. The total is not repeated here, the tab above says it.
-const DonutCenter = ({ picked, comparison, currency, language, hideBalances, colors }) => {
+const DonutCenter = ({ picked, comparison, currency, language, hideBalances, colors, fades }) => {
   if (!picked && !comparison) return null;
   const muted = [styles.centerText, { color: colors.mutedText }];
   return (
-    <CenterText key={picked ? picked.key : `${comparison.change}|${comparison.period}`}>
+    <CenterText key={picked ? picked.key : `${comparison.change}|${comparison.period}`} fades={fades}>
       {picked ? (
         <>
           <Text maxFontSizeMultiplier={MAX_FONT_SCALE} style={muted} numberOfLines={1}>{picked.name}</Text>
@@ -200,6 +204,7 @@ DonutCenter.propTypes = {
   language: PropTypes.string,
   hideBalances: PropTypes.bool,
   colors: PropTypes.object.isRequired,
+  fades: PropTypes.bool,
 };
 
 /**
@@ -234,16 +239,28 @@ const DonutChart = ({
   const pairs = useSharedValue(pairRings(ring, ring));
   const progress = useSharedValue(1);
   const slices = useDerivedValue(() => ringAt(pairs.value, progress.value));
-  const intro = useSharedValue(0);
+  // At rest from the start: a donut that mounts on screen slides in with its level of
+  // the drill-down (DrillSlide), and a spin of its own on top would only take frames
+  // from that.
+  const intro = useSharedValue(1);
+  const warmUp = useSharedValue(0);
+  // Android shows a new canvas's first frame only when the next one is drawn, so a ring
+  // drawn once stays blank until something else on the screen moves. It is drawn a few
+  // times over instead, the first ones close together, and not on every frame: each
+  // drawing is a buffer swap on the UI thread.
+  const beat = useDerivedValue(() => Math.ceil(warmUp.value * REST_DRAWS));
+  const drawAFewTimes = useCallback((duration) => {
+    warmUp.value = 0;
+    // Drawings, not motion: with animations off they are needed all the same.
+    warmUp.value = withTiming(1, { duration, easing: Easing.out(Easing.quad), reduceMotion: 'never' });
+  }, [warmUp]);
+  useEffect(() => drawAFewTimes(REST_DRAWS_DURATION), [drawAFewTimes]);
   const picture = useDerivedValue(() => {
-    // Drawn anew on every frame of the intro. Android shows a new canvas's first
-    // frame only when the next one is drawn, so a ring drawn once stays blank
-    // until something else on the screen moves.
-    const visible = intro.value > 0;
+    const drawn = beat.value;
     return createPicture(
       (canvas) => {
         'worklet';
-        if (visible) drawRing(canvas, slices.value, insetColor);
+        if (drawn >= 0) drawRing(canvas, slices.value, insetColor);
       },
       { width: CANVAS_SIZE, height: CANVAS_SIZE },
     );
@@ -269,13 +286,18 @@ const DonutChart = ({
   // the donut animates when it becomes visible, not when it silently mounts
   // behind a collapsed panel. introDelay holds it back until the chart it is
   // replacing has faded out, so the spin-up is never played to an empty seat.
+  const played = useRef({ introKey, introDelay });
   useEffect(() => {
+    if (played.current.introKey === introKey && played.current.introDelay === introDelay) return;
+    played.current = { introKey, introDelay };
+    // The canvas may be shown for the first time only now, long after it mounted.
+    drawAFewTimes(introDelay + INTRO_DURATION);
     intro.value = 0;
     intro.value = withDelay(
       introDelay,
       withTiming(1, { duration: INTRO_DURATION, easing: Easing.out(Easing.cubic) }),
     );
-  }, [introKey, introDelay, intro]);
+  }, [introKey, introDelay, intro, drawAFewTimes]);
 
   const introStyle = useAnimatedStyle(() => ({
     opacity: intro.value,
@@ -284,6 +306,9 @@ const DonutChart = ({
       { rotate: `${interpolate(intro.value, [0, 1], [INTRO_ROTATION_FROM, 0])}deg` },
     ],
   }));
+
+  const mounted = useRef(false);
+  useEffect(() => { mounted.current = true; }, []);
 
   const picked = useMemo(() => {
     const index = pickedKey === null ? -1 : data.findIndex((item, i) => sliceKey(item, i) === pickedKey);
@@ -348,6 +373,7 @@ const DonutChart = ({
           language={language}
           hideBalances={hideBalances}
           colors={colors}
+          fades={mounted.current}
         />
       </Pressable>
     </Animated.View>

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, useLayoutEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { BackHandler, View, Text, StyleSheet, ScrollView } from 'react-native';
-import Animated, { useSharedValue, useAnimatedStyle, withTiming, withDelay, interpolate, Easing, LinearTransition, SlideInLeft, SlideInRight, SlideOutLeft, SlideOutRight } from 'react-native-reanimated';
+import Animated, { useSharedValue, useAnimatedStyle, withTiming, withDelay, interpolate, Easing, LinearTransition } from 'react-native-reanimated';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
@@ -20,10 +20,12 @@ import {
   currentMonthKey, addMonths, formatMonthLabel, yearOf, monthIndexOf,
   fullYearKeyOf, isFullYearKey,
 } from '../utils/monthUtils';
+import { todayLocalDate } from '../utils/dateUtils';
 import { TIMING_ENTER } from '../utils/motion';
 import { accountRateRounding, computeSpendingPrediction } from '../utils/spendingPrediction';
 import BalanceHistoryCard from '../components/graphs/BalanceHistoryCard';
 import CategoryBackChip from '../components/graphs/CategoryBackChip';
+import DrillSlide from '../components/graphs/DrillSlide';
 import { chartTransition, CHART_DROP } from '../components/graphs/chartTransitions';
 import TrendsCard from '../components/graphs/TrendsCard';
 import ExchangeRateCard from '../components/graphs/ExchangeRateCard';
@@ -45,10 +47,28 @@ import { appEvents, EVENTS } from '../services/eventEmitter';
 
 const CARD_HEADER_HEIGHT = 56;
 const MAX_CHART_HEIGHT = 500;
-// Chart-level timings live in chartTransitions.js — these two are the panel's
-// own height animation, which runs regardless of which chart is moving.
-const PANEL_OPEN_DURATION = 280;
-const PANEL_CLOSE_DURATION = 220;
+// The panel's own change of height, whichever chart is in it, and the cards under it
+// along with it. A layout transition, not an animated `height`: that one lays the whole
+// app out anew on every frame, this one lays it out once and moves the two views.
+const PANEL_MOVE = LinearTransition.duration(280).easing(Easing.out(Easing.cubic));
+
+// A tab's chart at the top level, and nothing sliding.
+const TOP_LEVEL = { category: 'all', dir: 'none', settled: true };
+const drillTo = (dir, category) => (drill) => (
+  drill.category === category ? drill : { category, dir, settled: false }
+);
+const settle = (drill) => (drill.settled ? drill : { ...drill, settled: true });
+
+/**
+ * A tab's total, held at its last figure while a level of the drill-down slides in.
+ * The new figure rolls or is laid out from scratch, digit by digit, and either would
+ * take frames from the slide; it follows a moment later instead.
+ */
+const useTotalAtRest = (amount, currency, isAtRest) => {
+  const shown = useRef({ amount, currency });
+  if (isAtRest) shown.current = { amount, currency };
+  return shown.current;
+};
 
 // How far the charts travel when the period changes, and for how long. Same
 // values and the same reasoning as the Budgets screen's month transition
@@ -108,8 +128,12 @@ const GraphsScreen = () => {
   // Account currencies that have no rate (offline or live) to selectedCurrency —
   // their operations are silently excluded from converted totals, so warn.
   const [unconvertedCurrencies, setUnconvertedCurrencies] = useState([]);
-  const [selectedCategory, setSelectedCategory] = useState('all');
-  const [selectedIncomeCategory, setSelectedIncomeCategory] = useState('all');
+  // Each tab's place in its drill-down: the category, which way the last step went, and
+  // whether the slide of it is over (see DrillSlide).
+  const [expenseDrill, setExpenseDrill] = useState(TOP_LEVEL);
+  const [incomeDrill, setIncomeDrill] = useState(TOP_LEVEL);
+  const selectedCategory = expenseDrill.category;
+  const selectedIncomeCategory = incomeDrill.category;
   // null lets the trends card fall back to its own default pair (income vs
   // expenses). Lifted so the pick survives the card unmounting with the panel.
   const [trendSeries, setTrendSeries] = useState(null);
@@ -125,9 +149,6 @@ const GraphsScreen = () => {
   // the tab strip; tapping a tab drops its chart down underneath it.
   // null = collapsed, 'income' | 'expense' = that tab is open
   const [expandedCard, setExpandedCard] = useState(null);
-  // Reanimated shared values — all run on UI thread, immune to JS contention
-  // Panel height: header only when collapsed, header + chart when open
-  const panelHeight = useSharedValue(CARD_HEADER_HEIGHT);
   // 0=hidden, 1=visible; drives each chart's opacity, drop and scale. Both
   // charts stay mounted and overlap absolutely, so switching tabs is a fade
   // through: one progress runs to 0 before the other starts climbing to 1.
@@ -142,16 +163,10 @@ const GraphsScreen = () => {
   // The delay travels with it: on a fade through the donut must not spin up
   // while the chart it is replacing is still on screen.
   const [chartIntro, setChartIntro] = useState({ key: 0, delay: 0 });
-  // Measured chart heights, kept in refs so the expand handler can read them
-  // synchronously (they are written from the JS-side onContentSizeChange).
-  const expenseChartHeightRef = useRef(0);
-  const incomeChartHeightRef = useRef(0);
-  // dir + target bundled so a single setState triggers a render that refreshes
-  // the exiting prop on the old component BEFORE the key changes in the next render.
-  // The first charts mount without a slide: see DRILL_FIRST_MOUNT_NOTE at the foot of
-  // this file.
-  const [expenseDrillReq, setExpenseDrillReq] = useState({ dir: 'none', target: null });
-  const [incomeDrillReq, setIncomeDrillReq] = useState({ dir: 'none', target: null });
+  // What each chart measures. The panel is the strip when collapsed, the strip and the
+  // open chart otherwise.
+  const [chartHeights, setChartHeights] = useState({ income: 0, expense: 0 });
+  const panelHeight = CARD_HEADER_HEIGHT + (expandedCard ? chartHeights[expandedCard] : 0);
 
   // Derive selectedYear and the 0-based selectedMonth (null for a whole year)
   // from the period key. This must be defined before the hooks that use them.
@@ -210,30 +225,20 @@ const GraphsScreen = () => {
   const balanceTrails = shownAccount !== selectedAccount
     || shownYear !== selectedYear || shownMonth !== selectedMonth;
 
-  // Phase 2: apply the pending category change after the old component has
-  // re-rendered with the correct exiting prop (useLayoutEffect fires before paint)
-  useLayoutEffect(() => {
-    if (expenseDrillReq.target !== null) {
-      setSelectedCategory(expenseDrillReq.target);
-      setExpenseDrillReq(prev => ({ ...prev, target: null }));
-    }
-  }, [expenseDrillReq]);
-
-  useLayoutEffect(() => {
-    if (incomeDrillReq.target !== null) {
-      setSelectedIncomeCategory(incomeDrillReq.target);
-      setIncomeDrillReq(prev => ({ ...prev, target: null }));
-    }
-  }, [incomeDrillReq]);
+  const shownExpenses = useTotalAtRest(totalExpenses, expenseCurrency, expenseDrill.settled);
+  const shownIncome = useTotalAtRest(totalIncome, incomeCurrency, incomeDrill.settled);
 
   // Handlers for legend item clicks
   const handleExpenseLegendItemPress = useCallback((categoryId) => {
-    setExpenseDrillReq({ dir: 'in', target: categoryId });
+    setExpenseDrill(drillTo('in', categoryId));
   }, []);
 
   const handleIncomeLegendItemPress = useCallback((categoryId) => {
-    setIncomeDrillReq({ dir: 'in', target: categoryId });
+    setIncomeDrill(drillTo('in', categoryId));
   }, []);
+
+  const handleExpenseDrillSettled = useCallback(() => setExpenseDrill(settle), []);
+  const handleIncomeDrillSettled = useCallback(() => setIncomeDrill(settle), []);
 
   const handleShowCalendar = useCallback(async () => {
     await loadBalanceHistoryTable();
@@ -312,8 +317,8 @@ const GraphsScreen = () => {
   // RELOAD_ALL event or remounting the screen.
   useEffect(() => {
     if (categories.length === 0) {
-      setSelectedCategory('all');
-      setSelectedIncomeCategory('all');
+      setExpenseDrill(TOP_LEVEL);
+      setIncomeDrill(TOP_LEVEL);
     }
   }, [categories.length]);
 
@@ -545,11 +550,11 @@ const GraphsScreen = () => {
   }, [categories]);
 
   const handleBackToIncomeParent = useCallback(() => {
-    setIncomeDrillReq({ dir: 'back', target: getParentCategoryId(selectedIncomeCategory) });
+    setIncomeDrill(drillTo('back', getParentCategoryId(selectedIncomeCategory)));
   }, [getParentCategoryId, selectedIncomeCategory]);
 
   const handleBackToExpenseParent = useCallback(() => {
-    setExpenseDrillReq({ dir: 'back', target: getParentCategoryId(selectedCategory) });
+    setExpenseDrill(drillTo('back', getParentCategoryId(selectedCategory)));
   }, [getParentCategoryId, selectedCategory]);
 
   // Android back walks out of the open chart's drill-down, a level at a time like
@@ -567,9 +572,6 @@ const GraphsScreen = () => {
     return () => subscription.remove();
   }, [drilledCard, tabFocused, handleBackToIncomeParent, handleBackToExpenseParent]);
 
-  const resetExpenseCategory = useCallback(() => setExpenseDrillReq({ dir: 'none', target: 'all' }), []);
-  const resetIncomeCategory = useCallback(() => setIncomeDrillReq({ dir: 'none', target: 'all' }), []);
-
   const toggleCard = useCallback((card) => {
     const progressOf = (tab) => (tab === 'income' ? incomeChartProgress : expenseChartProgress);
     const offsetOf = (tab) => (tab === 'income' ? incomeChartOffset : expenseChartOffset);
@@ -580,36 +582,24 @@ const GraphsScreen = () => {
 
     // Leaving a tab always drops its drill-down so it reopens at the top level
     if (expandedCard) {
-      if (expandedCard === 'expense') {
-        resetExpenseCategory();
-      } else {
-        resetIncomeCategory();
-      }
+      (expandedCard === 'expense' ? setExpenseDrill : setIncomeDrill)(TOP_LEVEL);
       offsetOf(expandedCard).value = { y: exit.y, scale: exit.scale };
       progressOf(expandedCard).value = withTiming(0, { duration: exit.duration, easing: Easing.in(Easing.quad) });
     }
 
     setExpandedCard(nextTab);
 
-    if (closing) {
-      panelHeight.value = withTiming(CARD_HEADER_HEIGHT, { duration: PANEL_CLOSE_DURATION, easing: Easing.in(Easing.quad) });
-      return;
-    }
+    if (closing) return;
 
     offsetOf(card).value = { y: enter.y, scale: enter.scale };
     setChartIntro(prev => ({ key: prev.key + 1, delay: enter.delay }));
-    const chartHeight = card === 'income'
-      ? incomeChartHeightRef.current
-      : expenseChartHeightRef.current;
-    panelHeight.value = withTiming(CARD_HEADER_HEIGHT + chartHeight, { duration: PANEL_OPEN_DURATION, easing: Easing.out(Easing.cubic) });
     // withDelay, not Animated.delay: this is a reanimated shared value, so the
     // whole chain stays on the UI thread.
     progressOf(card).value = withDelay(
       enter.delay,
       withTiming(1, { duration: enter.duration, easing: Easing.out(Easing.cubic) }),
     );
-  }, [expandedCard, panelHeight, incomeChartProgress, expenseChartProgress,
-    incomeChartOffset, expenseChartOffset, resetExpenseCategory, resetIncomeCategory]);
+  }, [expandedCard, incomeChartProgress, expenseChartProgress, incomeChartOffset, expenseChartOffset]);
 
   const handleToggleIncome = useCallback(() => toggleCard('income'), [toggleCard]);
   const handleToggleExpense = useCallback(() => toggleCard('expense'), [toggleCard]);
@@ -659,10 +649,6 @@ const GraphsScreen = () => {
     [insets.bottom],
   );
 
-  // Chart heights are re-reported by onContentSizeChange whenever the content or
-  // the available width changes, so rotation needs no special handling here.
-  const panelAnimStyle = useAnimatedStyle(() => ({ height: panelHeight.value }));
-
   const incomeChartAnimStyle = useAnimatedStyle(() => {
     const p = incomeChartProgress.value;
     const { y, scale } = incomeChartOffset.value;
@@ -687,23 +673,18 @@ const GraphsScreen = () => {
     };
   });
 
-  // Keeps the panel sized to whatever the visible chart currently measures —
-  // covers the first measurement and every drill-down that changes its height.
+  // Keeps the panel sized to whatever the visible chart currently measures:
+  // re-reported whenever its content or the available width changes.
   const handleChartMeasured = useCallback((card, contentHeight) => {
     const target = Math.min(contentHeight, MAX_CHART_HEIGHT);
-    const ref = card === 'income' ? incomeChartHeightRef : expenseChartHeightRef;
-    if (ref.current === target) return;
-    ref.current = target;
-    if (expandedCard === card) {
-      panelHeight.value = withTiming(CARD_HEADER_HEIGHT + target, { duration: PANEL_OPEN_DURATION, easing: Easing.out(Easing.cubic) });
-    }
-  }, [expandedCard, panelHeight]);
+    setChartHeights(prev => (prev[card] === target ? prev : { ...prev, [card]: target }));
+  }, []);
 
   // The drill-down chips live inside their chart (under the donut), not over the
   // tab strip where they used to cover the tab's own title. They stay outside the
   // tab button regardless — a button nested in a button reads as two controls to
   // a screen reader. Each chart decides where to place the node it is handed.
-  const incomeCategoryChip = selectedIncomeCategoryName ? (
+  const incomeCategoryChip = useMemo(() => (selectedIncomeCategoryName ? (
     <CategoryBackChip
       testID="income-category-chip"
       colors={colors}
@@ -711,9 +692,9 @@ const GraphsScreen = () => {
       backLabel={t('back')}
       onPress={handleBackToIncomeParent}
     />
-  ) : null;
+  ) : null), [selectedIncomeCategoryName, colors, t, handleBackToIncomeParent]);
 
-  const expenseCategoryChip = selectedCategoryName ? (
+  const expenseCategoryChip = useMemo(() => (selectedCategoryName ? (
     <CategoryBackChip
       testID="expense-category-chip"
       colors={colors}
@@ -721,7 +702,7 @@ const GraphsScreen = () => {
       backLabel={t('back')}
       onPress={handleBackToExpenseParent}
     />
-  ) : null;
+  ) : null), [selectedCategoryName, colors, t, handleBackToExpenseParent]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -745,10 +726,11 @@ const GraphsScreen = () => {
                 right). Collapsed by default: only the tab strip shows, each tab
                 tappable across its full width. */}
           <Animated.View
+            testID="graphs-summary-panel"
+            layout={PANEL_MOVE}
             style={[
               styles.summaryPanel,
-              panelAnimStyle,
-              { backgroundColor: colors.surface, borderColor: colors.border },
+              { height: panelHeight, backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
             <View style={styles.tabsRow}>
@@ -756,8 +738,8 @@ const GraphsScreen = () => {
                 colors={colors}
                 t={t}
                 loading={loading}
-                totalExpenses={totalExpenses}
-                selectedCurrency={expenseCurrency}
+                totalExpenses={shownExpenses.amount}
+                selectedCurrency={shownExpenses.currency}
                 language={language}
                 onPress={handleToggleExpense}
                 expanded={expandedCard === 'expense'}
@@ -767,8 +749,8 @@ const GraphsScreen = () => {
                 colors={colors}
                 t={t}
                 loadingIncome={loadingIncome}
-                totalIncome={totalIncome}
-                selectedCurrency={incomeCurrency}
+                totalIncome={shownIncome.amount}
+                selectedCurrency={shownIncome.currency}
                 language={language}
                 onPress={handleToggleIncome}
                 expanded={expandedCard === 'income'}
@@ -784,7 +766,7 @@ const GraphsScreen = () => {
               pointerEvents={expandedCard === 'income' ? 'auto' : 'none'}
               accessibilityElementsHidden={expandedCard !== 'income'}
               importantForAccessibility={expandedCard === 'income' ? 'auto' : 'no-hide-descendants'}
-              style={[styles.chartContent, incomeChartAnimStyle]}
+              style={[styles.chartContent, { transformOrigin: ['50%', chartHeights.income / 2, 0] }, incomeChartAnimStyle]}
             >
               <ScrollView
                 style={styles.chartScrollView}
@@ -793,14 +775,11 @@ const GraphsScreen = () => {
                 showsVerticalScrollIndicator={false}
                 onContentSizeChange={(_, h) => handleChartMeasured('income', h)}
               >
-                <Animated.View
-                  key={selectedIncomeCategory}
+                <DrillSlide
+                  level={selectedIncomeCategory}
+                  direction={incomeDrill.dir}
+                  onSettled={handleIncomeDrillSettled}
                   testID="income-chart-drilldown"
-                  entering={incomeDrillReq.dir === 'none' ? undefined : incomeDrillReq.dir === 'in' ? SlideInRight.duration(280) : SlideInLeft.duration(280)}
-                  exiting={incomeDrillReq.dir === 'none' ? undefined : incomeDrillReq.dir === 'in' ? SlideOutLeft.duration(220) : SlideOutRight.duration(220)}
-                  // Not decoration — this keeps the drill-down's rows tappable.
-                  // See DRILL_LAYOUT_NOTE at the foot of this file.
-                  layout={LinearTransition.duration(PANEL_OPEN_DURATION).easing(Easing.out(Easing.cubic))}
                 >
                   <IncomePieChart
                     colors={colors}
@@ -823,7 +802,7 @@ const GraphsScreen = () => {
                     categoryName={selectedIncomeCategoryName}
                     categoryIcon={incomeCategoryIcon}
                   />
-                </Animated.View>
+                </DrillSlide>
               </ScrollView>
             </Animated.View>
 
@@ -832,7 +811,7 @@ const GraphsScreen = () => {
               pointerEvents={expandedCard === 'expense' ? 'auto' : 'none'}
               accessibilityElementsHidden={expandedCard !== 'expense'}
               importantForAccessibility={expandedCard === 'expense' ? 'auto' : 'no-hide-descendants'}
-              style={[styles.chartContent, expenseChartAnimStyle]}
+              style={[styles.chartContent, { transformOrigin: ['50%', chartHeights.expense / 2, 0] }, expenseChartAnimStyle]}
             >
               <ScrollView
                 style={styles.chartScrollView}
@@ -841,14 +820,11 @@ const GraphsScreen = () => {
                 showsVerticalScrollIndicator={false}
                 onContentSizeChange={(_, h) => handleChartMeasured('expense', h)}
               >
-                <Animated.View
-                  key={selectedCategory}
+                <DrillSlide
+                  level={selectedCategory}
+                  direction={expenseDrill.dir}
+                  onSettled={handleExpenseDrillSettled}
                   testID="expense-chart-drilldown"
-                  entering={expenseDrillReq.dir === 'none' ? undefined : expenseDrillReq.dir === 'in' ? SlideInRight.duration(280) : SlideInLeft.duration(280)}
-                  exiting={expenseDrillReq.dir === 'none' ? undefined : expenseDrillReq.dir === 'in' ? SlideOutLeft.duration(220) : SlideOutRight.duration(220)}
-                  // Not decoration — this keeps the drill-down's rows tappable.
-                  // See DRILL_LAYOUT_NOTE at the foot of this file.
-                  layout={LinearTransition.duration(PANEL_OPEN_DURATION).easing(Easing.out(Easing.cubic))}
                 >
                   <ExpensePieChart
                     colors={colors}
@@ -871,78 +847,84 @@ const GraphsScreen = () => {
                     categoryName={selectedCategoryName}
                     categoryIcon={expenseCategoryIcon}
                   />
-                </Animated.View>
+                </DrillSlide>
               </ScrollView>
             </Animated.View>
           </Animated.View>
 
-          <Animated.View style={periodTransitionStyle} testID="graphs-period-transition">
-            {/* Balance History Card. A specific month draws the daily line with its
-                burndown norm; a full-year selection draws the same card in its year
-                form (weekly samples, month ticks, no norm — the card derives that
-                from selectedMonth === null). When no account is available, render an
-                explicit empty state instead of silently dropping the card, so the
-                user sees an explanation rather than a blank gap (QoL-11). */}
-            {selectedAccount ? (
-              <BalanceHistoryCard
+          {/* Moves with the panel's height. A view of its own around the period's
+              transition: a layout transition sends its view's other props along with
+              every frame, and would undo that one's. */}
+          <Animated.View layout={PANEL_MOVE} testID="graphs-below-panel">
+            <Animated.View style={periodTransitionStyle} testID="graphs-period-transition">
+              {/* Balance History Card. A specific month draws the daily line with its
+                  burndown norm; a full-year selection draws the same card in its year
+                  form (weekly samples, month ticks, no norm — the card derives that
+                  from selectedMonth === null). When no account is available, render an
+                  explicit empty state instead of silently dropping the card, so the
+                  user sees an explanation rather than a blank gap (QoL-11). */}
+              {selectedAccount ? (
+                <BalanceHistoryCard
+                  today={todayLocalDate()}
+                  colors={colors}
+                  t={t}
+                  language={language}
+                  selectedAccount={selectedAccount}
+                  onAccountChange={setSelectedAccount}
+                  accountItems={accountItems}
+                  loadingBalanceHistory={loadingBalanceHistory}
+                  balanceHistoryData={balanceHistoryData}
+                  shownAccount={shownAccount}
+                  trailing={balanceTrails}
+                  selectedYear={shownYear}
+                  selectedMonth={shownMonth}
+                  accounts={accounts}
+                  netWorthCurrency={shownNetWorthCurrency}
+                  spendingPrediction={spendingPrediction}
+                  isCurrentMonth={isCurrentMonth}
+                  closeLabel={t('close')}
+                  onShowCalendar={handleShowCalendar}
+                  onRetry={loadBalanceHistory}
+                  balanceHistoryTableData={balanceHistoryTableData}
+                  editingBalanceValue={editingBalanceValue}
+                  onEditingBalanceValueChange={setEditingBalanceValue}
+                  onEditBalance={handleEditBalance}
+                  onCancelEdit={handleCancelEdit}
+                  onSaveBalance={handleSaveBalance}
+                  onDeleteBalance={handleDeleteBalance}
+                />
+              ) : (
+                <EmptyState
+                  icon="chart-line-variant"
+                  message={selectedMonth === null ? t('no_balance_history_year') : t('no_balance_history')}
+                  testID="balance-history-empty"
+                />
+              )}
+
+              {/* Income/expense trends over the ledger's whole history */}
+              <TrendsCard
                 colors={colors}
                 t={t}
                 language={language}
-                selectedAccount={selectedAccount}
-                onAccountChange={setSelectedAccount}
-                accountItems={accountItems}
-                loadingBalanceHistory={loadingBalanceHistory}
-                balanceHistoryData={balanceHistoryData}
-                shownAccount={shownAccount}
-                trailing={balanceTrails}
-                selectedYear={shownYear}
-                selectedMonth={shownMonth}
-                accounts={accounts}
-                netWorthCurrency={shownNetWorthCurrency}
-                spendingPrediction={spendingPrediction}
-                isCurrentMonth={isCurrentMonth}
-                closeLabel={t('close')}
-                onShowCalendar={handleShowCalendar}
-                onRetry={loadBalanceHistory}
-                balanceHistoryTableData={balanceHistoryTableData}
-                editingBalanceValue={editingBalanceValue}
-                onEditingBalanceValueChange={setEditingBalanceValue}
-                onEditBalance={handleEditBalance}
-                onCancelEdit={handleCancelEdit}
-                onSaveBalance={handleSaveBalance}
-                onDeleteBalance={handleDeleteBalance}
+                selectedCurrency={selectedCurrency}
+                selectedSeries={trendSeries}
+                onSeriesChange={setTrendSeries}
+                categories={categories}
+                convertAllCurrencies={convertAllCurrencies}
               />
-            ) : (
-              <EmptyState
-                icon="chart-line-variant"
-                message={selectedMonth === null ? t('no_balance_history_year') : t('no_balance_history')}
-                testID="balance-history-empty"
-              />
-            )}
 
-            {/* Income/expense trends over the ledger's whole history */}
-            <TrendsCard
-              colors={colors}
-              t={t}
-              language={language}
-              selectedCurrency={selectedCurrency}
-              selectedSeries={trendSeries}
-              onSeriesChange={setTrendSeries}
-              categories={categories}
-              convertAllCurrencies={convertAllCurrencies}
-            />
-
-            {/* Exchange rates. Not scoped by the period header: each chart picks
-                its own range from the chip row under its line. */}
-            {rateCharts.map((chart) => (
-              <ExchangeRateCard
-                key={chart.id}
-                chart={chart}
-                colors={colors}
-                t={t}
-                language={language}
-              />
-            ))}
+              {/* Exchange rates. Not scoped by the period header: each chart picks
+                  its own range from the chip row under its line. */}
+              {rateCharts.map((chart) => (
+                <ExchangeRateCard
+                  key={chart.id}
+                  chart={chart}
+                  colors={colors}
+                  t={t}
+                  language={language}
+                />
+              ))}
+            </Animated.View>
           </Animated.View>
         </View>
       </ScrollView>
@@ -1025,8 +1007,10 @@ const GraphsScreen = () => {
 };
 
 const styles = StyleSheet.create({
+  // As tall as a chart can be, not as the panel is: the panel clips it, and a change of
+  // the panel's height neither cuts the chart that leaves nor lays either one out again.
   chartContent: {
-    bottom: 0,
+    height: MAX_CHART_HEIGHT,
     left: 0,
     position: 'absolute',
     right: 0,
@@ -1079,56 +1063,5 @@ const styles = StyleSheet.create({
     height: CARD_HEADER_HEIGHT,
   },
 });
-
-/*
- * DRILL_LAYOUT_NOTE — why the drill-down wrapper carries a `layout` transition.
- *
- * Drilling into a leaf category mounts that wrapper fresh (it is keyed on the
- * category) with an `entering` slide, and the list inside it starts in its
- * loading state: a spinner about a row tall. The operations arrive a moment
- * later and the list grows to its real height, while the entering slide is
- * still running.
- *
- * Reanimated drives an entering animation through a mounting override
- * delegate, and each frame it pushes an update built from the view snapshot it
- * took when the animation began, overwriting whatever React committed in the
- * meantime for every property the animation itself does not animate. A slide
- * animates originX, so the height in that snapshot — the spinner's — is what
- * the wrapper's native view keeps, long after the list has drawn its rows.
- *
- * Nothing clips at that height, so the list looks correct. But a Reanimated
- * view is never flattened away, so the wrapper stays a real Android view, and
- * Android hit-testing drops a touch the moment it falls outside one
- * (facebook/react-native#54659, software-mansion/react-native-reanimated#8497).
- * Every row below the spinner's height was silently untappable: the first row
- * landed, sometimes, and no other row ever did.
- *
- * Registering a layout animation is what makes Reanimated re-read the wrapper:
- * with one, a commit that changes its frame restarts the animation against the
- * new frame, so the height it holds is the list's own. Without one, that commit
- * is passed through and then immediately overwritten by the next animation
- * frame. It runs on the panel's own open timing, so the wrapper and the card
- * around it grow together.
- *
- * The window is narrowed rather than closed: the transition interpolates from
- * the spinner's height, so for its duration the rows below it are still outside
- * the wrapper. That is the moment the list appears, not a moment anyone is
- * pressing in — but a zero-duration transition would be the way to close it
- * outright if it ever proves otherwise.
- */
-
-/*
- * DRILL_FIRST_MOUNT_NOTE — why the first charts do not slide in.
- *
- * They mount with the tab, behind a collapsed panel, where nobody sees a slide. It is
- * not only wasted: on Android Reanimated hides a view that is about to slide (opacity
- * 0) and gives the opacity back with the first frame it delivers. A `layout`
- * transition that starts before that frame takes the slide's place and forgets the
- * opacity, and React, which never set one, does not send it again: the chart stays
- * invisible until the app is restarted. The figures arrive right after the mount and
- * change the chart's size, so a busy start with the books already filled ran into
- * exactly that. A drill-down starts from an app at rest: its first frame is out before
- * the list grows.
- */
 
 export default GraphsScreen;

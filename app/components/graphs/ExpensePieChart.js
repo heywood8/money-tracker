@@ -142,4 +142,6 @@ const styles = StyleSheet.create({
   },
 });
 
-export default ExpensePieChart;
+// Memoized: the closed tab's chart stays mounted, and both sit on a screen that renders
+// on every step of a drill-down.
+export default React.memo(ExpensePieChart);

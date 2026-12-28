@@ -6,6 +6,7 @@
  */
 
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { act, render, fireEvent, waitFor, within } from '@testing-library/react-native';
 
 // Mock all dependencies.
@@ -1081,17 +1082,6 @@ describe('GraphsScreen', () => {
   // first row and only sometimes. Registering a layout animation is what makes
   // Reanimated re-read the wrapper when a commit changes its frame.
   describe('Drill-down wrapper', () => {
-    // The invariant, rather than one named view: anything inside a chart that
-    // animates its own entrance holds a snapshot of the frame it entered with,
-    // so it needs a layout animation to let go of it. Moving the slide to a new
-    // wrapper without one brings the untappable rows straight back.
-    const enteringViewsIn = (node, found = []) => {
-      if (!node || typeof node === 'string') return found;
-      if (node.props && (node.props.entering || node.props.exiting)) found.push(node);
-      for (const child of node.children || []) enteringViewsIn(child, found);
-      return found;
-    };
-
     // One category with a child in it, and the tab's panel open.
     const openPanel = async (tab) => {
       const GraphsScreen = require('../../app/screens/GraphsScreen').default;
@@ -1118,30 +1108,65 @@ describe('GraphsScreen', () => {
       return screen;
     };
 
-    it.each([['expense'], ['income']])(
-      'gives every entering view in the %s chart a layout transition',
-      async (tab) => {
-        const screen = await openPanel(tab);
-        await act(async () => { fireEvent.press(await screen.findByText('Folder')); });
+    const styleOf = (view) => StyleSheet.flatten(view.props.style) || {};
 
-        expect(screen.getByTestId(`${tab}-chart-drilldown`).props.entering).toBeDefined();
-        const animated = enteringViewsIn(screen.getByTestId(`${tab}-chart-content`));
-        expect(animated.length).toBeGreaterThan(0);
-        for (const view of animated) {
-          expect(view.props.layout).toBeDefined();
-        }
-      },
-    );
-
-    // The first chart mounts behind the collapsed panel and changes its size as the
-    // figures arrive. With a slide of its own it could stay invisible for good on
-    // Android (see DRILL_FIRST_MOUNT_NOTE in the screen).
-    it.each([['expense'], ['income']])('shows the first %s chart without a slide', async (tab) => {
+    it.each([['expense'], ['income']])('pushes the old level of the %s chart out with the new one', async (tab) => {
       const screen = await openPanel(tab);
-
+      // The first chart is just there: it mounts behind a collapsed panel.
       expect(await screen.findByText('Folder')).toBeTruthy();
-      expect(screen.getByTestId(`${tab}-chart-drilldown`).props.layout).toBeDefined();
-      expect(enteringViewsIn(screen.getByTestId(`${tab}-chart-content`))).toEqual([]);
+      expect(styleOf(screen.getByTestId(`${tab}-chart-drilldown`)).transform).toBeUndefined();
+
+      await act(async () => { fireEvent.press(screen.getByText('Folder')); });
+
+      expect(within(screen.getByTestId(`${tab}-chart-drilldown`)).getByText('Entry')).toBeTruthy();
+      const leaving = screen.getByTestId(`${tab}-chart-drilldown-leaving`, { includeHiddenElements: true });
+      expect(within(leaving).getByText('Folder', { includeHiddenElements: true })).toBeTruthy();
+      await waitFor(() => {
+        expect(screen.queryByTestId(`${tab}-chart-drilldown-leaving`, { includeHiddenElements: true })).toBeNull();
+      }, { timeout: 3000 });
+    });
+
+    // Reanimated commits the shadow tree of the whole app for each frame of an animated
+    // `height`, and sends an entering view's frames through the mounting layer: a slide
+    // made of those lost most of its frames on a 120Hz phone.
+    it('animates no layout by itself, only through layout transitions', async () => {
+      const screen = await openPanel('expense');
+      await screen.findByText('Folder');
+      const panel = screen.getByTestId('graphs-summary-panel');
+      const below = screen.getByTestId('graphs-below-panel');
+      expect(panel.props.layout).toBeDefined();
+      expect(below.props.layout).toBe(panel.props.layout);
+
+      const list = screen.getByTestId('expense-chart-content').children[0];
+      await act(async () => { fireEvent(list, 'contentSizeChange', 300, 240); });
+      expect(styleOf(screen.getByTestId('graphs-summary-panel')).height).toBe(56 + 240);
+      // A chart is never taller than the panel can show.
+      await act(async () => { fireEvent(list, 'contentSizeChange', 300, 2400); });
+      expect(styleOf(screen.getByTestId('graphs-summary-panel')).height).toBe(56 + 500);
+
+      await act(async () => { fireEvent.press(screen.getByTestId('expense-summary-card')); });
+      expect(styleOf(screen.getByTestId('graphs-summary-panel')).height).toBe(56);
+    });
+
+    it('changes the total of the tab once the level is in place', async () => {
+      const { useCategories } = require('../../app/contexts/CategoriesContext');
+      const OperationsDB = require('../../app/services/OperationsDB');
+      const screen = await openPanel('expense');
+      const base = { categoryType: 'expense', isShadow: false, createdAt: '2026-01-01T00:00:00.000Z', parentId: null };
+      useCategories.mockReturnValue({
+        categories: [{ ...base, id: 'a', name: 'Alpha' }, { ...base, id: 'b', name: 'Beta' }],
+      });
+      OperationsDB.getSpendingByCategoryAndCurrency.mockResolvedValue([
+        { category_id: 'a', total: '40.00' }, { category_id: 'b', total: '10.00' },
+      ]);
+      const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
+      await act(async () => { appEvents.emit(EVENTS.OPERATION_CHANGED); });
+      const total = () => within(screen.getByTestId('expense-summary-card'));
+      await waitFor(() => expect(total().getByText(/50/)).toBeTruthy());
+
+      await act(async () => { fireEvent.press(screen.getByText('Alpha')); });
+      expect(total().getByText(/50/)).toBeTruthy();
+      await waitFor(() => expect(total().getByText(/40/)).toBeTruthy(), { timeout: 3000 });
     });
   });
 });
