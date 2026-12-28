@@ -13,6 +13,7 @@ const { BUILD = 'new', FLOW = 'settings' } = process.env;
 const LOAD = Number(process.env.LOAD ?? 0);
 const MINUTES = Number(process.env.MINUTES ?? 32);
 const QUICK = Number(process.env.PROBE_SPEED ?? 1); // the dry run with a fake adb does not wait
+const REPAIR = process.env.REPAIR === '1'; // the trial repair in reanimated.patch
 const FLOWS = '.maestro/flows';
 const OUT = 'probe-out';
 
@@ -82,6 +83,10 @@ const missingPanels = () => {
 const compareWithPictures = () => {
   let now;
   try { now = PNG.sync.read(adb('exec-out', 'screencap', '-p')); } catch (error) { say(`no picture of the screen: ${error.message.slice(0, 120)}`); return; }
+  const colours = new Map();
+  for (let at = 0; at < now.data.length; at += 4 * 97) { const key = now.data.subarray(at, at + 3).toString('hex'); colours.set(key, (colours.get(key) ?? 0) + 1); }
+  const all = [...colours.values()].reduce((sum, count) => sum + count, 0);
+  say(`colours on the screen: ${[...colours].sort((a, b) => b[1] - a[1]).slice(0, 4).map(([key, count]) => `#${key} ${percent(count / all)}`).join(', ')}, ${colours.size} in all`);
   const near = Object.entries(pictures()).map(([name, file]) => ({ name, png: read(file) }))
     .map((one) => ({ ...one, share: difference(now, one.png, 0.05, 0.98) })).sort((a, b) => a.share - b.share);
   say(`looks most like: ${near.slice(0, 4).map(({ name, share }) => `${name} (${percent(share)} different)`).join(', ') || 'no pictures to compare with'}`);
@@ -98,20 +103,41 @@ const elements = () => {
   const answer = sh('uiautomator dump --windows /sdcard/ui.xml 2>&1');
   if (!/dumped to/i.test(answer)) { say(`no list of elements: ${answer.trim().split('\n').slice(0, 2).join(' ')}`); return null; }
   const xml = sh('cat /sdcard/ui.xml; rm /sdcard/ui.xml');
-  return [...xml.matchAll(/<(node|window) ([^>]*)>/g)].map(([, kind, text]) => ({ kind, ...Object.fromEntries([...text.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, unescape(value)])) }));
+  let depth = 0;
+  let isOurs = false;
+  return [...xml.matchAll(/<(\/?)(\w+)([^>]*?)(\/?)>/g)].flatMap(([, isEnd, kind, text, isEmpty]) => {
+    if (isEnd) { depth -= 1; return []; }
+    const own = Object.fromEntries([...text.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, unescape(value)]));
+    if (kind === 'window') isOurs = own.title === 'Penny' || own.title?.includes(APP);
+    const one = { ...own, kind, depth, isOurs };
+    if (!isEmpty) depth += 1;
+    return kind === 'window' || kind === 'node' ? [one] : [];
+  });
 };
 const nameOf = (one) => [one['resource-id'], one.text || one['content-desc'] ? `"${(one.text || one['content-desc']).slice(0, 60)}"` : ''].filter(Boolean).join(' ');
+/** All of the app's window, without a name as well when there is little in it, and the names of the rest. */
 const printElements = (list) => {
-  const lines = list.map((one) => (one.kind === 'window'
-    ? `== window ${JSON.stringify(one).slice(0, 220)}`
-    : nameOf(one) && `${one.bounds} ${nameOf(one)}${one.selected === 'true' ? ' (selected)' : ''}`)).filter(Boolean);
+  const isBare = list.filter((one) => one.isOurs).length < 40;
+  const lines = list.map((one) => {
+    if (one.kind === 'window') return `== window ${JSON.stringify(one).slice(0, 220)}`;
+    if (!nameOf(one) && !(one.isOurs && isBare)) return '';
+    return `${one.isOurs ? ' '.repeat(Math.min(one.depth, 30)) : ''}${one.bounds} ${nameOf(one)}${one.isOurs && isBare ? ` ${one.class} of ${one.package}` : ''}${one.selected === 'true' ? ' (selected)' : ''}`;
+  }).filter(Boolean);
   lines.slice(0, 110).forEach((line) => say(`   ${line}`));
   if (lines.length > 110) say(`   and ${lines.length - 110} more`);
+};
+/** What uiautomator itself says it left out: a child it did not get, or one that is not visible to the user. */
+const printLeftOut = () => {
+  const all = sh('logcat -d -v brief -s AccessibilityNodeInfoDumper').split('\n').filter((line) => /child/i.test(line));
+  const pid = all.at(-1)?.match(/\(\s*(\d+)\)/)?.[1];
+  const lines = all.filter((line) => line.match(/\(\s*(\d+)\)/)?.[1] === pid);
+  say(`left out of that list: ${lines.length}`);
+  lines.slice(0, 14).forEach((line) => say(`   ${line.slice(0, 700)}`));
 };
 const look = (when) => {
   const list = elements();
   const has = (id) => Boolean(list?.some((one) => one['resource-id'] === id));
-  if (list) say(`${when}: ${list.length} elements; back arrow ${has('settings-subpanel-back')}, list ${has('settings-language-row') || has('settings-reset-row')}, tab bar ${has('tab-Settings')}, category form ${list.some((one) => one.text === 'Cancel')}`);
+  if (list) say(`${when}: ${list.length} elements, ${list.filter((one) => one.isOurs).length} of them the app's; back arrow ${has('settings-subpanel-back')}, list ${has('settings-language-row') || has('settings-reset-row')}, tab bar ${has('tab-Settings')}, category form ${list.some((one) => one.text === 'Cancel')}`);
   return list;
 };
 
@@ -144,12 +170,14 @@ const printViews = () => {
     fs.writeFileSync(`${folder}/views.zip`, adb('exec-out', 'cmd', 'window', 'dump-visible-window-views'));
     execFileSync('unzip', ['-q', '-o', 'views.zip'], { cwd: folder, stdio: 'pipe' });
   } catch (error) { say(`no dump of the views: ${String(error.stderr || error.message).slice(0, 200)}`); return; }
-  const files = fs.readdirSync(folder).filter((file) => file !== 'views.zip');
-  say(`windows on the screen: ${files.join(', ')}`);
+  const files = filesUnder(folder).filter((file) => !file.endsWith('views.zip'));
+  say(`windows on the screen: ${files.map((file) => path.relative(folder, file)).join(', ')}`);
+  let printed = 0;
   files.filter((file) => file.includes(APP)).forEach((file) => {
-    const data = fs.readFileSync(`${folder}/${file}`);
+    const data = fs.readFileSync(file);
     try {
       const { root, names } = decodeViews(data);
+      say(`   what is known of a view: ${[...names.values()].filter((name) => /access|visib|alpha|clip|scroll/i.test(String(name))).join(', ')}`);
       // The table holds the names in their place, under the numbers the views use.
       const nameOfKey = (key) => names.get(key);
       const walk = (view, depth, chain) => {
@@ -164,10 +192,13 @@ const printViews = () => {
           own['drawing:alpha'] !== undefined && own['drawing:alpha'] !== 1 ? `alpha ${own['drawing:alpha']}` : '',
           own['misc:visibility'] ? `visibility ${own['misc:visibility']}` : '',
           own['layout:width'] === 0 || own['layout:height'] === 0 ? 'no size' : '',
+          own['accessibility:importantForAccessibility'] ? `important for accessibility ${own['accessibility:importantForAccessibility']}` : '',
+          own['drawing:transitionAlpha'] !== undefined && own['drawing:transitionAlpha'] !== 1 ? `transition alpha ${own['drawing:transitionAlpha']}` : '',
+          own['layout:scrollX'] || own['scrolling:scrollX'] ? `scrolled ${own['layout:scrollX'] ?? own['scrolling:scrollX']}` : '',
         ].filter(Boolean).join(', ');
         const line = `${String(own['meta:__name__']).split('.').pop()} #${own.id} at ${own['layout:left']},${own['layout:top']} ${own['layout:width']}x${own['layout:height']}${odd ? ` *** ${odd}` : ''}, ${children.length} inside`;
         const isBig = own['layout:width'] > 1000 && own['layout:height'] > 900;
-        if (isBig || (odd && depth < 34)) say(`   ${String(depth).padStart(2)} ${' '.repeat(Math.min(depth, 30))}${line}`);
+        if ((isBig || (odd && depth < 34)) && (printed += 1) <= 160) say(`   ${String(depth).padStart(2)} ${' '.repeat(Math.min(depth, 30))}${line}`);
         children.forEach((child) => walk(child, depth + 1, [...chain, own]));
       };
       walk(root, 0, []);
@@ -183,13 +214,14 @@ const printThreads = () => {
   threads.filter((block) => new RegExp(`sysTid=${pid}\\b|mqt_|ReactNativeJS`).test(block.split('\n')[0]))
     .forEach((block) => block.split('\n').filter(Boolean).slice(0, 16).forEach((line) => say(`   ${line.trim().slice(0, 190)}`)));
 };
+const logLine = (line) => `${line.slice(6, 18)} ${line.slice(19).replace(/^\s*\d+\s+(\d+) \w /, '$1 ').slice(0, 420)}`;
 const printLog = () => {
   const lines = sh("logcat -d -v threadtime -s ReactNativeJS PennyTrace AndroidRuntime DEBUG ActivityManager WindowManager ReactNative Choreographer unknown:FabricUIManager").split('\n').filter((line) => /^\d\d-\d\d /.test(line));
   const secondOf = (line) => { const [h, m, s] = line.slice(6, 18).split(':').map(Number); return h * 3600 + m * 60 + s; };
   const end = secondOf(sh("date '+01-01 %H:%M:%S.000'"));
   const late = lines.filter((line) => { const age = end - secondOf(line); return age >= 0 && age < 75; });
   say(`the log of the last 75 s: ${late.length} lines${late.length > 600 ? ', the last 600 of them' : ''}`);
-  late.slice(-600).forEach((line) => console.log(`LOG | ${line.slice(6, 18)} ${line.slice(19).replace(/^\s*\d+\s+(\d+) \w /, '$1 ').slice(0, 420)}`));
+  late.slice(-600).forEach((line) => console.log(`LOG | ${logLine(line)}`));
 };
 
 /** What became of the position of every panel opened in the round, from React's first render of it to Android's view. */
@@ -226,12 +258,22 @@ const printPositions = (isFirst) => {
     .map(({ at, what, x, isPutOff }) => `+${at} ${what}${x === null ? '' : ` ${x}`}${isPutOff ? ' (put off)' : ''}`).join('; ')}`));
 };
 
+/** How often an older tree was drawn over a newer one in the round, and what that looked like. */
+const printOvertaken = () => {
+  const lines = sh('logcat -d -v threadtime -s ReactNativeJS PennyTrace').split('\n').filter((line) => /^\d\d-\d\d /.test(line));
+  const found = lines.flatMap((line, index) => (line.includes('OVERTAKEN') ? [index] : []));
+  say(`an older tree over a newer one: ${found.length} times; behind: ${lines.filter((line) => line.includes('BEHIND')).length} times`);
+  found.slice(0, 2).forEach((index) => lines.slice(Math.max(0, index - 50), index + 30).forEach((line) => console.log(`LOG | ${logLine(line)}`)));
+};
+
 const describeStop = () => {
   say(`focus: ${sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"').trim().replace(/\s*\n\s*/g, ' | ')}`);
   const list = look('at once');
-  compareWithPictures();
   if (list) printElements(list);
+  printLeftOut();
+  compareWithPictures();
   printViews();
+  sh('dumpsys accessibility').split('\n').filter((line) => /Service|Window\[|window|enabled|ui automation/i.test(line)).slice(0, 40).forEach((line) => say(`   accessibility: ${line.trim().slice(0, 260)}`));
   printThreads();
   printLog();
   sleep(5000); look('5 s later');
@@ -247,12 +289,17 @@ const describeStop = () => {
 
 const restart = () => { sh(`am force-stop ${APP}`); sleep(1500); sh(`am start -n ${APP}/.MainActivity`); sleep(9000); };
 
-const main = () => {
+const firstLaunch = () => {
   writeFlows();
   sh('logcat -G 16M');
+  sh(`setprop debug.penny.repair ${REPAIR ? 1 : 0}`);
   sh(`am start -n ${APP}/.MainActivity`);
   const start = maestro('probe-start.yaml');
   if (!start.isDone) { start.steps.slice(-15).forEach((line) => say(line)); describeStop(); throw new Error('the first launch did not get through'); }
+};
+
+const main = () => {
+  firstLaunch();
   const load = Array.from({ length: LOAD }, () => spawn(process.execPath, ['-e', 'for (;;) {}'], { stdio: 'ignore' }));
   const until = Date.now() + (MINUTES * 60000) / QUICK;
   const seen = { rounds: 0, panels: 0, stops: [], late: [] };
@@ -267,6 +314,7 @@ const main = () => {
       seen.late.push(...missing);
       say(`round ${seen.rounds}: ${isDone ? 'through' : 'STOPPED'}, ${opened} panels${missing.length ? `, NOT ON THE PICTURE: ${missing.join(', ')}` : ''}`);
       printPositions(seen.rounds === 1);
+      printOvertaken();
       if (isDone) continue;
       const failed = steps.filter((line) => /FAILED|not found|not visible|Exception|Unable/i.test(line)).slice(0, 4);
       seen.stops.push(failed[0] ?? 'no reason given');
@@ -276,11 +324,11 @@ const main = () => {
     }
   } finally {
     load.forEach((one) => one.kill('SIGKILL'));
-    say(`SUMMARY ${BUILD} ${FLOW} load ${LOAD}: ${seen.stops.length} stops in ${seen.rounds} rounds, ${seen.late.length} of ${seen.panels} panels not on their picture`);
+    say(`SUMMARY ${BUILD} ${FLOW} load ${LOAD}${REPAIR ? ', repairing' : ''}: ${seen.stops.length} stops in ${seen.rounds} rounds, ${seen.late.length} of ${seen.panels} panels not on their picture`);
     seen.stops.forEach((stop) => say(`SUMMARY    stopped at: ${stop}`));
     if (seen.late.length) say(`SUMMARY    late: ${seen.late.join(', ')}`);
   }
 };
 
-module.exports = { decodeViews };
+module.exports = { decodeViews, describeStop, elements, firstLaunch, logLine, restart, say, sh, sleep };
 if (require.main === module) main();

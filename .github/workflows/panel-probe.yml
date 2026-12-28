@@ -17,7 +17,7 @@ permissions:
 
 env:
   # A run that has already built the app, to take it from instead of building it again.
-  BUILT_BY: ''
+  BUILT_BY: '52258205582'
 
 jobs:
   build:
@@ -68,20 +68,20 @@ jobs:
     needs: build
     name: Probe, ${{ matrix.build }} code, ${{ matrix.flow }}, load ${{ matrix.load }}, ${{ matrix.n }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 40
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { build: new, flow: settings, load: 0, n: 1 }
-          - { build: new, flow: settings, load: 0, n: 2 }
-          - { build: new, flow: settings, load: 3, n: 1 }
-          - { build: new, flow: settings, load: 3, n: 2 }
-          - { build: new, flow: full, load: 0, n: 1 }
-          - { build: new, flow: full, load: 0, n: 2 }
-          - { build: old, flow: settings, load: 0, n: 1 }
-          - { build: old, flow: settings, load: 3, n: 1 }
-          - { build: old, flow: full, load: 0, n: 1 }
+          - { build: new, flow: settings, load: 0, n: 1, script: probe }
+          - { build: new, flow: settings, load: 0, n: 2, script: probe }
+          - { build: new, flow: settings, load: 3, n: 1, script: probe }
+          - { build: new, flow: full, load: 0, n: 1, script: probe }
+          - { build: new, flow: full, load: 0, n: 2, script: probe }
+          - { build: old, flow: settings, load: 3, n: 1, script: probe }
+          # By plain taps, without Maestro: are taps lost as well?
+          - { build: new, flow: panels, load: 0, n: 1, script: fast }
+          - { build: new, flow: form, load: 0, n: 1, script: fast }
     steps:
       - uses: actions/checkout@v7
 
@@ -121,7 +121,9 @@ jobs:
         env:
           BUILD: ${{ matrix.build }}
           FLOW: ${{ matrix.flow }}
+          MODE: ${{ matrix.flow }}
           LOAD: ${{ matrix.load }}
+          MINUTES: 13
         with:
           api-level: 34
           arch: x86_64
@@ -137,4 +139,4 @@ jobs:
             adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
             bash scripts/prepare-screenshot-device.sh
             adb install probe.apk
-            node scripts/panel-probe/probe.cjs
+            node scripts/panel-probe/${{ matrix.script }}.cjs
