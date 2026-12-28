@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.355.1](https://github.com/heywood8/money-tracker/compare/penny-v0.355.0...penny-v0.355.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **nav:** keep the open tab after a return from the background ([#2108](https://github.com/heywood8/money-tracker/issues/2108)) ([25f0a87](https://github.com/heywood8/money-tracker/commit/25f0a874331b6104f383c4af9650cfdac1cedce9))
+
 ## [0.355.0](https://github.com/heywood8/money-tracker/compare/penny-v0.354.0...penny-v0.355.0) (2026-12-28)
 
 
