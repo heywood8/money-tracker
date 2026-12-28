@@ -15,12 +15,18 @@ import ChoiceChipRow from './ChoiceChipRow';
  * drew M3's leading checkmark, so a selected chip and a merely-emphasised one
  * were the same object. One component, one selected state: tonal fill, primary
  * outline, primary label, check.
+ *
+ * With `onMore` it stays on one line and ends in a "more" chip when the
+ * currencies do not all fit; the host opens the whole list (`CurrencyOptionList`).
  */
 
 const CurrencyChipRow = memo(({
   codes,
   selectedCode,
   onSelect,
+  onMore = null,
+  moreLabel,
+  moreAccessibilityLabel,
   colors,
   showSymbol = false,
   testIDPrefix,
@@ -40,6 +46,9 @@ const CurrencyChipRow = memo(({
       options={options}
       selected={selectedCode}
       onSelect={onSelect}
+      onMore={onMore}
+      moreLabel={moreLabel}
+      moreAccessibilityLabel={moreAccessibilityLabel}
       colors={colors}
       testIDPrefix={testIDPrefix}
       style={style}
@@ -53,6 +62,10 @@ CurrencyChipRow.propTypes = {
   codes: PropTypes.arrayOf(PropTypes.string).isRequired,
   selectedCode: PropTypes.string,
   onSelect: PropTypes.func.isRequired,
+  // See ChoiceChipRow.
+  onMore: PropTypes.func,
+  moreLabel: PropTypes.string,
+  moreAccessibilityLabel: PropTypes.string,
   colors: PropTypes.object.isRequired,
   showSymbol: PropTypes.bool,
   testIDPrefix: PropTypes.string.isRequired,

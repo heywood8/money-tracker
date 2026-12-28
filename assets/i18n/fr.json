@@ -136,6 +136,7 @@
   "account_name": "Nom du compte",
   "balance": "Solde",
   "select_currency": "Sélectionner la devise",
+  "more": "Plus",
   "currency_USD": "Dollar américain",
   "currency_EUR": "Euro",
   "currency_GBP": "Livre sterling",

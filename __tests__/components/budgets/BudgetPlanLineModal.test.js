@@ -812,6 +812,29 @@ describe('BudgetPlanLineModal', () => {
       await waitFor(() => expect(getByTestId('plan-line-currency-USD')).toBeTruthy());
     });
 
+    it('lists the currencies that do not fit on the line behind the more chip', async () => {
+      const codes = ['USD', 'AMD', 'RUB', 'EUR'];
+      const props = {
+        ...baseProps(),
+        accounts: codes.map((code, i) => ({ id: i + 1, name: `Account ${code}`, currency: code })),
+      };
+      const { getByTestId, getByText, queryByTestId } = await render(<BudgetPlanLineModal {...props} />);
+      await waitFor(() => expect(getByTestId('plan-line-currency-EUR')).toBeTruthy());
+      const layout = (width) => ({ nativeEvent: { layout: { width } } });
+      const labels = [...codes, 'more'].map((label) => getByText(label, { includeHiddenElements: true }));
+      await fireEvent(getByTestId('plan-line-currency-row'), 'layout', layout(210));
+      for (const label of labels) await fireEvent(label, 'layout', layout(30));
+      expect(queryByTestId('plan-line-currency-EUR')).toBeNull();
+
+      await fireEvent.press(getByTestId('plan-line-currency-more'));
+      expect(getByTestId('plan-currency-subpanel')).toBeTruthy();
+      codes.forEach((code) => expect(getByTestId(`plan-currency-option-${code}`)).toBeTruthy());
+      await fireEvent.press(getByTestId('plan-currency-option-EUR'));
+
+      await waitFor(() => expect(queryByTestId('plan-currency-subpanel')).toBeNull());
+      expect(getByTestId('plan-line-currency-EUR').props.accessibilityState.selected).toBe(true);
+    });
+
     it('offers no currency picker when there is only one currency to pick', async () => {
       // A single chip is the plan's own currency, permanently selected: it is
       // not a choice, and the amount's label already names that currency.

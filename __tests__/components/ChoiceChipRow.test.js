@@ -74,4 +74,69 @@ describe('ChoiceChipRow', () => {
       expect(getByTestId('amount-1').props.accessibilityState).toEqual({ checked: false });
     });
   });
+
+  describe('on one line', () => {
+    const CODES = ['AMD', 'RUB', 'USD', 'TRY'];
+    const layout = (width) => ({ nativeEvent: { layout: { width } } });
+
+    // Labels of 30 make chips of 56 (padding and border), 76 with the check.
+    const setupLine = async ({ rowWidth, ...props }) => {
+      const onMore = jest.fn();
+      const element = (extra) => (
+        <ChoiceChipRow
+          options={CODES.map((code) => ({ value: code, label: code }))}
+          selected="AMD"
+          onSelect={jest.fn()}
+          onMore={onMore}
+          moreLabel="More"
+          moreAccessibilityLabel="More currencies"
+          colors={colors}
+          testIDPrefix="cur"
+          {...props}
+          {...extra}
+        />
+      );
+      const view = await render(element());
+      const labels = [...CODES, 'More'].map((label) => (
+        view.getByText(label, { includeHiddenElements: true })
+      ));
+      await fireEvent(view.getByTestId('cur-row'), 'layout', layout(rowWidth));
+      for (const label of labels) await fireEvent(label, 'layout', layout(30));
+      const shown = () => CODES.filter((code) => view.queryByTestId(`cur-${code}`));
+      return { ...view, onMore, shown, update: (extra) => view.rerender(element(extra)) };
+    };
+
+    it('has no "more" chip when everything fits', async () => {
+      const { shown, queryByTestId } = await setupLine({ rowWidth: 400 });
+      expect(shown()).toEqual(CODES);
+      expect(queryByTestId('cur-more', { includeHiddenElements: true })).toBeNull();
+    });
+
+    it('replaces what does not fit with "more", which reports its tap', async () => {
+      const { shown, getByTestId, onMore } = await setupLine({ rowWidth: 210 });
+      expect(shown()).toEqual(['AMD', 'RUB']);
+      expect(getByTestId('cur-more').props.accessibilityLabel).toBe('More currencies');
+      await fireEvent.press(getByTestId('cur-more'));
+      expect(onMore).toHaveBeenCalledTimes(1);
+    });
+
+    it('brings a selected value that was left out onto the line', async () => {
+      const { shown, update, getByTestId } = await setupLine({ rowWidth: 210 });
+      await update({ selected: 'TRY' });
+      expect(shown()).toEqual(['AMD', 'TRY']);
+      expect(getByTestId('cur-more')).toBeTruthy();
+    });
+
+    it('keeps "more" in reach on a row too narrow for anything else', async () => {
+      const { shown, getByTestId } = await setupLine({ rowWidth: 120 });
+      expect(shown()).toEqual([]);
+      expect(getByTestId('cur-more')).toBeTruthy();
+    });
+
+    it('refits when the row changes its width', async () => {
+      const { shown, getByTestId } = await setupLine({ rowWidth: 210 });
+      await fireEvent(getByTestId('cur-row'), 'layout', layout(400));
+      expect(shown()).toEqual(CODES);
+    });
+  });
 });
