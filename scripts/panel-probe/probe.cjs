@@ -13,9 +13,9 @@ const LOAD = Number(process.env.LOAD ?? 0);
 const MINUTES = Number(process.env.MINUTES ?? 32);
 const QUICK = Number(process.env.PROBE_SPEED ?? 1); // the dry run with a fake adb does not wait
 const STOPS = Number(process.env.STOPS ?? 5); // enough of them: a job's log can be read only when it has ended
-// What of the patch is on, by turns (reanimated.patch): 0 nothing, 1 React waits for the UI thread,
-// 2 the UI thread waits for React as well.
-const LEVELS = (process.env.LEVELS || '2').split(',').map(Number);
+// Which version of the patch is on, by turns (reanimated.patch): 0 none, 1 React waits for the UI
+// thread, 2 the UI thread waits for React as well, 3 nobody waits, the changes stand in line.
+const LEVELS = (process.env.LEVELS || '3').split(',').map(Number);
 const nameOfLevel = (level) => (level ? `fix ${level}` : 'NO FIX');
 const setLevel = (level) => sh(`setprop debug.penny.fix ${level}`);
 const FLOWS = '.maestro/flows';
@@ -173,6 +173,52 @@ const printSystemLog = () => {
   sh('dumpsys activity activities').split('\n').filter((line) => /monkeep|ResumedActivity|LastReportedConfig|relaunch/i.test(line)).slice(0, 16).forEach((line) => say(`   activity: ${line.trim().slice(0, 300)}`));
 };
 
+const clock = (line) => { const [, hours, minutes, seconds] = line.match(/ (\d\d):(\d\d):(\d\d\.\d+) /) ?? []; return (hours * 3600 + minutes * 60 + Number(seconds)) * 1000; };
+const spread = (list, digits = 1) => {
+  const sorted = [...list].sort((a, b) => a - b);
+  const at = (share) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))].toFixed(digits) : '0');
+  return { middle: at(0.5), oneInTen: at(0.9), longest: at(1) };
+};
+/** How smoothly a block of the screen moves by a layout animation, by the trace of its steps (reanimated.patch). */
+const newMoves = (name) => {
+  const running = new Map(); const done = []; let cutShort = 0;
+  const frame = (text) => text.match(/(-?[\d.]+),(-?[\d.]+) (-?[\d.]+)x(-?[\d.]+)/)?.slice(1).map(Number) ?? [0, 0, 0, 0];
+  const finish = (tag) => {
+    const { askedAt, steps } = running.get(tag);
+    running.delete(tag);
+    const seen = steps.filter(({ share }) => share > 0.01);
+    if (!seen.length) return;
+    const all = [{ at: askedAt, share: 0 }, ...seen];
+    const between = (field) => Math.max(...all.slice(1).map((step, index) => step[field] - all[index][field]));
+    done.push({ late: seen[0].at - askedAt, first: seen[0].share, jump: between('share'), gap: between('at'), steps: seen.length, length: seen[seen.length - 1].at - askedAt });
+  };
+  return {
+    add: (line) => {
+      const asked = line.match(/move wanted tag=(\d+) (\S+) from (.+) to (.+)$/);
+      if (asked && asked[2] === name) {
+        const [, tag, , from, to] = asked;
+        if (running.delete(tag)) cutShort += 1;
+        const [start, end] = [frame(from), frame(to)];
+        const axis = [0, 1, 2, 3].reduce((best, one) => (Math.abs(end[one] - start[one]) > Math.abs(end[best] - start[best]) ? one : best));
+        if (Math.abs(end[axis] - start[axis]) >= 8) running.set(tag, { axis, from: start[axis], to: end[axis], askedAt: clock(line), steps: [] });
+        return;
+      }
+      if (!line.includes(' steps tag=')) return;
+      [...line.matchAll(/tag=(\d+) ([^;]+);/g)].forEach(([, tag, text]) => {
+        const move = running.get(tag);
+        if (!move) return;
+        const share = (frame(text)[move.axis] - move.from) / (move.to - move.from);
+        move.steps.push({ at: clock(line), share });
+        if (share > 0.995) finish(tag);
+      });
+    },
+    told: () => {
+      const of = (field, factor, unit, digits) => { const { middle, oneInTen, longest } = spread(done.map((one) => one[field] * factor), digits); return `${middle}${unit} (one in ten ${oneInTen}${unit}, at the most ${longest}${unit})`; };
+      return `${name} moved ${done.length} times, ${cutShort} cut short: the first step after ${of('late', 1, ' ms', 0)}, at ${of('first', 100, '%', 0)} of the way; the biggest jump ${of('jump', 100, '%', 0)}; the longest pause ${of('gap', 1, ' ms', 0)}; ${of('steps', 1, '', 0)} steps in ${of('length', 1, ' ms', 0)}`;
+    },
+  };
+};
+
 /** How long React waited for the UI thread, and how often a thread was held up on purpose (reanimated.patch). */
 const newWaits = () => {
   const times = []; let inVain = 0; const stalls = { UI: 0, JS: 0 }; const steps = { putOff: 0, last: 0 }; const values = { paused: 0, notPaused: 0 }; let commits = 0;
@@ -180,9 +226,19 @@ const newWaits = () => {
   const stills = []; let stillFrom = null;
   // How long Reanimated keeps quiet after a commit by React: an animation stands still meanwhile.
   const pauses = []; let pausedAt = null; let isStill = false; let still = 0;
-  const clock = (line) => { const [, hours, minutes, seconds] = line.match(/ (\d\d):(\d\d):(\d\d\.\d+) /) ?? []; return (hours * 3600 + minutes * 60 + Number(seconds)) * 1000; };
+  // The line in which the changes stand: how often some waited, and who took them on.
+  const inLine = { waited: 0, byReact: 0, byUI: 0, notItsTurn: 0 };
+  // Last steps of layout animations that never came, and how far from its place each left its view.
+  const lost = [];
   return {
     add: (line) => {
+      if (/in line: \d+ wait$/.test(line)) inLine.waited += 1;
+      else if (line.includes(' that waited go on')) inLine[line.includes('of the UI thread') ? 'byUI' : 'byReact'] += 1;
+      else if (line.includes('not the turn of the UI thread')) inLine.notItsTurn += 1;
+      else if (line.includes('last step lost')) {
+        const [from = [], to = []] = [...line.matchAll(/(-?[\d.]+),(-?[\d.]+) (-?[\d.]+)x(-?[\d.]+) o(-?[\d.]+)/g)].map((one) => one.slice(1).map(Number));
+        lost.push({ px: Math.max(0, ...from.slice(0, 4).map((value, index) => Math.abs(value - to[index]))), opacity: Math.abs((from[4] ?? 0) - (to[4] ?? 0)) });
+      }
       if (line.includes(' put off')) stillFrom ??= clock(line);
       else if (line.includes('commit by Reanimated: 0') && stillFrom !== null) { stills.push(clock(line) - stillFrom); stillFrom = null; }
       if (line.includes(' put off, not paused')) values.notPaused += 1;
@@ -206,12 +262,9 @@ const newWaits = () => {
       if (line.includes('commit by React')) commits += 1;
     },
     told: () => {
-      const spread = (list) => {
-        const sorted = [...list].sort((a, b) => a - b);
-        const at = (share) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))].toFixed(1) : '0');
-        return `${sorted.length} times: ${at(0.5)} ms in the middle, ${at(0.9)} ms for one in ten, ${at(1)} ms at the longest`;
-      };
-      return `React waited for the UI thread ${spread(times)}, ${inVain} in vain; Reanimated paused ${spread(pauses)}, ${still} times an animation stood still for more than 300 ms; held up on purpose: UI thread ${stalls.UI} times, JS thread ${stalls.JS} times; ${commits} commits by React; put off: ${values.paused} values in the library's own pause, ${values.notPaused} outside it, ${steps.putOff} times steps of layout animations, ${steps.last} last steps went along with React; values waited ${spread(stills)}`;
+      const inWords = (list) => { const { middle, oneInTen, longest } = spread(list); return `${list.length} times: ${middle} ms in the middle, ${oneInTen} ms for one in ten, ${longest} ms at the longest`; };
+      const far = (field, digits) => { const { middle, longest } = spread(lost.map((one) => one[field]), digits); return `${middle} (${longest} at the most)`; };
+      return `React waited for the UI thread ${inWords(times)}, ${inVain} in vain; in line: React's changes waited ${inLine.waited} times, ${inLine.byUI} times the UI thread took them along, ${inLine.byReact} times React handed them over, ${inLine.notItsTurn} frames of the UI thread were not its turn; ${lost.length} last steps lost${lost.length ? `, by ${far('px', 1)} px and ${far('opacity', 3)} of opacity` : ''}; Reanimated paused ${inWords(pauses)}, ${still} times an animation stood still for more than 300 ms; held up on purpose: UI thread ${stalls.UI} times, JS thread ${stalls.JS} times; ${commits} commits by React; put off: ${values.paused} values in the library's own pause, ${values.notPaused} outside it, ${steps.putOff} times steps of layout animations, ${steps.last} last steps went along with React; values waited ${inWords(stills)}`;
     },
   };
 };
@@ -309,5 +362,5 @@ const main = () => {
   }
 };
 
-module.exports = { appLog, describeCrash, describeStop, elements, firstLaunch, LEVELS, logLine, nameOfLevel, newWaits, restart, say, setLevel, sh, sleep };
+module.exports = { appLog, describeCrash, describeStop, elements, firstLaunch, LEVELS, logLine, nameOfLevel, newMoves, newWaits, restart, say, setLevel, sh, sleep };
 if (require.main === module) main();

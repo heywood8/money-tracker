@@ -5,9 +5,9 @@
 // that it comes every time and not once in a few hundred (reanimated.patch).
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
-const { describeStop, elements, firstLaunch, LEVELS, logLine, nameOfLevel, newWaits, say, setLevel, sh } = require('./probe.cjs');
+const { describeStop, elements, firstLaunch, LEVELS, logLine, nameOfLevel, newMoves, newWaits, say, setLevel, sh } = require('./probe.cjs');
 
-const { MODE = 'panels', STALL_UI = '0', STALL_JS = '0' } = process.env; // MODE: panels | form | browse | graphs
+const { MODE = 'panels', STALL_UI = '0', STALL_JS = '0' } = process.env; // MODE: panels | form | browse | graphs | moves
 const LOAD = Number(process.env.LOAD ?? 0); // busy loops beside the emulator
 const GUEST_LOAD = Number(process.env.GUEST_LOAD ?? 0); // busy loops in it
 const IS_MOVING = process.env.MOTION === '1'; // with animations, as most people have them
@@ -104,6 +104,16 @@ const PANELS = ['language', 'privacy', 'appearance', 'graphs'];
  * two cards of the Graphs tab.
  */
 const HURRIED = { browse: ['browse'], graphs: ['expense', 'income'] }[MODE];
+const CARDS = ['expense', 'income'];
+/** One tap at a time on a card of the Graphs tab: the block under the cards moves down or up to its end. */
+const movingRound = async () => {
+  now.taps += 1;
+  const answered = waitFor(/move wanted .*graphs-below-panel/, 4000);
+  shell.stdin.write(`input tap ${places[CARDS[Math.floor(Math.random() * CARDS.length)]]}\n`);
+  if (!(await answered) && !broken) now.late += 1; // from one card to the other of the same height
+  await pause(between(900, 1300));
+  return !broken;
+};
 const hurriedRound = async () => {
   const answered = waitFor(/commit by React/, 6000);
   for (let number = 0; number < 12 && !broken; number += 1) {
@@ -117,6 +127,7 @@ const hurriedRound = async () => {
 };
 const round = async (index) => {
   if (HURRIED) return hurriedRound();
+  if (MODE === 'moves') return movingRound();
   if (MODE === 'form') {
     return await tap('categories', shows('categories')) && (await pause(between(350, 600)), true)
       && await tap('add', /\[probe\] Categories shows form/) && (await pause(between(350, 600)), true)
@@ -165,16 +176,17 @@ const locateSettings = async () => {
 };
 
 const main = async () => {
+  const isOnGraphs = ['graphs', 'moves'].includes(MODE);
   if (IS_MOVING) ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'].forEach((scale) => sh(`settings put global ${scale} 1`));
   firstLaunch();
   if (MODE === 'browse') {
     await locate({ browse: byId('all-categories-button') });
   } else {
-    await locate({ tab: byId(MODE === 'graphs' ? 'tab-Graphs' : 'tab-Settings') });
+    await locate({ tab: byId(isOnGraphs ? 'tab-Graphs' : 'tab-Settings') });
     await openTab();
   }
-  if (MODE === 'graphs') await locate({ expense: byId('expense-summary-card'), income: byId('income-summary-card') });
-  if (!HURRIED) await locateSettings();
+  if (isOnGraphs) await locate({ expense: byId('expense-summary-card'), income: byId('income-summary-card') });
+  if (!HURRIED && !isOnGraphs) await locateSettings();
 
   follow();
   const load = Array.from({ length: LOAD }, () => spawn(process.execPath, ['-e', 'for (;;) {}'], { stdio: 'ignore' }));
@@ -186,7 +198,8 @@ const main = async () => {
   let turn = -1;
   let name = '';
   const waits = {};
-  waiting.add((line) => waits[name]?.add(line));
+  const moves = {};
+  waiting.add((line) => { waits[name]?.add(line); moves[name]?.add(line); });
   try {
     while (Date.now() - start < (MINUTES * 60000) / QUICK) {
       const current = Math.floor((Date.now() - start) / (TURN / QUICK));
@@ -198,6 +211,7 @@ const main = async () => {
         const level = LEVELS[turn % LEVELS.length];
         name = nameOfLevel(level);
         waits[name] ??= newWaits();
+        moves[name] ??= newMoves('graphs-below-panel');
         setLevel(level);
         now = counts[name] ??= newCounts();
         now.minutes += TURN / 60000;
@@ -217,6 +231,7 @@ const main = async () => {
     Object.entries(counts).forEach(([which, count]) => {
       say(`SUMMARY fast ${how}, ${which}: ${count.empty} EMPTY SCREENS in ${count.rounds} rounds (${count.taps} taps, ${count.minutes} minutes); ${count.lost} taps lost, ${count.late} late`);
       say(`SUMMARY    ${waits[which].told()}`);
+      if (isOnGraphs) say(`SUMMARY    ${moves[which].told()}`);
     });
     Object.entries(reasons).forEach(([reason, count]) => say(`SUMMARY    ${count} x ${reason}`));
   }
