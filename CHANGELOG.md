@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.357.2](https://github.com/heywood8/money-tracker/compare/penny-v0.357.1...penny-v0.357.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **navigation:** make back return to where a jump was made from ([#2127](https://github.com/heywood8/money-tracker/issues/2127)) ([344f5bf](https://github.com/heywood8/money-tracker/commit/344f5bf57e335916f0b8138d4ba24de506e9e1d0))
+
+
+### Continuous Integration
+
+* find out why the screenshot flow stops in settings panels ([#2124](https://github.com/heywood8/money-tracker/issues/2124)) ([f25d61f](https://github.com/heywood8/money-tracker/commit/f25d61f161500a5f6289d993d27e49ac25d099d1))
+
 ## [0.357.1](https://github.com/heywood8/money-tracker/compare/penny-v0.357.0...penny-v0.357.1) (2026-12-28)
 
 
