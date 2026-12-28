@@ -16,7 +16,7 @@ permissions:
 
 env:
   # A run that has already built the app, to take it from instead of building it again.
-  BUILT_BY: ''
+  BUILT_BY: '52291350566'
 
 jobs:
   build:
@@ -74,27 +74,17 @@ jobs:
       matrix:
         include:
           # Level 0 is Reanimated as it is. 2 has the two threads wait for each other, 3 has the
-          # changes stand in line. A view that goes while it moves, with the UI thread held up:
-          - { n: 1, script: fast, flow: browse, ui: 40, load: 0, minutes: 12, motion: 1, levels: '0,3' }
-          - { n: 2, script: fast, flow: panels, ui: 40, load: 0, minutes: 12, motion: 1, levels: '0,3' }
-          - { n: 3, script: fast, flow: form, ui: 40, load: 0, minutes: 12, levels: '0,3' }
-          # A view that has not come yet, with the JS thread held up:
-          - { n: 4, script: tour, js: 250, load: 0, minutes: 18, motion: 1, levels: '0,3' }
-          - { n: 5, script: relaunch, js: 100, load: 0, minutes: 20, levels: '3' }
-          - { n: 6, script: launch, flow: records, js: 100, load: 0, minutes: 12, motion: 1, levels: '3' }
-          - { n: 7, script: launch, flow: new, js: 100, load: 0, minutes: 12, motion: 1, levels: '3' }
-          - { n: 8, script: fast, flow: browse, js: 40, load: 0, minutes: 12, motion: 1, levels: '0,3' }
-          - { n: 9, script: fast, flow: graphs, ui: 40, js: 40, load: 0, minutes: 12, motion: 1, levels: '0,3' }
-          # What the fix costs when nothing is held up.
-          - { n: 10, script: fast, flow: browse, load: 2, minutes: 12, motion: 1, levels: '0,3' }
-          - { n: 11, script: fast, flow: panels, load: 2, minutes: 12, motion: 1, levels: '0,3' }
-          - { n: 12, script: tour, load: 2, minutes: 18, motion: 1, levels: '0,3' }
-          - { n: 13, script: fast, flow: moves, load: 0, minutes: 18, motion: 1, levels: '0,2,3' }
-          - { n: 14, script: fast, flow: moves, load: 2, minutes: 18, motion: 1, levels: '0,2,3' }
-          # The whole flow of the screenshots.
-          - { n: 15, script: probe, flow: full, ui: 40, load: 0, minutes: 20 }
-          - { n: 16, script: probe, flow: full, js: 40, load: 0, minutes: 20 }
-          - { n: 17, script: probe, flow: full, load: 0, minutes: 20 }
+          # changes stand in line. Android makes the app's activity anew, about 100 times a job:
+          - { n: 1, script: relaunch, js: 100, load: 0, minutes: 19, levels: '0,3' }
+          - { n: 2, script: relaunch, js: 100, load: 0, minutes: 19, levels: '3,0' }
+          - { n: 3, script: relaunch, js: 100, load: 0, minutes: 19, levels: '0' }
+          - { n: 4, script: relaunch, js: 100, load: 0, minutes: 19, levels: '3' }
+          - { n: 5, script: relaunch, js: 100, load: 0, minutes: 19, levels: '2,3' }
+          - { n: 6, script: relaunch, js: 100, load: 0, minutes: 19, levels: '2,0' }
+          - { n: 7, script: relaunch, load: 0, minutes: 19, levels: '0,3' }
+          - { n: 8, script: relaunch, load: 0, minutes: 19, levels: '3,0' }
+          - { n: 9, script: relaunch, load: 2, minutes: 19, levels: '0,3' }
+          - { n: 10, script: relaunch, load: 2, minutes: 19, levels: '3,0' }
     steps:
       - uses: actions/checkout@v7
 
