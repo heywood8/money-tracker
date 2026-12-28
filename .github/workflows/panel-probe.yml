@@ -73,9 +73,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The window made anew on purpose: does the app come back?
-          - { build: new, flow: relaunch, load: 0, n: 1, script: relaunch }
-          - { build: old, flow: relaunch, load: 0, n: 1, script: relaunch }
+          - { build: new, flow: settings, load: 0, n: 1, script: probe }
+          - { build: new, flow: settings, load: 0, n: 2, script: probe }
+          - { build: new, flow: settings, load: 3, n: 1, script: probe }
+          - { build: old, flow: settings, load: 3, n: 1, script: probe }
+          - { build: old, flow: settings, load: 0, n: 1, script: probe }
+          - { build: new, flow: full, load: 0, n: 1, script: probe }
     steps:
       - uses: actions/checkout@v7
 
@@ -117,7 +120,8 @@ jobs:
           FLOW: ${{ matrix.flow }}
           MODE: ${{ matrix.flow }}
           LOAD: ${{ matrix.load }}
-          MINUTES: 13
+          MINUTES: 20
+          STOPS: 1
         with:
           api-level: 34
           arch: x86_64

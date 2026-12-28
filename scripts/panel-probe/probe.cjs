@@ -13,6 +13,7 @@ const { BUILD = 'new', FLOW = 'settings' } = process.env;
 const LOAD = Number(process.env.LOAD ?? 0);
 const MINUTES = Number(process.env.MINUTES ?? 32);
 const QUICK = Number(process.env.PROBE_SPEED ?? 1); // the dry run with a fake adb does not wait
+const STOPS = Number(process.env.STOPS ?? 5); // enough of them: a job's log can be read only when it has ended
 const REPAIR = process.env.REPAIR === '1'; // the trial repair in reanimated.patch
 const FLOWS = '.maestro/flows';
 const OUT = 'probe-out';
@@ -229,7 +230,10 @@ const printSystemLog = () => {
   const pid = sh(`pidof ${APP}`).trim().split(' ')[0];
   const isOdd = (line) => !/ (ReactNativeJS|PennyTrace) *:/.test(line);
   const own = /^\d+$/.test(pid) ? sh(`logcat -d -v threadtime --pid=${pid}`).split('\n').filter((line) => /^\d\d-\d\d /.test(line)).filter(isOdd) : [];
-  say(`other lines of the app's process: ${own.length}`);
+  // An exception outside JavaScript: React Native takes the whole screen down and Expo drops the exception.
+  const told = own.filter((line) => / [WE] /.test(line) && /BridgelessReact|ReactHost|MountItem|SurfaceMounting|FabricUI|ReactNoCrash|SoftException|Exception|Error|\tat |: at |Caused by|surface/i.test(line));
+  say(`other lines of the app's process: ${own.length}, ${told.length} of them about errors or the React host`);
+  told.slice(0, 260).forEach((line) => console.log(`TOLD | ${line.slice(6, 420)}`));
   own.slice(-90).forEach((line) => console.log(`OWN | ${line.slice(6, 330)}`));
   const events = sh('logcat -d -b events -v threadtime').split('\n').filter((line) => /configuration_changed|wm_relaunch|wm_on_|wm_destroy|wm_finish|wm_create|wm_restart|am_proc_|am_kill|am_crash|am_anr|am_low_memory|am_wtf|am_mem/.test(line));
   say(`events of the system: ${events.length}`);
@@ -333,7 +337,8 @@ const main = () => {
       const failed = steps.filter((line) => /FAILED|not found|not visible|Exception|Unable/i.test(line)).slice(0, 4);
       seen.stops.push(failed[0] ?? 'no reason given');
       steps.slice(-14).forEach((line) => say(`   maestro: ${line.slice(0, 200)}`));
-      if (seen.stops.length <= 5) describeStop();
+      describeStop();
+      if (seen.stops.length >= STOPS) break;
       restart();
     }
   } finally {
