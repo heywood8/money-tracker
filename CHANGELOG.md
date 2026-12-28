@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.355.0](https://github.com/heywood8/money-tracker/compare/penny-v0.354.0...penny-v0.355.0) (2026-12-28)
+
+
+### Features
+
+* **operations:** show where rows from bank notifications come from ([#2113](https://github.com/heywood8/money-tracker/issues/2113)) ([647969d](https://github.com/heywood8/money-tracker/commit/647969d33e66cf4d9a6fb6879f253a7d6833d4b9))
+
 ## [0.354.0](https://github.com/heywood8/money-tracker/compare/penny-v0.353.1...penny-v0.354.0) (2026-12-28)
 
 
