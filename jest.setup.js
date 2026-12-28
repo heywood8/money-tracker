@@ -640,6 +640,7 @@ jest.mock(
     FillType: { Winding: 0, EvenOdd: 1 },
     PaintStyle: { Fill: 0, Stroke: 1 },
     TileMode: { Clamp: 0 },
+    rect: (x, y, width, height) => ({ x, y, width, height }),
   }),
   { virtual: true },
 );
@@ -1013,6 +1014,7 @@ jest.mock('react-native-reanimated', () => {
     // One box for the component's life, as in the library: a new one per render
     // re-runs every effect that depends on it.
     useSharedValue: jest.fn((value) => React.useState(() => ({ value }))[0]),
+    makeMutable: jest.fn((value) => ({ value })),
     useAnimatedStyle: jest.fn((fn) => ({})),
     useDerivedValue: jest.fn((fn) => ({ value: fn() })),
     useAnimatedProps: jest.fn(() => ({})),

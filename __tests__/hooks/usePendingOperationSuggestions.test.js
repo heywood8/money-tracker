@@ -798,6 +798,32 @@ describe('usePendingOperationSuggestions', () => {
   });
 
   describe('non-blocking optimistic insert', () => {
+    it('tells of the saved card while it is still in the deck, with its row already in the list', async () => {
+      pipeline.resolvePendingNotification.mockImplementation(() => new Promise(() => {}));
+      const order = [];
+      const onOptimisticAdd = jest.fn(() => { order.push('row'); return '_temp_1'; });
+      const onCardSaved = jest.fn(() => { order.push('card'); });
+      const { result } = await renderHook(() =>
+        usePendingOperationSuggestions({ onOptimisticAdd, onCardSaved }));
+      await waitFor(() => expect(result.current.choices.p1).toEqual(EXPENSE_CHOICE));
+
+      await act(async () => { result.current.accept(EXPENSE); });
+      expect(order).toEqual(['row', 'card']);
+      expect(onCardSaved).toHaveBeenCalledWith(EXPENSE, EXPENSE_CHOICE, '_temp_1');
+    });
+
+    it('saves the card even if showing it leave fails', async () => {
+      const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+      pipeline.resolvePendingNotification.mockResolvedValue({ id: 'op1' });
+      const onCardSaved = jest.fn(() => { throw new Error('no animation'); });
+      const { result } = await renderHook(() => usePendingOperationSuggestions({ onCardSaved }));
+      await waitFor(() => expect(result.current.choices.p1).toEqual(EXPENSE_CHOICE));
+
+      await act(async () => { await result.current.accept(EXPENSE); });
+      expect(pipeline.resolvePendingNotification).toHaveBeenCalledWith('p1', expect.anything());
+      warn.mockRestore();
+    });
+
     it('inserts a placeholder row and hides the card the instant the save starts', async () => {
       let resolveSave;
       pipeline.resolvePendingNotification.mockImplementation(

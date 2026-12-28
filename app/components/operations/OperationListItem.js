@@ -8,6 +8,7 @@ import { parseLabels, visibleListLabels, displayLabel } from '../../utils/labelU
 import DescriptionSuggestionRow from './DescriptionSuggestionRow';
 import CategoryHintRow from './CategoryHintRow';
 import NotificationBolt, { BOLT_LABEL_KEYS } from './NotificationBolt';
+import { arrivalShape } from './ArrivingRow';
 import useAnchoredLongPress from '../../hooks/useAnchoredLongPress';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, ICON_SIZE, HEIGHTS } from '../../styles/designTokens';
 import { AMOUNT_TEXT } from '../../styles/componentStyles';
@@ -52,6 +53,7 @@ const OperationListItem = ({
   onAcceptDefaultOffer = NOOP,
   onDeclineDefaultOffer = NOOP,
   dateLabel = null,
+  arrival,
 }) => {
   // Bind the operation to the edit handler INSIDE the row so the stable `onEdit`
   // prop can flow down unchanged. This keeps OperationListItem's React.memo
@@ -181,7 +183,7 @@ const OperationListItem = ({
                 {title}
               </Text>
               {operation.fromNotification ? (
-                <NotificationBolt kind={operation.fromNotification} color={colors.primary} />
+                <NotificationBolt kind={operation.fromNotification} color={colors.primary} arrival={arrival} />
               ) : null}
               {/* Marks an operation the user hid from the charts — otherwise the
                   flag is invisible until the graphs are opened and a total looks
@@ -331,6 +333,8 @@ OperationListItem.propTypes = {
   onAcceptDefaultOffer: PropTypes.func,
   onDeclineDefaultOffer: PropTypes.func,
   dateLabel: PropTypes.string,
+  // Set while the row is new to the list (see ArrivingRow).
+  arrival: arrivalShape,
 };
 
 const styles = StyleSheet.create({

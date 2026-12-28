@@ -43,6 +43,11 @@ jest.mock('../../../app/services/OperationsDB', () => ({
   getDistinctLabels: (...args) => mockGetDistinctLabels(...args),
 }));
 
+const mockLoadUsualSpending = jest.fn(async () => null);
+jest.mock('../../../app/services/BudgetSuggestions', () => ({
+  loadUsualSpending: (...args) => mockLoadUsualSpending(...args),
+}));
+
 // The amount is a plain FormInput, so no calculator mock is needed.
 
 const EXPENSE_CATEGORIES = [
@@ -69,6 +74,37 @@ const baseProps = () => ({
 });
 
 describe('BudgetPlanLineModal', () => {
+  describe('the usual spending under the amount', () => {
+    const usual = { usual: 240, low: 210, high: 262, scaleMax: 400, amounts: [210, 238, 245, 229, 262, 242] };
+    const line = { id: 'l1', kind: 'expense', amount: '180', categoryIds: ['cat1'], isRecurring: true, currency: 'USD' };
+
+    beforeEach(() => mockLoadUsualSpending.mockReset().mockResolvedValue(usual));
+    afterEach(() => mockLoadUsualSpending.mockReset().mockResolvedValue(null));
+
+    it('is loaded for the target of an expense line', async () => {
+      const { findByTestId } = await render(
+        <BudgetPlanLineModal {...baseProps()} line={line} month="2026-12" convertAll={false} />,
+      );
+
+      expect(await findByTestId('usual-spending')).toBeTruthy();
+      expect(mockLoadUsualSpending).toHaveBeenCalledWith({
+        categoryIds: ['cat1'], sourceAccountIds: [], currency: 'USD', month: '2026-12', convertAll: false,
+      });
+    });
+
+    it('is not offered for a new line without a target, nor for an income', async () => {
+      const fresh = await render(<BudgetPlanLineModal {...baseProps()} month="2026-12" />);
+      expect(fresh.queryByTestId('usual-spending')).toBeNull();
+      await fresh.unmount();
+
+      const income = await render(
+        <BudgetPlanLineModal {...baseProps()} line={{ ...line, kind: 'income', categoryIds: ['inc1'] }} month="2026-12" />,
+      );
+      expect(income.queryByTestId('usual-spending')).toBeNull();
+      expect(mockLoadUsualSpending).not.toHaveBeenCalled();
+    });
+  });
+
   describe('closing with unsaved changes', () => {
     const twoCategories = [
       { id: 'cat1', name: 'Food', categoryType: 'expense' },

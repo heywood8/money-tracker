@@ -343,6 +343,27 @@ describe('processBankNotifications', () => {
       expect(arg).not.toHaveProperty('latitude');
       expect(arg).not.toHaveProperty('longitude');
     });
+
+    // The screen shows a placeholder row until this hands it the operation. A reload
+    // started earlier could bring the row under its own id first, and it would flash.
+    it.each([
+      ['expense', { accountId: 7, categoryId: 'cat-food' }],
+      ['transfer', { type: 'transfer', accountId: 7, toAccountId: 9 }],
+    ])('announces the reload last, when the %s is about to be handed over', async (_, choices) => {
+      PendingNotificationsDB.getPendingNotificationById.mockResolvedValue({
+        id: 'p1', type: 'expense', amount: '3900.00', currency: 'AMD', merchant: 'SAMPLE MERCHANT',
+        date: '2026-06-28', accountId: null, categoryId: null, packageName: PKG,
+        createdAt: '2026-06-28T10:15:00.000Z',
+      });
+      const order = [];
+      PendingNotificationsDB.getPendingCount.mockImplementation(async () => { order.push('alert'); return 1; });
+      const emitSpy = jest.spyOn(appEvents, 'emit').mockImplementation((event) => { order.push(event); });
+
+      await pipeline.resolvePendingNotification('p1', choices);
+
+      expect(order.slice(-2)).toEqual(['alert', EVENTS.RELOAD_ALL]);
+      emitSpy.mockRestore();
+    });
   });
 
   it('uses a learned label override as the operation label on auto-create', async () => {

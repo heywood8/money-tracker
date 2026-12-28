@@ -853,6 +853,33 @@ The first-launch tour shows the filled one, in gold.
   shop's rule already held by then, and no rule of that shop has changed since. Cash
   withdrawals stay hollow.
 
+### How a new row comes into the list
+
+Both ways into the operations list are shown, so it is clear where a row came from. Each
+new row has an *arrival* (`hooks/useArrivalClock.js`): a clock that everything drawing a
+part of it reads, with all the timings in `ARRIVALS`. `ArrivingRow` makes room for the row,
+brings it in and lets it glow, `NotificationBolt` pops its bolt in, and the day's total
+counts up (`useRollingSums`). `OperationsList` only passes `arrivals` on.
+
+- **A review card that is saved folds into its row** (`fold`). `useArrivals.foldCard`
+  starts it. `NotificationBindingStack` keeps the saved card mounted over the deck,
+  measures the row and hands both to `CardFold`; `FoldGap` closes the card's place at the
+  same pace. The row keeps its content back until the card is on it, so every way out must
+  end in `finishFold`. When the card cannot fold (the row is not drawn or is under the tab
+  bar, the form that opens has never been measured), it just leaves.
+- **What Penny booked on its own slides in** (`slide`), one row after another, oldest
+  first; more than three come together. `useAutoBookedArrivals` holds such rows back from
+  the list until the user is looking at it. New means booked after
+  `LAST_SHOWN_AUTO_BOOKING`, which is stored, because most are booked with the app closed.
+  With the list scrolled away or a form over it they are simply there and count as shown.
+  A search shows them and leaves the mark alone.
+- **With reduced motion** neither happens.
+- **The placeholder and the saved operation are one row**: `rowKey` keeps its key in the
+  list when the id changes. `resolvePendingNotification` announces `RELOAD_ALL` last, so
+  the swap comes before the reload.
+- `LayoutAnimation` moves nothing here: React Native has it switched off on Android under
+  the New Architecture (`enableLayoutAnimationsOnAndroid`).
+
 ## Privacy
 
 All processing is on-device, consistent with the existing listener (nothing

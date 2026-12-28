@@ -82,6 +82,9 @@ export const PREF_KEYS = {
   // the user just moved), plus the switches the user declined, for a while. See
   // notifications/defaultCategoryOffers.js.
   BANK_NOTIFICATIONS_DEFAULT_OFFERS: 'bank_notifications_default_offers',
+  // created_at of the newest operation booked by the pipeline that the list has shown:
+  // later ones come into it one by one (hooks/useAutoBookedArrivals.js).
+  LAST_SHOWN_AUTO_BOOKING: 'last_shown_auto_booking',
   BANK_NOTIFICATIONS_PACKAGES: 'bank_notifications_packages',
   // Opt-in: run the ingestion pipeline periodically in the background and post a
   // system notification when new transactions land in the review queue.

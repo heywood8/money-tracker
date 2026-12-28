@@ -116,11 +116,15 @@ export const canSaveSuggestion = (item, choice = {}) => getSuggestionMissingFiel
  * the list immediately (carrying its own in-flight spinner), is swapped for the
  * persisted row once the write lands, or is rolled back on failure. All default
  * to no-ops, so the hook stays usable — and testable — standalone.
+ *
+ * `onCardSaved(item, choice, placeholderId)` is told of the card that is about to
+ * leave, in the same pass, so that it can be shown on its way into its row.
  */
 export default function usePendingOperationSuggestions({
   onOptimisticAdd = null,
   onOptimisticSettle = null,
   onOptimisticRemove = null,
+  onCardSaved = null,
 } = {}) {
   const [suggestions, setSuggestions] = useState([]);
   // Per-item "commit in flight" flags. The accepted card is hidden from the deck
@@ -487,6 +491,12 @@ export default function usePendingOperationSuggestions({
 
     // Hide the card from the deck (it now lives in the list) and clear any stale
     // error, revealing the next suggestion — or the quick-add form — beneath it.
+    try {
+      onCardSaved?.(item, choice, optimisticId);
+    } catch (error) {
+      // Only the way the card leaves: the save goes on without it.
+      console.warn('[usePendingOperationSuggestions] Failed to show the card leaving:', error);
+    }
     LayoutAnimation.configureNext(CARD_LEAVE_ANIMATION);
     setCommittingIds((prev) => ({ ...prev, [item.id]: true }));
     setSaveErrors((prev) => {
@@ -566,7 +576,7 @@ export default function usePendingOperationSuggestions({
     } finally {
       savingRef.current.delete(item.id);
     }
-  }, [reload, onOptimisticAdd, onOptimisticSettle, onOptimisticRemove]);
+  }, [reload, onOptimisticAdd, onOptimisticSettle, onOptimisticRemove, onCardSaved]);
 
   /** Dismiss a suggestion without creating an operation. */
   const dismiss = useCallback(async (item) => {

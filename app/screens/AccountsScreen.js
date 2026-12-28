@@ -1444,9 +1444,16 @@ const styles = StyleSheet.create({
   // the surface and the two side borders, and the end slices add the cap border
   // plus the corner radii. Matches what `accountsCard` drew as one wrapper
   // before the list became the screen's own scroll view.
+  //
+  // The caps are 0 here, not left out, because a drag turns an end slice into
+  // another one. Android reads a border width that goes away as NaN, and with it
+  // the rounded clip of an end slice cuts off all of its content: the first
+  // account dragged to the bottom was left blank.
   cardSlice: {
+    borderBottomWidth: 0,
     borderLeftWidth: CARD_SURFACE.borderWidth,
     borderRightWidth: CARD_SURFACE.borderWidth,
+    borderTopWidth: 0,
     marginHorizontal: SPACING.lg,
   },
   // Straight under the net worth card, with no currency header between them.

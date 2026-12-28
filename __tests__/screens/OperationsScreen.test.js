@@ -217,6 +217,8 @@ jest.mock('../../app/components/operations/NotificationBindingStack', () => {
         testID: 'notification-binding-stack',
         count: props.suggestions.length,
         quickAddHeight: props.quickAddHeight,
+        folding: props.folding,
+        onFolded: props.onFolded,
       });
     },
   };
@@ -5427,6 +5429,107 @@ describe('OperationsScreen', () => {
 
       expect(queryByTestId('search-bar-status')).toBeNull();
       expect(getByTestId('search-input-container')).toBeTruthy();
+    });
+  });
+
+  describe('Saved card folds into its row', () => {
+    const ITEM = { id: 's-1', type: 'expense', amount: '10', currency: 'USD', merchant: 'Shop' };
+    const CHOICE = { accountId: 'acc-1', categoryId: 'cat-1' };
+    const ROW_ID = '_pending_notif_s-1';
+    const hidden = { includeHiddenElements: true };
+    const lay = (node, height) => fireEvent(node, 'layout', { nativeEvent: { layout: { height } } });
+
+    const setup = async ({ showQuickAddPanel = true, formHeight = 444 } = {}) => {
+      const OperationsScreen = require('../../app/screens/OperationsScreen').default;
+      const usePendingOperationSuggestions = require('../../app/hooks/usePendingOperationSuggestions').default;
+      const { useOperationsActions } = require('../../app/contexts/OperationsActionsContext');
+      const { useDisplaySettings } = require('../../app/contexts/DisplaySettingsContext');
+      useDisplaySettings.mockReturnValue({ showQuickAddPanel });
+      const actions = {
+        loadMoreOperations: jest.fn(),
+        loadInitialOperations: jest.fn(() => Promise.resolve()),
+        addOperation: jest.fn(),
+        updateOperation: jest.fn(),
+        deleteOperation: jest.fn(),
+        addOptimisticOperation: jest.fn(),
+        replaceOptimisticOperation: jest.fn(),
+        removeOptimisticOperation: jest.fn(),
+      };
+      useOperationsActions.mockReturnValue(actions);
+      const deck = (suggestions) => usePendingOperationSuggestions.mockReturnValue({
+        suggestions,
+        committingIds: {},
+        saveErrors: {},
+        choices: {},
+        setChoice: jest.fn(),
+        reload: jest.fn(),
+        refresh: jest.fn(),
+        accept: jest.fn(),
+        dismiss: jest.fn(),
+      });
+      deck([ITEM]);
+      const utils = await render(<OperationsScreen />);
+      if (formHeight) await act(async () => { lay(utils.getByTestId('quick-add-slide', hidden), formHeight); });
+      await act(async () => { lay(utils.getByTestId('notification-binding-stack'), 480); });
+      const hooks = usePendingOperationSuggestions.mock.calls.at(-1)[0];
+      // As the hook does it: the card is out of the deck in the pass that tells of it.
+      const save = () => act(async () => {
+        deck([]);
+        hooks.onCardSaved(ITEM, CHOICE, ROW_ID);
+      });
+      return { ...utils, actions, hooks, save };
+    };
+
+    afterEach(() => {
+      const { useDisplaySettings } = require('../../app/contexts/DisplaySettingsContext');
+      useDisplaySettings.mockReturnValue({});
+    });
+
+    it('opens the form under the last card at once and closes the rest of its place', async () => {
+      const { save, getByTestId, queryByTestId } = await setup();
+      await save();
+
+      const { folding } = getByTestId('notification-binding-stack').props;
+      expect(folding).toMatchObject({ item: ITEM, choice: CHOICE, formHeight: 444, gap: 36 });
+      expect(mockListProps.current.arrivals.get(ROW_ID)).toBe(folding.arrival);
+      const clip = () => StyleSheet.flatten(getByTestId('quick-add-clip', hidden).props.style);
+      expect(clip().minHeight).toBe(444);
+      expect(getByTestId('fold-gap')).toBeTruthy();
+
+      await act(async () => { getByTestId('notification-binding-stack').props.onFolded(); });
+      expect(queryByTestId('notification-binding-stack')).toBeNull();
+      expect(queryByTestId('fold-gap')).toBeNull();
+      expect(clip()?.minHeight).toBeUndefined();
+    });
+
+    it('closes the whole place without the panel', async () => {
+      const { save, getByTestId } = await setup({ showQuickAddPanel: false });
+      await save();
+      expect(getByTestId('notification-binding-stack').props.folding).toMatchObject({ formHeight: 0, gap: 480 });
+    });
+
+    it('just takes the card off when the form has never been laid out', async () => {
+      const { save, queryByTestId } = await setup({ formHeight: 0 });
+      await save();
+      expect(queryByTestId('fold-gap')).toBeNull();
+      expect(mockListProps.current.arrivals.size).toBe(0);
+    });
+
+    it('goes on with the same row under the id of the saved operation', async () => {
+      const { save, hooks, actions } = await setup();
+      await save();
+      await act(async () => { hooks.onOptimisticSettle(ROW_ID, { id: 42 }); });
+      expect(actions.replaceOptimisticOperation).toHaveBeenCalledWith(ROW_ID, { id: 42 });
+      const { arrivals } = mockListProps.current;
+      expect(arrivals.get('42')).toBe(arrivals.get(ROW_ID));
+    });
+
+    it('is called off when the save fails', async () => {
+      const { save, hooks, actions, queryByTestId } = await setup();
+      await save();
+      await act(async () => { hooks.onOptimisticRemove(ROW_ID); });
+      expect(actions.removeOptimisticOperation).toHaveBeenCalledWith(ROW_ID);
+      expect(queryByTestId('fold-gap')).toBeNull();
     });
   });
 
