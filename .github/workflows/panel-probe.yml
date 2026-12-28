@@ -1,9 +1,8 @@
 name: Panel probe (temporary)
 
-# Temporary, and gone before anything is merged: the screenshot flow sometimes stops in the
-# Settings panels, and its log does not say what was on the screen. This repeats those steps
-# on several emulators, with today's code and with the last release before Reanimated 4.3.4,
-# and writes that down (scripts/panel-probe/probe.cjs).
+# Temporary, and gone before anything is merged: proves the patch to Reanimated on emulators.
+# One build has the fix and a switch that turns it off, and can make a thread sleep in the
+# moment in which the app's screen used to go empty (scripts/panel-probe/).
 on:
   push:
     branches: [claude/lucid-darwin-fqd056]
@@ -17,7 +16,7 @@ permissions:
 
 env:
   # A run that has already built the app, to take it from instead of building it again.
-  BUILT_BY: '52258205582'
+  BUILT_BY: ''
 
 jobs:
   build:
@@ -66,19 +65,30 @@ jobs:
 
   probe:
     needs: build
-    name: Probe, ${{ matrix.build }} code, ${{ matrix.flow }}, load ${{ matrix.load }}, ${{ matrix.n }}
+    name: Probe ${{ matrix.n }}, ${{ matrix.script }} ${{ matrix.flow }}, UI ${{ matrix.ui }}, JS ${{ matrix.js }}, load ${{ matrix.load }}${{ matrix.motion && ', animated' || '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { build: new, flow: settings, load: 0, n: 1, script: probe }
-          - { build: new, flow: settings, load: 0, n: 2, script: probe }
-          - { build: new, flow: settings, load: 3, n: 1, script: probe }
-          - { build: old, flow: settings, load: 3, n: 1, script: probe }
-          - { build: old, flow: settings, load: 0, n: 1, script: probe }
-          - { build: new, flow: full, load: 0, n: 1, script: probe }
+          # The dangerous moment made long, the fix off and on by turns.
+          - { n: 1, script: fast, flow: panels, ui: 40, js: 0, load: 0, minutes: 12 }
+          - { n: 2, script: fast, flow: panels, ui: 40, js: 0, load: 0, minutes: 12, motion: 1 }
+          - { n: 3, script: fast, flow: form, ui: 40, js: 0, load: 0, minutes: 12 }
+          # The same moment of the other thread.
+          - { n: 4, script: fast, flow: panels, ui: 0, js: 40, load: 0, minutes: 12 }
+          - { n: 5, script: fast, flow: form, ui: 0, js: 40, load: 0, minutes: 12, motion: 1 }
+          # Every screen, with the fix and the long moments.
+          - { n: 6, script: probe, flow: full, ui: 40, js: 0, load: 0, minutes: 20 }
+          - { n: 7, script: probe, flow: full, ui: 0, js: 40, load: 0, minutes: 20 }
+          # The app's window made anew, by a change of the font or the colours of the system.
+          - { n: 12, script: relaunch, flow: settings, ui: 40, js: 0, load: 0, minutes: 24 }
+          # As it is, nothing made longer.
+          - { n: 8, script: probe, flow: settings, ui: 0, js: 0, load: 0, minutes: 26, turns: 1 }
+          - { n: 9, script: probe, flow: settings, ui: 0, js: 0, load: 3, minutes: 26, turns: 1 }
+          - { n: 10, script: probe, flow: settings, ui: 0, js: 0, load: 3, minutes: 26, turns: 1 }
+          - { n: 11, script: probe, flow: full, ui: 0, js: 0, load: 0, minutes: 20 }
     steps:
       - uses: actions/checkout@v7
 
@@ -88,18 +98,11 @@ jobs:
         run: bun install
 
       - name: Take the app just built
-        if: matrix.build == 'new'
         uses: actions/download-artifact@v8
         with:
           name: panel-probe-apk
           run-id: ${{ env.BUILT_BY || github.run_id }}
           github-token: ${{ github.token }}
-
-      - name: Take the last release with Reanimated 4.3.1
-        if: matrix.build == 'old'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release download penny-v0.355.0 --pattern '*x86_64.apk' --output probe.apk
 
       - name: Enable KVM
         run: |
@@ -113,15 +116,18 @@ jobs:
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
       # The same emulator as in emulator-screenshots.yml.
-      - name: Repeat the Settings steps
+      - name: Probe
         uses: reactivecircus/android-emulator-runner@v2
         env:
-          BUILD: ${{ matrix.build }}
           FLOW: ${{ matrix.flow }}
           MODE: ${{ matrix.flow }}
+          STALL_UI: ${{ matrix.ui }}
+          STALL_JS: ${{ matrix.js }}
           LOAD: ${{ matrix.load }}
-          MINUTES: 20
-          STOPS: 1
+          MOTION: ${{ matrix.motion }}
+          TURNS: ${{ matrix.turns }}
+          MINUTES: ${{ matrix.minutes }}
+          STOPS: 4
         with:
           api-level: 34
           arch: x86_64

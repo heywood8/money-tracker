@@ -1,10 +1,12 @@
 diff --git a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp b/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
+index 0327a00..de06e99 100644
 --- a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
 +++ b/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
-@@ -2,11 +2,13 @@
+@@ -2,11 +2,14 @@
  #include <reanimated/Fabric/ReanimatedCommitShadowNode.h>
  #include <reanimated/Fabric/ShadowTreeCloner.h>
  #include <reanimated/Tools/FeatureFlags.h>
++#include <reanimated/Tools/PennyStall.h>
 +#include <reanimated/Tools/PennyTrace.h>
  #include <reanimated/Tools/ReanimatedSystraceSection.h>
  
@@ -15,7 +17,21 @@ diff --git a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp b/Common/cpp/
  #include <unordered_map>
  #include <vector>
  
-@@ -89,6 +91,15 @@
+@@ -89,8 +92,11 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
+   // overtake an animation's last update of that view, which then had no view to update, and
+   // React Native answers that exception by taking the whole screen down.
+   // So Reanimated starts no new commits, and this one waits for the one under way.
+-  updatesRegistryManager_->pauseReanimatedCommits();
+-  updatesRegistryManager_->waitForMount();
++  const bool wasPaused = updatesRegistryManager_->shouldReanimatedSkipCommit();
++  if (pennySwitch("debug.penny.nowait") == 0) {
++    updatesRegistryManager_->pauseReanimatedCommits();
++    updatesRegistryManager_->waitForMount();
++  }
+ 
+   {
+     auto lock = updatesRegistryManager_->lock();
+@@ -98,6 +104,15 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
      PropsMap propsMap = updatesRegistryManager_->collectProps();
      updatesRegistryManager_->cancelCommitAfterPause();
  
@@ -26,12 +42,13 @@ diff --git a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp b/Common/cpp/
 +        kept += pennyProps(props.operator folly::dynamic());
 +      }
 +    }
-+    pennyTrace("commit by React, paused before: " + std::to_string(updatesRegistryManager_->shouldReanimatedSkipCommit()) + ", registry:" + kept);
++    pennyTrace("commit by React, paused before: " + std::to_string(wasPaused) + ", registry:" + kept);
 +
      rootNode = cloneShadowTreeWithNewProps(*rootNode, propsMap);
      // If the commit comes from React Native then pause commits from
      // Reanimated since the ShadowTree to be committed by Reanimated may not
 diff --git a/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp b/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp
+index f4e2ca3..d92a18d 100644
 --- a/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp
 +++ b/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp
 @@ -1,8 +1,10 @@
@@ -45,7 +62,7 @@ diff --git a/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp b/Common/cpp/r
  
  namespace reanimated {
  
-@@ -50,11 +52,16 @@
+@@ -50,11 +52,16 @@ void ReanimatedMountHook::shadowTreeDidMount(
      // tree is torn down mid-animation.
      updatesRegistryManager_->handleNodeRemovals(*rootShadowNode);
  
@@ -63,6 +80,7 @@ diff --git a/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp b/Common/cpp/r
        }
      }
 diff --git a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp b/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
+index 534f419..8712db6 100644
 --- a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
 +++ b/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
 @@ -1,8 +1,10 @@
@@ -76,7 +94,7 @@ diff --git a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp b/Co
  #include <utility>
  #include <vector>
  
-@@ -52,6 +54,7 @@
+@@ -52,6 +54,7 @@ jsi::Value AnimatedPropsRegistry::collectSettledUpdates(jsi::Runtime &rt, const
        // entry is redundant. `syncedTags_` is intentionally retained to detect
        // re-animation staleness. Note that `syncedTags_` and `invalidatedTags_`
        // are disjoint — `update()` moves tags from the former to the latter.
@@ -84,7 +102,7 @@ diff --git a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp b/Co
        timestampMap_.erase(viewTag);
        it = updatesRegistry_.erase(it);
        continue;
-@@ -67,6 +70,9 @@
+@@ -67,6 +70,9 @@ jsi::Value AnimatedPropsRegistry::collectSettledUpdates(jsi::Runtime &rt, const
      const bool isInvalidated = invalidatedIt != invalidatedTags_.end();
      if (isSettled || isInvalidated) {
        updates.emplace_back(viewTag, std::cref(it->second.second));
@@ -94,7 +112,41 @@ diff --git a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp b/Co
        if (isSettled) {
          // Only settled-path tags are tracked as "synced" so that an ongoing
          // animation doesn't re-trigger an invalidation/sync on every GC tick.
+diff --git a/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp b/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp
+index ff4d9a4..ee2ddf4 100644
+--- a/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp
++++ b/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp
+@@ -1,8 +1,10 @@
+ #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
+ #include <reanimated/Tools/FeatureFlags.h>
++#include <reanimated/Tools/PennyTrace.h>
+ 
+ #include <chrono>
+ #include <memory>
++#include <string>
+ #include <utility>
+ #include <vector>
+ 
+@@ -55,9 +57,16 @@ std::unique_lock<std::recursive_timed_mutex> UpdatesRegistryManager::lockMount()
+ void UpdatesRegistryManager::waitForMount() {
+   // Not without end: should the UI thread ever wait for this one in turn, the app stutters
+   // instead of freezing.
+-  if (mountMutex_.try_lock_for(std::chrono::milliseconds(500))) {
++  const auto start = std::chrono::steady_clock::now();
++  const bool isFree = mountMutex_.try_lock_for(std::chrono::milliseconds(500));
++  if (isFree) {
+     mountMutex_.unlock();
+   }
++  const auto waited =
++      std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start).count();
++  if (waited > 200 || !isFree) {
++    pennyTrace("React waited " + std::to_string(waited) + " us" + (isFree ? "" : ", in vain"));
++  }
+ }
+ 
+ void UpdatesRegistryManager::markNodeAsRemovable(const std::shared_ptr<const ShadowNode> &shadowNode) {
 diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
+index 248879a..6fcc265 100644
 --- a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
 +++ b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
 @@ -1,5 +1,6 @@
@@ -104,7 +156,7 @@ diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy
  
  #include <react/renderer/animations/utils.h>
  #include <react/renderer/mounting/ShadowViewMutation.h>
-@@ -39,6 +40,32 @@
+@@ -39,6 +40,32 @@ std::optional<MountingTransaction> LayoutAnimationsProxy_Legacy::pullTransaction
    std::vector<std::shared_ptr<MutationNode>> roots;
    std::unordered_map<Tag, Tag> movedViews;
  
@@ -137,7 +189,7 @@ diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy
    reconcileContradictedRemovals(mutations, filteredMutations, surfaceId);
  
    addOngoingAnimations(surfaceId, filteredMutations);
-@@ -63,6 +90,8 @@
+@@ -63,6 +90,8 @@ std::optional<MountingTransaction> LayoutAnimationsProxy_Legacy::pullTransaction
  
    addOngoingAnimations(surfaceId, filteredMutations);
  
@@ -147,17 +199,19 @@ diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy
  }
  
 diff --git a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+index 4775808..9c6dc3d 100644
 --- a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
 +++ b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
-@@ -8,6 +8,7 @@
+@@ -8,6 +8,8 @@
  #include <reanimated/NativeModules/ReanimatedModuleProxy.h>
  #include <reanimated/RuntimeDecorators/UIRuntimeDecorator.h>
  #include <reanimated/Tools/FeatureFlags.h>
++#include <reanimated/Tools/PennyStall.h>
 +#include <reanimated/Tools/PennyTrace.h>
  #include <reanimated/Tools/ReanimatedSystraceSection.h>
  
  #ifdef __ANDROID__
-@@ -712,6 +713,12 @@
+@@ -715,6 +717,12 @@ void ReanimatedModuleProxy::performOperations() {
        applySynchronousUpdates(updatesBatch);
      }
  
@@ -170,7 +224,7 @@ diff --git a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp b/Com
      if ((updatesBatch.size() > 0) && updatesRegistryManager_->shouldReanimatedSkipCommit()) {
        updatesRegistryManager_->pleaseCommitAfterPause();
      }
-@@ -1209,6 +1216,8 @@
+@@ -1212,6 +1220,8 @@ void ReanimatedModuleProxy::commitUpdates(jsi::Runtime &rt, const UpdatesBatch &
             false,
             /* .mountSynchronously = */ true});
  
@@ -179,8 +233,123 @@ diff --git a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp b/Com
  #ifdef ANDROID
        if (status == ShadowTree::CommitStatus::Succeeded) {
          updatesRegistryManager_->clearPropsToRevert(surfaceId);
+@@ -1287,6 +1297,8 @@ jsi::Value ReanimatedModuleProxy::measure(jsi::Runtime &rt, const jsi::Value &sh
+ }
+ 
+ void ReanimatedModuleProxy::initializeFabric(const std::shared_ptr<UIManager> &uiManager) {
++  pennyPrepareStalls();
++
+   uiManager_ = uiManager;
+   viewStylesRepository_->setUIManager(uiManager_);
+ 
+diff --git a/Common/cpp/reanimated/Tools/PennyStall.h b/Common/cpp/reanimated/Tools/PennyStall.h
+new file mode 100644
+index 0000000..d2a68d9
+--- /dev/null
++++ b/Common/cpp/reanimated/Tools/PennyStall.h
+@@ -0,0 +1,98 @@
++#pragma once
++
++// Temporary, for the probe build only: makes a rare moment long. React Native takes the
++// changes of a commit out of the tree (pullTransaction) and hands them to the views in a
++// second call. It calls the first through a table in libreactnative.so; this puts itself
++// into the table and has the thread sleep between the two, for as long as a system property
++// says.
++#include <react/renderer/mounting/MountingCoordinator.h>
++#include <reanimated/Tools/PennyTrace.h>
++
++#include <link.h>
++#include <sys/mman.h>
++#include <sys/system_properties.h>
++#include <unistd.h>
++
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <mutex>
++#include <optional>
++#include <string>
++
++namespace reanimated {
++
++inline int pennySwitch(const char *name) {
++  char value[PROP_VALUE_MAX] = {};
++  return __system_property_get(name, value) > 0 ? std::atoi(value) : 0;
++}
++
++inline bool isPennyOnUIThread() {
++  return gettid() == getpid();
++}
++
++using PennyPull = std::optional<facebook::react::MountingTransaction> (*)(
++    const facebook::react::MountingCoordinator *,
++    bool);
++inline PennyPull pennyRealPull = nullptr;
++
++inline std::optional<facebook::react::MountingTransaction> pennyPull(
++    const facebook::react::MountingCoordinator *coordinator,
++    bool willPerformAsynchronously) {
++  auto transaction = pennyRealPull(coordinator, willPerformAsynchronously);
++  if (transaction.has_value() && !transaction->getMutations().empty()) {
++    const bool isUI = isPennyOnUIThread();
++    const int stall = pennySwitch(isUI ? "debug.penny.stall_ui" : "debug.penny.stall_js");
++    if (stall > 0) {
++      const auto number = std::to_string(transaction->getNumber());
++      pennyTrace(std::string(isUI ? "UI" : "JS") + " thread stalls with " + number);
++      usleep(static_cast<useconds_t>(stall) * 1000);
++      pennyTrace(std::string(isUI ? "UI" : "JS") + " thread goes on with " + number);
++    }
++  }
++  return transaction;
++}
++
++inline int pennyReplace(dl_phdr_info *info, size_t /*size*/, void * /*data*/) {
++  if (info->dlpi_name == nullptr || std::strstr(info->dlpi_name, "libreactnative.so") == nullptr) {
++    return 0;
++  }
++  int count = 0;
++  for (int i = 0; i < info->dlpi_phnum; ++i) {
++    const auto &header = info->dlpi_phdr[i];
++    if (header.p_type != PT_GNU_RELRO) {
++      continue;
++    }
++    const auto page = static_cast<uintptr_t>(getpagesize());
++    const auto start = static_cast<uintptr_t>(info->dlpi_addr + header.p_vaddr);
++    const auto end = start + static_cast<uintptr_t>(header.p_memsz);
++    const auto from = start & ~(page - 1);
++    if (mprotect(reinterpret_cast<void *>(from), end - from, PROT_READ | PROT_WRITE) != 0) {
++      continue;
++    }
++    for (auto address = start; address + sizeof(void *) <= end; address += sizeof(void *)) {
++      auto **slot = reinterpret_cast<void **>(address);
++      if (*slot == reinterpret_cast<void *>(pennyRealPull)) {
++        *slot = reinterpret_cast<void *>(&pennyPull);
++        ++count;
++      }
++    }
++    mprotect(reinterpret_cast<void *>(from), end - from, PROT_READ);
++  }
++  pennyTrace("stall: put into " + std::to_string(count) + " places of " + info->dlpi_name);
++  return 1;
++}
++
++inline void pennyPrepareStalls() {
++  static std::once_flag once;
++  std::call_once(once, [] {
++    // The first word of a pointer to a member that is not virtual is the function's address.
++    const auto member = &facebook::react::MountingCoordinator::pullTransaction;
++    std::memcpy(&pennyRealPull, &member, sizeof(pennyRealPull));
++    if (dl_iterate_phdr(pennyReplace, nullptr) == 0) {
++      pennyTrace("stall: libreactnative.so not found");
++    }
++  });
++}
++
++} // namespace reanimated
 diff --git a/Common/cpp/reanimated/Tools/PennyTrace.h b/Common/cpp/reanimated/Tools/PennyTrace.h
---- a/Common/cpp/reanimated/Tools/PennyTrace.h
+new file mode 100644
+index 0000000..75608a0
+--- /dev/null
 +++ b/Common/cpp/reanimated/Tools/PennyTrace.h
 @@ -0,0 +1,35 @@
 +#pragma once
@@ -219,9 +388,10 @@ diff --git a/Common/cpp/reanimated/Tools/PennyTrace.h b/Common/cpp/reanimated/To
 +
 +} // namespace reanimated
 diff --git a/src/createAnimatedComponent/AnimatedComponent.tsx b/src/createAnimatedComponent/AnimatedComponent.tsx
+index 08abcae..84803a9 100644
 --- a/src/createAnimatedComponent/AnimatedComponent.tsx
 +++ b/src/createAnimatedComponent/AnimatedComponent.tsx
-@@ -117,6 +117,11 @@
+@@ -117,6 +117,11 @@ export default class AnimatedComponent
        this._NativeEventsManager = new NativeEventsManager(this, this._options);
      }
      this._NativeEventsManager?.attachEvents();
@@ -233,7 +403,7 @@ diff --git a/src/createAnimatedComponent/AnimatedComponent.tsx b/src/createAnima
      this._updateAnimatedStylesAndProps();
      this._InlinePropManager.attachInlineProps(this, this._getViewInfo());
  
-@@ -180,6 +185,11 @@
+@@ -180,6 +185,11 @@ export default class AnimatedComponent
    }
  
    componentWillUnmount() {
@@ -245,7 +415,7 @@ diff --git a/src/createAnimatedComponent/AnimatedComponent.tsx b/src/createAnima
      super.componentWillUnmount();
      this._NativeEventsManager?.detachEvents();
      this._detachStyles();
-@@ -214,7 +224,28 @@
+@@ -214,7 +224,28 @@ export default class AnimatedComponent
      }
    }
  
@@ -274,7 +444,7 @@ diff --git a/src/createAnimatedComponent/AnimatedComponent.tsx b/src/createAnima
      if (FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS) {
        this.setState((state) => ({
          settledProps: { ...state.settledProps, ...props },
-@@ -483,6 +514,7 @@
+@@ -483,6 +514,7 @@ export default class AnimatedComponent
  
    render() {
      const filteredProps = this._PropsFilter.filterNonAnimatedProps(this);

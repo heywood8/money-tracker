@@ -5,6 +5,7 @@ const { execFileSync } = require('node:child_process');
 const { PNG } = require('pngjs');
 const { describeStop, elements, firstLaunch, restart, say, sh, sleep } = require('./probe.cjs');
 
+const { STALL_UI = '0', STALL_JS = '0' } = process.env;
 const MINUTES = Number(process.env.MINUTES ?? 13);
 const QUICK = Number(process.env.PROBE_SPEED ?? 1);
 
@@ -37,11 +38,16 @@ const main = () => {
     ['an overlay of the system', (turn) => `cmd overlay ${turn % 2 ? 'disable' : 'enable'} ${corner}`],
     ['the bold font', (turn) => `settings put secure font_weight_adjustment ${turn % 2 ? '0' : '300'}`],
   ];
-  const seen = Object.fromEntries(changes.map(([name]) => [name, { done: 0, relaunched: 0, empty: 0 }]));
+  const seen = { 'fix off': { done: 0, relaunched: 0, empty: 0 }, 'fix on': { done: 0, relaunched: 0, empty: 0 } };
+  sh(`setprop debug.penny.stall_ui ${STALL_UI}`);
+  sh(`setprop debug.penny.stall_js ${STALL_JS}`);
   const until = Date.now() + (MINUTES * 60000) / QUICK;
   let described = 0;
   try {
     for (let turn = 0; Date.now() < until; turn += 1) {
+      // Two turns each way: every change is made and taken back with the fix off and with it on.
+      const fix = turn % 4 < 2 ? 'fix off' : 'fix on';
+      sh(`setprop debug.penny.nowait ${fix === 'fix off' ? 1 : 0}`);
       for (const [name, command] of changes) {
         const mark = now();
         const answer = sh(command(turn)).trim();
@@ -52,10 +58,10 @@ const main = () => {
         const share = mostOfOneColour();
         const isEmpty = ours < 14;
         const isRelaunched = events.some((line) => /wm_relaunch|wm_on_create/.test(line));
-        seen[name].done += 1;
-        seen[name].relaunched += isRelaunched ? 1 : 0;
-        seen[name].empty += isEmpty ? 1 : 0;
-        say(`${name}, turn ${turn}: ${isRelaunched ? 'relaunched' : 'not relaunched'}, ${ours} elements of the app, ${(share * 100).toFixed(1)}% of one colour${isEmpty ? ', EMPTY' : ''}${answer ? ` (${answer.slice(0, 100)})` : ''}`);
+        seen[fix].done += 1;
+        seen[fix].relaunched += isRelaunched ? 1 : 0;
+        seen[fix].empty += isEmpty ? 1 : 0;
+        say(`${fix}, ${name}, turn ${turn}: ${isRelaunched ? 'relaunched' : 'not relaunched'}, ${ours} elements of the app, ${(share * 100).toFixed(1)}% of one colour${isEmpty ? ', EMPTY' : ''}${answer ? ` (${answer.slice(0, 100)})` : ''}`);
         if (turn === 0 || isEmpty) events.slice(0, 14).forEach((line) => console.log(`EVENT | ${line.slice(6, 230)}`));
         if (isEmpty) {
           if (described < 2) { described += 1; describeStop(); }
@@ -64,7 +70,7 @@ const main = () => {
       }
     }
   } finally {
-    Object.entries(seen).forEach(([name, one]) => say(`SUMMARY relaunch by ${name}: ${one.empty} times empty, relaunched ${one.relaunched} of ${one.done}`));
+    Object.entries(seen).forEach(([name, one]) => say(`SUMMARY relaunch, UI thread stalls ${STALL_UI} ms, JS thread ${STALL_JS} ms, ${name}: ${one.empty} EMPTY SCREENS, relaunched ${one.relaunched} of ${one.done}`));
   }
 };
 

@@ -1,20 +1,19 @@
 #!/usr/bin/env node
-// Temporary: finds out why the screenshot flow stops in the Settings panels, and goes before
-// anything is merged. Replays those steps of the flow on an emulator until they stop, and then
-// writes down in words what is on the screen: which elements there are, where Android really
-// has each view, what the app's threads are doing and what the app logged on the way there.
+// Temporary, gone before anything is merged: whether the patch to Reanimated keeps the screenshot
+// flow from stopping in the Settings panels. Replays those steps of the flow on an emulator, with
+// the fix off in every other round, and writes down in words what is on the screen when they stop.
 const { execFileSync, spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 const { PNG } = require('pngjs');
 
 const APP = 'com.heywood8.monkeep';
-const { BUILD = 'new', FLOW = 'settings' } = process.env;
+const { FLOW = 'settings', STALL_UI = '0', STALL_JS = '0' } = process.env;
 const LOAD = Number(process.env.LOAD ?? 0);
 const MINUTES = Number(process.env.MINUTES ?? 32);
 const QUICK = Number(process.env.PROBE_SPEED ?? 1); // the dry run with a fake adb does not wait
 const STOPS = Number(process.env.STOPS ?? 5); // enough of them: a job's log can be read only when it has ended
-const REPAIR = process.env.REPAIR === '1'; // the trial repair in reanimated.patch
+const TURNS = process.env.TURNS === '1'; // the fix is off in every other round
 const FLOWS = '.maestro/flows';
 const OUT = 'probe-out';
 
@@ -127,84 +126,11 @@ const printElements = (list) => {
   lines.slice(0, 110).forEach((line) => say(`   ${line}`));
   if (lines.length > 110) say(`   and ${lines.length - 110} more`);
 };
-/** What uiautomator itself says it left out: a child it did not get, or one that is not visible to the user. */
-const printLeftOut = () => {
-  const all = sh('logcat -d -v brief -s AccessibilityNodeInfoDumper').split('\n').filter((line) => /child/i.test(line));
-  const pid = all.at(-1)?.match(/\(\s*(\d+)\)/)?.[1];
-  const lines = all.filter((line) => line.match(/\(\s*(\d+)\)/)?.[1] === pid);
-  say(`left out of that list: ${lines.length}`);
-  lines.slice(0, 14).forEach((line) => say(`   ${line.slice(0, 700)}`));
-};
 const look = (when) => {
   const list = elements();
   const has = (id) => Boolean(list?.some((one) => one['resource-id'] === id));
   if (list) say(`${when}: ${list.length} elements, ${list.filter((one) => one.isOurs).length} of them the app's; back arrow ${has('settings-subpanel-back')}, list ${has('settings-language-row') || has('settings-reset-row')}, tab bar ${has('tab-Settings')}, category form ${list.some((one) => one.text === 'Cancel')}`);
   return list;
-};
-
-/** Every view of the app as Android has it: `cmd window dump-visible-window-views` is a zip of ViewHierarchyEncoder's streams. */
-const decodeViews = (data) => {
-  let at = 0;
-  const value = () => {
-    const kind = String.fromCharCode(data[at]); at += 1;
-    const take = (size, reader) => { const got = data[reader](at); at += size; return got; };
-    if (kind === 'Z') return take(1, 'readUInt8') === 1;
-    if (kind === 'B') return take(1, 'readInt8');
-    if (kind === 'S') return take(2, 'readInt16BE');
-    if (kind === 'I') return take(4, 'readInt32BE');
-    if (kind === 'J') return Number(take(8, 'readBigInt64BE'));
-    if (kind === 'F') return take(4, 'readFloatBE');
-    if (kind === 'D') return take(8, 'readDoubleBE');
-    if (kind === 'R') { const size = take(2, 'readUInt16BE'); at += size; return data.toString('utf8', at - size, at); }
-    if (kind === 'M') { const map = new Map(); for (let key = value(); key !== 0; key = value()) map.set(key, value()); return map; }
-    throw new Error(`unknown sign ${JSON.stringify(kind)} at ${at}`);
-  };
-  const root = value();
-  const names = value();
-  return { root, names };
-};
-const printViews = () => {
-  const folder = 'probe-views';
-  fs.rmSync(folder, { recursive: true, force: true });
-  fs.mkdirSync(folder);
-  try {
-    fs.writeFileSync(`${folder}/views.zip`, adb('exec-out', 'cmd', 'window', 'dump-visible-window-views'));
-    execFileSync('unzip', ['-q', '-o', 'views.zip'], { cwd: folder, stdio: 'pipe' });
-  } catch (error) { say(`no dump of the views: ${String(error.stderr || error.message).slice(0, 200)}`); return; }
-  const files = filesUnder(folder).filter((file) => !file.endsWith('views.zip'));
-  say(`windows on the screen: ${files.map((file) => path.relative(folder, file)).join(', ')}`);
-  let printed = 0;
-  files.filter((file) => file.includes(APP)).forEach((file) => {
-    const data = fs.readFileSync(file);
-    try {
-      const { root, names } = decodeViews(data);
-      say(`   what is known of a view: ${[...names.values()].filter((name) => /access|visib|alpha|clip|scroll/i.test(String(name))).join(', ')}`);
-      // The table holds the names in their place, under the numbers the views use.
-      const nameOfKey = (key) => names.get(key);
-      const walk = (view, depth, chain) => {
-        const own = {}; const children = [];
-        view.forEach((got, key) => {
-          const name = nameOfKey(key);
-          if (got instanceof Map) children.push(got); else own[name] = got;
-        });
-        const odd = [
-          own['drawing:translationX'] ? `translationX ${own['drawing:translationX']}` : '',
-          own['drawing:translationY'] ? `translationY ${own['drawing:translationY']}` : '',
-          own['drawing:alpha'] !== undefined && own['drawing:alpha'] !== 1 ? `alpha ${own['drawing:alpha']}` : '',
-          own['misc:visibility'] ? `visibility ${own['misc:visibility']}` : '',
-          own['layout:width'] === 0 || own['layout:height'] === 0 ? 'no size' : '',
-          own['accessibility:importantForAccessibility'] ? `important for accessibility ${own['accessibility:importantForAccessibility']}` : '',
-          own['drawing:transitionAlpha'] !== undefined && own['drawing:transitionAlpha'] !== 1 ? `transition alpha ${own['drawing:transitionAlpha']}` : '',
-          own['layout:scrollX'] || own['scrolling:scrollX'] ? `scrolled ${own['layout:scrollX'] ?? own['scrolling:scrollX']}` : '',
-        ].filter(Boolean).join(', ');
-        const line = `${String(own['meta:__name__']).split('.').pop()} #${own.id} at ${own['layout:left']},${own['layout:top']} ${own['layout:width']}x${own['layout:height']}${odd ? ` *** ${odd}` : ''}, ${children.length} inside`;
-        const isBig = own['layout:width'] > 1000 && own['layout:height'] > 900;
-        if ((isBig || (odd && depth < 34)) && (printed += 1) <= 160) say(`   ${String(depth).padStart(2)} ${' '.repeat(Math.min(depth, 30))}${line}`);
-        children.forEach((child) => walk(child, depth + 1, [...chain, own]));
-      };
-      walk(root, 0, []);
-    } catch (error) { say(`   cannot read ${file} (${data.length} bytes, begins ${JSON.stringify(data.toString('latin1', 0, 60))}): ${error.message}`); }
-  });
 };
 
 const printThreads = () => {
@@ -221,8 +147,8 @@ const printLog = () => {
   const secondOf = (line) => { const [h, m, s] = line.slice(6, 18).split(':').map(Number); return h * 3600 + m * 60 + s; };
   const end = secondOf(sh("date '+01-01 %H:%M:%S.000'"));
   const late = lines.filter((line) => { const age = end - secondOf(line); return age >= 0 && age < 75; });
-  say(`the log of the last 75 s: ${late.length} lines${late.length > 600 ? ', the last 600 of them' : ''}`);
-  late.slice(-600).forEach((line) => console.log(`LOG | ${logLine(line)}`));
+  say(`the log of the last 75 s: ${late.length} lines${late.length > 200 ? ', the last 200 of them' : ''}`);
+  late.slice(-200).forEach((line) => console.log(`LOG | ${logLine(line)}`));
 };
 
 /** What else the app's process wrote, and what the system did with it: relaunches, configurations, deaths. */
@@ -231,48 +157,41 @@ const printSystemLog = () => {
   const isOdd = (line) => !/ (ReactNativeJS|PennyTrace) *:/.test(line);
   const own = /^\d+$/.test(pid) ? sh(`logcat -d -v threadtime --pid=${pid}`).split('\n').filter((line) => /^\d\d-\d\d /.test(line)).filter(isOdd) : [];
   // An exception outside JavaScript: React Native takes the whole screen down and Expo drops the exception.
-  const told = own.filter((line) => / [WE] /.test(line) && /BridgelessReact|ReactHost|MountItem|SurfaceMounting|FabricUI|ReactNoCrash|SoftException|Exception|Error|\tat |: at |Caused by|surface/i.test(line));
-  say(`other lines of the app's process: ${own.length}, ${told.length} of them about errors or the React host`);
-  told.slice(0, 260).forEach((line) => console.log(`TOLD | ${line.slice(6, 420)}`));
-  own.slice(-90).forEach((line) => console.log(`OWN | ${line.slice(6, 330)}`));
+  const told = own.filter((line) => / [WE] /.test(line) && !/updateAndRelease|resource failed/.test(line)
+    && /BridgelessReact|ReactHost|MountItem|SurfaceMounting|FabricUI|ReactNoCrash|SoftException|Exception|Error|\tat |: at |Caused by|surface/i.test(line));
+  const caught = told.findIndex((line) => line.includes('caught exception, displaying mount state'));
+  say(`other lines of the app's process: ${own.length}, ${told.length} of them about errors or the React host; an exception while drawing: ${caught >= 0 ? 'yes' : 'no'}`);
+  (caught >= 0 ? told.slice(Math.max(0, caught - 6), caught + 70) : told.slice(-70)).forEach((line) => console.log(`TOLD | ${line.slice(6, 420)}`));
+  own.slice(-40).forEach((line) => console.log(`OWN | ${line.slice(6, 330)}`));
   const events = sh('logcat -d -b events -v threadtime').split('\n').filter((line) => /configuration_changed|wm_relaunch|wm_on_|wm_destroy|wm_finish|wm_create|wm_restart|am_proc_|am_kill|am_crash|am_anr|am_low_memory|am_wtf|am_mem/.test(line));
   say(`events of the system: ${events.length}`);
   events.slice(-70).forEach((line) => console.log(`EVENT | ${line.slice(6, 260)}`));
   sh('dumpsys activity activities').split('\n').filter((line) => /monkeep|ResumedActivity|LastReportedConfig|relaunch/i.test(line)).slice(0, 16).forEach((line) => say(`   activity: ${line.trim().slice(0, 300)}`));
 };
 
-/** What became of the position of every panel opened in the round, from React's first render of it to Android's view. */
-const printPositions = (isFirst) => {
-  const panels = new Map();
-  sh('logcat -d -v threadtime -s ReactNativeJS PennyTrace').split('\n').filter((line) => /^\d\d-\d\d /.test(line)).forEach((line) => {
-    const [h, m, s] = line.slice(6, 18).split(':').map(Number);
-    const time = (h * 3600 + m * 60 + s) * 1000;
-    const text = line.slice(line.indexOf(': ') + 2);
-    const tag = text.match(/tag=(\d+)/)?.[1];
-    const mounted = text.match(/^\[probe\] mounted (.*(?:panel|form).*) tag=/);
-    if (mounted) panels.set(tag, { name: mounted[1], start: time, events: [] });
-    const panel = panels.get(tag);
-    if (!panel) return;
-    const what = text.match(/^\s*\d+ (create|insert|update|remove|delete) /)?.[1]
-      ?? text.match(/^(value|settled|changed since|dropped)/)?.[1]
-      ?? text.match(/^\[probe\] (mounted|handed to React|unmounted)/)?.[1] ?? '?';
-    const x = text.match(/"translateX":(-?[\d.]+)/)?.[1];
-    panel.events.push({ at: Math.round(time - panel.start), what, x: x === undefined ? null : Math.round(Number(x)), isPutOff: text.endsWith(' put off') });
-  });
-  if (!panels.size) return;
-  const told = [...panels].map(([tag, panel]) => {
-    const of = (what) => panel.events.find((event) => event.what === what);
-    const drawn = of('mounted')?.x; const created = of('create')?.x;
-    // An update after the creation, or the creation itself if it says what was drawn ahead.
-    const rest = panel.events.find((event) => event.x === 0 && (event.what === 'update' || (event.what === 'create' && drawn === 0)));
-    return { tag, panel, isRecreated: created !== undefined && created !== null && created !== drawn, restAt: rest?.at ?? Infinity };
-  });
-  const recreated = told.filter((one) => one.isRecreated);
-  const slow = told.filter((one) => one.restAt > 400);
-  say(`positions: ${told.length} openings, ${recreated.length} created elsewhere than drawn ahead, ${slow.length} not at rest within 400 ms`);
-  const shown = told.filter((one) => one.isRecreated || one.restAt > 400).slice(0, 6);
-  (isFirst ? [...told.slice(0, 2), ...shown] : shown).forEach(({ tag, panel, restAt }) => say(`   ${panel.name} #${tag}, at rest after ${restAt} ms: ${panel.events.slice(0, 26)
-    .map(({ at, what, x, isPutOff }) => `+${at} ${what}${x === null ? '' : ` ${x}`}${isPutOff ? ' (put off)' : ''}`).join('; ')}`));
+/** How long React waited for the UI thread, and how often a thread was held up on purpose (reanimated.patch). */
+const newWaits = () => {
+  const times = []; let inVain = 0; const stalls = { UI: 0, JS: 0 };
+  return {
+    add: (line) => {
+      const time = line.match(/React waited (\d+) us/)?.[1];
+      if (time) times.push(Number(time) / 1000);
+      if (line.includes(', in vain')) inVain += 1;
+      const thread = line.match(/ (UI|JS) thread stalls with/)?.[1];
+      if (thread) stalls[thread] += 1;
+    },
+    told: () => {
+      const sorted = [...times].sort((a, b) => a - b);
+      const at = (share) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))].toFixed(1) : '0');
+      return `React waited for the UI thread ${sorted.length} times: ${at(0.5)} ms in the middle, ${at(0.9)} ms for one in ten, ${at(1)} ms at the longest, ${inVain} in vain; held up on purpose: UI thread ${stalls.UI} times, JS thread ${stalls.JS} times`;
+    },
+  };
+};
+const waits = newWaits();
+const readWaits = () => {
+  const own = newWaits();
+  sh('logcat -d -v threadtime -s PennyTrace').split('\n').forEach((line) => { own.add(line); waits.add(line); });
+  return own.told();
 };
 
 /** How often an older tree was drawn over a newer one in the round, and what that looked like. */
@@ -287,15 +206,11 @@ const describeStop = () => {
   say(`focus: ${sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"').trim().replace(/\s*\n\s*/g, ' | ')}`);
   const list = look('at once');
   if (list) printElements(list);
-  printLeftOut();
   compareWithPictures();
-  printViews();
-  sh('dumpsys accessibility').split('\n').filter((line) => /Service|Window\[|window|enabled|ui automation/i.test(line)).slice(0, 40).forEach((line) => say(`   accessibility: ${line.trim().slice(0, 260)}`));
   printThreads();
   printLog();
   printSystemLog();
   sleep(5000); look('5 s later');
-  sleep(25000); look('30 s later');
   // What the app itself thinks is open: back closes that.
   sh('input keyevent KEYCODE_BACK'); sleep(3000);
   const after = look('after the back key');
@@ -310,7 +225,6 @@ const restart = () => { sh(`am force-stop ${APP}`); sleep(1500); sh(`am start -n
 const firstLaunch = () => {
   writeFlows();
   sh('logcat -G 16M');
-  sh(`setprop debug.penny.repair ${REPAIR ? 1 : 0}`);
   sh(`am start -n ${APP}/.MainActivity`);
   const start = maestro('probe-start.yaml');
   if (!start.isDone) { start.steps.slice(-15).forEach((line) => say(line)); describeStop(); throw new Error('the first launch did not get through'); }
@@ -318,36 +232,42 @@ const firstLaunch = () => {
 
 const main = () => {
   firstLaunch();
+  sh(`setprop debug.penny.stall_ui ${STALL_UI}`);
+  sh(`setprop debug.penny.stall_js ${STALL_JS}`);
   const load = Array.from({ length: LOAD }, () => spawn(process.execPath, ['-e', 'for (;;) {}'], { stdio: 'ignore' }));
   const until = Date.now() + (MINUTES * 60000) / QUICK;
-  const seen = { rounds: 0, panels: 0, stops: [], late: [] };
+  const seen = { 'fix on': { rounds: 0, panels: 0, stops: [] }, 'fix off': { rounds: 0, panels: 0, stops: [] } };
   try {
-    while (Date.now() < until) {
-      seen.rounds += 1;
+    for (let number = 1; Date.now() < until; number += 1) {
+      const name = TURNS && number % 2 ? 'fix off' : 'fix on';
+      const count = seen[name];
+      sh(`setprop debug.penny.nowait ${name === 'fix off' ? 1 : 0}`);
       sh('logcat -c');
       const { isDone, steps } = maestro('probe-round.yaml');
       const missing = missingPanels();
-      const opened = Object.keys(pictures()).filter((name) => PANELS.test(name)).length;
-      seen.panels += opened;
-      seen.late.push(...missing);
-      say(`round ${seen.rounds}: ${isDone ? 'through' : 'STOPPED'}, ${opened} panels${missing.length ? `, NOT ON THE PICTURE: ${missing.join(', ')}` : ''}`);
-      printPositions(seen.rounds === 1);
+      const opened = Object.keys(pictures()).filter((one) => PANELS.test(one)).length;
+      count.rounds += 1;
+      count.panels += opened;
+      say(`round ${number}, ${name}: ${isDone ? 'through' : 'STOPPED'}, ${opened} panels${missing.length ? `, NOT ON THE PICTURE: ${missing.join(', ')}` : ''}`);
+      say(`   ${readWaits()}`);
       printOvertaken();
       if (isDone) continue;
       const failed = steps.filter((line) => /FAILED|not found|not visible|Exception|Unable/i.test(line)).slice(0, 4);
-      seen.stops.push(failed[0] ?? 'no reason given');
+      count.stops.push(failed[0] ?? 'no reason given');
       steps.slice(-14).forEach((line) => say(`   maestro: ${line.slice(0, 200)}`));
       describeStop();
-      if (seen.stops.length >= STOPS) break;
+      if (count.stops.length >= STOPS) break;
       restart();
     }
   } finally {
     load.forEach((one) => one.kill('SIGKILL'));
-    say(`SUMMARY ${BUILD} ${FLOW} load ${LOAD}${REPAIR ? ', repairing' : ''}: ${seen.stops.length} stops in ${seen.rounds} rounds, ${seen.late.length} of ${seen.panels} panels not on their picture`);
-    seen.stops.forEach((stop) => say(`SUMMARY    stopped at: ${stop}`));
-    if (seen.late.length) say(`SUMMARY    late: ${seen.late.join(', ')}`);
+    Object.entries(seen).filter(([, count]) => count.rounds).forEach(([name, count]) => {
+      say(`SUMMARY ${FLOW}, UI thread stalls ${STALL_UI} ms, JS thread ${STALL_JS} ms, load ${LOAD}, ${name}: ${count.stops.length} STOPS in ${count.rounds} rounds, ${count.panels} panels`);
+      count.stops.forEach((stop) => say(`SUMMARY    stopped at: ${stop}`));
+    });
+    say(`SUMMARY    ${waits.told()}`);
   }
 };
 
-module.exports = { decodeViews, describeStop, elements, firstLaunch, logLine, restart, say, sh, sleep };
+module.exports = { describeStop, elements, firstLaunch, logLine, restart, say, sh, sleep, waits };
 if (require.main === module) main();

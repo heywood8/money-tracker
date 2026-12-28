@@ -1,35 +1,47 @@
 #!/usr/bin/env node
 // Temporary, like probe.cjs: opens and closes the Settings panels by plain taps, as fast as the
-// app follows, to learn how often a tap is lost and how often an older tree is drawn over a
-// newer one. The trial repair (reanimated.patch) is off and on by turns, on the same emulator.
+// app follows, and counts how often its whole screen goes empty. The fix is off and on by
+// turns, on the same emulator, and a thread can be made to stall in the dangerous moment, so
+// that it comes every time and not once in a few hundred (reanimated.patch).
 const { spawn } = require('node:child_process');
 const readline = require('node:readline');
-const { describeStop, elements, firstLaunch, logLine, restart, say, sh } = require('./probe.cjs');
+const { describeStop, elements, firstLaunch, logLine, say, sh, waits } = require('./probe.cjs');
 
-const { MODE = 'panels' } = process.env; // panels | form
+const { MODE = 'panels', STALL_UI = '0', STALL_JS = '0' } = process.env; // MODE: panels | form
 const LOAD = Number(process.env.LOAD ?? 0); // busy loops beside the emulator
 const GUEST_LOAD = Number(process.env.GUEST_LOAD ?? 0); // busy loops in it
 const IS_MOVING = process.env.MOTION === '1'; // with animations, as most people have them
-const MINUTES = Number(process.env.MINUTES ?? 24);
-const TURN = 4 * 60000;
+const MINUTES = Number(process.env.MINUTES ?? 20);
+const TURN = Number(process.env.TURN ?? 2) * 60000;
 const QUICK = Number(process.env.PROBE_SPEED ?? 1);
+const APP = 'com.heywood8.monkeep';
 
 const pause = (ms) => new Promise((resolve) => { setTimeout(resolve, ms / QUICK); });
 const between = (from, to) => from + Math.random() * (to - from);
 
-// ---- the app's log, as it comes
+// ---- the log, as it comes
 
 const lines = [];
 const waiting = new Set();
-const logcat = spawn('adb', ['logcat', '-v', 'threadtime', '-T', '1', '-s', 'ReactNativeJS', 'PennyTrace', 'AndroidRuntime'], { stdio: ['ignore', 'pipe', 'ignore'] });
-readline.createInterface({ input: logcat.stdout }).on('line', (line) => {
-  if (!/^\d\d-\d\d /.test(line)) return;
-  lines.push(line);
-  waiting.forEach((one) => one(line));
-});
+let broken = null; // the exception that has taken the app's screen down
+const WANTED = / (ReactNativeJS|PennyTrace|AndroidRuntime|unknown:MountItemDispatcher|unknown:BridgelessReact) *: /;
+let logcat = null;
+let isOver = false;
+const follow = () => {
+  logcat = spawn('adb', ['logcat', '-v', 'threadtime', '-T', '1', '*:I'], { stdio: ['ignore', 'pipe', 'ignore'] });
+  readline.createInterface({ input: logcat.stdout }).on('line', (line) => {
+    if (!/^\d\d-\d\d /.test(line) || !WANTED.test(line)) return;
+    lines.push(line);
+    if (line.includes('caught exception, displaying mount state')) broken = { at: lines.length, text: '', isFromReanimated: false };
+    else if (broken && !broken.text && /Exception: /.test(line)) broken.text = line.slice(line.indexOf('Exception: ') + 11);
+    else if (broken && line.includes('at com.swmansion.reanimated')) broken.isFromReanimated = true;
+    waiting.forEach((one) => one(line));
+  });
+  logcat.on('exit', () => { if (!isOver) { say('the log broke off, following it anew'); follow(); } });
+};
 const waitFor = (pattern, ms) => new Promise((resolve) => {
   const finish = (isFound) => { clearTimeout(timer); waiting.delete(check); resolve(isFound); };
-  const check = (line) => { if (pattern.test(line)) finish(true); };
+  const check = (line) => { if (broken) finish(false); else if (pattern.test(line)) finish(true); };
   const timer = setTimeout(() => finish(false), ms / QUICK);
   waiting.add(check);
 });
@@ -56,27 +68,26 @@ const locate = async (wanted) => {
   if (missing.size) { describeStop(); throw new Error(`not on the screen: ${[...missing].join(', ')}`); }
 };
 const byId = (id) => (one) => one['resource-id'] === id;
-const counts = { off: null, on: null };
-const newCounts = () => ({ cycles: 0, taps: 0, late: 0, lost: 0, overtaken: 0, behind: 0 });
+const newCounts = () => ({ rounds: 0, taps: 0, empty: 0, late: 0, lost: 0, minutes: 0 });
+const counts = {};
+const reasons = {};
 let now = newCounts();
 let told = 0;
 
 /** One tap and the log line that says the app has taken it. A lost one is tried again: a panel that is only late takes it then. */
 const tap = async (name, answer) => {
+  if (broken) return false;
   const from = lines.length;
   now.taps += 1;
   // Not sooner: a tap that was only taken late must not be followed by one into what it opened.
-  for (const [attempt, wait] of [2500, 2500, 5000].entries()) {
+  for (const [attempt, wait] of [3000, 3000, 6000].entries()) {
     const answered = waitFor(answer, wait);
     shell.stdin.write(`input tap ${places[name]}\n`);
     if (await answered) {
-      if (attempt) {
-        now.late += 1;
-        say(`LATE: ${name} answered tap ${attempt + 1}`);
-        if (told < 6) { told += 1; printLines(from - 60, from + 120); }
-      }
+      if (attempt) now.late += 1;
       return true;
     }
+    if (broken) return false;
   }
   now.lost += 1;
   say(`LOST: ${name} never answered`);
@@ -87,21 +98,38 @@ const tap = async (name, answer) => {
 const LIST = /\[probe\] Settings shows its list/;
 const shows = (panel) => new RegExp(`\\[probe\\] Settings shows ${panel},`);
 const PANELS = ['language', 'privacy', 'appearance', 'graphs'];
-const cycle = async (index) => {
+const round = async (index) => {
   if (MODE === 'form') {
     return await tap('categories', shows('categories')) && (await pause(between(350, 600)), true)
       && await tap('add', /\[probe\] Categories shows form/) && (await pause(between(350, 600)), true)
       && await tap('cancel', /\[probe\] Categories shows its list/) && (await pause(between(120, 400)), true)
-      && await tap('back', LIST) && (await pause(between(120, 350)), true);
+      && await tap('back', LIST) && (await pause(between(120, 350)), !broken);
   }
   const panel = PANELS[index % PANELS.length];
   return await tap(panel, shows(panel)) && (await pause(between(350, 550)), true)
-    && await tap('back', LIST) && (await pause(between(120, 350)), true);
+    && await tap('back', LIST) && (await pause(between(120, 350)), !broken);
 };
 
-const openSettings = async () => {
-  shell.stdin.write(`input tap ${places.settings}\n`);
-  await pause(2500);
+const openSettings = async () => { shell.stdin.write(`input tap ${places.settings}\n`); await pause(2500); };
+const restart = async () => {
+  broken = null;
+  sh(`am force-stop ${APP}`);
+  await pause(1200);
+  const isUp = waitFor(/\[probe\] tabs: on /, 25000);
+  sh(`am start -n ${APP}/.MainActivity`);
+  await isUp;
+  await pause(3500);
+  await openSettings();
+};
+
+const reportEmpty = async (name) => {
+  await pause(700);
+  const { at, text, isFromReanimated } = broken;
+  now.empty += 1;
+  const reason = `${text.replace(/\d+/g, 'N').slice(0, 160)}, ${isFromReanimated ? "from Reanimated's update" : 'from another update'}`;
+  reasons[reason] = (reasons[reason] ?? 0) + 1;
+  say(`EMPTY: ${name}, ${text.slice(0, 200)}${isFromReanimated ? '' : " (not from Reanimated's update)"}`);
+  if (told < 4) { told += 1; printLines(at - 40, at + 12); }
 };
 
 const main = async () => {
@@ -121,40 +149,44 @@ const main = async () => {
   shell.stdin.write(`input tap ${places.back}\n`);
   await pause(2000);
 
+  follow();
   const load = Array.from({ length: LOAD }, () => spawn(process.execPath, ['-e', 'for (;;) {}'], { stdio: 'ignore' }));
   const guests = Array.from({ length: GUEST_LOAD }, () => spawn('adb', ['shell', 'while :; do :; done'], { stdio: 'ignore' }));
+  sh(`setprop debug.penny.stall_ui ${STALL_UI}`);
+  sh(`setprop debug.penny.stall_js ${STALL_JS}`);
   const start = Date.now();
   let index = 0;
   let turn = -1;
-  let overtakenTold = 0;
-  waiting.add((line) => {
-    if (line.includes('BEHIND')) now.behind += 1;
-    if (!line.includes('OVERTAKEN')) return;
-    now.overtaken += 1;
-    if (overtakenTold >= 5) return;
-    overtakenTold += 1;
-    const at = lines.length;
-    setTimeout(() => { say(`an older tree over a newer one, number ${now.overtaken} of this turn:`); printLines(at - 45, at + 45); }, 700 / QUICK);
-  });
+  let name = '';
+  waiting.add((line) => waits.add(line));
   try {
     while (Date.now() - start < (MINUTES * 60000) / QUICK) {
       const current = Math.floor((Date.now() - start) / (TURN / QUICK));
       if (current !== turn) {
+        // What the last closing led to belongs to the turn it was made in.
+        await pause(1500);
+        if (broken) { await reportEmpty(name); await restart(); }
         turn = current;
-        const name = turn % 2 ? 'on' : 'off';
-        sh(`setprop debug.penny.repair ${turn % 2}`);
-        counts[name] ??= newCounts();
-        now = counts[name];
-        say(`minute ${Math.round((Date.now() - start) / 60000)}: repair ${name}; so far ${JSON.stringify(counts)}`);
+        name = turn % 2 ? 'fix on' : 'fix off';
+        sh(`setprop debug.penny.nowait ${turn % 2 ? 0 : 1}`);
+        now = counts[name] ??= newCounts();
+        now.minutes += TURN / 60000;
+        say(`minute ${Math.round(((Date.now() - start) * QUICK) / 60000)}: ${name}; so far ${JSON.stringify(counts)}`);
       }
-      now.cycles += 1;
-      if (!await cycle(index)) { restart(); await openSettings(); }
+      now.rounds += 1;
+      const isDone = await round(index);
+      if (broken) await reportEmpty(name);
+      if (!isDone) await restart();
       index += 1;
       if (lines.length > 60000) lines.splice(0, 30000);
     }
   } finally {
+    isOver = true;
     [...load, ...guests, logcat, shell].forEach((one) => one.kill('SIGKILL'));
-    Object.entries(counts).filter(([, count]) => count).forEach(([name, count]) => say(`SUMMARY fast ${MODE}, load ${LOAD}, in it ${GUEST_LOAD}${IS_MOVING ? ', animated' : ''}, repair ${name}: ${count.lost} taps lost for good and ${count.late} late in ${count.cycles} rounds (${count.taps} taps); older over newer ${count.overtaken}, behind ${count.behind}`));
+    const how = `${MODE}, UI thread stalls ${STALL_UI} ms, JS thread ${STALL_JS} ms, load ${LOAD}, in it ${GUEST_LOAD}${IS_MOVING ? ', animated' : ''}`;
+    Object.entries(counts).forEach(([name, count]) => say(`SUMMARY fast ${how}, ${name}: ${count.empty} EMPTY SCREENS in ${count.rounds} rounds (${count.taps} taps, ${count.minutes} minutes); ${count.lost} taps lost, ${count.late} late`));
+    Object.entries(reasons).forEach(([reason, count]) => say(`SUMMARY    ${count} x ${reason}`));
+    say(`SUMMARY    ${waits.told()}`);
   }
 };
 
