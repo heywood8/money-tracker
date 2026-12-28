@@ -101,7 +101,7 @@ The app follows a feature-based organization under the `app/` directory:
 Outside `app/`:
 
 - **modules/** - Local Expo modules in Kotlin, autolinked at prebuild: `penny-installer/` (self-update), `penny-system-colors/` (the phone's palette for the widgets and the "System" accent) and `penny-keyboard/` (the height of a keyboard that changes while it is up, which React Native does not report)
-- **plugins/** - Expo config plugins; **patches/** - patched libraries, applied by `bun install`: the widgets' (`docs/WIDGETS.md`) and one line of Reanimated (`__tests__/config/patches.test.js` says what for and when it can go)
+- **plugins/** - Expo config plugins; **patches/** - the widgets' patched library (`docs/WIDGETS.md`), applied by `bun install`
 - **drizzle/** - Migrations
 - **.maestro/** - the flow that photographs every screen and the one that goes through the first launch; **scripts/e2e/** - scenarios for `/verify-pr`
 
@@ -165,6 +165,7 @@ The add button is one for all tabs (`SHARED_FAB_TABS` in `app/contexts/TabFabCon
 - Bundle identifier: `com.heywood8.monkeep`
 - App name: "Penny"
 - New Architecture enabled (`newArchEnabled: true`)
+- Reanimated is ahead of the version Expo SDK 56 asks for, and `expo.install.exclude` keeps `expo install --fix` from taking it back. When the SDK is upgraded, set its version by hand: `__tests__/config/reanimated.test.js` says which ones will do
 - EAS project ID: `89372eb2-93f5-475a-a630-9caa827d8406`
 
 #### Generated Native Code

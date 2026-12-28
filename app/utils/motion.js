@@ -37,7 +37,8 @@ import { Easing } from 'react-native-reanimated';
  * produces. `overshootClamping` is what actually pins the surface at rest.
  *
  * `duration` is Apple's "response", not a hard runtime — the spring settles when
- * it settles, and a re-target mid-flight keeps its current velocity.
+ * it settles, and a re-target mid-flight keeps its current velocity, unless that
+ * points away from the new target: Reanimated then starts from a standstill.
  *
  * `reduceMotion: 'system'` makes Reanimated honour the OS "Remove animations"
  * accessibility setting for free (it jumps to the target instead of animating).

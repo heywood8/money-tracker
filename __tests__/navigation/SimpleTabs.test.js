@@ -2666,6 +2666,75 @@ describe('SimpleTabs navigation diagnostics', () => {
   });
 });
 
+// The swipe home can start on the tab bar, and Android stops an app's timers as it leaves.
+// Once they ran again, in a background task or on the way back, that touch counted as a
+// hold with no finger on the screen, and the tab switched by itself.
+describe('SimpleTabs left with a finger on a tab button', () => {
+  const { AppState } = require('react-native');
+  const navDiagnostics = require('../../app/services/navDiagnostics');
+
+  const isSelected = (view, tabKey) => view.getByTestId(`tab-${tabKey}`).props.accessibilityState.selected;
+  // The touch as Pressable gets it, so that the hold is timed by its own timer.
+  const touch = (view, tabKey) => fireEvent(view.getByTestId(`tab-${tabKey}`), 'responderGrant', {
+    persist: () => {},
+    currentTarget: { measure: () => {} },
+    nativeEvent: {},
+  });
+  const appGoes = (state) => act(async () => {
+    AppState.addEventListener.mock.calls
+      .forEach(([type, listener]) => { if (type === 'change') listener(state); });
+  });
+  const holdTimePasses = () => act(async () => { jest.advanceTimersByTime(1500); });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    jest.useFakeTimers({ doNotFake: ['setImmediate'] });
+    mockShowAccountsTab = false;
+    mockShowBudgetTab = true;
+    navDiagnostics.resetNavDiagnostics();
+    jest.spyOn(navDiagnostics, 'reportNavAnomaly');
+  });
+
+  afterEach(() => {
+    navDiagnostics.reportNavAnomaly.mockRestore();
+    jest.useRealTimers();
+  });
+
+  it.each([
+    ['while the app is away', ['touch', 'background']],
+    ['as the user comes back', ['touch', 'background', 'active']],
+    ['when it got here only after the app was left', ['background', 'touch', 'active']],
+  ])('does not take that touch for a hold %s', async (_, steps) => {
+    const view = await render(<SimpleTabs />);
+    for (const step of steps) {
+      await (step === 'touch' ? touch(view, 'Budget') : appGoes(step));
+    }
+    await holdTimePasses();
+
+    expect(isSelected(view, 'Operations')).toBe(true);
+    expect(isSelected(view, 'Budget')).toBe(false);
+    expect(navDiagnostics.reportNavAnomaly).not.toHaveBeenCalled();
+  });
+
+  it('takes the next touch for a hold again', async () => {
+    const view = await render(<SimpleTabs />);
+    await touch(view, 'Budget');
+    await appGoes('background');
+    await appGoes('active');
+    await holdTimePasses();
+
+    await touch(view, 'Graphs');
+    await holdTimePasses();
+
+    expect(isSelected(view, 'Graphs')).toBe(true);
+    expect(navDiagnostics.reportNavAnomaly).toHaveBeenCalledWith(
+      'user-flagged',
+      expect.objectContaining({ where: 'long-press', pressed: 'Graphs', active: 'Operations' }),
+      { force: true },
+    );
+  });
+});
+
 // Each trace is one transaction in Sentry: one per switch, none for the rest.
 describe('SimpleTabs performance traces', () => {
   const sentry = require('../../app/services/sentry');
