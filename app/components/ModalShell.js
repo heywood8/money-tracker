@@ -145,18 +145,17 @@ export default function ModalShell({
             </View>
           ) : null}
 
-          {error ? (
-            <View
-              testID="modal-shell-error"
-              accessibilityLiveRegion="polite"
-              style={[styles.error, { backgroundColor: colors.destructive + ERROR_TINT }]}
-            >
-              <Icon name="alert-circle-outline" size={ICON_SIZE.sm} color={colors.destructive} />
-              <Text style={[styles.errorText, { color: colors.destructive }]} testID={errorTestID}>
-                {error}
-              </Text>
-            </View>
-          ) : null}
+          {/* Always there, so that a screen reader is told of what comes up in it. */}
+          <View testID="modal-shell-error" accessibilityLiveRegion="polite">
+            {error ? (
+              <View style={[styles.error, { backgroundColor: colors.destructive + ERROR_TINT }]}>
+                <Icon name="alert-circle-outline" size={ICON_SIZE.sm} color={colors.destructive} />
+                <Text style={[styles.errorText, { color: colors.destructive }]} testID={errorTestID}>
+                  {error}
+                </Text>
+              </View>
+            ) : null}
+          </View>
 
           {/* A sheet whose buttons are not cancel/save (the search facet
               sheets apply as they are edited, so "Cancel" would be a lie)

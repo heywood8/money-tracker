@@ -60,7 +60,9 @@ describe('ModalShell footer', () => {
         <Text>body</Text>
       </ModalShell>,
     );
-    expect(queryByTestId('modal-shell-error')).toBeNull();
+    expect(queryByTestId('why')).toBeNull();
+    // Stays, empty: a screen reader is told of a change in it, not of its own coming.
+    expect(getByTestId('modal-shell-error')).toBeTruthy();
   });
 
   describe('divider above the footer', () => {
