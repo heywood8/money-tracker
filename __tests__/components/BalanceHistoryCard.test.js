@@ -42,6 +42,13 @@ beforeEach(() => {
 // The mock does not forward chart/line props, so chart data & series are asserted
 // via the pure computeBalanceChart export, and rendering via the testIDs above.
 
+// A line of the chart. The balance's own are drawn a second time, pale, for the
+// part past the finger (ScrubSplit): those copies do not count.
+const isPaleCopy = (node) => (
+  !!node && ((node.type === 'SkGroup' && node.props.opacity !== undefined) || isPaleCopy(node.parent))
+);
+const isLine = (node) => node.props.testID === 'vn-line' && !isPaleCopy(node.parent);
+
 // Mock SimplePicker
 jest.mock('../../app/components/SimplePicker', () => 'SimplePicker');
 
@@ -543,7 +550,7 @@ describe('BalanceHistoryCard', () => {
       );
 
       // Rendered: actual + prevMonth + zero (the burndown norm is off by default)
-      expect(container.queryAll(n => n.props.testID === 'vn-line')).toHaveLength(3);
+      expect(container.queryAll(isLine)).toHaveLength(3);
       const { data, series } = computeBalanceChart({
         balanceHistoryData: mockBalanceHistoryData,
         spendingPrediction: null,
@@ -586,7 +593,7 @@ describe('BalanceHistoryCard', () => {
         />,
       );
       const lineColors = (container) => container
-        .queryAll(n => n.props.testID === 'vn-line')
+        .queryAll(isLine)
         .map(n => n.props.color);
 
       const violet = await draw({ ...mockColors, primary: '#6A4DE0' });
@@ -724,7 +731,7 @@ describe('BalanceHistoryCard', () => {
       );
 
       // Rendered: actual + forecast + prevMonth + zero (norm off by default)
-      expect(container.queryAll(n => n.props.testID === 'vn-line')).toHaveLength(4);
+      expect(container.queryAll(isLine)).toHaveLength(4);
       const { series } = computeBalanceChart({
         balanceHistoryData: mockBalanceHistoryData,
         spendingPrediction: mockSpendingPrediction,
@@ -767,7 +774,7 @@ describe('BalanceHistoryCard', () => {
       );
 
       // Rendered: actual + prevMonth + zero (the burndown norm is off by default)
-      expect(container.queryAll(n => n.props.testID === 'vn-line')).toHaveLength(3);
+      expect(container.queryAll(isLine)).toHaveLength(3);
       const { series } = computeBalanceChart({
         balanceHistoryData: mockBalanceHistoryData,
         spendingPrediction: null,
@@ -813,7 +820,7 @@ describe('BalanceHistoryCard', () => {
       );
 
       // Rendered: actual + zero (the burndown norm is off by default)
-      expect(container.queryAll(n => n.props.testID === 'vn-line')).toHaveLength(2);
+      expect(container.queryAll(isLine)).toHaveLength(2);
       const { series } = computeBalanceChart({
         balanceHistoryData: dataWithoutPrevMonth,
         spendingPrediction: null,
@@ -857,7 +864,7 @@ describe('BalanceHistoryCard', () => {
       );
 
       // Rendered: actual + zero (the burndown norm is off by default)
-      expect(container.queryAll(n => n.props.testID === 'vn-line')).toHaveLength(2);
+      expect(container.queryAll(isLine)).toHaveLength(2);
       const { series } = computeBalanceChart({
         balanceHistoryData: dataWithUndefinedPrevMonth,
         spendingPrediction: null,
@@ -2445,7 +2452,7 @@ describe('BalanceHistoryCard', () => {
 
       expect(queryByText('Plain avg')).toBeNull();
       // actual + prev month + zero baseline only
-      expect(container.queryAll(n => n.props.testID === 'vn-line')).toHaveLength(3);
+      expect(container.queryAll(isLine)).toHaveLength(3);
     });
 
     it('draws the line and its legend row once toggled on, and drops both again', async () => {
@@ -2454,12 +2461,12 @@ describe('BalanceHistoryCard', () => {
       await fireEvent.press(getByTestId('plain-avg-toggle-btn'));
 
       await waitFor(() => expect(getByText('Plain avg')).toBeTruthy());
-      expect(container.queryAll(n => n.props.testID === 'vn-line')).toHaveLength(4);
+      expect(container.queryAll(isLine)).toHaveLength(4);
 
       await fireEvent.press(getByTestId('plain-avg-toggle-btn'));
 
       await waitFor(() => expect(queryByText('Plain avg')).toBeNull());
-      expect(container.queryAll(n => n.props.testID === 'vn-line')).toHaveLength(3);
+      expect(container.queryAll(isLine)).toHaveLength(3);
     });
 
     it('hides the toggle in the year view and while the calendar is open', async () => {
@@ -2571,7 +2578,7 @@ describe('BalanceHistoryCard', () => {
       await waitFor(() => expect(queryByText('Year avg')).toBeNull());
       expect(queryByText('Prev Month')).toBeNull();
       // actual + zero baseline only (the burndown norm is off by default)
-      expect(container.queryAll(n => n.props.testID === 'vn-line')).toHaveLength(2);
+      expect(container.queryAll(isLine)).toHaveLength(2);
     });
 
     it('hides the toggle while the calendar view is open', async () => {
@@ -2611,7 +2618,7 @@ describe('BalanceHistoryCard', () => {
         await waitFor(() => expect(queryByText('Prev Month')).toBeNull());
         expect(queryByText('Year avg')).toBeNull();
         // actual + zero baseline only
-        expect(container.queryAll(n => n.props.testID === 'vn-line')).toHaveLength(2);
+        expect(container.queryAll(isLine)).toHaveLength(2);
       });
 
       it('falls back to the default when the stored mode is unknown', async () => {
@@ -3020,7 +3027,7 @@ describe('BalanceHistoryCard', () => {
 
       // Back on the chart, with its own controls reachable again
       await waitFor(() => expect(queryByTestId('third-line-toggle-btn')).toBeTruthy());
-      expect(container.queryAll(n => n.props.testID === 'vn-line').length).toBeGreaterThan(0);
+      expect(container.queryAll(isLine).length).toBeGreaterThan(0);
     });
 
     it('explains an empty year in year terms', async () => {
@@ -3035,7 +3042,7 @@ describe('BalanceHistoryCard', () => {
       const { container } = await renderYearCard();
 
       // actual + prevYear + zero baseline
-      expect(container.queryAll(n => n.props.testID === 'vn-line')).toHaveLength(3);
+      expect(container.queryAll(isLine)).toHaveLength(3);
     });
   });
   describe('Y-axis ceiling (regression: top of the chart was clipped)', () => {
