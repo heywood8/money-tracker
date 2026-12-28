@@ -56,3 +56,21 @@ export const moveAccount = (groups, id, step) => {
   if (groups[groupIndex + step]) return flattenGroups(swap(groups, groupIndex, groupIndex + step));
   return null;
 };
+
+/**
+ * Which rows begin and end a group's card, by key. A row being dragged counts in
+ * the slot it would drop into, so the card is drawn as the drop would leave it.
+ *
+ * @param {Array<{key: string, account?: Object}>} items - Accounts and the
+ *   currency headers between them
+ * @param {{from: number, to: number}|null} [drag]
+ * @returns {Map<string, {isFirst: boolean, isLast: boolean}>}
+ */
+export const cardEnds = (items, drag = null) => {
+  const order = [...items];
+  if (drag) order.splice(drag.to, 0, ...order.splice(drag.from, 1));
+  return new Map(order.map((item, index) => [item.key, {
+    isFirst: !order[index - 1]?.account,
+    isLast: !order[index + 1]?.account,
+  }]));
+};

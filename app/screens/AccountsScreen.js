@@ -7,6 +7,7 @@ import AddFAB from '../components/AddFAB';
 import TabBarFade from '../components/TabBarFade';
 import AmountInput from '../components/AmountInput';
 import AccountGridSelector from '../components/AccountGridSelector';
+import AccountCardSlice, { DRAG_SPRING, DragHighlight } from '../components/accounts/AccountCardSlice';
 import AccountRow from '../components/accounts/AccountRow';
 import NetWorthCard from '../components/accounts/NetWorthCard';
 import LoadingView from '../components/LoadingView';
@@ -32,7 +33,7 @@ import { getDefaultAccountId, setDefaultAccountId } from '../services/Preference
 import { DURATION_ENTER, DURATION_EXIT } from '../utils/motion';
 import { motionDuration } from '../utils/reducedMotion';
 import { add as addMoney, compare, formatMoney } from '../services/currency';
-import { flattenGroups, groupAccountsByCurrency, moveAccount, sameAccountOrder } from '../utils/accountGroups';
+import { cardEnds, flattenGroups, groupAccountsByCurrency, moveAccount, sameAccountOrder } from '../utils/accountGroups';
 import { computeNetWorthShares } from '../utils/netWorthShares';
 import { relativeDayLabel } from '../utils/dateUtils';
 import { useTabFocused } from '../contexts/TabFocusContext';
@@ -760,14 +761,13 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
   const groups = useMemo(() => groupAccountsByCurrency(displayedAccounts), [displayedAccounts]);
   const showHeaders = groups.length > 1;
 
-  // Bumped when a drop is not taken as it was made (see handleDragEnd). It is part
-  // of every key, so the rows mount afresh.
+  // Bumped when a drag moved a row (see handleDragEnd). It is part of every key, so
+  // the rows mount afresh.
   const [listRevision, setListRevision] = useState(0);
 
-  // What the list renders. The card a group sits in is drawn by its rows — surface
-  // and side borders on every slice, rounded caps on the ends — because the list IS
-  // the screen's scroll view (see the render block) and there is no wrapper View to
-  // carry the card.
+  // What the list renders. The card a group sits in is drawn by its rows, a slice
+  // each (AccountCardSlice), because the list IS the screen's scroll view (see the
+  // render block) and there is no wrapper View to carry the card.
   const listItems = useMemo(() => groups.flatMap((group, groupIndex) => [
     ...(showHeaders ? [{
       key: `currency-${group.currency}#${listRevision}`, currency: group.currency, accounts: group.accounts,
@@ -775,12 +775,24 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
     ...group.accounts.map((account, index) => ({
       key: `${account.id}#${listRevision}`,
       account,
-      isFirst: index === 0,
-      isLast: index === group.accounts.length - 1,
       canMoveUp: index > 0 || groupIndex > 0,
       canMoveDown: index < group.accounts.length - 1 || groupIndex < groups.length - 1,
     })),
   ]), [groups, showHeaders, listRevision]);
+
+  // The drag in progress: which row, and the slot it would drop into. It indexes
+  // the list it began in, so it says nothing about another one.
+  const [rowDrag, setRowDrag] = useState(null);
+  const ends = useMemo(
+    () => cardEnds(listItems, rowDrag?.items === listItems ? rowDrag : null),
+    [listItems, rowDrag],
+  );
+  const handleDragBegin = useCallback((index) => {
+    setRowDrag({ items: listItems, from: index, to: index });
+  }, [listItems]);
+  const handleSlotChange = useCallback((index) => {
+    setRowDrag((current) => current && { ...current, to: index });
+  }, []);
 
   const netWorth = useNetWorthSummary(accounts, tabKey);
   const { byAccount, displayCurrency, since } = netWorth;
@@ -816,28 +828,21 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
     if (next) reorderAccounts(next);
   }, [groups, reorderAccounts]);
 
-  const renderItem = useCallback(({ item, drag, isActive }) => {
+  const renderItem = useCallback(({ item, drag }) => {
     if (!item.account) {
       return (
         <CurrencyHeader currency={item.currency} accounts={item.accounts} colors={colors} t={t} language={language} />
       );
     }
-    const { account, isFirst, isLast } = item;
+    const { account } = item;
     const id = String(account.id);
     const { value = null, movement = null } = byAccount?.[id] || {};
     // In the net worth's currency too, unless it is already, or there is nothing to convert.
     const showConverted = value !== null && compare(value, '0') !== 0
       && !!account.currency && account.currency !== displayCurrency;
     return (
-      <View
-        style={[
-          styles.cardSlice,
-          { backgroundColor: colors.surface, borderColor: colors.border },
-          isFirst && styles.cardSliceFirst,
-          isFirst && !showHeaders && styles.cardSliceBelowCard,
-          isLast && styles.cardSliceLast,
-        ]}
-      >
+      <AccountCardSlice {...ends.get(item.key)} colors={colors} testID={`account-slice-${id}`}>
+        <DragHighlight color={colors.selected} />
         <AccountRow
           item={account}
           colors={colors}
@@ -846,7 +851,6 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
           language={language}
           drag={drag}
           onMove={handleMove}
-          isActive={isActive}
           isDefault={account.id === defaultAccountId}
           canMoveUp={item.canMoveUp}
           canMoveDown={item.canMoveDown}
@@ -858,15 +862,21 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
           movement={movement}
           sinceLabel={sinceLabel}
         />
-        {!isLast && <View style={[styles.divider, { backgroundColor: colors.border }]} />}
-      </View>
+      </AccountCardSlice>
     );
   }, [
-    colors, startEdit, t, language, handleMove, defaultAccountId, showHeaders,
+    ends, colors, startEdit, t, language, handleMove, defaultAccountId, showHeaders,
     byAccount, displayCurrency, sinceLabel, showShares, shares, firstShareId,
   ]);
 
+  // The card under the slot a dragged row would drop into. A currency header is
+  // no part of a card, but nothing drags one.
+  const renderSlot = useCallback(({ item }) => (
+    <AccountCardSlice {...ends.get(item.key)} colors={colors} style={styles.slot} testID="account-drop-slot" />
+  ), [ends, colors]);
+
   const handleDragEnd = useCallback(({ data, from, to }) => {
+    setRowDrag(null);
     // A long press that never moved still ends a drag, and the row body is a
     // long-press target now, so this fires on strays. Writing that "reorder"
     // back is not a no-op: reorderAccounts persists display_order for the rows
@@ -877,18 +887,12 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
     // An account stays with its currency: dropped among another one's, it goes
     // back to its own group, and dropped above another group's first account it
     // brings its group up there.
-    const nextGroups = groupAccountsByCurrency(dropped);
-    const next = flattenGroups(nextGroups);
-    // The list keeps its cells where the drag left them until their layout
-    // changes, which it does not for the ones that end up where they were. So
-    // unless every cell stays exactly as dropped, headers included, they are
-    // mounted afresh.
-    const droppedKeys = data.map((item) => (item.account ? item.account.id : item.currency));
-    const nextKeys = nextGroups.flatMap((group) => [
-      ...(nextGroups.length > 1 ? [group.currency] : []),
-      ...group.accounts.map((account) => account.id),
-    ]);
-    if (nextKeys.some((key, index) => key !== droppedKeys[index])) setListRevision((n) => n + 1);
+    const next = flattenGroups(groupAccountsByCurrency(dropped));
+    // Each cell holds the offset the drag gave it until its new layout is reported,
+    // so for a frame it stood in its new place moved by the old offset, leaving a
+    // hole, and one whose layout did not change held it for good. Fresh cells come
+    // with the new order and no offset at once.
+    setListRevision((n) => n + 1);
     if (!sameAccountOrder(next, flattenGroups(groups))) reorderAccounts(next);
   }, [groups, reorderAccounts]);
 
@@ -1023,14 +1027,18 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
         data={listItems}
         renderItem={renderItem}
         keyExtractor={keyExtractor}
+        onDragBegin={handleDragBegin}
+        onPlaceholderIndexChange={handleSlotChange}
         onDragEnd={handleDragEnd}
+        renderPlaceholder={renderSlot}
+        animationConfig={DRAG_SPRING}
         activationDistance={20}
         containerStyle={styles.listContainer}
         contentContainerStyle={listContentStyle}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        style={{ backgroundColor: colors.background }}
         ListHeaderComponent={listHeader}
+        ListHeaderComponentStyle={groups.length === 1 && styles.listHeaderAboveCard}
         ListFooterComponent={listFooter}
         ListEmptyComponent={listEmpty}
       />
@@ -1440,38 +1448,6 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: FONT_SIZE.md,
   },
-  // The accounts card is assembled per row (see renderItem): every slice paints
-  // the surface and the two side borders, and the end slices add the cap border
-  // plus the corner radii. Matches what `accountsCard` drew as one wrapper
-  // before the list became the screen's own scroll view.
-  //
-  // The caps are 0 here, not left out, because a drag turns an end slice into
-  // another one. Android reads a border width that goes away as NaN, and with it
-  // the rounded clip of an end slice cuts off all of its content: the first
-  // account dragged to the bottom was left blank.
-  cardSlice: {
-    borderBottomWidth: 0,
-    borderLeftWidth: CARD_SURFACE.borderWidth,
-    borderRightWidth: CARD_SURFACE.borderWidth,
-    borderTopWidth: 0,
-    marginHorizontal: SPACING.lg,
-  },
-  // Straight under the net worth card, with no currency header between them.
-  cardSliceBelowCard: {
-    marginTop: SPACING.sm,
-  },
-  cardSliceFirst: {
-    borderTopLeftRadius: CARD_SURFACE.borderRadius,
-    borderTopRightRadius: CARD_SURFACE.borderRadius,
-    borderTopWidth: CARD_SURFACE.borderWidth,
-    overflow: 'hidden',
-  },
-  cardSliceLast: {
-    borderBottomLeftRadius: CARD_SURFACE.borderRadius,
-    borderBottomRightRadius: CARD_SURFACE.borderRadius,
-    borderBottomWidth: CARD_SURFACE.borderWidth,
-    overflow: 'hidden',
-  },
   centeredBodyMedium: {
     marginBottom: SPACING.lg,
     textAlign: 'center',
@@ -1635,9 +1611,17 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   // DraggableFlatList wraps its scroll view in a plain View, so the fill has to
-  // be handed to that wrapper — `style` alone stops at the inner list.
+  // be handed to that wrapper — `style` alone stops at the inner list. The slot under
+  // a dragged row is drawn in that wrapper too, outside the scroll view that clips
+  // the rows, so it is clipped here.
   listContainer: {
     flex: 1,
+    overflow: 'hidden',
+  },
+  // The one card with no currency header to space it from the net worth card. Not a
+  // margin on its first row: another row can be dragged there.
+  listHeaderAboveCard: {
+    marginBottom: SPACING.sm,
   },
   pickerCloseButton: {
     marginTop: SPACING.sm,
@@ -1676,5 +1660,8 @@ const styles = StyleSheet.create({
   showHiddenText: {
     fontSize: FONT_SIZE.md,
     fontWeight: '500',
+  },
+  slot: {
+    flex: 1,
   },
 });

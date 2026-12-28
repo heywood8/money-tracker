@@ -1,4 +1,5 @@
 import {
+  cardEnds,
   flattenGroups, groupAccountsByCurrency, moveAccount, sameAccountOrder,
 } from '../../app/utils/accountGroups';
 
@@ -49,5 +50,34 @@ describe('sameAccountOrder', () => {
     expect(sameAccountOrder([USD1, EUR1], [{ ...USD1 }, EUR1])).toBe(true);
     expect(sameAccountOrder([USD1, EUR1], [EUR1, USD1])).toBe(false);
     expect(sameAccountOrder([USD1], [USD1, EUR1])).toBe(false);
+  });
+});
+
+describe('cardEnds', () => {
+  const header = (currency) => ({ key: currency, currency });
+  const row = (key) => ({ key, account: { id: key } });
+  const ITEMS = [header('USD'), row('a'), row('b'), row('c'), header('EUR'), row('d')];
+  const drawn = (items, drag) => Object.fromEntries(
+    [...cardEnds(items, drag)].map(([key, { isFirst, isLast }]) => [key, `${isFirst ? 't' : ''}${isLast ? 'b' : ''}`]),
+  );
+
+  it('starts a card under a header and ends it above the next one', () => {
+    expect(drawn(ITEMS)).toMatchObject({ a: 't', b: '', c: 'b', d: 'tb' });
+    expect(drawn([row('a'), row('b')])).toEqual({ a: 't', b: 'b' });
+    expect(drawn([])).toEqual({});
+  });
+
+  it('counts a dragged row in the slot it would drop into', () => {
+    expect(drawn(ITEMS, { from: 1, to: 3 })).toMatchObject({ a: 'b', b: 't', c: '', d: 'tb' });
+    expect(drawn(ITEMS, { from: 3, to: 1 })).toMatchObject({ a: '', b: 'b', c: 't', d: 'tb' });
+    // Among another currency's rows, and above the first header.
+    expect(drawn(ITEMS, { from: 1, to: 4 })).toMatchObject({ b: 't', c: 'b', a: 't', d: 'b' });
+    expect(drawn(ITEMS, { from: 1, to: 0 })).toMatchObject({ a: 'tb', b: 't', c: 'b', d: 'tb' });
+  });
+
+  it('leaves the items as they were', () => {
+    const items = [...ITEMS];
+    cardEnds(items, { from: 1, to: 3 });
+    expect(items).toEqual(ITEMS);
   });
 });
