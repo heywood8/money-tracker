@@ -1,6 +1,6 @@
 // __tests__/components/budgets/BudgetPlanLineModal.test.js
 import React from 'react';
-import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
+import { render, fireEvent, waitFor, act, within } from '@testing-library/react-native';
 import BudgetPlanLineModal from '../../../app/components/budgets/BudgetPlanLineModal';
 
 const COLORS = {
@@ -249,6 +249,20 @@ describe('BudgetPlanLineModal', () => {
     await fireEvent.press(getByTestId('plan-line-save'));
     expect(props.onSaveLine).not.toHaveBeenCalled();
     await waitFor(() => expect(getByTestId('plan-line-error')).toBeTruthy());
+  });
+
+  // Regression: the error used to be the last thing in the scrolling form, below what
+  // was on the screen, and Save looked dead.
+  it('says why it did not save where the form cannot scroll it away', async () => {
+    const { getByTestId, queryByTestId } = await render(<BudgetPlanLineModal {...baseProps()} />);
+    await waitFor(() => expect(getByTestId('plan-line-amount')).toBeTruthy());
+    await fireEvent.press(getByTestId('plan-line-save'));
+
+    expect(getByTestId('plan-line-error').props.children).toBe('allocation_needs_target');
+    expect(within(getByTestId('modal-shell-scroll')).queryByTestId('plan-line-error')).toBeNull();
+
+    await fireEvent.changeText(getByTestId('plan-line-amount'), '100');
+    expect(queryByTestId('plan-line-error')).toBeNull();
   });
 
   it('saves a category-linked line once a target is chosen', async () => {

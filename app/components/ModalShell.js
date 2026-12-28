@@ -6,12 +6,15 @@ import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
-import { BORDER_RADIUS, FONT_SIZE, SPACING } from '../styles/designTokens';
+import { BORDER_RADIUS, FONT_SIZE, ICON_SIZE, SPACING } from '../styles/designTokens';
 import { MODAL_TITLE } from '../styles/componentStyles';
 import BottomSheet from './BottomSheet';
 
 // The most of the screen a form takes, so that a strip of what is behind it shows.
 const CARD_HEIGHT_SHARE = 0.88;
+
+// Alpha of the error's background, over the sheet's surface.
+const ERROR_TINT = '1F';
 
 /**
  * ModalShell — the bottom sheet a form sits in: a `BottomSheet` with a title, a
@@ -19,6 +22,10 @@ const CARD_HEIGHT_SHARE = 0.88;
  *
  * When onSave is omitted (shadow operations), only the cancel button is shown.
  * When onDelete is omitted, the delete row is hidden.
+ *
+ * `error` says why the form was not saved. It stands over the buttons, outside the
+ * scrolling body: at the end of a long form it would come up out of sight, and Save
+ * would look dead.
  *
  * `overlayPanel` is the subpanel slot (see CLAUDE.md): a secondary view inside a
  * modal slides in over the sheet instead of opening a modal of its own. It covers
@@ -49,6 +56,8 @@ export default function ModalShell({
   confirmDismiss = null,
   footer = null,
   footerDivider = true,
+  error = null,
+  errorTestID = null,
   children,
 }) {
   const { colors } = useThemeColors();
@@ -133,6 +142,19 @@ export default function ModalShell({
                 </TouchableRipple>
               ) : null}
               {extraActions || null}
+            </View>
+          ) : null}
+
+          {error ? (
+            <View
+              testID="modal-shell-error"
+              accessibilityLiveRegion="polite"
+              style={[styles.error, { backgroundColor: colors.destructive + ERROR_TINT }]}
+            >
+              <Icon name="alert-circle-outline" size={ICON_SIZE.sm} color={colors.destructive} />
+              <Text style={[styles.errorText, { color: colors.destructive }]} testID={errorTestID}>
+                {error}
+              </Text>
             </View>
           ) : null}
 
@@ -230,6 +252,8 @@ ModalShell.propTypes = {
   // Cancel / Save), `false` never, `'auto'` only while the body overflows and
   // scrolls under the footer.
   footerDivider: PropTypes.oneOf([true, false, 'auto']),
+  error: PropTypes.string,
+  errorTestID: PropTypes.string,
   children: PropTypes.node.isRequired,
 };
 
@@ -276,6 +300,18 @@ const styles = StyleSheet.create({
   },
   disabled: {
     opacity: 0.5,
+  },
+  error: {
+    alignItems: 'center',
+    borderRadius: BORDER_RADIUS.md,
+    flexDirection: 'row',
+    gap: SPACING.sm,
+    marginVertical: SPACING.sm,
+    padding: SPACING.md,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: FONT_SIZE.md,
   },
   fullWidthBtn: {
     flex: 1,
