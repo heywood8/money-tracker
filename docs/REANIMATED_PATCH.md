@@ -13,7 +13,7 @@ The views are changed from two threads: by React from the JS thread, by the anim
 
 React Native answers a change to a view that is not there with an exception and takes the whole screen down. `expo-updates` handles that exception, so neither Android nor Sentry hears of it.
 
-It takes a coincidence of a few milliseconds. A busy emulator meets it now and then: it stopped the screenshots run several times in one week.
+It takes a coincidence of a few milliseconds. On CI's emulators the app came up empty in 6 of 184 restarts of its activity (Android does that after a new font size, say), and the screenshots run stopped several times in one week.
 
 ## What it does
 
@@ -26,6 +26,13 @@ The two threads wait for each other:
 The price: a layout animation (`entering`, `exiting`, `layout`) that starts while React is busy begins when React is through with its task. On emulators the blocks of the Graphs tab moved the same with the patch and without it.
 
 A version without waiting was built, measured and dropped. In it the changes of both threads stood in line for the views. The blocks moved hardly any better for it, and last steps were lost again.
+
+## What it leaves
+
+Both faults are there without the patch as well, and both are rare:
+
+- **A layout animation thrown away.** One that starts right after the end of the one before, before the next frame, is forgotten together with it. The view keeps its old place until it is laid out again. In a model of the two threads: 19 of 10,800 moves, 70 of 10,900 without the patch. A line in `createLayoutAnimation` ended it there: `if (std::erase(finishedAnimationTags_, tag)) count = 1;`, after the count is taken. Not tried on Android, take it along when the patch is touched anyway.
+- **A window without a width.** React Native gives the app its size from the UI thread, past the patch. When Android restarts the activity while the app's code is loaded, that size can overtake React's first drawing. Everything is drawn, but the outermost view is 0 wide: a swipe moves nothing, and a screen reader finds nothing. On emulators only with a delay of 100 ms put in: 1 of 164 restarts, 6 of 240 without the patch.
 
 ## Upgrading Reanimated
 
