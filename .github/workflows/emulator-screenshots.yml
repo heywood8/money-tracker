@@ -187,9 +187,12 @@ jobs:
 
             # The first launch once more, as a new user goes through it: with animations
             # on, which the pictures do without. Last, because it starts by wiping the app.
+            # The pause is for Android: it is still removing the old task when `pm clear`
+            # returns, and would take an app started right behind it along.
             adb shell settings put global transition_animation_scale 1
             adb shell settings put global animator_duration_scale 1
             adb shell pm clear com.heywood8.monkeep
+            sleep 2
             adb shell am start -n com.heywood8.monkeep/.MainActivity
             maestro test --test-output-dir maestro-out .maestro/first-launch.yaml && touch first-launch-finished || { echo "::warning::The first launch does not get through with animations on"; timeout 30 adb logcat -d -s ReactNativeJS AndroidRuntime DEBUG | tail -n 300; }
 

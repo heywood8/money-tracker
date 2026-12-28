@@ -73,6 +73,15 @@ describe('Maestro flows', () => {
     expect(idle).toEqual([]);
   });
 
+  // Android removes the old task a moment after `pm clear` returns, along with an app that
+  // was started right behind it. The flow then fails at its first step, on the launcher.
+  it('start the app a moment after wiping it', () => {
+    const workflow = read('.github/workflows/emulator-screenshots.yml');
+    const [, between] = workflow.match(/pm clear com\.heywood8\.monkeep\n([\s\S]*?)adb shell am start/);
+
+    expect(between.trim()).toMatch(/^sleep [2-9]$/);
+  });
+
   // The light pass leaves the settings list at its end, and the dark one taps its rows
   // from the first on. Stopping at a later row leaves the first out of reach.
   it('scroll the settings list back to its first row', () => {
