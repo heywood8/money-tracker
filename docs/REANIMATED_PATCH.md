@@ -1,0 +1,36 @@
+# The patch to Reanimated
+
+`patches/react-native-reanimated@4.3.4.patch` (`patchedDependencies` in `package.json`, applied by `bun install`) keeps React and the animations from changing the views in the wrong order. Every place it touches is marked `Penny patch` in the C++.
+
+## What it cures
+
+The whole app went empty: a bare page in the colour of the background, for good, until Penny was closed and opened again. No crash, and nothing in Sentry.
+
+The views are changed from two threads: by React from the JS thread, by the animations from the UI thread. On Android a change goes there in two steps: it is taken out of the tree, then put into the queue of the views. Nothing kept the threads in order between the two, so a change could overtake the one it builds on:
+
+- **React overtakes an animation.** A panel slides away, and React removes it while the last step of the slide is still on its way. The step finds no view.
+- **An animation overtakes React.** The tour leaves, and the end of an animation inside it is with the views before React has put the app beside it. The app's views find no place.
+
+React Native answers a change to a view that is not there with an exception and takes the whole screen down. `expo-updates` handles that exception, so neither Android nor Sentry hears of it.
+
+It takes a coincidence of a few milliseconds. A busy emulator meets it now and then: it stopped the screenshots run several times in one week.
+
+## What it does
+
+The two threads wait for each other:
+
+- **React waits** in the commit hook until the UI thread is through with the changes it has begun (`keepOrderWithUIThread`). Half a second at most: should the threads ever wait for each other in a circle, the app stutters instead of freezing.
+- **The animations wait** from then until React's changes are with the views, at the end of the JS task (`isReactOnItsWay`). The UI thread does not stand still, it puts its changes off to the next frame. Reanimated has a pause of its own for this, but the report of an earlier change ended it too soon, and layout animations did not know it.
+- **The last step of a layout animation** that ends in between goes along with React's changes. Reanimated forgets it otherwise, and the view stays where the step before had left it. With animations turned off in Android the last step is the only one, and the blocks of the Graphs tab stayed in their old places, over the link they should have made room for.
+
+The price: a layout animation (`entering`, `exiting`, `layout`) that starts while React is busy begins when React is through with its task. On emulators the blocks of the Graphs tab moved the same with the patch and without it.
+
+A version without waiting was built, measured and dropped. In it the changes of both threads stood in line for the views. The blocks moved hardly any better for it, and last steps were lost again.
+
+## Upgrading Reanimated
+
+1. `bun patch react-native-reanimated`, carry over the places marked `Penny patch`, `bun patch --commit node_modules/react-native-reanimated`.
+2. `__tests__/config/reanimated.test.js` fails when one of them is missing. Whether they still do their work only an emulator can tell: #2124 holds the workflow and the scripts that measured it (`panel-probe`). They put small delays into the library at the dangerous moments, open and close panels, and count the empty screens.
+3. Shared element transitions are off. They have a layout animations proxy of their own (`LayoutAnimationsProxy_Experimental`), which the patch leaves as it is: look at it before turning them on.
+
+The patch can go with a React Native that hands changes to the views on the UI thread alone (the flag `enableMountingCoordinatorPullModelAndroid`, off in 0.89). No Reanimated up to 4.9 cures the fault.
