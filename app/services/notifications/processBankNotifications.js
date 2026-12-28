@@ -1087,8 +1087,10 @@ export const resolvePendingNotification = async (pendingId, choices = {}) => {
   }
 
   await PendingNotificationsDB.deletePendingNotification(pendingId);
-  appEvents.emit(EVENTS.RELOAD_ALL);
   await syncPendingOperationsAlert();
+  // Last: the caller swaps its placeholder row for `operation` before the reload this
+  // starts can bring the same row under its own id.
+  appEvents.emit(EVENTS.RELOAD_ALL);
   return operation;
 };
 
@@ -1195,8 +1197,9 @@ const resolvePendingTransfer = async (pending, choices = {}) => {
   }
 
   await PendingNotificationsDB.deletePendingNotification(pending.id);
-  appEvents.emit(EVENTS.RELOAD_ALL);
   await syncPendingOperationsAlert();
+  // Last, as in resolvePendingNotification.
+  appEvents.emit(EVENTS.RELOAD_ALL);
   return operation;
 };
 

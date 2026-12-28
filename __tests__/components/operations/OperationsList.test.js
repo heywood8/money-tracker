@@ -198,6 +198,48 @@ describe('OperationsList', () => {
     });
   });
 
+  // ── arrivals: rows new to the list ──────────────────────────────────────────
+
+  describe('arrivals prop', () => {
+    const { createArrival } = require('../../../app/hooks/useArrivalClock');
+    const row = (id) => ({ id, type: 'expense', amount: '10', accountId: 'a1', categoryId: 'c1', date: '2026-12-27' });
+    const sectionOf = (...data) => ({ title: '2026-12-27', spendingSums: { USD: '10' }, data });
+
+    it('brings a new row in and leaves the others alone', async () => {
+      const arrival = createArrival('slide');
+      const { sp } = await getSectionListProps({ arrivals: new Map([['2', arrival]]) });
+      const section = sectionOf(row(2), row(1));
+
+      const known = await render(sp.renderItem({ item: section.data[1], index: 1, section }));
+      expect(known.getByTestId('op-item-1')).toBeTruthy();
+      expect(arrival.startedAt).toBeNull();
+
+      const fresh = await render(sp.renderItem({ item: section.data[0], index: 0, section }));
+      expect(fresh.getByTestId('op-item-2')).toBeTruthy();
+      expect(arrival.startedAt).not.toBeNull();
+    });
+
+    // Mounted anew it would lose its place in the arrival for a frame or two.
+    it('keeps the row of a saved card when the operation gets its own id', async () => {
+      const arrival = createArrival('fold', '_pending_notif_p1');
+      const arrivals = new Map([['_pending_notif_p1', arrival], ['42', arrival]]);
+      const { sp } = await getSectionListProps({ arrivals });
+      expect(sp.keyExtractor(row('_pending_notif_p1'))).toBe('_pending_notif_p1');
+      expect(sp.keyExtractor(row(42))).toBe('_pending_notif_p1');
+      expect(sp.keyExtractor(row(1))).toBe(1);
+    });
+
+    it('lets the total of its day count up', async () => {
+      const { sp } = await getSectionListProps({ arrivals: new Map([['2', createArrival('slide')]]) });
+      const rolls = (section) => {
+        const [separator] = React.Children.toArray(sp.renderSectionHeader({ section }).props.children);
+        return separator.props.rolls;
+      };
+      expect(rolls(sectionOf(row(2), row(1)))).toBe(true);
+      expect(rolls(sectionOf(row(1)))).toBe(false);
+    });
+  });
+
   // ── firstRun: the user has no operations at all ─────────────────────────────
 
   describe('firstRun prop', () => {
