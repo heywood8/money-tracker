@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.355.2](https://github.com/heywood8/money-tracker/compare/penny-v0.355.1...penny-v0.355.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **graphs:** smooth the slide between levels of the donut ([#2115](https://github.com/heywood8/money-tracker/issues/2115)) ([bf1bcb0](https://github.com/heywood8/money-tracker/commit/bf1bcb07cb38d5b16a1bd5f6ade3f49678bd1fe5))
+
 ## [0.355.1](https://github.com/heywood8/money-tracker/compare/penny-v0.355.0...penny-v0.355.1) (2026-12-28)
 
 
