@@ -136,6 +136,7 @@
   "account_name": "Название счёта",
   "balance": "Баланс",
   "select_currency": "Выберите валюту",
+  "more": "Ещё",
   "currency_USD": "Доллар США",
   "currency_EUR": "Евро",
   "currency_GBP": "Фунт стерлингов",

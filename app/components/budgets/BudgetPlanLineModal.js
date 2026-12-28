@@ -27,6 +27,7 @@ import LabelInput from '../operations/LabelInput';
 import { parseLabels, serializeLabels, MAX_LABEL_LENGTH } from '../../utils/labelUtils';
 import { getDistinctLabels } from '../../services/OperationsDB';
 import CurrencyChipRow from '../CurrencyChipRow';
+import CurrencyOptionList from '../CurrencyOptionList';
 import { SPACING, BORDER_RADIUS, FONT_SIZE, ICON_SIZE } from '../../styles/designTokens';
 import { formatMonthLabel } from '../../utils/monthUtils';
 import * as Currency from '../../services/currency';
@@ -207,7 +208,7 @@ PanelHeader.propTypes = {
  * a set of categories, a set of spending accounts, or a transfer destination.
  * Built on ModalShell, the app's shared bottom sheet (drag-to-dismiss, keyboard
  * lift, cancel/save row), and following the repo's subpanel pattern (see
- * CLAUDE.md): the target, account and group pickers slide in over the sheet
+ * CLAUDE.md): the target, account, group and currency pickers slide in over the sheet
  * through ModalShell's `overlayPanel` slot — never a nested Modal.
  *
  * The form is ordered by what decides what: kind first (it settles what the rest
@@ -368,7 +369,7 @@ export default function BudgetPlanLineModal({
   const showCurrencyChips = currencyOptions.length > 1;
 
   // Subpanel navigation for the pickers.
-  const [activeSubPanel, setActiveSubPanel] = useState(null); // null | 'target' | 'sources' | 'group'
+  const [activeSubPanel, setActiveSubPanel] = useState(null); // null | 'target' | 'sources' | 'group' | 'currency'
   // Which kind of target the target picker is currently showing.
   const [pickerKind, setPickerKind] = useState('category'); // 'category' | 'account'
   // Filter for the open picker's list. Scoped to the panel, so it resets on open.
@@ -477,6 +478,12 @@ export default function BudgetPlanLineModal({
 
   const openSourcesPanel = useCallback(() => openSubPanel('sources'), [openSubPanel]);
   const openGroupPanel = useCallback(() => openSubPanel('group'), [openSubPanel]);
+  const openCurrencyPanel = useCallback(() => openSubPanel('currency'), [openSubPanel]);
+
+  const handleSelectListedCurrency = useCallback((code) => {
+    setLineCurrency(code);
+    closeSubPanel();
+  }, [closeSubPanel]);
 
   // Switching the picker's tab is switching lists, so the filter typed for one
   // must not carry over and hide the other.
@@ -994,6 +1001,30 @@ export default function BudgetPlanLineModal({
           />
         </>
       )}
+
+      {/* Every currency on offer, behind the "more" chip of a row that cannot
+          hold them all. */}
+      {activeSubPanel === 'currency' && (
+        <>
+          <PanelHeader
+            colors={colors}
+            title={t('select_currency')}
+            onBack={closeSubPanel}
+            backLabel={t('back')}
+            backTestID="plan-currency-back"
+          />
+          <CurrencyOptionList
+            codes={currencyOptions}
+            selectedCurrency={lineCurrency}
+            onSelect={handleSelectListedCurrency}
+            colors={colors}
+            t={t}
+            style={styles.panelListBody}
+            contentContainerStyle={styles.panelList}
+            testIDPrefix="plan-currency"
+          />
+        </>
+      )}
     </SheetSubPanel>
   ) : null;
 
@@ -1075,6 +1106,9 @@ export default function BudgetPlanLineModal({
               codes={currencyOptions}
               selectedCode={lineCurrency}
               onSelect={setLineCurrency}
+              onMore={openCurrencyPanel}
+              moreLabel={t('more')}
+              moreAccessibilityLabel={`${t('more')} · ${t('select_currency')}`}
               colors={colors}
               testIDPrefix="plan-line-currency"
               style={styles.currencyRow}

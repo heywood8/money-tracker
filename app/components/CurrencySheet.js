@@ -1,12 +1,11 @@
 import React, { memo, useCallback } from 'react';
-import { View, Text, StyleSheet, Pressable, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, Pressable } from 'react-native';
 import PropTypes from 'prop-types';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
-import currencies from '../../assets/currencies.json';
 import BottomSheet from './BottomSheet';
-import { SPACING, BORDER_RADIUS, FONT_SIZE, FONT_WEIGHT } from '../styles/designTokens';
+import CurrencyOptionList from './CurrencyOptionList';
+import { SPACING, BORDER_RADIUS, FONT_SIZE } from '../styles/designTokens';
 import { MODAL_TITLE } from '../styles/componentStyles';
-import { getCurrencyName } from '../utils/currencyName';
 
 /**
  * The app's currency *choice* surface: a Material 3 bottom sheet listing a known,
@@ -21,10 +20,8 @@ import { getCurrencyName } from '../utils/currencyName';
  * choice between values belongs in a list, where each option gets a row, a name
  * and a selected state.
  *
- * Shape carries the selection rather than colour alone: the chosen row is a
- * fully-rounded tonal container (M3 Expressive's shape-as-emphasis), the others
- * are plain rows on the sheet. That reads at a glance and survives both themes,
- * where a same-hue-different-alpha fill on its own does not.
+ * The rows are `CurrencyOptionList`, which a form with a subpanel of its own shows
+ * there instead of opening this sheet over itself.
  *
  * Distinct from `components/operations/CurrencyPickerModal`, which picks from all
  * ~23 currencies in the catalogue and therefore needs a search field and
@@ -66,70 +63,16 @@ const CurrencySheet = memo(({
       {/* The set is short in practice but it is the user's account currencies, not
           a fixed number, and a plain column would silently clip the last rows on a
           long one (nine currencies already overrun a 640dp screen's 70%). */}
-      <ScrollView
+      <CurrencyOptionList
+        codes={codes}
+        selectedCurrency={selectedCurrency}
+        onSelect={handleSelect}
+        colors={colors}
+        t={t}
         style={styles.scrollBody}
         contentContainerStyle={styles.list}
-        accessibilityRole="radiogroup"
-      >
-        {codes.map((code) => {
-          const meta = currencies[code];
-          const name = getCurrencyName(t, code);
-          const selected = code === selectedCurrency;
-          return (
-            <Pressable
-              key={code}
-              onPress={() => handleSelect(code)}
-              android_ripple={{ color: colors.primary + '1F' }}
-              style={[
-                styles.row,
-                selected && { backgroundColor: colors.primary + '1F' },
-              ]}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              accessibilityLabel={name ? `${code} · ${name}` : code}
-              testID={`${testIDPrefix}-option-${code}`}
-            >
-              {/* The symbol, not an icon: it is the mark the amounts on the
-                  screen behind are printed in, so it identifies the row
-                  faster than the code does. Where the catalogue has no
-                  symbol — or lists the code as the symbol, which it does
-                  for CHF and others — the generic currency glyph stands in
-                  rather than the code, which the row already prints an inch
-                  to the right. */}
-              <View style={[styles.symbolWrap, {
-                backgroundColor: selected ? colors.primary + '29' : colors.glassSurfaceStrong,
-              }]}
-              >
-                {meta?.symbol && meta.symbol !== code ? (
-                  <Text
-                    style={[styles.symbol, { color: selected ? colors.primaryStrong : colors.text }]}
-                    numberOfLines={1}
-                  >
-                    {meta.symbol}
-                  </Text>
-                ) : (
-                  <Icon
-                    name="currency-sign"
-                    size={18}
-                    color={selected ? colors.primaryStrong : colors.mutedText}
-                  />
-                )}
-              </View>
-              <View style={styles.rowText}>
-                <Text style={[styles.code, { color: selected ? colors.primaryStrong : colors.text }]}>
-                  {code}
-                </Text>
-                {!!name && (
-                  <Text style={[styles.name, { color: colors.mutedText }]} numberOfLines={1}>
-                    {name}
-                  </Text>
-                )}
-              </View>
-              {selected && <Icon name="check" size={20} color={colors.primaryStrong} />}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+        testIDPrefix={testIDPrefix}
+      />
       {/* "Convert the other currencies into this one" is a property of the
           choice above, not a separate screen control: it only means
           anything once there is more than one currency, and what it
@@ -189,10 +132,6 @@ CurrencySheet.propTypes = {
 };
 
 const styles = StyleSheet.create({
-  code: {
-    fontSize: FONT_SIZE.base,
-    fontWeight: FONT_WEIGHT.semibold,
-  },
   convertLabel: {
     flex: 1,
     fontSize: FONT_SIZE.md,
@@ -206,28 +145,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.lg,
   },
   list: {
-    gap: SPACING.xs,
     paddingBottom: SPACING.sm,
     paddingHorizontal: SPACING.md,
-  },
-  name: {
-    fontSize: FONT_SIZE.sm,
-  },
-  // Height 56 with a pill radius: `pill` clamps to half the height, so the
-  // selected row is a stadium rather than a rounded rectangle — the shape
-  // difference is what marks the selection at a glance, with the tonal fill
-  // and the check confirming it.
-  row: {
-    alignItems: 'center',
-    borderRadius: BORDER_RADIUS.pill,
-    flexDirection: 'row',
-    gap: SPACING.md,
-    height: 56,
-    overflow: 'hidden',
-    paddingHorizontal: SPACING.sm,
-  },
-  rowText: {
-    flex: 1,
   },
   // Grows no further than its rows, but yields to the convert row below it when
   // the sheet is up against its own maximum.
@@ -246,17 +165,6 @@ const styles = StyleSheet.create({
     height: 20,
     justifyContent: 'center',
     width: 36,
-  },
-  symbol: {
-    fontSize: FONT_SIZE.base,
-    fontWeight: FONT_WEIGHT.bold,
-  },
-  symbolWrap: {
-    alignItems: 'center',
-    borderRadius: BORDER_RADIUS.pill,
-    height: 40,
-    justifyContent: 'center',
-    width: 40,
   },
   title: {
     ...MODAL_TITLE,
