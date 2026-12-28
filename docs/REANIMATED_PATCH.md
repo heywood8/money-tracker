@@ -32,7 +32,7 @@ A version without waiting was built, measured and dropped. In it the changes of 
 Both faults are there without the patch as well, and both are rare:
 
 - **A layout animation thrown away.** One that starts right after the end of the one before, before the next frame, is forgotten together with it. The view keeps its old place until it is laid out again. In a model of the two threads: 19 of 10,800 moves, 70 of 10,900 without the patch. A line in `createLayoutAnimation` ended it there: `if (std::erase(finishedAnimationTags_, tag)) count = 1;`, after the count is taken. Not tried on Android, take it along when the patch is touched anyway.
-- **A window without a width.** React Native gives the app its size from the UI thread, past the patch. When Android restarts the activity while the app's code is loaded, that size can overtake React's first drawing. Everything is drawn, but the outermost view is 0 wide: a swipe moves nothing, and a screen reader finds nothing. On emulators only with a delay of 100 ms put in: 1 of 164 restarts, 6 of 240 without the patch.
+- **A change of the window's size overtakes React.** React Native makes it from the UI thread, past the patch. The app is portrait only, so that leaves split screen and the moment Android restarts the activity. On emulators, with a delay of 100 ms put in, 1 of 164 restarts ended with the outermost view 0 wide (6 of 240 without the patch): everything is drawn, but a swipe moves nothing, and a screen reader finds nothing. In the model, with a new size on every frame, 18 of 321,000 emptied the screen.
 
 ## Upgrading Reanimated
 
