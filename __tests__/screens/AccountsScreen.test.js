@@ -57,6 +57,7 @@ jest.mock('react-native-draggable-flatlist', () => {
     // screen must own exactly one scrollable (see the regression test).
     NestableScrollContainer: (props) =>
       React.createElement(ScrollView, { testID: 'nestable-scroll-container', ...props }),
+    useOnCellActiveAnimation: () => ({ isActive: false, onActiveAnim: { value: 0 } }),
   };
 });
 
@@ -617,6 +618,12 @@ describe('AccountsScreen', () => {
       expect(getByText('11% · $110.00')).toBeTruthy();
     });
 
+    // Regression: the dot became a view only when its colour came, and lost its radius.
+    it('keeps a view for the dot before it has a colour', async () => {
+      const { findByTestId } = await renderScreen();
+      expect((await findByTestId('account-dot-1')).props.collapsable).toBe(false);
+    });
+
     it('shows how each account moved, in its own currency', async () => {
       const { findByText, getByText, getByTestId } = await renderScreen();
       expect(await findByText('+$100.00')).toBeTruthy();
@@ -718,12 +725,81 @@ describe('AccountsScreen', () => {
         expect(listProps().data.map(listProps().keyExtractor)).not.toEqual(keysBefore);
       });
 
-      it('keeps the rows mounted after a drop inside a group', async () => {
-        await renderScreen();
-        const key = (name) => listProps().keyExtractor(listProps().data.find(({ account }) => account?.name === name));
-        const before = key('Card');
+      // Regression: a cell kept its drag offset for a frame after it was laid out in
+      // its new place, so the rows a drop had moved vanished and came back.
+      it('mounts the rows afresh in the render that takes a drop', async () => {
+        const reorderAccounts = jest.fn();
+        await renderScreen({ reorderAccounts });
+        const before = listProps().data.map(listProps().keyExtractor);
         await drop(1, 2);
-        expect(key('Card')).toBe(before);
+        const after = listProps().data.map(listProps().keyExtractor);
+        expect(after.filter((key) => before.includes(key))).toEqual([]);
+      });
+
+      it('leaves the rows alone after a long press that moved nothing', async () => {
+        await renderScreen();
+        const before = listProps().data.map(listProps().keyExtractor);
+        await drop(1, 1);
+        expect(listProps().data.map(listProps().keyExtractor)).toEqual(before);
+      });
+
+      describe('the card during a drag', () => {
+        const { StyleSheet } = require('react-native');
+        const flat = (node) => StyleSheet.flatten(node.props.style);
+        // Which of the caps a slice draws: 't', 'b', both or neither.
+        const caps = (screen, testID) => {
+          const { borderTopWidth, borderBottomWidth, borderTopLeftRadius, borderBottomLeftRadius } = flat(
+            screen.getByTestId(`${testID}-outline`),
+          );
+          // Stated even where there is none: see AccountCardSlice.
+          expect([borderTopWidth, borderBottomWidth]).toEqual([expect.any(Number), expect.any(Number)]);
+          expect([borderTopLeftRadius > 0, borderBottomLeftRadius > 0]).toEqual([borderTopWidth > 0, borderBottomWidth > 0]);
+          return `${borderTopWidth > 0 ? 't' : ''}${borderBottomWidth > 0 ? 'b' : ''}`;
+        };
+        const allCaps = (screen) => ['1', '2', '3', '4'].map((id) => caps(screen, `account-slice-${id}`));
+        const begin = (index) => act(async () => { listProps().onDragBegin(index); });
+        const over = (index) => act(async () => { listProps().onPlaceholderIndexChange(index); });
+
+        it('hands the ends of the card over as the row passes its neighbours', async () => {
+          // USD, Card (1), Cash (3), Debt (4), EUR, Trip (2)
+          const screen = await renderScreen();
+          expect(allCaps(screen)).toEqual(['t', 'tb', '', 'b']);
+
+          await begin(1);
+          expect(allCaps(screen)).toEqual(['t', 'tb', '', 'b']);
+          await over(2); // Card, below Cash
+          expect(allCaps(screen)).toEqual(['', 'tb', 't', 'b']);
+          await over(3); // below Debt, the end of the card
+          expect(allCaps(screen)).toEqual(['b', 'tb', 't', '']);
+          await over(1); // and back
+          expect(allCaps(screen)).toEqual(['t', 'tb', '', 'b']);
+        });
+
+        it('draws the slot under the dragged row as the piece of the card it would be', async () => {
+          await renderScreen();
+          await begin(1);
+          await over(3);
+          const props = listProps();
+          const slot = await render(props.renderPlaceholder({ item: props.data[1], index: 1 }));
+          expect(caps(slot, 'account-drop-slot')).toBe('b');
+        });
+
+        it('goes back to the real order once the drag is over', async () => {
+          const screen = await renderScreen();
+          await begin(1);
+          await over(3);
+          await drop(1, 1);
+          expect(allCaps(screen)).toEqual(['t', 'tb', '', 'b']);
+        });
+
+        it('takes no height for an end or a divider', async () => {
+          const screen = await renderScreen();
+          ['1', '2', '3', '4'].forEach((id) => {
+            const { borderTopWidth, borderBottomWidth, marginTop } = flat(screen.getByTestId(`account-slice-${id}`));
+            expect([borderTopWidth, borderBottomWidth, marginTop]).toEqual([undefined, undefined, undefined]);
+            expect(flat(screen.getByTestId(`account-slice-${id}-outline`)).position).toBe('absolute');
+          });
+        });
       });
     });
   });
@@ -2039,30 +2115,6 @@ describe('AccountsScreen', () => {
       });
 
       expect(reorderAccounts).toHaveBeenCalledWith([mockAccounts[1], mockAccounts[0]]);
-    });
-
-    // Regression: the caps of the card were set on its end rows only. Android reads a
-    // border width that goes away as NaN, and the rounded clip then hides the whole
-    // content, so the first account dragged to the bottom was left blank.
-    it('states both cap borders on every row, wherever it is in the card', async () => {
-      const { StyleSheet } = require('react-native');
-      const { CARD_SURFACE } = require('../../app/styles/componentStyles');
-      await renderScreen();
-
-      const { data, renderItem } = mockDraggableProps[mockDraggableProps.length - 1];
-      const item = data.find(({ account }) => account);
-      const capsAt = (isFirst, isLast) => {
-        const { borderTopWidth, borderBottomWidth } = StyleSheet.flatten(
-          renderItem({ item: { ...item, isFirst, isLast }, drag: jest.fn(), isActive: false }).props.style,
-        );
-        return [borderTopWidth, borderBottomWidth];
-      };
-
-      const cap = CARD_SURFACE.borderWidth;
-      expect(capsAt(true, false)).toEqual([cap, 0]);
-      expect(capsAt(false, false)).toEqual([0, 0]);
-      expect(capsAt(false, true)).toEqual([0, cap]);
-      expect(capsAt(true, true)).toEqual([cap, cap]);
     });
 
     // The row has no drag handle: a long press on it is the only way to reorder.

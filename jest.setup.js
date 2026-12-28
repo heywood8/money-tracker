@@ -961,6 +961,7 @@ jest.mock('react-native-draggable-flatlist', () => {
     default: Draggable,
     NestableDraggableFlatList: Draggable,
     NestableScrollContainer: (props) => React.createElement(ScrollView, props),
+    useOnCellActiveAnimation: () => ({ isActive: false, onActiveAnim: { value: 0 } }),
   };
 });
 

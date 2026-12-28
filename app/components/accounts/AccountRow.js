@@ -35,7 +35,7 @@ const ROW_MIN_HEIGHT = 60;
  */
 const AccountRow = ({
   item, colors, t, language, onPress, drag, onMove,
-  isActive = false, isDefault = false, canMoveUp = false, canMoveDown = false,
+  isDefault = false, canMoveUp = false, canMoveDown = false,
   underCurrencyHeader = false, showDot = false, share = null, isFirstShare = false,
   convertedText = null, movement = null, sinceLabel = null,
 }) => {
@@ -94,7 +94,7 @@ const AccountRow = ({
       // repeated the same glyph on every row, and the FAB covered the one on
       // whichever row was passing under it.
       onLongPress={drag}
-      style={[styles.row, isActive && { backgroundColor: colors.selected }]}
+      style={styles.row}
       accessibilityRole="button"
       accessibilityLabel={rowLabel}
       accessibilityHint={t('edit_account')}
@@ -102,9 +102,12 @@ const AccountRow = ({
       onAccessibilityAction={handleAccessibilityAction}
     >
       {/* The slot stays on a row without a share (a debt, an empty account), so
-          the names keep one left edge. */}
+          the names keep one left edge. Not collapsable: Android makes no view of it
+          until it has a colour, then gives that view the colour alone, and without
+          its radius the dot was a square. */}
       {showDot && !hideBalances && (
         <View
+          collapsable={false}
           style={[styles.dot, share && { backgroundColor: share.color }]}
           testID={share ? `account-dot-${item.id}` : undefined}
         />
@@ -163,7 +166,6 @@ AccountRow.propTypes = {
   onPress: PropTypes.func.isRequired,
   drag: PropTypes.func,
   onMove: PropTypes.func.isRequired,
-  isActive: PropTypes.bool,
   isDefault: PropTypes.bool,
   canMoveUp: PropTypes.bool,
   canMoveDown: PropTypes.bool,
