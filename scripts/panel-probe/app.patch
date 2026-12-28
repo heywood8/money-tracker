@@ -1,0 +1,140 @@
+diff --git a/app/hooks/useSwipeDismiss.js b/app/hooks/useSwipeDismiss.js
+index c2391cfe..b40de79a 100644
+--- a/app/hooks/useSwipeDismiss.js
++++ b/app/hooks/useSwipeDismiss.js
+@@ -73,7 +73,7 @@ const ACTIVE_OFFSET_X = 16;
+  */
+ export function useSwipeDismiss({
+   onDismiss, onSwipedAway, onStepBack, canStepBack = false, held = false, onHeld, enabled = true,
+-  width: widthProp, edgeWidth = 0, startsAway = false, overGesture = null,
++  width: widthProp, edgeWidth = 0, startsAway = false, overGesture = null, probe = 'a panel',
+ } = {}) {
+   const { width: windowWidth } = useWindowDimensions();
+   const width = widthProp ?? windowWidth;
+@@ -121,14 +121,18 @@ export function useSwipeDismiss({
+     if (dismissing.value || opening.value !== slidOpening) return;
+     translateX.value = withTiming(0, { duration: ENTER_DURATION, easing: ENTER_EASING });
+   }, [translateX, dismissing, opening]);
+-  const slideInAfterCommit = useAfterCommit(() => runOnUI(slideIn)(openingRef.current));
++  const slideInAfterCommit = useAfterCommit(() => {
++    console.log(`[probe] ${probe}: slides in, opening ${openingRef.current}`);
++    runOnUI(slideIn)(openingRef.current);
++  });
+ 
+   const open = useCallback(() => {
+     opening.value = ++openingRef.current;
++    console.log(`[probe] ${probe}: open, opening ${openingRef.current}, width ${width}`);
+     dismissing.value = false;
+     translateX.value = width;
+     slideInAfterCommit();
+-  }, [translateX, dismissing, opening, width, slideInAfterCommit]);
++  }, [translateX, dismissing, opening, width, slideInAfterCommit, probe]);
+ 
+   const reset = useCallback(() => {
+     opening.value = ++openingRef.current;
+@@ -137,11 +141,12 @@ export function useSwipeDismiss({
+   }, [translateX, dismissing, opening]);
+ 
+   const finishDismiss = useCallback((dismissedOpening) => {
++    console.log(`[probe] ${probe}: gone, opening ${dismissedOpening}, now on ${openingRef.current}`);
+     if (dismissedOpening !== openingRef.current) return;
+     // Told twice, by the reaction below and by the end of the spring: once is enough.
+     opening.value = ++openingRef.current;
+     onDismiss?.();
+-  }, [onDismiss, opening]);
++  }, [onDismiss, opening, probe]);
+ 
+   // The panel is gone as soon as it is off the edge. The spring goes on for a while
+   // with nothing left to see, and what is under the panel would take no taps.
+diff --git a/app/navigation/SimpleTabs.js b/app/navigation/SimpleTabs.js
+index f5852da3..70c91561 100644
+--- a/app/navigation/SimpleTabs.js
++++ b/app/navigation/SimpleTabs.js
+@@ -327,6 +327,9 @@ export default function SimpleTabs() {
+   // Settings sub-panel closes would put this one ahead of the sub-panel's.
+   const tabBarHiddenRef = useRef(tabBarHidden);
+   tabBarHiddenRef.current = tabBarHidden;
++  useEffect(() => {
++    console.log(`[probe] tabs: on ${active}, bar ${tabBarHidden ? 'hidden' : 'shown'}`);
++  }, [active, tabBarHidden]);
+ 
+   // Cold-start optimization: only the active Operations screen is real on the
+   // first commit; the background tab slots render lightweight placeholders so
+@@ -1083,7 +1086,7 @@ export default function SimpleTabs() {
+     return (
+       <>
+         {orderedScreens.map((item, i) => (
+-          <Animated.View key={item.key} style={[styles.screen, { width: pageWidth }, positionStyles[i]]}>
++          <Animated.View key={item.key} probe={`page ${item.key}`} style={[styles.screen, { width: pageWidth }, positionStyles[i]]}>
+             <TabSlotProvider value={item.key}>
+               {item.el}
+               <TabPageFade />
+@@ -1113,7 +1116,7 @@ export default function SimpleTabs() {
+               button turns the page like one that starts beside it. */}
+           <GestureDetector gesture={panGesture}>
+             <View style={styles.pages} collapsable={false}>
+-              <Animated.View style={[styles.screensContainer, { width: pageWidth * TABS.length }, animatedStyle]}>
++              <Animated.View probe="strip" style={[styles.screensContainer, { width: pageWidth * TABS.length }, animatedStyle]}>
+                 {/* Expose the swipe Pan gesture so nested horizontal scrollables
+                     (e.g. label-suggestion chips) can take priority over screen
+                     swipes via blocksExternalGesture. */}
+diff --git a/app/screens/CategoriesScreen.js b/app/screens/CategoriesScreen.js
+index e26a7df9..12e8e7e6 100644
+--- a/app/screens/CategoriesScreen.js
++++ b/app/screens/CategoriesScreen.js
+@@ -148,8 +148,13 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
+     onStepBack: handleClosePicker,
+     enabled: !saving,
+     overGesture: hostGesture,
++    probe: 'category form',
+   });
+ 
++  useEffect(() => {
++    console.log(`[probe] Categories shows ${activePanel ?? 'its list'}, icons ${iconPickerVisible ? 'open' : 'shut'}`);
++  }, [activePanel, iconPickerVisible]);
++
+   const openForm = useCallback((category) => {
+     let initialValues;
+     if (category) {
+@@ -197,6 +202,7 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
+   // then — possibly a different category the user has since opened. Every user-facing
+   // cancel route goes through here; the save path calls closeForm directly.
+   const handleCancelForm = useCallback(() => {
++    console.log('[probe] Categories: Cancel');
+     if (savingRef.current) return;
+     if (formDirty) {
+       askToDiscard(closeForm);
+diff --git a/app/screens/SettingsScreen.js b/app/screens/SettingsScreen.js
+index d585788a..23870386 100644
+--- a/app/screens/SettingsScreen.js
++++ b/app/screens/SettingsScreen.js
+@@ -197,6 +197,7 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null
+   // level when possible (embedded screen / nested step) and otherwise closes.
+   const subPanelBackRef = useRef(null);
+   const navigateBack = useCallback(() => {
++    console.log('[probe] Settings: back');
+     subPanelBackRef.current?.();
+   }, []);
+ 
+@@ -212,8 +213,13 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null
+       onStepBack: navigateBack,
+       canStepBack: canSwipeStepBack,
+       enabled: !isBackDisabled,
++      probe: 'settings panel',
+     });
+ 
++  useEffect(() => {
++    console.log(`[probe] Settings shows ${activeSubPanel ?? 'its list'}, container ${JSON.stringify(containerSize)}`);
++  }, [activeSubPanel, containerSize]);
++
+   const stepHost = useMemo(() => ({
+     hostGesture: swipeGesture,
+     isLocked: isBackDisabled,
+@@ -387,6 +393,7 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null
+     ]}>
+       <GestureDetector gesture={swipeGesture}>
+         <Animated.View
++          probe="settings panel"
+           style={[styles.subPanelFill, { backgroundColor: colors.background }, swipeStyle]}
+         >
+           {/* Subpanel header */}

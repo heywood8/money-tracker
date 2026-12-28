@@ -1,0 +1,163 @@
+name: Panel probe (temporary)
+
+# Temporary, and gone before anything is merged: proves the patch to Reanimated on emulators.
+# One build has the fix and a switch for how much of it is on, and can make a thread sleep in
+# the moment in which the app's screen used to go empty (scripts/panel-probe/).
+on:
+  push:
+    branches: [claude/lucid-darwin-fqd056]
+    paths:
+      - '.github/workflows/panel-probe.yml'
+      - 'scripts/panel-probe/**'
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  # A run that has already built the app, to take it from instead of building it again.
+  BUILT_BY: ''
+
+jobs:
+  build:
+    name: Build the app with log lines
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        if: env.BUILT_BY == ''
+
+      - uses: oven-sh/setup-bun@v2
+        if: env.BUILT_BY == ''
+
+      - name: Install dependencies and add the log lines
+        if: env.BUILT_BY == ''
+        run: |
+          bun install
+          node -p "'Reanimated ' + require('react-native-reanimated/package.json').version"
+          git apply scripts/panel-probe/app.patch
+          patch -p1 -d node_modules/react-native-reanimated < scripts/panel-probe/reanimated.patch
+
+      - uses: actions/setup-java@v6.3.0
+        if: env.BUILT_BY == ''
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Build
+        if: env.BUILT_BY == ''
+        shell: bash
+        env:
+          APP_VARIANT: production
+          SENTRY_DISABLE_AUTO_UPLOAD: 'true'
+        run: |
+          bunx expo prebuild --platform android
+          ./android/gradlew -p android assembleRelease -PreactNativeArchitectures=x86_64 | grep -v "^w: \|^warning"
+          mv android/app/build/outputs/apk/release/app-release.apk probe.apk
+
+      - name: Keep the app for the emulators and the next run
+        if: env.BUILT_BY == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: panel-probe-apk
+          path: probe.apk
+          retention-days: 3
+
+  probe:
+    needs: build
+    name: Probe ${{ matrix.n }}, ${{ matrix.script }} ${{ matrix.flow }}${{ matrix.released }}, UI ${{ matrix.ui || 0 }}, JS ${{ matrix.js || 0 }}, load ${{ matrix.load }}${{ matrix.motion && ', animated' || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      max-parallel: 15 # the rest of the runners is for everyone else
+      matrix:
+        include:
+          # Level 0 is Reanimated as it is, 1 has React wait for the UI thread, 2 the UI thread
+          # for React as well. A view that goes while it moves, with the UI thread held up:
+          - { n: 1, script: fast, flow: browse, ui: 40, load: 0, minutes: 24, motion: 1, levels: '0,1,2' }
+          - { n: 2, script: fast, flow: panels, ui: 40, load: 0, minutes: 16, motion: 1, levels: '0,2' }
+          - { n: 3, script: fast, flow: form, ui: 40, load: 0, minutes: 16, levels: '0,2' }
+          # A view that has not come yet, with the JS thread held up:
+          - { n: 4, script: tour, js: 250, load: 0, minutes: 28, motion: 1, levels: '0,1,2' }
+          - { n: 5, script: relaunch, js: 100, load: 0, minutes: 26, levels: '1,2' }
+          - { n: 6, script: launch, flow: records, js: 100, load: 0, minutes: 22, motion: 1, levels: '0,1,2' }
+          - { n: 7, script: launch, flow: new, js: 100, load: 0, minutes: 22, motion: 1, levels: '0,2' }
+          - { n: 8, script: fast, flow: browse, js: 40, load: 0, minutes: 24, motion: 1, levels: '0,1,2' }
+          # Both, and what the fix costs when nothing is held up.
+          - { n: 9, script: fast, flow: graphs, ui: 40, js: 40, load: 0, minutes: 16, motion: 1, levels: '0,2' }
+          - { n: 10, script: fast, flow: browse, load: 2, minutes: 24, motion: 1, levels: '1,2' }
+          - { n: 11, script: fast, flow: panels, load: 2, minutes: 24, motion: 1, levels: '1,2' }
+          - { n: 12, script: tour, load: 2, minutes: 28, motion: 1, levels: '1,2' }
+          # The whole flow of the screenshots.
+          - { n: 13, script: probe, flow: full, ui: 40, load: 0, minutes: 25 }
+          - { n: 14, script: probe, flow: full, js: 40, load: 0, minutes: 25 }
+          - { n: 15, script: probe, flow: full, load: 0, minutes: 25 }
+          # The crash at the start: Android's checker of memory on in every start.
+          - { n: 16, script: launch, flow: guarded, load: 0, minutes: 10, motion: 1, released: penny-v0.357.0 }
+          - { n: 17, script: launch, flow: guarded, load: 0, minutes: 10, motion: 1 }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies
+        run: bun install
+
+      - name: Take the app just built
+        uses: actions/download-artifact@v8
+        with:
+          name: panel-probe-apk
+          run-id: ${{ env.BUILT_BY || github.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Take a released app instead
+        if: matrix.released
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm probe.apk
+          gh release download ${{ matrix.released }} --pattern '*_x86_64.apk' --output probe.apk
+
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Install Maestro
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      # The same emulator as in emulator-screenshots.yml.
+      - name: Probe
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          FLOW: ${{ matrix.flow }}
+          MODE: ${{ matrix.flow }}
+          STALL_UI: ${{ matrix.ui || 0 }}
+          STALL_JS: ${{ matrix.js || 0 }}
+          LOAD: ${{ matrix.load }}
+          MOTION: ${{ matrix.motion }}
+          LEVELS: ${{ matrix.levels || '2' }}
+          GUEST_LOAD: ${{ matrix.guests }}
+          APP_BUILD: ${{ matrix.released }}
+          MINUTES: ${{ matrix.minutes }}
+          STOPS: 4
+        with:
+          api-level: 34
+          arch: x86_64
+          profile: pixel_7_pro
+          force-avd-creation: false
+          ram-size: 2048
+          heap-size: 512
+          disk-size: 4096M
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -cores 2 -memory 2048
+          disable-animations: true
+          emulator-boot-timeout: 300
+          script: |
+            adb shell cmd overlay enable com.android.internal.systemui.navbar.gestural
+            bash scripts/prepare-screenshot-device.sh
+            adb install probe.apk
+            node scripts/panel-probe/${{ matrix.script }}.cjs
