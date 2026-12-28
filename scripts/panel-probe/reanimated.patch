@@ -1,0 +1,284 @@
+diff --git a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp b/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
+--- a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
++++ b/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
+@@ -2,11 +2,13 @@
+ #include <reanimated/Fabric/ReanimatedCommitShadowNode.h>
+ #include <reanimated/Fabric/ShadowTreeCloner.h>
+ #include <reanimated/Tools/FeatureFlags.h>
++#include <reanimated/Tools/PennyTrace.h>
+ #include <reanimated/Tools/ReanimatedSystraceSection.h>
+ 
+ #include <react/renderer/core/ComponentDescriptor.h>
+ 
+ #include <memory>
++#include <string>
+ #include <unordered_map>
+ #include <vector>
+ 
+@@ -89,6 +91,15 @@
+     PropsMap propsMap = updatesRegistryManager_->collectProps();
+     updatesRegistryManager_->cancelCommitAfterPause();
+ 
++    std::string kept;
++    for (const auto &[family, propsVector] : propsMap) {
++      kept += " " + std::to_string(family->getTag());
++      for (const auto &props : propsVector) {
++        kept += pennyProps(props.operator folly::dynamic());
++      }
++    }
++    pennyTrace("commit by React, paused before: " + std::to_string(updatesRegistryManager_->shouldReanimatedSkipCommit()) + ", registry:" + kept);
++
+     rootNode = cloneShadowTreeWithNewProps(*rootNode, propsMap);
+     // If the commit comes from React Native then pause commits from
+     // Reanimated since the ShadowTree to be committed by Reanimated may not
+diff --git a/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp b/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp
+--- a/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp
++++ b/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp
+@@ -1,8 +1,10 @@
+ #include <reanimated/Fabric/ReanimatedCommitShadowNode.h>
+ #include <reanimated/Fabric/ReanimatedMountHook.h>
++#include <reanimated/Tools/PennyTrace.h>
+ #include <reanimated/Tools/ReanimatedSystraceSection.h>
+ 
+ #include <memory>
++#include <string>
+ 
+ namespace reanimated {
+ 
+@@ -50,11 +52,16 @@
+     // tree is torn down mid-animation.
+     updatesRegistryManager_->handleNodeRemovals(*rootShadowNode);
+ 
++    pennyTrace(
++        std::string(isReanimatedMount ? "mounted, by Reanimated" : "mounted, by React") + ", paused before: " +
++        std::to_string(updatesRegistryManager_->shouldReanimatedSkipCommit()));
++
+     if (!isReanimatedMount) {
+       // When a commit from React Native has finished, we reset the skip commit
+       // flag in order to allow Reanimated to commit its tree.
+       updatesRegistryManager_->unpauseReanimatedCommits();
+       if (updatesRegistryManager_->shouldCommitAfterPause()) {
++        pennyTrace("asked for the values put off");
+         requestFlush_();
+       }
+     }
+diff --git a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp b/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
+--- a/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
++++ b/Common/cpp/reanimated/Fabric/updates/AnimatedPropsRegistry.cpp
+@@ -1,8 +1,10 @@
+ #include <reanimated/Fabric/updates/AnimatedPropsRegistry.h>
+ #include <reanimated/Tools/FeatureFlags.h>
++#include <reanimated/Tools/PennyTrace.h>
+ 
+ #include <functional>
+ #include <memory>
++#include <string>
+ #include <utility>
+ #include <vector>
+ 
+@@ -52,6 +54,7 @@
+       // entry is redundant. `syncedTags_` is intentionally retained to detect
+       // re-animation staleness. Note that `syncedTags_` and `invalidatedTags_`
+       // are disjoint — `update()` moves tags from the former to the latter.
++      pennyTrace("dropped from the registry tag=" + std::to_string(viewTag) + " " + pennyProps(it->second.second));
+       timestampMap_.erase(viewTag);
+       it = updatesRegistry_.erase(it);
+       continue;
+@@ -67,6 +70,9 @@
+     const bool isInvalidated = invalidatedIt != invalidatedTags_.end();
+     if (isSettled || isInvalidated) {
+       updates.emplace_back(viewTag, std::cref(it->second.second));
++      pennyTrace(
++          std::string(isSettled ? "settled" : "changed since") + ", to React tag=" + std::to_string(viewTag) + " " +
++          pennyProps(it->second.second));
+       if (isSettled) {
+         // Only settled-path tags are tracked as "synced" so that an ongoing
+         // animation doesn't re-trigger an invalidation/sync on every GC tick.
+diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
+--- a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
++++ b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
+@@ -1,5 +1,6 @@
+ #include <reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.h>
+ #include <reanimated/NativeModules/ReanimatedModuleProxy.h>
++#include <reanimated/Tools/PennyTrace.h>
+ 
+ #include <react/renderer/animations/utils.h>
+ #include <react/renderer/mounting/ShadowViewMutation.h>
+@@ -39,6 +40,32 @@
+   std::vector<std::shared_ptr<MutationNode>> roots;
+   std::unordered_map<Tag, Tag> movedViews;
+ 
++  pennyTrace("pull " + std::to_string(transactionNumber) + ": " + std::to_string(mutations.size()) + " mutations");
++  for (const auto &mutation : mutations) {
++    const bool isLeaving =
++        mutation.type == ShadowViewMutation::Type::Delete || mutation.type == ShadowViewMutation::Type::Remove;
++    const auto &view = isLeaving ? mutation.oldChildShadowView : mutation.newChildShadowView;
++    if (!view.props) {
++      continue;
++    }
++    const auto props = pennyProps(view.props->rawProps);
++    if (props.empty()) {
++      continue;
++    }
++    const auto &frame = view.layoutMetrics.frame;
++    pennyTrace(
++        "  " + std::to_string(transactionNumber) +
++        (mutation.type == ShadowViewMutation::Type::Create       ? " create "
++             : mutation.type == ShadowViewMutation::Type::Insert ? " insert "
++             : mutation.type == ShadowViewMutation::Type::Update ? " update "
++             : mutation.type == ShadowViewMutation::Type::Remove ? " remove "
++                                                                 : " delete ") +
++        "tag=" + std::to_string(view.tag) + " in=" + std::to_string(mutation.parentTag) + " at " +
++        std::to_string(static_cast<int>(frame.origin.x)) + "," + std::to_string(static_cast<int>(frame.origin.y)) + " " +
++        std::to_string(static_cast<int>(frame.size.width)) + "x" + std::to_string(static_cast<int>(frame.size.height)) +
++        " " + props);
++  }
++
+   reconcileContradictedRemovals(mutations, filteredMutations, surfaceId);
+ 
+   addOngoingAnimations(surfaceId, filteredMutations);
+@@ -63,6 +90,8 @@
+ 
+   addOngoingAnimations(surfaceId, filteredMutations);
+ 
++  pennyTrace("pulled " + std::to_string(transactionNumber) + ": " + std::to_string(filteredMutations.size()) + " go on");
++
+   return MountingTransaction{surfaceId, transactionNumber, std::move(filteredMutations), telemetry};
+ }
+ 
+diff --git a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+--- a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
++++ b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+@@ -8,6 +8,7 @@
+ #include <reanimated/NativeModules/ReanimatedModuleProxy.h>
+ #include <reanimated/RuntimeDecorators/UIRuntimeDecorator.h>
+ #include <reanimated/Tools/FeatureFlags.h>
++#include <reanimated/Tools/PennyTrace.h>
+ #include <reanimated/Tools/ReanimatedSystraceSection.h>
+ 
+ #ifdef __ANDROID__
+@@ -712,6 +713,12 @@
+       applySynchronousUpdates(updatesBatch);
+     }
+ 
++    for (const auto &[shadowNode, props] : updatesBatch) {
++      pennyTrace(
++          "value tag=" + std::to_string(shadowNode->getTag()) + " " + pennyProps(props) +
++          (updatesRegistryManager_->shouldReanimatedSkipCommit() ? " put off" : ""));
++    }
++
+     if ((updatesBatch.size() > 0) && updatesRegistryManager_->shouldReanimatedSkipCommit()) {
+       updatesRegistryManager_->pleaseCommitAfterPause();
+     }
+@@ -1209,6 +1216,8 @@
+            false,
+            /* .mountSynchronously = */ true});
+ 
++      pennyTrace("commit by Reanimated: " + std::to_string(static_cast<int>(status)) + " (0 done, 1 failed, 2 cancelled)");
++
+ #ifdef ANDROID
+       if (status == ShadowTree::CommitStatus::Succeeded) {
+         updatesRegistryManager_->clearPropsToRevert(surfaceId);
+diff --git a/Common/cpp/reanimated/Tools/PennyTrace.h b/Common/cpp/reanimated/Tools/PennyTrace.h
+--- a/Common/cpp/reanimated/Tools/PennyTrace.h
++++ b/Common/cpp/reanimated/Tools/PennyTrace.h
+@@ -0,0 +1,35 @@
++#pragma once
++
++// Temporary, for the probe build only: writes to logcat what becomes of an animated value
++// on its way to the screen.
++#include <android/log.h>
++#include <folly/dynamic.h>
++#include <folly/json.h>
++
++#include <string>
++#include <vector>
++
++namespace reanimated {
++
++inline void pennyTrace(const std::string &text) {
++  __android_log_write(ANDROID_LOG_INFO, "PennyTrace", text.c_str());
++}
++
++/// The props the probe is after, out of those that are sent to Android.
++inline std::string pennyProps(const folly::dynamic &raw) {
++  if (!raw.isObject()) {
++    return "";
++  }
++  static const std::vector<std::string> keys = {
++      "testID", "transform", "opacity", "display", "pointerEvents", "importantForAccessibility"};
++  folly::dynamic picked = folly::dynamic::object();
++  for (const auto &key : keys) {
++    const auto it = raw.find(key);
++    if (it != raw.items().end()) {
++      picked[key] = it->second;
++    }
++  }
++  return picked.empty() ? "" : folly::toJson(picked);
++}
++
++} // namespace reanimated
+diff --git a/src/createAnimatedComponent/AnimatedComponent.tsx b/src/createAnimatedComponent/AnimatedComponent.tsx
+--- a/src/createAnimatedComponent/AnimatedComponent.tsx
++++ b/src/createAnimatedComponent/AnimatedComponent.tsx
+@@ -117,6 +117,11 @@
+       this._NativeEventsManager = new NativeEventsManager(this, this._options);
+     }
+     this._NativeEventsManager?.attachEvents();
++    if (this._pennyName()) {
++      console.log(
++        `[probe] mounted ${this._pennyName()} tag=${this.getComponentViewTag()} as ${this._pennyLook(this._pennyStyle)}`
++      );
++    }
+     this._updateAnimatedStylesAndProps();
+     this._InlinePropManager.attachInlineProps(this, this._getViewInfo());
+ 
+@@ -180,6 +185,11 @@
+   }
+ 
+   componentWillUnmount() {
++    if (this._pennyName()) {
++      console.log(
++        `[probe] unmounted ${this._pennyName()} tag=${this.getComponentViewTag()}`
++      );
++    }
+     super.componentWillUnmount();
+     this._NativeEventsManager?.detachEvents();
+     this._detachStyles();
+@@ -214,7 +224,28 @@
+     }
+   }
+ 
++  /** What the last render drew. Kept, not worked out again: that would change what the library keeps. */
++  _pennyStyle: unknown = null;
++
++  _pennyName(): string | undefined {
++    const props = this.props as Record<string, unknown>;
++    return (props.probe ?? props.testID) as string | undefined;
++  }
++
++  _pennyLook(style: unknown): string {
++    const flat = Object.assign(
++      {},
++      ...flattenArray([style] as never).map((part) => part ?? {})
++    ) as Record<string, unknown>;
++    return JSON.stringify({ transform: flat.transform, opacity: flat.opacity });
++  }
++
+   _syncStylePropsBackToReact(props: StyleProps) {
++    if (this._pennyName()) {
++      console.log(
++        `[probe] handed to React ${this._pennyName()} tag=${this.getComponentViewTag()} ${this._pennyLook(props)}, had ${this._pennyLook(this.state.settledProps)}`
++      );
++    }
+     if (FORCE_REACT_RENDER_FOR_SETTLED_ANIMATIONS) {
+       this.setState((state) => ({
+         settledProps: { ...state.settledProps, ...props },
+@@ -483,6 +514,7 @@
+ 
+   render() {
+     const filteredProps = this._PropsFilter.filterNonAnimatedProps(this);
++    this._pennyStyle = [filteredProps.style, this.state?.settledProps];
+ 
+     if (IS_JEST) {
+       filteredProps.jestAnimatedStyle = this.jestAnimatedStyle;
