@@ -540,4 +540,27 @@ describe('PickerModal', () => {
       expect(getByTestId('category-grid-cat-1').props.accessibilityState.selected).toBe(true);
     });
   });
+
+  describe('System back', () => {
+    const categories = [
+      { id: 'food', name: 'Food', type: 'folder', categoryType: 'expense', parentId: null },
+      { id: 'groceries', name: 'Groceries', type: 'entry', categoryType: 'expense', parentId: 'food' },
+    ];
+
+    it('leaves the category folder first, and the picker after it', async () => {
+      const onClose = jest.fn();
+      const { getByTestId, queryByTestId } = await render(
+        <PickerModal {...defaultProps} pickerType="category" pickerData={categories} onClose={onClose} />,
+      );
+      await fireEvent.press(getByTestId('category-grid-food'));
+      expect(getByTestId('category-grid-groceries')).toBeTruthy();
+
+      await fireEvent(getByTestId('category-grid-groceries'), 'requestClose');
+      expect(queryByTestId('category-grid-groceries')).toBeNull();
+      expect(onClose).not.toHaveBeenCalled();
+
+      await fireEvent(getByTestId('category-grid-food'), 'requestClose');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+  });
 });

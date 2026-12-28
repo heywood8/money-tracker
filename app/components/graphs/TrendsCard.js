@@ -21,6 +21,7 @@ import IconButton from '../IconButton';
 import ModalBlurOverlay from '../ModalBlurOverlay';
 import Tappable from '../Tappable';
 import CategoryGridSelector from '../CategoryGridSelector';
+import { BackStepProvider, useBackSteps } from '../../contexts/BackStepContext';
 import { useDisplaySettings } from '../../contexts/DisplaySettingsContext';
 import { useSwipeNavigationGesture } from '../../contexts/SwipeNavigationContext';
 import { CARD_SURFACE, SECTION_LABEL } from '../../styles/componentStyles';
@@ -648,6 +649,11 @@ const TrendsCard = ({
   // null = closed, 'primary' = picking the primary series, 'vs' = picking the
   // comparison one.
   const [pickerMode, setPickerMode] = useState(null);
+  // System back leaves the folder the picker is in before it closes the picker.
+  const { register: registerBackStep, stepBack } = useBackSteps();
+  const handlePickerBack = useCallback(() => {
+    if (!stepBack()) setPickerMode(null);
+  }, [stepBack]);
   // Which side of the ledger the open picker is showing. Seeded from the series
   // being edited so the picker opens on what is already selected.
   const [pickerType, setPickerType] = useState('expense');
@@ -966,7 +972,7 @@ const TrendsCard = ({
         visible={pickerMode !== null}
         transparent={true}
         animationType="fade"
-        onRequestClose={() => setPickerMode(null)}
+        onRequestClose={handlePickerBack}
       >
         <Pressable
           style={styles.modalOverlay}
@@ -979,7 +985,7 @@ const TrendsCard = ({
             onStartShouldSetResponder={() => true}
             testID="trend-picker"
           >
-            {pickerContent}
+            <BackStepProvider value={registerBackStep}>{pickerContent}</BackStepProvider>
           </View>
         </Pressable>
       </Modal>

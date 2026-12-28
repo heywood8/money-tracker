@@ -16,12 +16,13 @@ import { useCallback, useMemo, useReducer } from 'react';
 // A stack answers all four questions from one place: the top entry is where the
 // user is, and `length > 1` means there is somewhere to go back to.
 //
-// Entries are `{ panel, step, params }`. `panel` is constant for the whole
-// stack — a subpanel is only ever swapped wholesale, never stacked on another
-// panel — and `step` is the panel's nested view, or `null` for panels that have
-// none. `params` carries whatever else describes *this* visit to the step; the
-// header reads it for a title that a step name alone cannot give (the template
-// editor is "New template" or "Edit template" depending on how it was opened).
+// Entries are `{ panel, step, params }`. `step` is the panel's nested view, or
+// `null` for panels that have none. `panel` is the same for the whole stack but
+// for one case: a panel that sent the user to another one lies under it at its
+// root step, so that back returns there. `params` carries whatever else describes
+// *this* visit to the step; the header reads it for a title that a step name alone
+// cannot give (the template editor is "New template" or "Edit template" depending
+// on how it was opened).
 
 // The step each panel starts on. A panel absent from this map has no nested
 // steps and sits at `step: null` for its whole life.
@@ -43,11 +44,15 @@ export function settingsPanelStackReducer(stack, action) {
   case 'open':
     return [rootEntry(action.panel)];
 
-  // Swap which panel the (already open) subpanel shows, without stacking. Used
-  // by the "set up Sheets export" CTA that dead-ends the Sheets import: the
-  // panel is already slid in, so its content is replaced rather than reopened.
-  case 'swapPanel':
-    return [rootEntry(action.panel)];
+  // Go from the open panel to another one, which back leaves for the first. Used
+  // by the "set up Sheets export" CTA that dead-ends the Sheets import. The
+  // first is kept at its root step only: a step of it may still be sliding away.
+  case 'openOver':
+    return [...stack.slice(0, 1), rootEntry(action.panel)];
+
+  // The way back from such a panel.
+  case 'closeOver':
+    return selectIsOverPanel(stack) ? stack.slice(0, -1) : stack;
 
   // Step into a nested view of the current panel.
   case 'push':
@@ -65,9 +70,10 @@ export function settingsPanelStackReducer(stack, action) {
 
   // Step back one level. Popping the last entry is not this reducer's call:
   // the screen dismisses the panel (with its slide-away animation) instead, so
-  // a pop at depth 1 is a no-op.
+  // a pop at depth 1 is a no-op. So is one at the root of a panel opened over
+  // another: a late pop of a step that is already gone must not leave the panel.
   case 'pop':
-    return stack.length > 1 ? stack.slice(0, -1) : stack;
+    return stack.length > 1 && !selectIsOverPanel(stack) ? stack.slice(0, -1) : stack;
 
   // Close the subpanel entirely.
   case 'close':
@@ -83,6 +89,11 @@ export const selectStep = (stack) => (stack.length ? stack[stack.length - 1].ste
 export const selectParentStep = (stack) => (stack.length > 1 ? stack[stack.length - 2].step : null);
 export const selectParams = (stack) => (stack.length ? stack[stack.length - 1].params : null);
 
+// Whether the user is at the root of a panel that another one sent them to.
+export const selectIsOverPanel = (stack) => (
+  stack.length > 1 && stack[stack.length - 2].panel !== stack[stack.length - 1].panel
+);
+
 // Whether a back gesture should step up within the panel rather than dismiss it.
 export const selectCanStepBack = (stack) => stack.length > 1;
 
@@ -97,7 +108,8 @@ export default function useSettingsPanelStack() {
   const [stack, dispatch] = useReducer(settingsPanelStackReducer, EMPTY_STACK);
 
   const open = useCallback((panel) => dispatch({ type: 'open', panel }), []);
-  const swapPanel = useCallback((panel) => dispatch({ type: 'swapPanel', panel }), []);
+  const openOver = useCallback((panel) => dispatch({ type: 'openOver', panel }), []);
+  const closeOver = useCallback(() => dispatch({ type: 'closeOver' }), []);
   const push = useCallback((step, params) => dispatch({ type: 'push', step, params }), []);
   const replace = useCallback((step, params) => dispatch({ type: 'replace', step, params }), []);
   const pop = useCallback(() => dispatch({ type: 'pop' }), []);
@@ -106,6 +118,7 @@ export default function useSettingsPanelStack() {
   const panel = selectPanel(stack);
   const step = selectStep(stack);
   const canStepBack = selectCanStepBack(stack);
+  const isOverPanel = selectIsOverPanel(stack);
   const parentStep = selectParentStep(stack);
   const params = selectParams(stack);
 
@@ -118,12 +131,15 @@ export default function useSettingsPanelStack() {
     params,
     parentStep,
     canStepBack,
+    isOverPanel,
     stepOf,
     open,
-    swapPanel,
+    openOver,
+    closeOver,
     push,
     replace,
     pop,
     close,
-  }), [stack, panel, step, params, parentStep, canStepBack, stepOf, open, swapPanel, push, replace, pop, close]);
+  }), [stack, panel, step, params, parentStep, canStepBack, isOverPanel, stepOf, open, openOver, closeOver, push,
+    replace, pop, close]);
 }

@@ -49,7 +49,8 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null,
   const panelStack = useSettingsPanelStack();
   const {
     open: openStack,
-    swapPanel: swapStackPanel,
+    openOver: openPanelOver,
+    closeOver: closePanelOver,
     push: pushStep,
     pop: popStep,
     close: closeStack,
@@ -197,7 +198,8 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null,
   }, []);
 
   // Whether a completed swipe (or hardware-back) should step one level up rather
-  // than dismiss the whole panel: nested Import/Export steps, or an embedded
+  // than dismiss the whole panel: nested Import/Export steps, an Export that the
+  // Import sent the user to, or an embedded
   // Accounts/Categories screen that still has an internal level to pop.
   const canSwipeStepBack = useMemo(() => {
     if (activeSubPanel === 'accounts' || activeSubPanel === 'categories') return embeddedCanGoBack;
@@ -300,11 +302,11 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null,
   }, [panelRequest]);
 
   // When Sheets import dead-ends on "no spreadsheet configured", this CTA sends the user
-  // straight to the export subpanel to set one up. The subpanel is already slid in, so we
-  // just swap its content instead of re-opening (QoL-13).
+  // straight to the export subpanel to set one up, and back from there returns to the
+  // import. The subpanel is already slid in, so only its content changes (QoL-13).
   const handleSetupSheetsExport = useCallback(() => {
-    swapStackPanel('export');
-  }, [swapStackPanel]);
+    openPanelOver('export');
+  }, [openPanelOver]);
 
   // ─── Subpanel title resolver ───
   // A panel that named itself wins; the rest are named from their panel and step.
@@ -353,7 +355,8 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null,
   // Resolver behind navigateBack — the single answer for all three back paths
   // (swipe, hardware back, header arrow). A nested step goes first: it asks if it
   // holds unsaved input, and slides away. Then the panel's own levels (a form or a
-  // subcategory in Accounts/Categories, a notification tab), then the panel.
+  // subcategory in Accounts/Categories, a notification tab), then the panel, which
+  // gives way to the one that sent the user to it, if one did.
   subPanelBackRef.current = () => {
     if (isBackDisabled) return;
     const step = stepsRef.current.at(-1);
@@ -362,6 +365,10 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null,
       return;
     }
     if (panelBackRef.current?.()) return;
+    if (panelStack.isOverPanel) {
+      closePanelOver();
+      return;
+    }
     dismissPanel();
   };
 

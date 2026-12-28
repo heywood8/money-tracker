@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import { View, Text, StyleSheet } from 'react-native';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import Tappable from './Tappable';
+import { useBackStep } from '../contexts/BackStepContext';
 import { SPACING, BORDER_RADIUS, FONT_SIZE } from '../styles/designTokens';
 import { selectionTint } from '../utils/colorUtils';
 import * as haptics from '../services/haptics';
@@ -42,6 +43,9 @@ const displayName = (item, t) => (item.nameKey ? t(item.nameKey) : item.name);
  *   same grid (a Back chip returns to the shortcuts); folders drill in, leaves
  *   select. Used by the notification binding card over the quick-add panel, so
  *   its category picker reads identically to the one right beneath it.
+ *
+ * System back does what the Back chip does while there is one, and is the host's
+ * otherwise. That takes a host that provides `BackStepContext`; every sheet does.
  *
  * @param {Array}    categories        All categories (folders + entries).
  * @param {string}   categoryType      'expense' | 'income' — restricts the grid.
@@ -173,6 +177,10 @@ export default function CategoryGridSelector({
       return prev.slice(0, -1);
     });
   }, [suggestMode]);
+
+  // While the Back chip shows, which it does not over search results.
+  const canGoBack = !searching && (breadcrumb.length > 0 || (suggestMode && browsing));
+  useBackStep(canGoBack, goBack);
 
   // Open the hierarchy browser (suggestions mode only) at the root level.
   const openBrowse = useCallback(() => {

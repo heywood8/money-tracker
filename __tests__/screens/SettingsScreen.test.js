@@ -547,6 +547,29 @@ describe('SettingsScreen', () => {
         expect(onRequestedPanelDismissed).toHaveBeenCalledTimes(1);
       });
 
+      it('leads back through the import when it sent the user to the export', async () => {
+        const onRequestedPanelDismissed = jest.fn();
+        const { getByTestId, queryByTestId } = await render(
+          <SettingsScreen
+            setSubPanelActive={mockSetSubPanelActive}
+            panelRequest={{ panel: 'import' }}
+            onRequestedPanelDismissed={onRequestedPanelDismissed}
+          />,
+        );
+        await fireEvent.press(getByTestId('settings-import-google-sheets'));
+        await fireEvent.press(getByTestId('settings-import-setup-export'));
+        expect(getByTestId('settings-subpanel-title')).toHaveTextContent('export_format');
+
+        await fireEvent.press(getByTestId('settings-subpanel-back'));
+        expect(getByTestId('settings-import-google-sheets')).toBeTruthy();
+        expect(getByTestId('settings-subpanel-title')).toHaveTextContent('import');
+        expect(onRequestedPanelDismissed).not.toHaveBeenCalled();
+
+        await fireEvent.press(getByTestId('settings-subpanel-back'));
+        expect(queryByTestId('settings-subpanel-title')).toBeNull();
+        expect(onRequestedPanelDismissed).toHaveBeenCalledTimes(1);
+      });
+
       it('leaves the one that is open already its way back', async () => {
         const { getByTestId, rerender } = await render(screen({ panel: 'accounts' }));
         await rerender(screen({ panel: 'accounts' }));

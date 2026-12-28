@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, fireEvent, waitFor, act } from '@testing-library/react-native';
 import CategoryGridSelector from '../../app/components/CategoryGridSelector';
+import { BackStepProvider, useBackSteps } from '../../app/contexts/BackStepContext';
 
 // A bare fireEvent leaves the state flush outside act, which in this suite leaves
 // LATER tests rendering nothing at all. Every press goes through here.
@@ -201,6 +202,49 @@ describe('CategoryGridSelector', () => {
       await press(getByTestId('category-grid-bills'));
       // Otherwise the filter would hide the very children the tap asked to see.
       expect(onQueryChange).toHaveBeenCalledWith('');
+    });
+  });
+
+  describe('system back', () => {
+    let steps;
+    const Host = (props) => {
+      steps = useBackSteps();
+      return (
+        <BackStepProvider value={steps.register}>
+          <CategoryGridSelector
+            categories={CATEGORIES} categoryType="expense" onSelect={jest.fn()} colors={colors} t={t} {...props}
+          />
+        </BackStepProvider>
+      );
+    };
+    const back = async () => {
+      let isTaken;
+      await act(async () => { isTaken = steps.stepBack(); });
+      return isTaken;
+    };
+
+    it('is the host\'s at the root and the grid\'s inside a folder', async () => {
+      const { getByTestId, queryByTestId } = await render(<Host />);
+      expect(await back()).toBe(false);
+
+      await press(getByTestId('category-grid-bills'));
+      expect(await back()).toBe(true);
+      expect(queryByTestId('category-grid-rent')).toBeNull();
+      expect(await back()).toBe(false);
+    });
+
+    it('is the host\'s while search results cover the folder', async () => {
+      const { getByTestId, rerender } = await render(<Host />);
+      await press(getByTestId('category-grid-bills'));
+      await rerender(<Host query="food" />);
+      expect(await back()).toBe(false);
+    });
+
+    it('is given back when the grid goes', async () => {
+      const { getByTestId, unmount } = await render(<Host />);
+      await press(getByTestId('category-grid-bills'));
+      await unmount();
+      expect(steps.stepBack()).toBe(false);
     });
   });
 });

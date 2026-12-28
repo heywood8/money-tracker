@@ -95,14 +95,29 @@ describe('settingsPanelStackReducer', () => {
     });
   });
 
-  describe('swapPanel', () => {
-    it('replaces the open panel wholesale, at the new panel\'s root step', () => {
-      const stack = [
-        { panel: 'import', step: 'source', params: null },
-        { panel: 'import', step: 'sheets-progress', params: null },
-      ];
-      expect(settingsPanelStackReducer(stack, { type: 'swapPanel', panel: 'export' }))
-        .toEqual([{ panel: 'export', step: 'list', params: null }]);
+  describe('openOver', () => {
+    const importRoot = { panel: 'import', step: 'source', params: null };
+    const exportRoot = { panel: 'export', step: 'list', params: null };
+
+    it('opens the panel at its root step over the root of the one it was opened from', () => {
+      const stack = [importRoot, { panel: 'import', step: 'sheets-progress', params: null }];
+      expect(settingsPanelStackReducer(stack, { type: 'openOver', panel: 'export' }))
+        .toEqual([importRoot, exportRoot]);
+    });
+
+    it('is left for the panel under it', () => {
+      expect(settingsPanelStackReducer([importRoot, exportRoot], { type: 'closeOver' })).toEqual([importRoot]);
+    });
+
+    it('is not left while a step of it is open, nor from a panel that lies over nothing', () => {
+      const inStep = [importRoot, exportRoot, { panel: 'export', step: 'sheets-progress', params: null }];
+      expect(settingsPanelStackReducer(inStep, { type: 'closeOver' })).toBe(inStep);
+      expect(settingsPanelStackReducer([exportRoot], { type: 'closeOver' })).toEqual([exportRoot]);
+    });
+
+    it('is not left by a late pop of a step that is already gone', () => {
+      const stack = [importRoot, exportRoot];
+      expect(settingsPanelStackReducer(stack, { type: 'pop' })).toBe(stack);
     });
   });
 
