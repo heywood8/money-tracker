@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.357.3](https://github.com/heywood8/money-tracker/compare/penny-v0.357.2...penny-v0.357.3) (2026-12-28)
+
+
+### Bug Fixes
+
+* **navigation:** make back leave a category folder before its picker ([#2130](https://github.com/heywood8/money-tracker/issues/2130)) ([a819764](https://github.com/heywood8/money-tracker/commit/a81976464503817356423da31b0ee3a5501fe80a))
+
 ## [0.357.2](https://github.com/heywood8/money-tracker/compare/penny-v0.357.1...penny-v0.357.2) (2026-12-28)
 
 
