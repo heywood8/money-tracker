@@ -101,7 +101,7 @@ The app follows a feature-based organization under the `app/` directory:
 Outside `app/`:
 
 - **modules/** - Local Expo modules in Kotlin, autolinked at prebuild: `penny-installer/` (self-update), `penny-system-colors/` (the phone's palette for the widgets and the "System" accent) and `penny-keyboard/` (the height of a keyboard that changes while it is up, which React Native does not report)
-- **plugins/** - Expo config plugins; **patches/** - the patched libraries, applied by `bun install`: the widgets' (`docs/WIDGETS.md`) and Reanimated (see "Build Configuration")
+- **plugins/** - Expo config plugins; **patches/** - the patched libraries, applied by `bun install`: the widgets' (`docs/WIDGETS.md`) and Reanimated (`docs/REANIMATED_PATCH.md`)
 - **drizzle/** - Migrations
 - **.maestro/** - the flow that photographs every screen and the one that goes through the first launch; **scripts/e2e/** - scenarios for `/verify-pr`
 
@@ -168,7 +168,7 @@ The add button is one for all tabs (`SHARED_FAB_TABS` in `app/contexts/TabFabCon
 - App name: "Penny"
 - New Architecture enabled (`newArchEnabled: true`)
 - Reanimated is ahead of the version Expo SDK 56 asks for, and `expo.install.exclude` keeps `expo install --fix` from taking it back. When the SDK is upgraded, set its version by hand: `__tests__/config/reanimated.test.js` says which ones will do
-- Reanimated is patched too: React and the UI thread wait for each other when they change the views. Without that a change could overtake the one it builds on, and the whole screen stayed empty until the app was closed, with nothing in Sentry: after closing a panel, after the tour, rarely at the start. Upgrading Reanimated means making the patch anew with `bun patch`; the same test fails when it is left behind and says when it can go
+- Reanimated is patched too: React and the UI thread wait for each other when they change the views. Without that a change could overtake the one it builds on, and the whole screen stayed empty until the app was closed, with nothing in Sentry: after closing a panel, after the tour, rarely at the start. **Read `docs/REANIMATED_PATCH.md` before upgrading Reanimated**: the patch has to be made anew with `bun patch`, and the same test fails when it is left behind
 - EAS project ID: `89372eb2-93f5-475a-a630-9caa827d8406`
 
 #### Generated Native Code

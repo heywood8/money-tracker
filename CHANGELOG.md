@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.357.5](https://github.com/heywood8/money-tracker/compare/penny-v0.357.4...penny-v0.357.5) (2026-12-28)
+
+
+### Continuous Integration
+
+* remove the measuring files and steady the first-launch flow ([#2132](https://github.com/heywood8/money-tracker/issues/2132)) ([0c61bf9](https://github.com/heywood8/money-tracker/commit/0c61bf9b1fe2bea08196adaa1f4ff9f6127abe7e))
+
 ## [0.357.4](https://github.com/heywood8/money-tracker/compare/penny-v0.357.3...penny-v0.357.4) (2026-12-28)
 
 
