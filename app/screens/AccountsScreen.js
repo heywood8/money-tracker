@@ -1194,8 +1194,8 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
                 value={newCardMask}
                 onChangeText={handleCardMaskChange}
                 onSubmitEditing={handleAddCardMask}
-                autoCapitalize="characters"
-                autoCorrect={false}
+                // Digits, and unlike the number pads the asterisk of a mask too.
+                keyboardType="phone-pad"
                 placeholder="4000***4242"
                 accessibilityLabel={t('card_mask') || 'Card number'}
                 style={[modalSharedStyles.textInput, styles.cardMaskInput]}
