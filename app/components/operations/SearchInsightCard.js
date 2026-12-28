@@ -3,6 +3,7 @@ import { View, Text, Pressable, StyleSheet } from 'react-native';
 import PropTypes from 'prop-types';
 import * as Currency from '../../services/currency';
 import { getMonthAbbreviations } from '../graphs/monthLabels';
+import { formatMonthLabel } from '../../utils/monthUtils';
 import { AMOUNT_TEXT, BUTTON_TEXT, CARD_SURFACE } from '../../styles/componentStyles';
 import { primarySeriesColor } from '../../styles/chartPalette';
 import { SPACING, FONT_SIZE, FONT_WEIGHT, HORIZONTAL_PADDING, BORDER_RADIUS } from '../../styles/designTokens';
@@ -27,6 +28,11 @@ const RESET_HIT_SLOP = {
   right: SPACING.sm,
 };
 
+// The caption line is thin and the bars start right under it, so it reaches up.
+const SHOW_ALL_HIT_SLOP = { top: SPACING.xl, bottom: SPACING.xs, left: SPACING.sm, right: SPACING.lg };
+// The gaps between the bars, and the card's own padding under them.
+const BAR_HIT_SLOP = { bottom: SPACING.md, left: SPACING.xs, right: SPACING.xs };
+
 // Expenses print with a leading minus, income with a plus, as the day headers
 // and the rows do — the sign is what tells the two apart without colour.
 const formatTotal = (type, amount, currency, language) => (
@@ -45,11 +51,14 @@ const formatTotal = (type, amount, currency, language) => (
  * The card does not name the search: the facet chip (or the pill listing the
  * applied filters) does.
  *
+ * A tap on a month narrows the list and the card's figures to it; the bars stay,
+ * with that month in the blue. The same month again, or "show all", lets it go.
+ *
  * Figures come from `insight` (utils/searchInsight), which sums the result rows
  * themselves and decides whether there is a chart; this component only lays them
  * out.
  */
-const SearchInsightCard = ({ insight, colors, t, language, onReset }) => {
+const SearchInsightCard = ({ insight, month = null, onPickMonth, colors, t, language, onReset }) => {
   const { count, totals, chart } = insight;
 
   const totalParts = useMemo(() => ['expense', 'income'].flatMap((type) => (
@@ -63,27 +72,30 @@ const SearchInsightCard = ({ insight, colors, t, language, onReset }) => {
   const bars = useMemo(() => {
     if (!chart) return null;
     const abbreviations = getMonthAbbreviations(t);
-    const values = chart.months.map((month) => Math.max(0, parseFloat(month.amount) || 0));
+    const values = chart.months.map((entry) => Math.max(0, parseFloat(entry.amount) || 0));
     const max = Math.max(...values);
-    return chart.months.map((month, index) => {
+    return chart.months.map((entry, index) => {
       const value = values[index];
       let height = BAR_EMPTY_HEIGHT;
       if (value > 0 && max > 0) {
         height = Math.max(BAR_MIN_HEIGHT, Math.round((value / max) * BAR_MAX_HEIGHT));
       }
       return {
-        key: month.key,
-        label: abbreviations[month.month],
+        key: entry.key,
+        label: abbreviations[entry.month],
         height,
         empty: value === 0,
-        current: index === chart.months.length - 1,
-        spoken: `${abbreviations[month.month]} ${Currency.formatMoney(month.amount, chart.currency, { language })}`,
+        // The month the card is about: the picked one, or the one running now.
+        marked: month === null ? index === chart.months.length - 1 : entry.key === month,
+        pickable: entry.count > 0,
+        spoken: `${formatMonthLabel(entry.key, language)}, ${Currency.formatMoney(entry.amount, chart.currency, { language })}`,
       };
     });
-  }, [chart, t, language]);
+  }, [chart, month, t, language]);
 
   // The bars span INSIGHT_MONTHS months whatever the search matched, so they say so.
   const period = t('operations_insight_months');
+  const pickedLabel = month === null ? null : formatMonthLabel(month, language);
 
   const amountColor = (type) => (type === 'expense' ? colors.expense : colors.income);
 
@@ -128,25 +140,50 @@ const SearchInsightCard = ({ insight, colors, t, language, onReset }) => {
       )}
 
       {bars && (
-        <View
-          testID="search-insight-chart"
-          style={styles.chart}
-          accessible
-          accessibilityRole="image"
-          accessibilityLabel={`${period}: ${bars.map((bar) => bar.spoken).join(', ')}`}
-        >
-          {/* The count and totals above cover every match; the bars cover only
-              these months. */}
-          <Text
-            testID="search-insight-chart-period"
-            style={[styles.period, { color: colors.mutedText }]}
-            numberOfLines={1}
-          >
-            {period}
-          </Text>
+        <View testID="search-insight-chart" style={styles.chart}>
+          {/* The count and totals above cover every match, the bars only these
+              months; or, with a month picked, all of the card but the bars covers
+              that month. */}
+          {pickedLabel === null ? (
+            <Text
+              testID="search-insight-chart-period"
+              style={[styles.period, { color: colors.mutedText }]}
+              numberOfLines={1}
+            >
+              {period}
+            </Text>
+          ) : (
+            <Pressable
+              testID="search-insight-show-all"
+              onPress={() => onPickMonth(null)}
+              hitSlop={SHOW_ALL_HIT_SLOP}
+              accessibilityRole="button"
+              accessibilityLabel={`${pickedLabel}, ${t('operations_insight_show_all')}`}
+              style={({ pressed }) => [styles.showAll, pressed && styles.pressed]}
+            >
+              <Text style={[styles.period, { color: colors.mutedText }]} numberOfLines={1}>
+                {pickedLabel}
+                {' · '}
+                <Text style={[styles.showAllText, { color: colors.primaryStrong }]}>
+                  {t('operations_insight_show_all')}
+                </Text>
+              </Text>
+            </Pressable>
+          )}
           <View style={styles.bars}>
             {bars.map((bar) => (
-              <View key={bar.key} style={styles.column}>
+              <Pressable
+                key={bar.key}
+                testID={`search-insight-month-${bar.key}`}
+                onPress={() => onPickMonth(bar.key)}
+                // A month without a single match has no list to show.
+                disabled={!bar.pickable}
+                hitSlop={BAR_HIT_SLOP}
+                accessibilityRole="button"
+                accessibilityLabel={bar.spoken}
+                accessibilityState={{ selected: bar.key === month, disabled: !bar.pickable }}
+                style={({ pressed }) => [styles.column, pressed && styles.pressed]}
+              >
                 <View style={styles.track}>
                   <View
                     testID={`search-insight-bar-${bar.key}`}
@@ -155,9 +192,9 @@ const SearchInsightCard = ({ insight, colors, t, language, onReset }) => {
                       {
                         height: bar.height,
                         // A bar is data: the fixed series blue, not the accent.
-                        backgroundColor: bar.current ? primarySeriesColor(colors) : colors.mutedText,
+                        backgroundColor: bar.marked ? primarySeriesColor(colors) : colors.mutedText,
                       },
-                      !bar.current && styles.barPast,
+                      !bar.marked && styles.barPast,
                       bar.empty && styles.barEmpty,
                     ]}
                   />
@@ -165,14 +202,14 @@ const SearchInsightCard = ({ insight, colors, t, language, onReset }) => {
                 <Text
                   style={[
                     styles.month,
-                    { color: bar.current ? colors.text : colors.mutedText },
-                    bar.current && styles.monthCurrent,
+                    { color: bar.marked ? colors.text : colors.mutedText },
+                    bar.marked && styles.monthMarked,
                   ]}
                   numberOfLines={1}
                 >
                   {bar.label}
                 </Text>
-              </View>
+              </Pressable>
             ))}
           </View>
         </View>
@@ -185,6 +222,7 @@ const monthShape = PropTypes.shape({
   key: PropTypes.string.isRequired,
   month: PropTypes.number.isRequired,
   amount: PropTypes.string.isRequired,
+  count: PropTypes.number.isRequired,
 });
 
 SearchInsightCard.propTypes = {
@@ -199,6 +237,10 @@ SearchInsightCard.propTypes = {
       months: PropTypes.arrayOf(monthShape).isRequired,
     }),
   }).isRequired,
+  // The month ('YYYY-MM') the count, totals and list are narrowed to, or null.
+  month: PropTypes.string,
+  // Called with a month's key, or with null to show every match again.
+  onPickMonth: PropTypes.func.isRequired,
   colors: PropTypes.object.isRequired,
   t: PropTypes.func.isRequired,
   language: PropTypes.string,
@@ -251,7 +293,7 @@ const styles = StyleSheet.create({
   month: {
     fontSize: FONT_SIZE.xs,
   },
-  monthCurrent: {
+  monthMarked: {
     fontWeight: FONT_WEIGHT.semibold,
   },
   period: {
@@ -268,6 +310,12 @@ const styles = StyleSheet.create({
   resetText: {
     ...BUTTON_TEXT,
     fontSize: FONT_SIZE.sm,
+  },
+  showAll: {
+    alignSelf: 'flex-start',
+  },
+  showAllText: {
+    fontWeight: FONT_WEIGHT.semibold,
   },
   totals: {
     ...AMOUNT_TEXT,

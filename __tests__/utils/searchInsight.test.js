@@ -1,4 +1,6 @@
-import { buildSearchInsight, getSearchChartType, lastMonths, INSIGHT_MONTHS } from '../../app/utils/searchInsight';
+import {
+  buildSearchInsight, getSearchChartType, lastMonths, operationsOfMonth, sumOperations, INSIGHT_MONTHS,
+} from '../../app/utils/searchInsight';
 
 const NOW = new Date(2026, 10, 16); // 16 November 2026, local time
 
@@ -24,6 +26,25 @@ const op = (id, overrides = {}) => ({
 });
 
 describe('searchInsight', () => {
+  describe('one month of the results', () => {
+    const rows = [
+      op('a', { date: '2026-11-10', amount: '420' }),
+      op('b', { date: '2026-10-31', amount: '300' }),
+      op('c', { date: '2026-10-01', amount: '12.5', accountId: 'usd' }),
+      op('d', { date: undefined }),
+    ];
+
+    it('is the rows dated in it', () => {
+      expect(operationsOfMonth(rows, '2026-10').map((row) => row.id)).toEqual(['b', 'c']);
+    });
+
+    it('is summed like the whole', () => {
+      const { count, totals } = sumOperations(operationsOfMonth(rows, '2026-10'), currencies);
+      expect(count).toBe(2);
+      expect(num(totals.expense)).toEqual({ RUB: 300, USD: 12.5 });
+    });
+  });
+
   describe('lastMonths', () => {
     it('lists the months ending with the current one, oldest first', () => {
       expect(lastMonths(NOW, 3).map((m) => m.key)).toEqual(['2026-09', '2026-10', '2026-11']);
@@ -111,6 +132,16 @@ describe('searchInsight', () => {
         ['2026-10', 300],
         ['2026-11', 500],
       ]);
+    });
+
+    it('counts every row of a month, the ones its bar leaves out too', () => {
+      const { chart } = buildSearchInsight([
+        op('a', { date: '2026-11-10' }),
+        op('b', { date: '2026-11-09', type: 'income' }),
+        op('c', { date: '2026-10-31', excludeFromCharts: true }),
+        op('d', { date: '2026-09-01', accountId: 'usd' }),
+      ], currencies, { chartType: 'expense', now: NOW });
+      expect(chart.months.map((m) => m.count)).toEqual([0, 0, 0, 1, 1, 2]);
     });
 
     it('leaves rows hidden from charts out of the bars', () => {

@@ -46,7 +46,9 @@ import FacetSheet from '../components/search/FacetSheet';
 import SearchInsightCard from '../components/operations/SearchInsightCard';
 import GettingStartedCard from '../components/operations/GettingStartedCard';
 import YearReviewOffer from '../components/yearReview/YearReviewOffer';
-import { buildSearchInsight, getSearchChartType } from '../utils/searchInsight';
+import {
+  buildSearchInsight, getSearchChartType, operationsOfMonth, sumOperations,
+} from '../utils/searchInsight';
 import { splitUpcoming, sumSpending } from '../utils/upcomingOperations';
 import { groupByDay } from '../utils/operationDays';
 import { buildAppliedFilterLabel } from '../utils/appliedFilters';
@@ -872,19 +874,12 @@ const OperationsScreen = () => {
   );
 
   // Without the ones Penny has just booked on its own, for the moment before they come in.
-  const shownOperations = useAutoBookedArrivals(listedOperations, {
+  const arrivedOperations = useAutoBookedArrivals(listedOperations, {
     holds: !showScrollToTop && !isSearchOpen && !modalVisible,
     canPlay: operationsTabFocused && !listLoading,
     searching: hasActiveSearch,
     onArrive: arrive,
   });
-
-  const lastDaysRef = useRef(null);
-  const groupedOperations = useMemo(() => {
-    const days = groupByDay(shownOperations, currencyByAccountId, lastDaysRef.current);
-    lastDaysRef.current = { days, currencyByAccountId };
-    return days;
-  }, [shownOperations, currencyByAccountId]);
 
   // Which side the card's month bars draw: set when exactly one category (or,
   // with none, one label) is selected and no Period is applied, however it was
@@ -930,6 +925,36 @@ const OperationsScreen = () => {
     lastSearchInsightRef.current = liveSearchInsight;
   }
   const searchInsight = lastSearchInsightRef.current;
+
+  // The month picked on the card's bars, narrowing the list below them. It is not
+  // the Period filter, which would take the bars away: every match stays loaded and
+  // the bars go on covering all of it. It holds for the filters it was picked under,
+  // and only while its bar is there with anything behind it.
+  const [pickedMonth, setPickedMonth] = useState(null);
+  const insightMonth = pickedMonth !== null && pickedMonth.filters === activeFilters
+    && searchInsight?.chart?.months.some(({ key, count }) => key === pickedMonth.key && count > 0)
+    ? pickedMonth.key
+    : null;
+  const handlePickMonth = useCallback((key) => {
+    haptics.selection();
+    setPickedMonth(key === null || key === insightMonth ? null : { key, filters: activeFilters });
+  }, [insightMonth, activeFilters]);
+
+  const shownOperations = useMemo(() => (
+    insightMonth === null ? arrivedOperations : operationsOfMonth(arrivedOperations, insightMonth)
+  ), [arrivedOperations, insightMonth]);
+  const shownInsight = useMemo(() => (
+    insightMonth === null
+      ? searchInsight
+      : { ...searchInsight, ...sumOperations(shownOperations, currencyByAccountId) }
+  ), [searchInsight, insightMonth, shownOperations, currencyByAccountId]);
+
+  const lastDaysRef = useRef(null);
+  const groupedOperations = useMemo(() => {
+    const days = groupByDay(shownOperations, currencyByAccountId, lastDaysRef.current);
+    lastDaysRef.current = { days, currencyByAccountId };
+    return days;
+  }, [shownOperations, currencyByAccountId]);
 
   // A search started while a jump is still loading takes its place: the results
   // open at their top, not at the day the jump was after.
@@ -1267,15 +1292,17 @@ const OperationsScreen = () => {
           viewPosition: 0, // Position at the top of the viewport
         });
       } else {
-        // Date is not in current list - load everything from that date on
+        // Date is not in current list - load everything from that date on, unless it is
+        // only outside the month the results are narrowed to: letting that go is enough.
         // Set the target date for scrolling after load completes
+        setPickedMonth(null);
         scrollScheduledRef.current = false;
         setScrollToDateString(dateString);
         setPendingScroll(true);
-        await jumpToDate(dateString);
+        if (!listedOperations.some(operation => operation.date === dateString)) await jumpToDate(dateString);
       }
     }
-  }, [groupedOperations, jumpToDate, reportListAtTop, todayKey, hasUpcoming]);
+  }, [groupedOperations, listedOperations, jumpToDate, reportListAtTop, todayKey, hasUpcoming]);
 
   // Offer quick label tagging for a freshly-created operation. Suggestions are
   // distinct labels (category-first), minus any already present on the operation.
@@ -1997,16 +2024,18 @@ const OperationsScreen = () => {
   }, [undoInfo?.kind, t, handleUndoDelete, handleUndoAdd, handleUndoSearchReset, handleOpenYearInGraphs]);
 
   const searchInsightCard = useMemo(() => (
-    searchInsight ? (
+    shownInsight ? (
       <SearchInsightCard
-        insight={searchInsight}
+        insight={shownInsight}
+        month={insightMonth}
+        onPickMonth={handlePickMonth}
         colors={colors}
         t={t}
         language={language}
         onReset={handleResetSearch}
       />
     ) : null
-  ), [searchInsight, colors, t, language, handleResetSearch]);
+  ), [shownInsight, insightMonth, handlePickMonth, colors, t, language, handleResetSearch]);
 
   // The card sits under the quick-add block, so it lands directly above the first
   // result. One shape whether or not the card
