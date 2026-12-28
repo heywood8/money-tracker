@@ -21,6 +21,7 @@ import Animated, {
 import { Svg, Circle } from 'react-native-svg';
 import { SPRING_SETTLE, clampWithRubberband, swipePageTarget } from '../utils/motion';
 import { planJump } from './tabJump';
+import { clearReturns, pushReturn, takeReturn } from './backTrail';
 
 // One physics for a tab change, whichever way it was asked for.
 //
@@ -540,6 +541,7 @@ export default function SimpleTabs() {
       // would put it a quarter second behind the touch. A second touch that
       // cuts the spring short still got its tick for the first decision.
       if (a !== b) {
+        clearReturns();
         haptics.selection();
         traceNavigation(key(b));
       }
@@ -687,12 +689,13 @@ export default function SimpleTabs() {
   // and was not seen.
   const { leave: leaveYearReview } = useYearReviewActions();
   const { closeTour } = useTourActions();
-  const openTabFromOutside = useCallback((tabKey, label) => {
+  const openTabFromOutside = useCallback((tabKey, label, { keepReturns = false } = {}) => {
     const from = activeRef.current;
     // They cover every tab, so the one asked for would open unseen under them.
     leaveYearReview();
     closeTour();
     const outcome = handleTabPress(tabKey);
+    if (!keepReturns) clearReturns();
     console.log(`[deck] ${label}: switching to ${tabKey}`, { from, outcome });
   }, [handleTabPress, leaveYearReview, closeTour]);
 
@@ -765,11 +768,12 @@ export default function SimpleTabs() {
   );
 
   // "Operations" in a budget line's editor: OperationsScreen listens for the same
-  // event and runs the search it carries.
+  // event, runs the search it carries and leaves the way back to the line on the
+  // trail, which may have happened by now: hence keepReturns.
   React.useEffect(
     () => appEvents.on(
       EVENTS.OPEN_FILTERED_OPERATIONS,
-      () => openTabFromOutside('Operations', 'open-filtered event'),
+      () => openTabFromOutside('Operations', 'open-filtered event', { keepReturns: true }),
     ),
     [openTabFromOutside],
   );
@@ -794,19 +798,42 @@ export default function SimpleTabs() {
   const [settingsPanelRequest, setSettingsPanelRequest] = React.useState(null);
   React.useEffect(
     () => appEvents.on(EVENTS.OPEN_SETTINGS_PANEL, ({ panel }) => {
+      const from = activeRef.current;
       setSettingsPanelRequest({ panel });
       openTabFromOutside('Settings', `open-settings-panel event (${panel})`);
+      if (from !== 'Settings') pushReturn({ tab: from });
     }),
     [openTabFromOutside],
   );
 
-  // Android hardware back button navigates to Operations from any other tab
+  // Undoes the last jump, if there was one: back to the budget line whose operations
+  // these are, to the search before "Find by", to the tab that asked for a settings
+  // panel. Returns whether there was.
+  const returnFromJump = useCallback(() => {
+    const step = takeReturn();
+    if (!step) return false;
+    const outcome = step.tab ? handleTabPress(step.tab) : 'same-tab';
+    recordNav('return-from-jump', { from: activeRef.current, to: step.tab, outcome });
+    return true;
+  }, [handleTabPress]);
+  // Settings is memoized, and must not render again on every tab switch to be given
+  // the current one.
+  const returnFromJumpRef = useRef(returnFromJump);
+  returnFromJumpRef.current = returnFromJump;
+  const handleRequestedPanelDismissed = useCallback(() => { returnFromJumpRef.current(); }, []);
+  // The trail is about these tabs: a reset that leads through the first launch mounts
+  // them anew.
+  React.useEffect(() => clearReturns, []);
+
+  // Android hardware back button undoes a jump, and otherwise navigates to Operations
+  // from any other tab
   React.useEffect(() => {
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       // A form that hid the bar closes on back itself (its own listener, or the
       // Settings sub-panel's); leaving the tab under it is not what back means.
       // Returning false hands the press on, whichever listener came first.
       if (tabBarHiddenRef.current) return false;
+      if (returnFromJump()) return true;
       if (active !== 'Operations') {
         const outcome = handleTabPress('Operations');
         recordNav('back-button', { from: active, fromStrip: activeIndex.value, outcome });
@@ -815,7 +842,7 @@ export default function SimpleTabs() {
       return false;
     });
     return () => subscription.remove();
-  }, [active, handleTabPress, activeIndex]);
+  }, [active, handleTabPress, returnFromJump, activeIndex]);
 
   // Pan gesture for swipe navigation with real-time feedback.
   // isTransitioningShared guards against swipe during non-adjacent transitions
@@ -918,7 +945,10 @@ export default function SimpleTabs() {
     const outcome = handleTabPress(tabKey);
     // Only a tab that actually changed ticks: re-tapping the active tab did
     // nothing the user could feel.
-    if (outcome === 'moved') haptics.selection();
+    if (outcome === 'moved') {
+      clearReturns();
+      haptics.selection();
+    }
     recordNav('tab-tap', {
       to: tabKey, outcome, from: before.active, fromStrip: before.stripIdx, stripPos: before.stripPos,
     });
@@ -1059,7 +1089,13 @@ export default function SimpleTabs() {
   );
   const settingsScreen = useMemo(
     () => (backgroundMounted
-      ? <SettingsScreen setSubPanelActive={setSettingsPanelOpen} panelRequest={settingsPanelRequest} />
+      ? (
+        <SettingsScreen
+          setSubPanelActive={setSettingsPanelOpen}
+          panelRequest={settingsPanelRequest}
+          onRequestedPanelDismissed={handleRequestedPanelDismissed}
+        />
+      )
       : backgroundPlaceholder),
     [backgroundMounted, backgroundPlaceholder, settingsPanelRequest],
   );

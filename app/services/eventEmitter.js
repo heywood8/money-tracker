@@ -64,7 +64,8 @@ export const EVENTS = {
   // OperationsScreen (open that operation's form on its category picker): the
   // booking is right, its auto-guessed category is what the user came to fix.
   OPEN_OPERATION_CATEGORY: 'navigate:operationCategory',
-  // Emitted with { filters } (a partial search state) when another tab wants the
+  // Emitted with { filters, returnTo } (a partial search state, and where back leads:
+  // { tab, restore }, see navigation/backTrail.js) when another tab wants the
   // operations behind a figure it shows, e.g. a budget line's actual. Handled by
   // SimpleTabs (switch to the Operations tab) and OperationsScreen (run that
   // search in place of whatever was being searched).

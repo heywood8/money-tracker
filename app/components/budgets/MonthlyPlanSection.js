@@ -566,10 +566,23 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
     }),
     [modal.line, month, accounts, convertAll, planCurrency],
   );
+  // Back from there opens the line again, as it is by then. It may also be gone.
+  const linesRef = useRef(lines);
+  linesRef.current = lines;
   const handleShowOperations = useCallback(() => {
+    const lineId = modal.line.id;
     closeModal();
-    appEvents.emit(EVENTS.OPEN_FILTERED_OPERATIONS, { filters: lineSearch });
-  }, [closeModal, lineSearch]);
+    appEvents.emit(EVENTS.OPEN_FILTERED_OPERATIONS, {
+      filters: lineSearch,
+      returnTo: {
+        tab: 'Budget',
+        restore: () => {
+          const line = linesRef.current.find(({ id }) => id === lineId);
+          if (line) openEditLine(line);
+        },
+      },
+    });
+  }, [closeModal, openEditLine, modal.line, lineSearch]);
 
   // Let a host FAB (BudgetScreen) open the "add allocation" flow without
   // lifting this section's modal state up.

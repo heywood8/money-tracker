@@ -32,7 +32,7 @@ import { appEvents, EVENTS } from '../services/eventEmitter';
 import AccountsScreen from './AccountsScreen';
 import CategoriesScreen from './CategoriesScreen';
 
-export default function SettingsScreen({ setSubPanelActive, panelRequest = null }) {
+export default function SettingsScreen({ setSubPanelActive, panelRequest = null, onRequestedPanelDismissed }) {
   const insets = useSafeAreaInsets();
   // Bottom padding applied to each subpanel's scrollable content so the last
   // items clear the floating tab bar while the scroll viewport itself still
@@ -138,9 +138,13 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null 
     hasUnsavedInputRef.current = !!hasUnsaved;
   }, []);
 
+  // Whether the open panel was asked for from outside the tab (see panelRequest).
+  const isRequestedRef = useRef(false);
+
   // Resets all subpanel state and unmounts it. Called once the slide-away
   // animation has played (or immediately when another flow takes over).
   const closeSubPanel = useCallback(() => {
+    isRequestedRef.current = false;
     closeStack();
     // Drop whatever the closing panel registered. Panels clear their own hooks
     // on unmount, but the embedded screens do not, and a stale handler would
@@ -154,6 +158,15 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null 
     setEmbeddedCanGoBack(false);
   }, [closeStack, registerPanelBack, registerPanelRefresh, registerPanelTitle, registerPanelCanStepBack,
     registerUnsavedInput]);
+
+  // The user has gone back out of the panel, by the arrow, the swipe or system back. One
+  // that something outside the tab opened was not entered from the list here, so back
+  // from it leads to where it was asked for.
+  const handlePanelDismissed = useCallback(() => {
+    const wasRequested = isRequestedRef.current;
+    closeSubPanel();
+    if (wasRequested) onRequestedPanelDismissed?.();
+  }, [closeSubPanel, onRequestedPanelDismissed]);
 
   // The wipe finished: close the panel and say so. The toast lives here rather
   // than in ResetPanel because acknowledging a completed subpanel is the host's
@@ -208,7 +221,7 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null 
   // reorder.
   const { gesture: swipeGesture, animatedStyle: swipeStyle, open: openPanelAnim, dismiss: dismissPanel } =
     useSwipeDismiss({
-      onDismiss: closeSubPanel,
+      onDismiss: handlePanelDismissed,
       onStepBack: navigateBack,
       canStepBack: canSwipeStepBack,
       enabled: !isBackDisabled,
@@ -280,6 +293,7 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null 
     // The same panel stays mounted, and so must what it has registered.
     if (activeSubPanel !== panel) closeSubPanel();
     openSubPanel(panel);
+    isRequestedRef.current = true;
   };
   useEffect(() => {
     if (panelRequest) openRequestedRef.current(panelRequest.panel);
@@ -587,4 +601,6 @@ SettingsScreen.propTypes = {
   setSubPanelActive: PropTypes.func.isRequired,
   // The panel to open, as a new object for every time it is asked for.
   panelRequest: PropTypes.shape({ panel: PropTypes.string.isRequired }),
+  // The user has gone back out of a panel opened by panelRequest.
+  onRequestedPanelDismissed: PropTypes.func,
 };

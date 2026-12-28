@@ -6098,6 +6098,86 @@ describe('OperationsScreen - find by label or category', () => {
       expect(search.setSearchMode).toHaveBeenCalledWith('collapsed');
     });
 
+    describe('on the way back', () => {
+      const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
+      const { clearReturns, takeReturn } = require('../../app/navigation/backTrail');
+      const COFFEE = { ...BLANK, labels: ['coffee'] };
+
+      beforeEach(clearReturns);
+
+      // The screen as it is once the search has been changed: what the mocked
+      // actions were told is what the state holds now.
+      const applySearch = async (utils, actions, keep, change = {}) => {
+        const applied = actions.updateSearchFilters.mock.calls.at(-1)[0];
+        setUp({ mode: 'collapsed', searchState: { ...applied, ...change }, keep });
+        await utils.rerender(<OperationsScreen />);
+      };
+      const goBack = async () => {
+        let step;
+        await act(async () => { step = takeReturn(); });
+        return step;
+      };
+
+      it('puts back the search that a chip replaced', async () => {
+        const keep = setUp({ searchState: COFFEE });
+        const utils = await render(<OperationsScreen />);
+        await act(async () => { utils.getByTestId('operation-action-menu').props.onFindByLabel('starbucks'); });
+        await applySearch(utils, keep.actions, keep);
+
+        expect(await goBack()).not.toBeNull();
+        expect(keep.actions.updateSearchFilters).toHaveBeenLastCalledWith(COFFEE);
+        expect(keep.search.closeSearch).toHaveBeenCalledWith(true);
+      });
+
+      it('ends a search that a chip started', async () => {
+        const keep = setUp();
+        const utils = await render(<OperationsScreen />);
+        await act(async () => { utils.getByTestId('operation-action-menu').props.onFindByCategory('cat-cafe'); });
+        await applySearch(utils, keep.actions, keep);
+
+        expect(await goBack()).not.toBeNull();
+        expect(keep.actions.updateSearchFilters).toHaveBeenLastCalledWith(BLANK);
+        expect(keep.search.closeSearch).toHaveBeenCalledWith(false);
+      });
+
+      it('leaves alone a search the user has changed since', async () => {
+        const keep = setUp();
+        const utils = await render(<OperationsScreen />);
+        await act(async () => { utils.getByTestId('operation-action-menu').props.onFindByLabel('coffee'); });
+        await applySearch(utils, keep.actions, keep, { types: ['expense'] });
+
+        expect(await goBack()).toBeNull();
+        expect(keep.actions.updateSearchFilters).toHaveBeenCalledTimes(1);
+      });
+
+      it('has nothing to undo when a chip asks for the search that is there', async () => {
+        setUp({ searchState: COFFEE });
+        const { getByTestId } = await render(<OperationsScreen />);
+        await act(async () => { getByTestId('operation-action-menu').props.onFindByLabel('coffee'); });
+
+        expect(await goBack()).toBeNull();
+      });
+
+      it.each([
+        ['untouched', {}, 2],
+        ['changed since', { types: ['income'] }, 1],
+      ])('leads to the tab that asked for the operations, with the search %s', async (_name, change, updates) => {
+        const keep = setUp();
+        const utils = await render(<OperationsScreen />);
+        const restore = jest.fn();
+        await act(async () => {
+          appEvents.emit(EVENTS.OPEN_FILTERED_OPERATIONS, {
+            filters: { categoryIds: ['cat-food'] }, returnTo: { tab: 'Budget', restore },
+          });
+        });
+        await applySearch(utils, keep.actions, keep, change);
+
+        expect(await goBack()).toEqual(expect.objectContaining({ tab: 'Budget' }));
+        expect(restore).toHaveBeenCalledTimes(1);
+        expect(keep.actions.updateSearchFilters).toHaveBeenCalledTimes(updates);
+      });
+    });
+
     it('a second label replaces the first rather than narrowing it', async () => {
       const { actions } = setUp({ searchState: { ...BLANK, labels: ['coffee'], text: 'bean' } });
       const { getByTestId } = await render(<OperationsScreen />);
