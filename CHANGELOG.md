@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.357.1](https://github.com/heywood8/money-tracker/compare/penny-v0.357.0...penny-v0.357.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **forms:** keep the field being typed into above the keyboard ([#2125](https://github.com/heywood8/money-tracker/issues/2125)) ([bcd3c87](https://github.com/heywood8/money-tracker/commit/bcd3c87fcd0720555660144db9aa5f9839207e9e))
+
 ## [0.357.0](https://github.com/heywood8/money-tracker/compare/penny-v0.356.0...penny-v0.357.0) (2026-12-28)
 
 
