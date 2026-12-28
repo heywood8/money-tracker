@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.357.0](https://github.com/heywood8/money-tracker/compare/penny-v0.356.0...penny-v0.357.0) (2026-12-28)
+
+
+### Features
+
+* **budget:** keep the currency chips on one line ([#2121](https://github.com/heywood8/money-tracker/issues/2121)) ([533051d](https://github.com/heywood8/money-tracker/commit/533051d72b0cca0479684ec1700ffc25a7f69a18))
+
+
+### Bug Fixes
+
+* **budgets:** show why a budget was not saved where it can be seen ([#2122](https://github.com/heywood8/money-tracker/issues/2122)) ([04bd840](https://github.com/heywood8/money-tracker/commit/04bd840de442ef103637830c9d8d82ee26a3cc12))
+
 ## [0.356.0](https://github.com/heywood8/money-tracker/compare/penny-v0.355.2...penny-v0.356.0) (2026-12-28)
 
 
