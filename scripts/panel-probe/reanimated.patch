@@ -1,8 +1,8 @@
 diff --git a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp b/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
-index 0327a00..de06e99 100644
+index 0327a00..fa55027 100644
 --- a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
 +++ b/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
-@@ -2,11 +2,14 @@
+@@ -2,11 +2,15 @@
  #include <reanimated/Fabric/ReanimatedCommitShadowNode.h>
  #include <reanimated/Fabric/ShadowTreeCloner.h>
  #include <reanimated/Tools/FeatureFlags.h>
@@ -11,27 +11,91 @@ index 0327a00..de06e99 100644
  #include <reanimated/Tools/ReanimatedSystraceSection.h>
  
  #include <react/renderer/core/ComponentDescriptor.h>
++#include <react/renderer/scheduler/Scheduler.h>
  
  #include <memory>
 +#include <string>
  #include <unordered_map>
  #include <vector>
  
-@@ -89,8 +92,11 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
-   // overtake an animation's last update of that view, which then had no view to update, and
-   // React Native answers that exception by taking the whole screen down.
-   // So Reanimated starts no new commits, and this one waits for the one under way.
+@@ -21,6 +25,10 @@ ReanimatedCommitHook::ReanimatedCommitHook(
+     : uiManager_(uiManager),
+       updatesRegistryManager_(updatesRegistryManager),
+       layoutAnimationsProxy_(layoutAnimationsProxy) {
++  const auto *scheduler = static_cast<const Scheduler *>(uiManager_->getDelegate());
++  runtimeScheduler_ = scheduler->getContextContainer()
++                          ->find<std::weak_ptr<RuntimeScheduler>>(RuntimeSchedulerKey)
++                          .value_or(std::weak_ptr<RuntimeScheduler>{});
+   uiManager_->registerCommitHook(*this);
+ }
+ 
+@@ -50,6 +58,48 @@ void ReanimatedCommitHook::maybeInitializeLayoutAnimations(SurfaceId surfaceId)
+   }
+ }
+ 
++// Penny patch. On Android changes reach the views in two steps: the thread that made them
++// takes them out of the tree, then hands them to the views. Nothing kept this thread and the
++// UI thread in order between the steps, and changes that overtake others ask for a view that
++// is gone or not there yet. React Native answers that by taking the whole screen down. It
++// happened when React removed a view under the last step of its animation, and when a view
++// that left with an animation was gone before React had put the new ones beside it.
++//
++// So React waits here for the changes that the UI thread has begun with, and the UI thread
++// starts no new ones until React's are with the views. That is at the end of the JS task, when
++// React Native has updated the rendering. Its update is scheduled after this commit and ours
++// here, before it, so ours schedules another, which is the one that comes after.
++void ReanimatedCommitHook::keepOrderWithUIThread() {
++  if (pennyFix() == 0) {
++    return;
++  }
++  updatesRegistryManager_->pauseReanimatedCommits();
++  const auto runtimeScheduler = runtimeScheduler_.lock();
++  if (!runtimeScheduler) {
++    pennyTrace("no runtime scheduler");
++  }
++  if (pennyFix() >= 2 && runtimeScheduler) {
++    constexpr SurfaceId noSurface = -1; // it is only about the moment
++    updatesRegistryManager_->setReactOnItsWay(true);
++    runtimeScheduler->scheduleRenderingUpdate(
++        noSurface,
++        [weakScheduler = runtimeScheduler_, weakManager = std::weak_ptr(updatesRegistryManager_)]() {
++          const auto arrive = [weakManager]() {
++            if (const auto updatesRegistryManager = weakManager.lock()) {
++              updatesRegistryManager->setReactOnItsWay(false);
++              pennyTrace("React arrived");
++            }
++          };
++          if (const auto runtimeScheduler = weakScheduler.lock()) {
++            runtimeScheduler->scheduleRenderingUpdate(noSurface, arrive);
++          } else {
++            arrive();
++          }
++        });
++  }
++  updatesRegistryManager_->waitForMount();
++}
++
+ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
+     ShadowTree const &,
+     RootShadowNode::Shared const &,
+@@ -83,14 +133,8 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
+   reaShadowNode->unsetReanimatedMountTrait();
+   RootShadowNode::Unshared rootNode = newRootShadowNode;
+ 
+-  // Penny patch. On Android a commit reaches the views in two steps: the thread that made it
+-  // takes the changes out of the tree, then hands them to the views. Nothing kept the UI
+-  // thread and this one in order between the steps. A React commit that removes a view could
+-  // overtake an animation's last update of that view, which then had no view to update, and
+-  // React Native answers that exception by taking the whole screen down.
+-  // So Reanimated starts no new commits, and this one waits for the one under way.
 -  updatesRegistryManager_->pauseReanimatedCommits();
 -  updatesRegistryManager_->waitForMount();
 +  const bool wasPaused = updatesRegistryManager_->shouldReanimatedSkipCommit();
-+  if (pennySwitch("debug.penny.nowait") == 0) {
-+    updatesRegistryManager_->pauseReanimatedCommits();
-+    updatesRegistryManager_->waitForMount();
-+  }
++  keepOrderWithUIThread();
  
    {
      auto lock = updatesRegistryManager_->lock();
-@@ -98,6 +104,15 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
+@@ -98,6 +142,15 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
      PropsMap propsMap = updatesRegistryManager_->collectProps();
      updatesRegistryManager_->cancelCommitAfterPause();
  
@@ -47,6 +111,28 @@ index 0327a00..de06e99 100644
      rootNode = cloneShadowTreeWithNewProps(*rootNode, propsMap);
      // If the commit comes from React Native then pause commits from
      // Reanimated since the ShadowTree to be committed by Reanimated may not
+diff --git a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.h b/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.h
+index 1b3b549..181df5b 100644
+--- a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.h
++++ b/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.h
+@@ -3,6 +3,7 @@
+ #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
+ #include <reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.h>
+ 
++#include <react/renderer/runtimescheduler/RuntimeScheduler.h>
+ #include <react/renderer/uimanager/UIManagerCommitHook.h>
+ 
+ #include <memory>
+@@ -33,6 +34,9 @@ class ReanimatedCommitHook : public UIManagerCommitHook, public std::enable_shar
+       const ShadowTreeCommitOptions &commitOptions) noexcept override;
+ 
+  private:
++  void keepOrderWithUIThread(); // Penny patch
++
++  std::weak_ptr<RuntimeScheduler> runtimeScheduler_;
+   std::shared_ptr<UIManager> uiManager_;
+   std::shared_ptr<UpdatesRegistryManager> updatesRegistryManager_;
+   std::shared_ptr<LayoutAnimationsProxyCommon> layoutAnimationsProxy_;
 diff --git a/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp b/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp
 index f4e2ca3..d92a18d 100644
 --- a/Common/cpp/reanimated/Fabric/ReanimatedMountHook.cpp
@@ -113,7 +199,7 @@ index 534f419..8712db6 100644
          // Only settled-path tags are tracked as "synced" so that an ongoing
          // animation doesn't re-trigger an invalidation/sync on every GC tick.
 diff --git a/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp b/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp
-index ff4d9a4..ee2ddf4 100644
+index ff4d9a4..b6091d2 100644
 --- a/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp
 +++ b/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp
 @@ -1,8 +1,10 @@
@@ -127,7 +213,7 @@ index ff4d9a4..ee2ddf4 100644
  #include <utility>
  #include <vector>
  
-@@ -55,9 +57,16 @@ std::unique_lock<std::recursive_timed_mutex> UpdatesRegistryManager::lockMount()
+@@ -55,9 +57,24 @@ std::unique_lock<std::recursive_timed_mutex> UpdatesRegistryManager::lockMount()
  void UpdatesRegistryManager::waitForMount() {
    // Not without end: should the UI thread ever wait for this one in turn, the app stutters
    // instead of freezing.
@@ -142,21 +228,55 @@ index ff4d9a4..ee2ddf4 100644
 +  if (waited > 200 || !isFree) {
 +    pennyTrace("React waited " + std::to_string(waited) + " us" + (isFree ? "" : ", in vain"));
 +  }
++}
++
++void UpdatesRegistryManager::setReactOnItsWay(const bool isOnItsWay) {
++  isReactOnItsWay_ = isOnItsWay;
++}
++
++bool UpdatesRegistryManager::isReactOnItsWay() const {
++  return isReactOnItsWay_;
  }
  
  void UpdatesRegistryManager::markNodeAsRemovable(const std::shared_ptr<const ShadowNode> &shadowNode) {
+diff --git a/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.h b/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.h
+index 4c83e37..22d9c56 100644
+--- a/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.h
++++ b/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.h
+@@ -34,9 +34,11 @@ class UpdatesRegistryManager {
+   void cancelCommitAfterPause();
+ 
+   // Penny patch, see ReanimatedCommitHook.cpp. The UI thread holds the lock for as long as
+-  // an update of its own is on the way to the views.
++  // changes of its own are on the way to the views, and starts none while React's are.
+   std::unique_lock<std::recursive_timed_mutex> lockMount();
+   void waitForMount();
++  void setReactOnItsWay(bool isOnItsWay);
++  bool isReactOnItsWay() const;
+ 
+   void markNodeAsRemovable(const std::shared_ptr<const ShadowNode> &shadowNode);
+   void unmarkNodeAsRemovable(Tag viewTag);
+@@ -54,6 +56,7 @@ class UpdatesRegistryManager {
+ 
+   mutable std::mutex mutex_;
+   std::recursive_timed_mutex mountMutex_;
++  std::atomic<bool> isReactOnItsWay_ = false;
+   std::atomic<bool> isPaused_;
+   std::atomic<bool> shouldCommitAfterPause_;
+   RemovableShadowNodes removableShadowNodes_;
 diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
-index 248879a..6fcc265 100644
+index 248879a..aaa376f 100644
 --- a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
 +++ b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.cpp
-@@ -1,5 +1,6 @@
+@@ -1,5 +1,7 @@
  #include <reanimated/LayoutAnimations/LayoutAnimationsProxy_Legacy.h>
  #include <reanimated/NativeModules/ReanimatedModuleProxy.h>
++#include <reanimated/Tools/PennyStall.h>
 +#include <reanimated/Tools/PennyTrace.h>
  
  #include <react/renderer/animations/utils.h>
  #include <react/renderer/mounting/ShadowViewMutation.h>
-@@ -39,6 +40,32 @@ std::optional<MountingTransaction> LayoutAnimationsProxy_Legacy::pullTransaction
+@@ -39,6 +41,32 @@ std::optional<MountingTransaction> LayoutAnimationsProxy_Legacy::pullTransaction
    std::vector<std::shared_ptr<MutationNode>> roots;
    std::unordered_map<Tag, Tag> movedViews;
  
@@ -189,7 +309,7 @@ index 248879a..6fcc265 100644
    reconcileContradictedRemovals(mutations, filteredMutations, surfaceId);
  
    addOngoingAnimations(surfaceId, filteredMutations);
-@@ -63,6 +90,8 @@ std::optional<MountingTransaction> LayoutAnimationsProxy_Legacy::pullTransaction
+@@ -63,6 +91,8 @@ std::optional<MountingTransaction> LayoutAnimationsProxy_Legacy::pullTransaction
  
    addOngoingAnimations(surfaceId, filteredMutations);
  
@@ -198,8 +318,35 @@ index 248879a..6fcc265 100644
    return MountingTransaction{surfaceId, transactionNumber, std::move(filteredMutations), telemetry};
  }
  
+@@ -424,6 +454,26 @@ void LayoutAnimationsProxy_Legacy::addOngoingAnimations(SurfaceId surfaceId, Sha
+ 
+   auto maybeCorrectedTags = preserveMountedTags_(tagsToUpdate);
+   if (!maybeCorrectedTags.has_value()) {
++    // Penny patch. This is React's thread, and the steps are left to the UI thread. Not the
++    // last one of an animation that is over: it is about to be forgotten, and the view would
++    // stay where the step before it had left it. It goes along with React's changes, which
++    // come after the ones that put the view in.
++    for (const auto tag : finishedAnimationTags_) {
++      if (pennyFix() < 2) {
++        break;
++      }
++      const auto step = updateMap.find(tag);
++      const auto finished = layoutAnimations_.find(tag);
++      if (step == updateMap.end() || finished == layoutAnimations_.end()) {
++        continue;
++      }
++      pennyTrace("last step along with React's changes tag=" + std::to_string(tag));
++      const auto &animation = finished->second;
++      auto newView = animation.finalView;
++      newView.props = step->second.newProps;
++      updateLayoutMetrics(newView.layoutMetrics, step->second.frame);
++      mutations.push_back(ShadowViewMutation::UpdateMutation(animation.currentView, newView, animation.parentTag));
++    }
+     return;
+   }
+ 
 diff --git a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
-index 4775808..9c6dc3d 100644
+index 4775808..936d003 100644
 --- a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
 +++ b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
 @@ -8,6 +8,8 @@
@@ -211,7 +358,27 @@ index 4775808..9c6dc3d 100644
  #include <reanimated/Tools/ReanimatedSystraceSection.h>
  
  #ifdef __ANDROID__
-@@ -715,6 +717,12 @@ void ReanimatedModuleProxy::performOperations() {
+@@ -678,10 +680,17 @@ double ReanimatedModuleProxy::getCssTimestamp() {
+ void ReanimatedModuleProxy::performOperations() {
+   ReanimatedSystraceSection s("ReanimatedModuleProxy::performOperations");
+ 
+-  // Penny patch: whatever is committed below is also mounted below.
++  // Penny patch, see ReanimatedCommitHook.cpp: whatever is committed below is also mounted
++  // below, and nothing is while React's changes are on their way to the views.
+   const auto mountLock = updatesRegistryManager_->lockMount();
++  const bool isReactOnItsWay = updatesRegistryManager_->isReactOnItsWay();
+ 
+-  auto flushRequestsCopy = std::move(layoutAnimationFlushRequests_);
++  std::set<SurfaceId> flushRequestsCopy;
++  if (!isReactOnItsWay) {
++    flushRequestsCopy.swap(layoutAnimationFlushRequests_);
++  } else if (!layoutAnimationFlushRequests_.empty()) {
++    pennyTrace("layout steps put off");
++  }
+   for (const auto surfaceId : flushRequestsCopy) {
+     uiManager_->getShadowTreeRegistry().visit(
+         surfaceId, [](const ShadowTree &shadowTree) { shadowTree.notifyDelegatesOfUpdates(); });
+@@ -715,11 +724,32 @@ void ReanimatedModuleProxy::performOperations() {
        applySynchronousUpdates(updatesBatch);
      }
  
@@ -221,10 +388,30 @@ index 4775808..9c6dc3d 100644
 +          (updatesRegistryManager_->shouldReanimatedSkipCommit() ? " put off" : ""));
 +    }
 +
++    for (const auto &[shadowNode, props] : updatesBatch) {
++      pennyTrace(
++          "value tag=" + std::to_string(shadowNode->getTag()) + " " + pennyProps(props) +
++          (updatesRegistryManager_->shouldReanimatedSkipCommit() ? " put off"
++               : isReactOnItsWay                                 ? " put off, not paused"
++                                                                 : ""));
++    }
++
      if ((updatesBatch.size() > 0) && updatesRegistryManager_->shouldReanimatedSkipCommit()) {
        updatesRegistryManager_->pleaseCommitAfterPause();
      }
-@@ -1212,6 +1220,8 @@ void ReanimatedModuleProxy::commitUpdates(jsi::Runtime &rt, const UpdatesBatch &
+   }
+ 
++  if (isReactOnItsWay) {
++    // Penny patch: the next frame tries again, with everything that was put off.
++    shouldFlushRegistry_ = shouldFlushRegistry_ || !updatesBatch.empty();
++    requestRender_([](double) {});
++    return;
++  }
++
+   if (updatesRegistryManager_->shouldReanimatedSkipCommit()) {
+     // It may happen that `performOperations` is called on the UI thread
+     // while React Native tries to commit a new tree on the JS thread.
+@@ -1212,6 +1242,8 @@ void ReanimatedModuleProxy::commitUpdates(jsi::Runtime &rt, const UpdatesBatch &
             false,
             /* .mountSynchronously = */ true});
  
@@ -233,7 +420,7 @@ index 4775808..9c6dc3d 100644
  #ifdef ANDROID
        if (status == ShadowTree::CommitStatus::Succeeded) {
          updatesRegistryManager_->clearPropsToRevert(surfaceId);
-@@ -1287,6 +1297,8 @@ jsi::Value ReanimatedModuleProxy::measure(jsi::Runtime &rt, const jsi::Value &sh
+@@ -1287,6 +1319,8 @@ jsi::Value ReanimatedModuleProxy::measure(jsi::Runtime &rt, const jsi::Value &sh
  }
  
  void ReanimatedModuleProxy::initializeFabric(const std::shared_ptr<UIManager> &uiManager) {
@@ -244,10 +431,10 @@ index 4775808..9c6dc3d 100644
  
 diff --git a/Common/cpp/reanimated/Tools/PennyStall.h b/Common/cpp/reanimated/Tools/PennyStall.h
 new file mode 100644
-index 0000000..d2a68d9
+index 0000000..1b72a61
 --- /dev/null
 +++ b/Common/cpp/reanimated/Tools/PennyStall.h
-@@ -0,0 +1,98 @@
+@@ -0,0 +1,109 @@
 +#pragma once
 +
 +// Temporary, for the probe build only: makes a rare moment long. React Native takes the
@@ -275,6 +462,13 @@ index 0000000..d2a68d9
 +inline int pennySwitch(const char *name) {
 +  char value[PROP_VALUE_MAX] = {};
 +  return __system_property_get(name, value) > 0 ? std::atoi(value) : 0;
++}
++
++// What of the patch is on: 0 nothing, 1 React waits for the UI thread, 2 the UI thread waits
++// for React as well.
++inline int pennyFix() {
++  char value[PROP_VALUE_MAX] = {};
++  return __system_property_get("debug.penny.fix", value) > 0 ? std::atoi(value) : 2;
 +}
 +
 +inline bool isPennyOnUIThread() {
@@ -335,6 +529,10 @@ index 0000000..d2a68d9
 +
 +inline void pennyPrepareStalls() {
 +  static std::once_flag once;
++  if (pennySwitch("debug.penny.hook") == 0) {
++    pennyTrace("stall: not wanted");
++    return;
++  }
 +  std::call_once(once, [] {
 +    // The first word of a pointer to a member that is not virtual is the function's address.
 +    const auto member = &facebook::react::MountingCoordinator::pullTransaction;

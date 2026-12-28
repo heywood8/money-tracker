@@ -14,11 +14,10 @@ const MINUTES = Number(process.env.MINUTES ?? 32);
 const QUICK = Number(process.env.PROBE_SPEED ?? 1); // the dry run with a fake adb does not wait
 const STOPS = Number(process.env.STOPS ?? 5); // enough of them: a job's log can be read only when it has ended
 // What of the patch is on, by turns (reanimated.patch): 0 nothing, 1 React waits for the UI thread,
-// 2 layout animations wait for React too.
+// 2 the UI thread waits for React as well.
 const LEVELS = (process.env.LEVELS || '2').split(',').map(Number);
 const nameOfLevel = (level) => (level ? `fix ${level}` : 'NO FIX');
-// The first builds with the fix knew only of on and off, by the other name.
-const setLevel = (level) => { sh(`setprop debug.penny.fix ${level}`); sh(`setprop debug.penny.nowait ${level ? 0 : 1}`); };
+const setLevel = (level) => sh(`setprop debug.penny.fix ${level}`);
 const FLOWS = '.maestro/flows';
 const OUT = 'probe-out';
 
@@ -176,16 +175,22 @@ const printSystemLog = () => {
 
 /** How long React waited for the UI thread, and how often a thread was held up on purpose (reanimated.patch). */
 const newWaits = () => {
-  const times = []; let inVain = 0; const stalls = { UI: 0, JS: 0 }; const early = { held: 0, ended: 0 }; let putOff = 0; let commits = 0;
+  const times = []; let inVain = 0; const stalls = { UI: 0, JS: 0 }; const steps = { putOff: 0, last: 0 }; const values = { paused: 0, notPaused: 0 }; let commits = 0;
+  // How long values lie there for the screen while none is drawn.
+  const stills = []; let stillFrom = null;
   // How long Reanimated keeps quiet after a commit by React: an animation stands still meanwhile.
   const pauses = []; let pausedAt = null; let isStill = false; let still = 0;
   const clock = (line) => { const [, hours, minutes, seconds] = line.match(/ (\d\d):(\d\d):(\d\d\.\d+) /) ?? []; return (hours * 3600 + minutes * 60 + Number(seconds)) * 1000; };
   return {
     add: (line) => {
-      if (line.includes('stall: put into')) pausedAt = null; // the app has started anew
+      if (line.includes(' put off')) stillFrom ??= clock(line);
+      else if (line.includes('commit by Reanimated: 0') && stillFrom !== null) { stills.push(clock(line) - stillFrom); stillFrom = null; }
+      if (line.includes(' put off, not paused')) values.notPaused += 1;
+      else if (line.includes('value ') && line.includes(' put off')) values.paused += 1;
+      if (/stall: (put into|not wanted)/.test(line)) { pausedAt = null; stillFrom = null; } // the app has started anew
       else if (line.includes('commit by React')) { if (pausedAt === null) { pausedAt = clock(line); isStill = false; } }
       else if (line.includes(' put off')) isStill = true;
-      else if (line.includes('mounted, by React') && !line.includes('the pause holds') && pausedAt !== null) {
+      else if (line.includes('mounted, by React') && pausedAt !== null) {
         const length = clock(line) - pausedAt;
         pauses.push(length);
         if (length > 300 && isStill) still += 1;
@@ -196,9 +201,8 @@ const newWaits = () => {
       if (line.includes(', in vain')) inVain += 1;
       const thread = line.match(/ (UI|JS) thread stalls with/)?.[1];
       if (thread) stalls[thread] += 1;
-      if (line.includes('EARLY, the pause holds')) early.held += 1;
-      if (line.includes('EARLY, ends the pause')) early.ended += 1;
-      if (line.includes('layout steps put off')) putOff += 1;
+      if (line.includes('layout steps put off')) steps.putOff += 1;
+      if (line.includes("last step along with React's changes")) steps.last += 1;
       if (line.includes('commit by React')) commits += 1;
     },
     told: () => {
@@ -207,7 +211,7 @@ const newWaits = () => {
         const at = (share) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * share))].toFixed(1) : '0');
         return `${sorted.length} times: ${at(0.5)} ms in the middle, ${at(0.9)} ms for one in ten, ${at(1)} ms at the longest`;
       };
-      return `React waited for the UI thread ${spread(times)}, ${inVain} in vain; Reanimated paused ${spread(pauses)}, ${still} times an animation stood still for more than 300 ms; held up on purpose: UI thread ${stalls.UI} times, JS thread ${stalls.JS} times; ${commits} commits by React; reports of an earlier mount: ${early.ended} ended the pause, ${early.held} did not; layout steps put off ${putOff} times`;
+      return `React waited for the UI thread ${spread(times)}, ${inVain} in vain; Reanimated paused ${spread(pauses)}, ${still} times an animation stood still for more than 300 ms; held up on purpose: UI thread ${stalls.UI} times, JS thread ${stalls.JS} times; ${commits} commits by React; put off: ${values.paused} values in the library's own pause, ${values.notPaused} outside it, ${steps.putOff} times steps of layout animations, ${steps.last} last steps went along with React; values waited ${spread(stills)}`;
     },
   };
 };
@@ -226,7 +230,16 @@ const printOvertaken = () => {
   found.slice(0, 2).forEach((index) => lines.slice(Math.max(0, index - 50), index + 30).forEach((line) => console.log(`LOG | ${logLine(line)}`)));
 };
 
+/** What the app, the probe and React Native's drawing wrote since the log was cleared. */
+const appLog = () => sh("logcat -d -v threadtime '*:I'").split('\n')
+  .filter((line) => /^\d\d-\d\d .* (ReactNativeJS|PennyTrace|unknown:MountItemDispatcher) *: /.test(line));
+
+/** The stack of a native crash, if there was one since the buffer was cleared. */
+const describeCrash = () => sh('logcat -d -b crash -v threadtime').split('\n').filter((line) => /^\d\d-\d\d /.test(line))
+  .slice(0, 90).forEach((line) => console.log(`CRASH | ${line.slice(6, 330)}`));
+
 const describeStop = () => {
+  describeCrash();
   say(`focus: ${sh('dumpsys window | grep -E "mCurrentFocus|mFocusedApp"').trim().replace(/\s*\n\s*/g, ' | ')}`);
   const list = look('at once');
   if (list) printElements(list);
@@ -249,6 +262,8 @@ const restart = () => { sh(`am force-stop ${APP}`); sleep(1500); sh(`am start -n
 const firstLaunch = () => {
   writeFlows();
   sh('logcat -G 16M');
+  // Read when the app starts: whether it puts itself into React Native's table at all (PennyStall.h).
+  sh(`setprop debug.penny.hook ${Number(STALL_UI) || Number(STALL_JS) ? 1 : 0}`);
   sh(`am start -n ${APP}/.MainActivity`);
   const start = maestro('probe-start.yaml');
   if (!start.isDone) { start.steps.slice(-15).forEach((line) => say(line)); describeStop(); throw new Error('the first launch did not get through'); }
@@ -294,5 +309,5 @@ const main = () => {
   }
 };
 
-module.exports = { describeStop, elements, firstLaunch, LEVELS, logLine, nameOfLevel, newWaits, restart, say, setLevel, sh, sleep };
+module.exports = { appLog, describeCrash, describeStop, elements, firstLaunch, LEVELS, logLine, nameOfLevel, newWaits, restart, say, setLevel, sh, sleep };
 if (require.main === module) main();

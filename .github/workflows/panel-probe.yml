@@ -16,7 +16,7 @@ permissions:
 
 env:
   # A run that has already built the app, to take it from instead of building it again.
-  BUILT_BY: '52269555498'
+  BUILT_BY: ''
 
 jobs:
   build:
@@ -70,16 +70,32 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      max-parallel: 15 # the rest of the runners is for everyone else
       matrix:
         include:
-          # The app crashed once on its first launch, a second after it: how often, where, and
-          # whether the released app does the same.
-          - { n: 1, script: launch, load: 0, minutes: 20, motion: 1, levels: '1' }
-          - { n: 2, script: launch, load: 0, minutes: 20, motion: 1, levels: '1', released: penny-v0.357.0 }
-          - { n: 3, script: launch, load: 2, minutes: 20, motion: 1, levels: '1' }
-          - { n: 4, script: launch, load: 2, minutes: 20, motion: 1, levels: '1', released: penny-v0.357.0 }
-          - { n: 5, script: launch, load: 0, minutes: 20, levels: '1' }
-          - { n: 6, script: launch, load: 0, minutes: 20, levels: '1', released: penny-v0.357.0 }
+          # Level 0 is Reanimated as it is, 1 has React wait for the UI thread, 2 the UI thread
+          # for React as well. A view that goes while it moves, with the UI thread held up:
+          - { n: 1, script: fast, flow: browse, ui: 40, load: 0, minutes: 24, motion: 1, levels: '0,1,2' }
+          - { n: 2, script: fast, flow: panels, ui: 40, load: 0, minutes: 16, motion: 1, levels: '0,2' }
+          - { n: 3, script: fast, flow: form, ui: 40, load: 0, minutes: 16, levels: '0,2' }
+          # A view that has not come yet, with the JS thread held up:
+          - { n: 4, script: tour, js: 250, load: 0, minutes: 28, motion: 1, levels: '0,1,2' }
+          - { n: 5, script: relaunch, js: 100, load: 0, minutes: 26, levels: '1,2' }
+          - { n: 6, script: launch, flow: records, js: 100, load: 0, minutes: 22, motion: 1, levels: '0,1,2' }
+          - { n: 7, script: launch, flow: new, js: 100, load: 0, minutes: 22, motion: 1, levels: '0,2' }
+          - { n: 8, script: fast, flow: browse, js: 40, load: 0, minutes: 24, motion: 1, levels: '0,1,2' }
+          # Both, and what the fix costs when nothing is held up.
+          - { n: 9, script: fast, flow: graphs, ui: 40, js: 40, load: 0, minutes: 16, motion: 1, levels: '0,2' }
+          - { n: 10, script: fast, flow: browse, load: 2, minutes: 24, motion: 1, levels: '1,2' }
+          - { n: 11, script: fast, flow: panels, load: 2, minutes: 24, motion: 1, levels: '1,2' }
+          - { n: 12, script: tour, load: 2, minutes: 28, motion: 1, levels: '1,2' }
+          # The whole flow of the screenshots.
+          - { n: 13, script: probe, flow: full, ui: 40, load: 0, minutes: 25 }
+          - { n: 14, script: probe, flow: full, js: 40, load: 0, minutes: 25 }
+          - { n: 15, script: probe, flow: full, load: 0, minutes: 25 }
+          # The crash at the start: Android's checker of memory on in every start.
+          - { n: 16, script: launch, flow: guarded, load: 0, minutes: 10, motion: 1, released: penny-v0.357.0 }
+          - { n: 17, script: launch, flow: guarded, load: 0, minutes: 10, motion: 1 }
     steps:
       - uses: actions/checkout@v7
 
