@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Dimensions, Keyboard } from 'react-native';
+import { Dimensions } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import {
   cancelAnimation,
@@ -8,11 +8,10 @@ import {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import PennyKeyboard from '../../modules/penny-keyboard';
 import { useBackShrink } from './useBackShrink';
+import useKeyboardHeight from './useKeyboardHeight';
 import { BORDER_RADIUS } from '../styles/designTokens';
 import { SPRING_SETTLE, rubberband } from '../utils/motion';
 
@@ -30,9 +29,6 @@ const EXIT_CLEARANCE = 8;
 // A release past either of these takes the sheet away.
 const DISMISS_DISTANCE = 80;
 const DISMISS_VELOCITY = 300; // px/s
-
-const KEYBOARD_SHOW_MS = 220;
-const KEYBOARD_HIDE_MS = 180;
 
 /**
  * The tallest the card may be: a share of the screen, and never more than what is
@@ -88,7 +84,11 @@ export default function useSheetMotion({
 
   // Starts off screen, so the first frame shows nothing.
   const translateY = useSharedValue(screenHeight);
-  const keyboardHeight = useSharedValue(0);
+  // The sheet is lifted by it: the overlay's bottom padding is the keyboard's height.
+  // Until the sheet is out of sight, so that a keyboard put away by the save lets it
+  // down too, and no longer: the hosts stay mounted for the whole session, and every
+  // closed sheet would animate on every keyboard in the app.
+  const keyboardHeight = useKeyboardHeight({ enabled: isMounted });
   const cardHeight = useSharedValue(0);
   const dragStart = useSharedValue(0);
   // The sheet is on its way out. A finger that catches it calls that off.
@@ -209,35 +209,6 @@ export default function useSheetMotion({
     if (isOnScreenRef.current) leave(() => setIsMounted(false));
     else setIsMounted(false);
   }, [visible]);
-
-  // Keyboard avoidance. With edge-to-edge the Modal's window does not resize for
-  // the keyboard, so the sheet is lifted here: the overlay's bottom padding is the
-  // keyboard's height. Until it is out of sight, so that a keyboard put away by the
-  // save lets the sheet down too, and no longer: the hosts stay mounted for the
-  // whole session, and every closed sheet would animate on every keyboard in the app.
-  useEffect(() => {
-    if (!isMounted) return undefined;
-    // A keyboard already up when the sheet opens has sent its event before anyone
-    // here was listening.
-    keyboardHeight.value = Keyboard.metrics?.()?.height ?? 0;
-    const showSub = Keyboard.addListener('keyboardDidShow', (event) => {
-      keyboardHeight.value = withTiming(event?.endCoordinates?.height ?? 0, {
-        duration: event?.duration || KEYBOARD_SHOW_MS,
-      });
-    });
-    // One that grows or shrinks while it is up: from an amount to a text field, say.
-    const resizeSub = PennyKeyboard?.addListener('onHeightChange', ({ height }) => {
-      keyboardHeight.value = withTiming(height, { duration: KEYBOARD_SHOW_MS });
-    });
-    const hideSub = Keyboard.addListener('keyboardDidHide', (event) => {
-      keyboardHeight.value = withTiming(0, { duration: event?.duration || KEYBOARD_HIDE_MS });
-    });
-    return () => {
-      showSub.remove();
-      resizeSub?.remove();
-      hideSub.remove();
-    };
-  }, [isMounted, keyboardHeight]);
 
   const handleCardLayout = useCallback((event) => {
     cardHeight.value = event?.nativeEvent?.layout?.height || 0;

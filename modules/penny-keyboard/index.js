@@ -12,5 +12,5 @@ import { requireOptionalNativeModule } from 'expo';
 //     told of a keyboard that is already up. Never sent for one that goes away, and nothing below
 //     Android 11, where keyboardDidShow covers a change of height too.
 //
-// See app/hooks/useSheetMotion.js for the use.
+// See app/hooks/useKeyboardHeight.js for the use.
 export default requireOptionalNativeModule('PennyKeyboard');

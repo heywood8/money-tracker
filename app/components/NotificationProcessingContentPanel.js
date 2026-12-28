@@ -3,7 +3,6 @@ import PropTypes from 'prop-types';
 import {
   View,
   StyleSheet,
-  ScrollView,
   ActivityIndicator,
   RefreshControl,
   LayoutAnimation,
@@ -19,6 +18,7 @@ import { useAccountsData } from '../contexts/AccountsDataContext';
 import { useCategories } from '../contexts/CategoriesContext';
 import SimplePicker from './SimplePicker';
 import FormInput from './FormInput';
+import FormScrollView from './FormScrollView';
 import SwipeActionRow from './SwipeActionRow';
 import Tappable from './Tappable';
 import LabelInput from './operations/LabelInput';
@@ -580,7 +580,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
   }
 
   return (
-    <ScrollView
+    <FormScrollView
       style={styles.scroll}
       contentContainerStyle={{ paddingBottom: bottomInset, paddingHorizontal: HORIZONTAL_PADDING }}
       refreshControl={<RefreshControl refreshing={processing} onRefresh={handleRefresh} />}
@@ -993,7 +993,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
           </View>
         ))
       )}
-    </ScrollView>
+    </FormScrollView>
   );
 }
 

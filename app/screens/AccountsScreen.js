@@ -16,6 +16,8 @@ import IconButton from '../components/IconButton';
 import Tappable from '../components/Tappable';
 import { SwitchCard, SwitchCardRow } from '../components/SwitchCard';
 import SegmentedControl from '../components/SegmentedControl';
+import FormScrollView from '../components/FormScrollView';
+import KeyboardAvoider from '../components/KeyboardAvoider';
 import DraggableFlatList from 'react-native-draggable-flatlist';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Reanimated from 'react-native-reanimated';
@@ -232,7 +234,7 @@ function FormPanel({ slideStyle, swipeGesture, swipeStyle, backgroundColor, chil
     <Animated.View style={[styles.formPanel, slideStyle]}>
       <GestureDetector gesture={swipeGesture}>
         <Reanimated.View testID="account-form-panel" style={[styles.formPanelSurface, { backgroundColor }, swipeStyle]}>
-          {children}
+          <KeyboardAvoider hasFooter>{children}</KeyboardAvoider>
         </Reanimated.View>
       </GestureDetector>
     </Animated.View>
@@ -1083,7 +1085,7 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
           </View>
 
           {/* Form content */}
-          <ScrollView style={styles.formPanelScroll} contentContainerStyle={styles.formPanelScrollContent} keyboardShouldPersistTaps="handled">
+          <FormScrollView style={styles.formPanelScroll} contentContainerStyle={styles.formPanelScrollContent}>
             {/* Account name */}
             <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
               {t('account_name') || 'Account name'}
@@ -1200,8 +1202,8 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
                 value={newCardMask}
                 onChangeText={handleCardMaskChange}
                 onSubmitEditing={handleAddCardMask}
-                autoCapitalize="characters"
-                autoCorrect={false}
+                // Digits, and unlike the number pads the asterisk of a mask too.
+                keyboardType="phone-pad"
                 placeholder="4000***4242"
                 accessibilityLabel={t('card_mask') || 'Card number'}
                 style={[modalSharedStyles.textInput, styles.cardMaskInput]}
@@ -1282,7 +1284,7 @@ export default function AccountsScreen({ onBackStateChange, onUnsavedChange, tab
                 onValueChange={handleToggleHiddenSwitch}
               />
             </SwitchCard>
-          </ScrollView>
+          </FormScrollView>
 
           {/* Footer with Save/Cancel buttons. The tab bar is hidden while the
               form is open (useHideTabBar), so only the safe-area inset is kept

@@ -1960,6 +1960,19 @@ describe('AccountsScreen', () => {
         await fireEvent.changeText(inputs[1], '5000.00');
       });
     });
+
+    // The number pads have no asterisk, and a mask is "4000***4242".
+    it('takes a card mask on the phone keyboard', async () => {
+      const AccountsScreen = require('../../app/screens/AccountsScreen').default;
+      const { useLocalization } = require('../../app/contexts/LocalizationContext');
+      useLocalization.mockReturnValue({ t: (key) => key, language: 'en' });
+
+      const { getByLabelText, findByLabelText } = await render(<AccountsScreen />);
+      await fireEvent.press(getByLabelText('add_account'));
+
+      const input = await findByLabelText('card_mask');
+      expect(input.props.keyboardType).toBe('phone-pad');
+    });
   });
 
   describe('Drag and Drop Reorder', () => {

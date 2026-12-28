@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, ScrollView, ActivityIndicator, RefreshControl } from 'react-native';
+import { View, StyleSheet, ActivityIndicator, RefreshControl } from 'react-native';
 import { Text } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
@@ -11,6 +11,7 @@ import { useCategories } from '../contexts/CategoriesContext';
 import SimplePicker from './SimplePicker';
 import CategoryGridSelector from './CategoryGridSelector';
 import FormInput from './FormInput';
+import FormScrollView from './FormScrollView';
 import IconButton from './IconButton';
 import Tappable from './Tappable';
 import { getCategoryDisplayName } from '../utils/categoryUtils';
@@ -799,7 +800,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
   const showMerchants = visibleMerchants.length > 0;
 
   return (
-    <ScrollView
+    <FormScrollView
       style={styles.scroll}
       contentContainerStyle={{ paddingBottom: bottomInset, paddingHorizontal: HORIZONTAL_PADDING }}
       keyboardShouldPersistTaps="handled"
@@ -882,7 +883,7 @@ export default function NotificationBindingsContentPanel({ active = true, bottom
           </View>
         </>
       )}
-    </ScrollView>
+    </FormScrollView>
   );
 }
 

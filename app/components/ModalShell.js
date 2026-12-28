@@ -1,6 +1,6 @@
 // app/components/ModalShell.js
 import React, { useCallback, useState } from 'react';
-import { View, StyleSheet, ScrollView } from 'react-native';
+import { View, StyleSheet } from 'react-native';
 import { Text, TouchableRipple } from 'react-native-paper';
 import Icon from '@expo/vector-icons/MaterialCommunityIcons';
 import PropTypes from 'prop-types';
@@ -9,6 +9,7 @@ import { useLocalization } from '../contexts/LocalizationContext';
 import { BORDER_RADIUS, FONT_SIZE, ICON_SIZE, SPACING } from '../styles/designTokens';
 import { MODAL_TITLE } from '../styles/componentStyles';
 import BottomSheet from './BottomSheet';
+import FormScrollView from './FormScrollView';
 
 // The most of the screen a form takes, so that a strip of what is behind it shows.
 const CARD_HEIGHT_SHARE = 0.88;
@@ -103,7 +104,7 @@ export default function ModalShell({
       {(dismiss) => (
         <>
           {/* Scrollable form content */}
-          <ScrollView
+          <FormScrollView
             ref={scrollRef}
             testID="modal-shell-scroll"
             style={styles.scroll}
@@ -114,7 +115,7 @@ export default function ModalShell({
             showsVerticalScrollIndicator={false}
           >
             {children}
-          </ScrollView>
+          </FormScrollView>
 
           {/* Secondary actions: delete + extra actions in one compact row */}
           {(onDelete || extraActions) ? (

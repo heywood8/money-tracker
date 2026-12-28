@@ -13,6 +13,8 @@ import { BORDER_RADIUS, FONT_SIZE, HORIZONTAL_PADDING, SPACING, TAB_BAR_CLEARANC
 import { getUnconvertibleCurrencies } from '../services/OperationsDB';
 import { formatMoney } from '../services/currency';
 import EmptyState from '../components/EmptyState';
+import FormScrollView from '../components/FormScrollView';
+import KeyboardAvoider from '../components/KeyboardAvoider';
 import MonthPickerSheet from '../components/budgets/MonthPickerSheet';
 import PeriodHeader from '../components/PeriodHeader';
 import CurrencySheet from '../components/CurrencySheet';
@@ -706,7 +708,8 @@ const GraphsScreen = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      <ScrollView style={styles.scrollView} contentContainerStyle={scrollContentBottomStyle} testID="graphs-scroll">
+      {/* The balance calendar in here takes a day's balance by hand. */}
+      <KeyboardAvoider enabled={tabFocused}><FormScrollView style={styles.scrollView} contentContainerStyle={scrollContentBottomStyle} testID="graphs-scroll">
         <View style={scrollContentStyle} testID="graphs-content">
           {/* Warn when some account currencies can't be converted to the selected one */}
           {conversionInUse && unconvertedCurrencies.length > 0 && (
@@ -927,7 +930,7 @@ const GraphsScreen = () => {
             </Animated.View>
           </Animated.View>
         </View>
-      </ScrollView>
+      </FormScrollView></KeyboardAvoider>
       {/* Sticky period header — the same one the Budgets tab wears
           (components/PeriodHeader), with the whole year added to what a period
           can be. A glass overlay outside the ScrollView, so the scope of

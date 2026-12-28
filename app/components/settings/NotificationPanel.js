@@ -1,6 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, useWindowDimensions } from 'react-native';
+import { Keyboard, View, StyleSheet, useWindowDimensions } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, {
   runOnJS,
@@ -13,6 +13,7 @@ import NotificationFiltersContentPanel from '../NotificationFiltersContentPanel'
 import NotificationBindingsContentPanel from '../NotificationBindingsContentPanel';
 import NotificationTemplatesContentPanel from '../NotificationTemplatesContentPanel';
 import NotificationTemplateEditorPanel from '../NotificationTemplateEditorPanel';
+import KeyboardAvoider from '../KeyboardAvoider';
 import NotificationTabBar from './NotificationTabBar';
 import { SettingToggleRow } from './SettingsRows';
 import SettingsStep, { SettingsStepParent } from './SettingsStep';
@@ -281,11 +282,14 @@ export default function NotificationPanel({
   // the header renders "New template" or "Edit template" from it, and the header
   // is the host's, not this panel's.
   const handleCreateTemplate = useCallback((notification, recent = []) => {
+    // For a field of the feed. The editor makes room for a keyboard that comes up in it.
+    Keyboard.dismiss();
     setTemplateDraft({ notification, template: null, recent });
     onPushStep('templateEditor', { editing: false });
   }, [onPushStep]);
 
   const handleEditTemplate = useCallback((template) => {
+    Keyboard.dismiss();
     setTemplateDraft({ notification: null, template, recent: [] });
     onPushStep('templateEditor', { editing: true });
   }, [onPushStep]);
@@ -351,19 +355,22 @@ export default function NotificationPanel({
         progress={progress}
         tabs={tabs}
       />
-      <View style={styles.pager} onLayout={handlePagerLayout}>
-        <GestureDetector gesture={gesture}>
-          <Animated.View
-            style={[styles.pagerRow, { width: pageWidth * TAB_COUNT }, pagerStyle]}
-          >
-            {TABS.map((item, i) => (
-              <View key={item.key} style={[styles.page, { width: pageWidth }]}>
-                {renderTab(item.key, i)}
-              </View>
-            ))}
-          </Animated.View>
-        </GestureDetector>
-      </View>
+      {/* One for all the pages: a swipe between them leaves the keyboard up. */}
+      <KeyboardAvoider>
+        <View style={styles.pager} onLayout={handlePagerLayout}>
+          <GestureDetector gesture={gesture}>
+            <Animated.View
+              style={[styles.pagerRow, { width: pageWidth * TAB_COUNT }, pagerStyle]}
+            >
+              {TABS.map((item, i) => (
+                <View key={item.key} style={[styles.page, { width: pageWidth }]}>
+                  {renderTab(item.key, i)}
+                </View>
+              ))}
+            </Animated.View>
+          </GestureDetector>
+        </View>
+      </KeyboardAvoider>
     </SettingsStepParent>
   );
 
@@ -372,14 +379,16 @@ export default function NotificationPanel({
       {main}
       {isEditorOpen && (
         <SettingsStep isDirty={editorDirty} onLeaving={handleEditorLeaving} onClosed={handleEditorClosed}>
-          <NotificationTemplateEditorPanel
-            notification={templateDraft?.notification}
-            template={templateDraft?.template}
-            recentNotifications={templateDraft?.recent}
-            onDone={handleTemplateEditorDone}
-            onDirtyChange={setEditorDirty}
-            bottomInset={bottomInset}
-          />
+          <KeyboardAvoider>
+            <NotificationTemplateEditorPanel
+              notification={templateDraft?.notification}
+              template={templateDraft?.template}
+              recentNotifications={templateDraft?.recent}
+              onDone={handleTemplateEditorDone}
+              onDirtyChange={setEditorDirty}
+              bottomInset={bottomInset}
+            />
+          </KeyboardAvoider>
         </SettingsStep>
       )}
     </>

@@ -312,6 +312,14 @@ A chip grid grouped by currency. The groups are *not* a hierarchy — there is n
 
 Hosts: `PickerModal`, `OperationModal`, `BudgetPlanLineModal` (transfer target + execution account + spending-account filter), `AccountsScreen` (transfer-on-delete), `FacetSheet`, `BalanceForecastWidgetConfigScreen`.
 
+### Fields and the Keyboard
+
+**Rule: a text field scrolls in `app/components/FormScrollView.js`, and on a screen that sits in `app/components/KeyboardAvoider.js`.** The window runs edge to edge and does not resize for the keyboard, so nothing else keeps a field from ending up behind it.
+
+- `FormScrollView` brings the field being typed into back into view when the form gets shorter or grows above it. `ModalShell` has it already.
+- `KeyboardAvoider` ends the screen above the keyboard. A sheet lifts itself and needs none. Pass `hasFooter` when the content ends in buttons with the safe-area inset under them, and keep sheets out of it. Hosts: the account and category forms, the notification panels, the Graphs tab.
+- Whatever makes room for the keyboard takes its height from `hooks/useKeyboardHeight.js`, sheets included.
+
 ### Shared Element Styles
 
 **Rule: a recurring UI element is styled from `app/styles/componentStyles.js`, never re-specified per file.**
