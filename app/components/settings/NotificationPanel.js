@@ -13,6 +13,7 @@ import NotificationFiltersContentPanel from '../NotificationFiltersContentPanel'
 import NotificationBindingsContentPanel from '../NotificationBindingsContentPanel';
 import NotificationTemplatesContentPanel from '../NotificationTemplatesContentPanel';
 import NotificationTemplateEditorPanel from '../NotificationTemplateEditorPanel';
+import KeyboardAvoider from '../KeyboardAvoider';
 import NotificationTabBar from './NotificationTabBar';
 import { SettingToggleRow } from './SettingsRows';
 import SettingsStep, { SettingsStepParent } from './SettingsStep';
@@ -358,7 +359,7 @@ export default function NotificationPanel({
           >
             {TABS.map((item, i) => (
               <View key={item.key} style={[styles.page, { width: pageWidth }]}>
-                {renderTab(item.key, i)}
+                <KeyboardAvoider>{renderTab(item.key, i)}</KeyboardAvoider>
               </View>
             ))}
           </Animated.View>
@@ -372,14 +373,16 @@ export default function NotificationPanel({
       {main}
       {isEditorOpen && (
         <SettingsStep isDirty={editorDirty} onLeaving={handleEditorLeaving} onClosed={handleEditorClosed}>
-          <NotificationTemplateEditorPanel
-            notification={templateDraft?.notification}
-            template={templateDraft?.template}
-            recentNotifications={templateDraft?.recent}
-            onDone={handleTemplateEditorDone}
-            onDirtyChange={setEditorDirty}
-            bottomInset={bottomInset}
-          />
+          <KeyboardAvoider>
+            <NotificationTemplateEditorPanel
+              notification={templateDraft?.notification}
+              template={templateDraft?.template}
+              recentNotifications={templateDraft?.recent}
+              onDone={handleTemplateEditorDone}
+              onDirtyChange={setEditorDirty}
+              bottomInset={bottomInset}
+            />
+          </KeyboardAvoider>
         </SettingsStep>
       )}
     </>

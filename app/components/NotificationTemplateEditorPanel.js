@@ -1,12 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import PropTypes from 'prop-types';
-import { View, StyleSheet, ScrollView, ActivityIndicator } from 'react-native';
+import { View, StyleSheet, ActivityIndicator } from 'react-native';
 import { Text } from 'react-native-paper';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { useLocalization } from '../contexts/LocalizationContext';
 import { useCategories } from '../contexts/CategoriesContext';
 import FormInput from './FormInput';
+import FormScrollView from './FormScrollView';
 import SimplePicker from './SimplePicker';
 import Tappable from './Tappable';
 import CategoryGridSelector from './CategoryGridSelector';
@@ -436,7 +437,7 @@ export default function NotificationTemplateEditorPanel({
   );
 
   return (
-    <ScrollView
+    <FormScrollView
       style={styles.scroll}
       contentContainerStyle={{ paddingBottom: bottomInset, paddingHorizontal: HORIZONTAL_PADDING }}
       keyboardShouldPersistTaps="handled"
@@ -732,7 +733,7 @@ export default function NotificationTemplateEditorPanel({
           )}
         </Tappable>
       </View>
-    </ScrollView>
+    </FormScrollView>
   );
 }
 

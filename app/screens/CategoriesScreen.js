@@ -7,7 +7,6 @@ import {
   Dimensions,
   Animated,
   Easing,
-  ScrollView,
   useWindowDimensions,
   Keyboard,
 } from 'react-native';
@@ -22,6 +21,8 @@ import { motionDuration } from '../utils/reducedMotion';
 import AddFAB from '../components/AddFAB';
 import TabBarFade from '../components/TabBarFade';
 import EmptyState from '../components/EmptyState';
+import FormScrollView from '../components/FormScrollView';
+import KeyboardAvoider from '../components/KeyboardAvoider';
 import IconButton from '../components/IconButton';
 import Tappable from '../components/Tappable';
 import LoadingView from '../components/LoadingView';
@@ -58,7 +59,7 @@ function FormPanel({ gesture, slideStyle, backgroundColor, children }) {
     <View style={styles.formPanel} pointerEvents="box-none">
       <GestureDetector gesture={gesture}>
         <Reanimated.View testID="category-form-panel" style={[styles.formPanelSurface, { backgroundColor }, slideStyle]}>
-          {children}
+          <KeyboardAvoider hasFooter>{children}</KeyboardAvoider>
         </Reanimated.View>
       </GestureDetector>
     </View>
@@ -510,7 +511,7 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
           </View>
 
           {/* Form body */}
-          <ScrollView style={styles.formPanelScroll} contentContainerStyle={styles.formPanelScrollContent} keyboardShouldPersistTaps="handled">
+          <FormScrollView style={styles.formPanelScroll} contentContainerStyle={styles.formPanelScrollContent}>
             {/* Name */}
             <Text style={[modalSharedStyles.fieldLabel, { color: colors.mutedText }]}>
               {t('category_name') || 'Name'}
@@ -597,7 +598,7 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
             {formErrors.general && (
               <Text style={[styles.errorText, { color: colors.destructive }]}>{formErrors.general}</Text>
             )}
-          </ScrollView>
+          </FormScrollView>
 
           {/* Form footer. The tab bar is hidden while the form is open
               (useHideTabBar), so only the safe-area inset is kept clear below. */}
