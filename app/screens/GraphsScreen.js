@@ -709,7 +709,7 @@ const GraphsScreen = () => {
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* The balance calendar in here takes a day's balance by hand. */}
-      <KeyboardAvoider><FormScrollView style={styles.scrollView} contentContainerStyle={scrollContentBottomStyle} testID="graphs-scroll">
+      <KeyboardAvoider enabled={tabFocused}><FormScrollView style={styles.scrollView} contentContainerStyle={scrollContentBottomStyle} testID="graphs-scroll">
         <View style={scrollContentStyle} testID="graphs-content">
           {/* Warn when some account currencies can't be converted to the selected one */}
           {conversionInUse && unconvertedCurrencies.length > 0 && (

@@ -50,6 +50,7 @@ const setup = async (props = {}) => {
       await fireEvent(form, 'scroll', at(to));
       await fireEvent(form, 'scrollEndDrag', at(to));
     },
+    rest: (y) => fireEvent(form, 'momentumScrollEnd', at(y)),
     settle: () => act(async () => { jest.runAllTimers(); }),
     unmount: screen.unmount,
   };
@@ -105,6 +106,15 @@ describe('FormScrollView', () => {
     expect(scrolls()).toEqual([]);
   });
 
+  it('does not scroll for a keyboard put away before the form has settled', async () => {
+    const { layout, settle } = await setup();
+    await layout(700);
+    await layout(300);
+    Keyboard.isVisible.mockReturnValue(false);
+    await settle();
+    expect(scrolls()).toEqual([]);
+  });
+
   describe('a field the user has scrolled away from', () => {
     const leave = async () => {
       const form = await setup();
@@ -116,6 +126,19 @@ describe('FormScrollView', () => {
 
     it('is left alone', async () => {
       const { grow, settle } = await leave();
+      await grow();
+      await settle();
+      expect(scrolls()).toEqual([]);
+    });
+
+    // Still in view when the finger lifts, gone by the time the form comes to rest.
+    it('is left alone when a fling took it away', async () => {
+      const { layout, scroll, drag, rest, grow, settle } = await setup();
+      await layout(300);
+      await scroll(270);
+      await drag(270, 260);
+      await scroll(0);
+      await rest(0);
       await grow();
       await settle();
       expect(scrolls()).toEqual([]);

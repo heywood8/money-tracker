@@ -30,6 +30,9 @@ export default function FormScrollView({
 
   const viewportRef = useRef(0);
   const offsetRef = useRef(0);
+  // The field that had the focus when the user last took hold of the form, and whether
+  // that has taken it out of view.
+  const draggedFieldRef = useRef(null);
   const leftFieldRef = useRef(null);
   const timerRef = useRef(null);
 
@@ -38,15 +41,18 @@ export default function FormScrollView({
   }, []);
 
   const scheduleReveal = useCallback(() => {
-    if (!Keyboard.isVisible()) return;
     clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => {
+      // A field keeps the focus after its keyboard is put away.
+      if (!Keyboard.isVisible()) return;
       locate(({ field, y, height }) => {
         if (field === leftFieldRef.current) return;
         const target = offsetToReveal({
           y, height, offset: offsetRef.current, viewport: viewportRef.current, margin: SPACING.xl,
         });
-        if (target !== null) scrollRef.current?.scrollTo({ y: target, animated: true });
+        if (target === null) return;
+        draggedFieldRef.current = null;
+        scrollRef.current?.scrollTo({ y: target, animated: true });
       });
     }, SETTLE_MS);
   }, [locate]);
@@ -54,7 +60,10 @@ export default function FormScrollView({
   useEffect(() => {
     // The same field tapped again after the keyboard was put away: it kept the focus,
     // so nothing else tells that the user is back at it.
-    const showSub = Keyboard.addListener('keyboardDidShow', () => { leftFieldRef.current = null; });
+    const showSub = Keyboard.addListener('keyboardDidShow', () => {
+      draggedFieldRef.current = null;
+      leftFieldRef.current = null;
+    });
     return () => {
       showSub.remove();
       clearTimeout(timerRef.current);
@@ -80,17 +89,23 @@ export default function FormScrollView({
 
   const handleDragStart = useCallback(() => {
     clearTimeout(timerRef.current);
-    leftFieldRef.current = TextInput.State?.currentlyFocusedInput?.() ?? null;
+    const field = TextInput.State?.currentlyFocusedInput?.() ?? null;
+    draggedFieldRef.current = field;
+    leftFieldRef.current = field;
   }, []);
 
-  // A drag that ends with the field still in view has not left it.
+  // A drag that ends with the field still in view has not left it. Asked when the finger
+  // lifts and again when the form comes to rest: a fling can take the field away later.
   const handleDragEnd = useCallback((event) => {
     handleScroll(event);
-    if (!leftFieldRef.current) return;
-    locate(({ y, height }) => {
-      if (isFieldInView({ y, height, offset: offsetRef.current, viewport: viewportRef.current })) {
-        leftFieldRef.current = null;
-      }
+    const dragged = draggedFieldRef.current;
+    if (!dragged) return;
+    locate(({ field, y, height }) => {
+      if (field !== dragged) return;
+      const isInView = isFieldInView({
+        y, height, offset: offsetRef.current, viewport: viewportRef.current,
+      });
+      leftFieldRef.current = isInView ? null : dragged;
     });
   }, [handleScroll, locate]);
 
