@@ -1362,6 +1362,7 @@ const MonthlyPlanSection = forwardRef(function MonthlyPlanSection({
           currency={planCurrency}
           inheritedCurrency={plan?.currency || null}
           month={month}
+          convertAll={convertAll}
           expenseCategories={expenseCategories}
           incomeCategories={incomeCategories}
           accounts={accounts}

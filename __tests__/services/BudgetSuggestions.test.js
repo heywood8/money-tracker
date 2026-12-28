@@ -1,4 +1,4 @@
-import { loadBudgetSuggestions, snoozeBudgetSuggestions } from '../../app/services/BudgetSuggestions';
+import { loadBudgetSuggestions, loadUsualSpending, snoozeBudgetSuggestions } from '../../app/services/BudgetSuggestions';
 import * as BudgetPlansDB from '../../app/services/BudgetPlansDB';
 import { getDailySpendingForFilters } from '../../app/services/BudgetsDB';
 import { queryFirst } from '../../app/services/db';
@@ -130,6 +130,34 @@ describe('loadBudgetSuggestions', () => {
     const [, stored] = setJsonPreference.mock.calls[0];
     getJsonPreference.mockResolvedValue(stored);
     expect((await load()).suggestions).toEqual([]);
+  });
+});
+
+describe('loadUsualSpending', () => {
+  const usual = (extra = {}) => loadUsualSpending({
+    categoryIds: ['food'], sourceAccountIds: [3], currency: 'USD', month: '2027-01', convertAll: true, now: new Date('2027-01-02T12:00:00'), ...extra,
+  });
+
+  it('reads the six months before the budget, for its categories and accounts', async () => {
+    expect(await usual()).toMatchObject({ usual: 200, low: 200, high: 200, amounts: [200, 200, 200, 200, 200, 200] });
+    expect(getDailySpendingForFilters).toHaveBeenCalledWith({
+      categoryIds: ['food'], accountIds: [3], startDate: '2026-07-01', endDate: '2026-12-31',
+    });
+  });
+
+  it('is told in the currency of the budget', async () => {
+    getDailySpendingForFilters.mockResolvedValue(everyMonth(100, 'EUR'));
+    expect((await usual()).usual).toBe(200);
+    expect(await usual({ convertAll: false })).toBeNull();
+  });
+
+  it('is not known without a rate, or with a short history', async () => {
+    getDailySpendingForFilters.mockResolvedValue(everyMonth(100, 'XXX'));
+    expect(await usual()).toBeNull();
+
+    getDailySpendingForFilters.mockResolvedValue(everyMonth(200));
+    queryFirst.mockResolvedValue({ date: '2026-10-15' });
+    expect(await usual()).toBeNull();
   });
 });
 
