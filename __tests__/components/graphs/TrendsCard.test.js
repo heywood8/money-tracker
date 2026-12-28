@@ -329,6 +329,22 @@ describe('TrendsCard', () => {
       expect(queryByTestId('trend-category-option-whole-cat-food')).toBeFalsy();
     });
 
+    it('leaves the folder on system back, and closes on the next one', async () => {
+      const { getByTestId, queryByTestId } = await render(<TrendsCard {...defaultProps} />);
+      const back = () => fireEvent(getByTestId('trend-picker'), 'requestClose');
+
+      await fireEvent.press(getByTestId('trend-primary-selector'));
+      await fireEvent.press(getByTestId('trend-type-expense'));
+      await fireEvent.press(getByTestId('trend-category-option-cat-food'));
+
+      await back();
+      expect(queryByTestId('trend-category-option-cat-groceries')).toBeNull();
+      expect(getByTestId('trend-category-option-cat-food')).toBeTruthy();
+
+      await back();
+      expect(queryByTestId('trend-picker')).toBeNull();
+    });
+
     it('never offers a shadow category', async () => {
       const { getByTestId, queryByTestId } = await render(
         <TrendsCard {...defaultProps} />,

@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState, memo } from 'react';
 import PropTypes from 'prop-types';
-import { View, Text, StyleSheet, Animated, Easing, useWindowDimensions } from 'react-native';
+import { View, Text, StyleSheet, Animated, BackHandler, Easing, useWindowDimensions } from 'react-native';
 import NotificationBindingCard from './NotificationBindingCard';
 import CardFold from './CardFold';
 import { arrivalShape } from './ArrivingRow';
+import { BackStepProvider, useBackSteps } from '../../contexts/BackStepContext';
+import { useTabFocused } from '../../contexts/TabFocusContext';
 import { SPACING, BORDER_RADIUS, HEIGHTS } from '../../styles/designTokens';
 import { motionDuration } from '../../utils/reducedMotion';
 import { BADGE, BADGE_TEXT } from '../../styles/componentStyles';
@@ -166,6 +168,15 @@ const NotificationBindingStack = memo(function NotificationBindingStack({
     }
   }, [count, minCardHeight, maxCardHeight, quickAddHeight]);
 
+  // Back leaves the category folder open in a card. Unclaimed, it closes the app from here.
+  const { register: registerBackStep, stepBack } = useBackSteps();
+  const tabFocused = useTabFocused('Operations');
+  useEffect(() => {
+    if (count === 0 || !tabFocused) return undefined;
+    const subscription = BackHandler.addEventListener('hardwareBackPress', stepBack);
+    return () => subscription.remove();
+  }, [count, tabFocused, stepBack]);
+
   // The frame of the front card, which a saved card keeps while it folds.
   const frontLayoutRef = useRef(null);
   const handleFrontLayout = useCallback((event) => { frontLayoutRef.current = event.nativeEvent.layout; }, []);
@@ -267,16 +278,18 @@ const NotificationBindingStack = memo(function NotificationBindingStack({
               onLayout={handleFrontLayout}
             >
               <CardFold colors={colors}>
-                <NotificationBindingCard
-                  {...cardProps}
-                  item={item}
-                  choice={choices[item.id] || {}}
-                  saveError={!!saveErrors[item.id]}
-                  onChoiceChange={(patch) => onChoiceChange(item.id, patch)}
-                  // The card passes overrides only for a label still being typed at Save.
-                  onSave={(overrides) => (overrides ? onSave(item, overrides) : onSave(item))}
-                  onDismiss={() => onDismiss(item)}
-                />
+                <BackStepProvider value={registerBackStep}>
+                  <NotificationBindingCard
+                    {...cardProps}
+                    item={item}
+                    choice={choices[item.id] || {}}
+                    saveError={!!saveErrors[item.id]}
+                    onChoiceChange={(patch) => onChoiceChange(item.id, patch)}
+                    // The card passes overrides only for a label still being typed at Save.
+                    onSave={(overrides) => (overrides ? onSave(item, overrides) : onSave(item))}
+                    onDismiss={() => onDismiss(item)}
+                  />
+                </BackStepProvider>
               </CardFold>
             </DeckSlot>
           );
@@ -295,14 +308,17 @@ const NotificationBindingStack = memo(function NotificationBindingStack({
             importantForAccessibility="no-hide-descendants"
           >
             <CardFold from={leavingFrame} to={row} arrival={leaving.arrival} colors={colors} onFolded={onFolded}>
-              <NotificationBindingCard
-                {...cardProps}
-                item={leaving.item}
-                choice={leaving.choice}
-                onChoiceChange={NOOP}
-                onSave={NOOP}
-                onDismiss={NOOP}
-              />
+              {/* Wrapped as the front card is, or it would be mounted anew. Back is no longer its own. */}
+              <BackStepProvider value={null}>
+                <NotificationBindingCard
+                  {...cardProps}
+                  item={leaving.item}
+                  choice={leaving.choice}
+                  onChoiceChange={NOOP}
+                  onSave={NOOP}
+                  onDismiss={NOOP}
+                />
+              </BackStepProvider>
             </CardFold>
           </DeckSlot>
         ) : [])}

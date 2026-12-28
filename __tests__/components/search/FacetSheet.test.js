@@ -868,6 +868,36 @@ describe('FacetSheet', () => {
       });
     });
 
+    describe('system back', () => {
+      const back = (utils) => act(async () => {
+        fireEvent(utils.getByTestId('facet-sheet-body'), 'requestClose');
+      });
+
+      it('leaves the folder first, and the sheet after it', async () => {
+        const onClose = jest.fn();
+        const utils = await sheet({ onClose });
+        await press(utils, 'facet-category-option-food');
+        expect(utils.getByTestId('facet-category-option-groceries')).toBeTruthy();
+
+        await back(utils);
+        expect(utils.getByTestId('facet-category-option-transport')).toBeTruthy();
+        expect(onClose).not.toHaveBeenCalled();
+
+        await back(utils);
+        expect(onClose).toHaveBeenCalledTimes(1);
+      });
+
+      it('closes the sheet once the folder is gone with its side', async () => {
+        const onClose = jest.fn();
+        const utils = await sheet({ onClose });
+        await press(utils, 'facet-category-option-food');
+        await press(utils, 'category-side-income');
+
+        await back(utils);
+        expect(onClose).toHaveBeenCalledTimes(1);
+      });
+    });
+
     describe('picking', () => {
       it('toggles a category on and off, as a multi-select grid', async () => {
         const onChange = jest.fn();

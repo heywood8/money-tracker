@@ -854,6 +854,37 @@ describe('OperationModal', () => {
       expect(getByTestId('category-grid-breadcrumb')).toHaveTextContent('Food');
     });
 
+    it('leaves the folder on system back before it closes the category picker', async () => {
+      const useOperationPicker = require('../../app/hooks/useOperationPicker');
+      const closePicker = jest.fn();
+      useOperationPicker.mockReturnValue({
+        pickerState: {
+          visible: true,
+          type: 'category',
+          data: [
+            { id: 'cat1', name: 'Food', type: 'folder', categoryType: 'expense', icon: 'food' },
+            { id: 'cat2', name: 'Groceries', type: 'entry', categoryType: 'expense', icon: 'cart', parentId: 'cat1' },
+          ],
+        },
+        openPicker: jest.fn(),
+        closePicker,
+      });
+      const { getByTestId, queryByTestId } = await render(
+        <OperationModal visible={true} onClose={mockOnClose} isNew={true} />,
+      );
+      await fireEvent.press(getByTestId('category-grid-cat1'));
+      closePicker.mockClear();
+
+      await fireEvent(getByTestId('modal-shell-card'), 'requestClose');
+      expect(queryByTestId('category-grid-breadcrumb')).toBeNull();
+      expect(getByTestId('category-grid-cat1')).toBeTruthy();
+      expect(closePicker).not.toHaveBeenCalled();
+
+      await fireEvent(getByTestId('modal-shell-card'), 'requestClose');
+      expect(closePicker).toHaveBeenCalledTimes(1);
+      expect(mockOnClose).not.toHaveBeenCalled();
+    });
+
     // The amount of a foreign-currency operation is typed in that currency, so
     // picking a category must evaluate a pending expression with its decimals:
     // "12.50+3.25" USD on a JPY account (0 decimals) used to become 16.

@@ -6,8 +6,9 @@
  */
 
 import React from 'react';
-import { AccessibilityInfo, StyleSheet } from 'react-native';
+import { AccessibilityInfo, BackHandler, StyleSheet } from 'react-native';
 import { render, fireEvent, within, act } from '@testing-library/react-native';
+import { TabFocusProvider, useSetActiveTab } from '../../../app/contexts/TabFocusContext';
 import NotificationBindingStack, {
   MAX_DECK,
   MIN_CARD_HEIGHT,
@@ -102,6 +103,71 @@ const defaultProps = {
 
 const renderStack = (overrides = {}) =>
   render(<NotificationBindingStack {...defaultProps} {...overrides} />);
+
+describe('system back', () => {
+  const FOLDER_CATEGORIES = [
+    { id: 'food', name: 'Food', type: 'folder', categoryType: 'expense', parentId: null, isShadow: false },
+    ...Array.from({ length: 9 }, (_, i) => ({
+      id: `leaf${i}`, name: `Leaf ${i}`, type: 'entry', categoryType: 'expense', parentId: 'food', isShadow: false,
+    })),
+  ];
+  let handlers;
+  let backSpy;
+  // As the system does: the newest listener first, until one takes it.
+  const back = async () => {
+    let isTaken = false;
+    await act(async () => { isTaken = [...handlers].reverse().some((handler) => handler()); });
+    return isTaken;
+  };
+
+  beforeEach(() => {
+    handlers = [];
+    backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation((_name, handler) => {
+      handlers.push(handler);
+      return { remove: () => { handlers = handlers.filter((other) => other !== handler); } };
+    });
+  });
+  afterEach(() => backSpy.mockRestore());
+
+  it('walks the card out of its category folder, then leaves back to the app', async () => {
+    const { getByTestId, queryByTestId } = await renderStack({ categories: FOLDER_CATEGORIES });
+    expect(await back()).toBe(false);
+
+    await act(async () => { fireEvent.press(getByTestId('category-grid-all')); });
+    await act(async () => { fireEvent.press(getByTestId('category-grid-food')); });
+    expect(getByTestId('category-grid-breadcrumb')).toBeTruthy();
+
+    expect(await back()).toBe(true);
+    expect(queryByTestId('category-grid-breadcrumb')).toBeNull();
+    expect(getByTestId('category-grid-food')).toBeTruthy();
+
+    // The top of the tree was opened from the shortcuts.
+    expect(await back()).toBe(true);
+    expect(getByTestId('category-grid-all')).toBeTruthy();
+
+    expect(await back()).toBe(false);
+  });
+
+  it('is not taken while another tab is on screen', async () => {
+    let setActiveTab;
+    const Grab = () => {
+      setActiveTab = useSetActiveTab();
+      return null;
+    };
+    const { getByTestId } = await render(
+      <TabFocusProvider>
+        <Grab />
+        <NotificationBindingStack {...defaultProps} categories={FOLDER_CATEGORIES} />
+      </TabFocusProvider>,
+    );
+    await act(async () => { fireEvent.press(getByTestId('category-grid-all')); });
+    await act(async () => { setActiveTab('Graphs'); });
+    expect(await back()).toBe(false);
+
+    await act(async () => { setActiveTab('Operations'); });
+    expect(await back()).toBe(true);
+  });
+});
 
 describe('a saved card on its way into its row', () => {
   // Shared by every host view of the preset, so it answers for the card here.

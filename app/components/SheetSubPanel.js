@@ -4,6 +4,7 @@ import { StyleSheet } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
 import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { BackStepProvider, useBackStepHost } from '../contexts/BackStepContext';
 import { useThemeColors } from '../contexts/ThemeColorsContext';
 import { SPACING } from '../styles/designTokens';
 
@@ -19,6 +20,8 @@ export default function SheetSubPanel({ gesture, slideStyle, isClosing = false, 
   // The panel covers the sheet edge to edge, the strip kept for the navigation
   // bar included, so it pads that back in itself.
   const insets = useSafeAreaInsets();
+  // Nor does it take the system back then: that is for the form it uncovers.
+  const registerBackStep = useBackStepHost();
 
   return (
     <GestureDetector gesture={gesture}>
@@ -36,7 +39,9 @@ export default function SheetSubPanel({ gesture, slideStyle, isClosing = false, 
           slideStyle,
         ]}
       >
-        {children}
+        <BackStepProvider value={isClosing ? null : registerBackStep}>
+          {children}
+        </BackStepProvider>
       </Animated.View>
     </GestureDetector>
   );
