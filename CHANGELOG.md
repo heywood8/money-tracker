@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.357.4](https://github.com/heywood8/money-tracker/compare/penny-v0.357.3...penny-v0.357.4) (2026-12-28)
+
+
+### Miscellaneous Chores
+
+* **agents:** keep the Android and OpenSpec skills in the repo ([#2133](https://github.com/heywood8/money-tracker/issues/2133)) ([717cf2f](https://github.com/heywood8/money-tracker/commit/717cf2f7cc301e71013d2f1d13feba2a258a4222))
+
 ## [0.357.3](https://github.com/heywood8/money-tracker/compare/penny-v0.357.2...penny-v0.357.3) (2026-12-28)
 
 
