@@ -529,6 +529,24 @@ describe('SettingsScreen', () => {
         expect(getByTestId('categories-screen')).toBeTruthy();
       });
 
+      it('leads back to whoever asked for it, and only from that panel', async () => {
+        const onRequestedPanelDismissed = jest.fn();
+        const { getByTestId } = await render(
+          <SettingsScreen
+            setSubPanelActive={mockSetSubPanelActive}
+            panelRequest={{ panel: 'categories' }}
+            onRequestedPanelDismissed={onRequestedPanelDismissed}
+          />,
+        );
+        await fireEvent.press(getByTestId('settings-subpanel-back'));
+        expect(onRequestedPanelDismissed).toHaveBeenCalledTimes(1);
+
+        // One opened from the list goes back to the list.
+        await fireEvent.press(getByTestId('settings-language-row'));
+        await fireEvent.press(getByTestId('settings-subpanel-back'));
+        expect(onRequestedPanelDismissed).toHaveBeenCalledTimes(1);
+      });
+
       it('leaves the one that is open already its way back', async () => {
         const { getByTestId, rerender } = await render(screen({ panel: 'accounts' }));
         await rerender(screen({ panel: 'accounts' }));

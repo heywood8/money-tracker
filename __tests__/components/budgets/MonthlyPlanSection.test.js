@@ -903,8 +903,15 @@ describe('MonthlyPlanSection', () => {
           accountIds: [],
           dateRange: { startDate: '2026-02-01', endDate: '2026-02-28' },
         },
+        returnTo: { tab: 'Budget', restore: expect.any(Function) },
       });
       expect(queryByTestId('mock-line-modal')).toBeNull();
+
+      // Back from the operations: the line is open again.
+      const { returnTo } = emit.mock.calls.find(([name]) => name === EVENTS.OPEN_FILTERED_OPERATIONS)[1];
+      await act(async () => { returnTo.restore(); });
+      expect(getByTestId('mock-line-modal')).toBeTruthy();
+      expect(capturedModalProps.line).toEqual(expect.objectContaining({ id: 'l1' }));
       emit.mockRestore();
     });
 

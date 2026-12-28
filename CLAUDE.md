@@ -124,6 +124,8 @@ Uses custom tab-based navigation (`app/navigation/SimpleTabs.js`) instead of rea
 - **Accounts**: Off by default, turned on in Settings → Appearance
 - **Settings**: Everything else, each row a sub-panel. Accounts and Categories are always reachable here
 
+The tabs keep no history: system back leads to Operations, and there it closes the app. **So a tap that takes the user to another tab, or replaces what the tab shows, leaves its way back with `pushReturn` (`app/navigation/backTrail.js`)**, and `SimpleTabs` undoes it on system back. Examples: a budget line's operations (back opens the line again), "Find by" (back restores the search before it), a Settings panel opened from another tab. Going to another tab by the bar or a swipe clears the trail.
+
 The tab bar is a floating pill over the content; a scrolling screen leaves `TAB_BAR_CLEARANCE` (`designTokens.js`) under its last row.
 
 A full-screen form inside a tab (the account and category add/edit panels, in the Accounts tab or a Settings sub-panel) hides the bar while it is open through `useHideTabBar` (`app/contexts/TabBarContext.js`, a per-tab request SimpleTabs reads for the tab on screen): the bar, its fade and the "Install update" button go, swiping between tabs is off, and back closes the form. The form's footer then clears only the safe-area inset.

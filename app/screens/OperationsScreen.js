@@ -68,6 +68,7 @@ import useOnForeground from '../hooks/useOnForeground';
 import useGettingStarted, { TOUR_OFFER } from '../hooks/useGettingStarted';
 import useYearReviewOffer from '../hooks/useYearReviewOffer';
 import { useSearch } from '../contexts/SearchContext';
+import { pushReturn } from '../navigation/backTrail';
 import { useDriveBackup } from '../contexts/DriveBackupContext';
 import { useDisplaySettings } from '../contexts/DisplaySettingsContext';
 import { TIMING_ENTER, TIMING_EXIT, DURATION_ENTER, DURATION_EXIT, SPRING_SETTLE, recommitSharedValue } from '../utils/motion';
@@ -1228,15 +1229,43 @@ const OperationsScreen = () => {
   // and the keyboard would cover the very list that was just narrowed. The
   // card at the top of the list (SearchInsightCard) says what is shown and
   // clears it. A search the user already has open stays open.
-  const runFindBy = useCallback((filters) => {
-    updateSearchFilters({ ...BLANK_SEARCH, ...filters });
-    if (searchMode !== 'open') setSearchMode('collapsed');
+  //
+  // System back undoes it (see backTrail.js): the search before it returns, unless
+  // the user has changed this one since, which makes it their own. `returnTo` is
+  // for a jump from another tab: back leads there in any case.
+  const latestSearchRef = useRef(null);
+  latestSearchRef.current = { state: searchState || BLANK_SEARCH, mode: searchMode, isActive: hasActiveSearch };
+  const runFindBy = useCallback((filters, returnTo = null) => {
+    const { state: before, isActive: wasActive } = latestSearchRef.current;
+    const next = { ...BLANK_SEARCH, ...filters };
     // The row that was long-pressed may sit far down the old list; the answer
     // starts at the top.
-    requestAnimationFrame(() => {
+    const showTop = () => requestAnimationFrame(() => {
       flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
     });
-  }, [updateSearchFilters, searchMode, setSearchMode]);
+    const keys = Object.keys(next);
+    const isNew = keys.some((key) => JSON.stringify(before[key]) !== JSON.stringify(next[key]));
+    if (isNew || returnTo) {
+      pushReturn({
+        tab: returnTo?.tab,
+        undo: () => {
+          const { state, mode } = latestSearchRef.current;
+          // By reference: every change of a facet makes a new value for it.
+          const isUntouched = keys.every((key) => state[key] === next[key]);
+          if (isUntouched) {
+            updateSearchFilters(before);
+            if (mode !== 'open') closeSearch(wasActive);
+            showTop();
+          }
+          returnTo?.restore?.();
+          return isUntouched || returnTo !== null;
+        },
+      });
+    }
+    updateSearchFilters(next);
+    if (searchMode !== 'open') setSearchMode('collapsed');
+    showTop();
+  }, [updateSearchFilters, searchMode, setSearchMode, closeSearch]);
 
   const handleFindByLabel = useCallback((label) => {
     runFindBy({ labels: [label] });
@@ -1250,7 +1279,7 @@ const OperationsScreen = () => {
   // actual). SimpleTabs switches to this tab on the same event.
   useEffect(
     () => appEvents.on(EVENTS.OPEN_FILTERED_OPERATIONS, (payload) => {
-      if (payload?.filters) runFindBy(payload.filters);
+      if (payload?.filters) runFindBy(payload.filters, payload.returnTo);
     }),
     [runFindBy],
   );

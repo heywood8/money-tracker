@@ -136,15 +136,19 @@ jest.mock('../../app/components/Header', () => {
 
 // Mock SettingsScreen component. Every panel it is asked to open is noted, once a request.
 const mockPanelsAskedFor = [];
+let mockSettingsProps = null;
 jest.mock('../../app/screens/SettingsScreen', () => {
   const React = require('react');
   const { View } = require('react-native');
   const PropTypes = require('prop-types');
-  function SettingsScreen({ setSubPanelActive, panelRequest }) {
+  function SettingsScreen({ setSubPanelActive, panelRequest, onRequestedPanelDismissed }) {
+    mockSettingsProps = { onRequestedPanelDismissed };
     React.useEffect(() => { if (panelRequest) mockPanelsAskedFor.push(panelRequest.panel); }, [panelRequest]);
     return React.createElement(View, { testID: 'settings-screen', onLayout: () => setSubPanelActive(true) });
   }
-  SettingsScreen.propTypes = { setSubPanelActive: PropTypes.func, panelRequest: PropTypes.object };
+  SettingsScreen.propTypes = {
+    setSubPanelActive: PropTypes.func, panelRequest: PropTypes.object, onRequestedPanelDismissed: PropTypes.func,
+  };
   return SettingsScreen;
 });
 
@@ -3027,5 +3031,134 @@ describe('SimpleTabs — the shared add button', () => {
     await openTab(utils, 'Budget');
     expect(utils.getByTestId('mock-budget-fab', visible)).toBeTruthy();
     expect(global.__mockFabMounts).toBe(1);
+  });
+});
+
+describe('SimpleTabs back from a jump', () => {
+  const { BackHandler } = require('react-native');
+  const { Gesture } = require('react-native-gesture-handler');
+  const { appEvents, EVENTS } = require('../../app/services/eventEmitter');
+  const { clearReturns, pushReturn } = require('../../app/navigation/backTrail');
+  let backSpy;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    clearReturns();
+    mockShowAccountsTab = false;
+    mockShowBudgetTab = true;
+    backSpy = jest.spyOn(BackHandler, 'addEventListener').mockImplementation(() => ({ remove: jest.fn() }));
+  });
+  afterEach(() => {
+    backSpy.mockRestore();
+    clearReturns();
+  });
+
+  const isSelected = (view, tabKey) => view.getByTestId(`tab-${tabKey}`).props.accessibilityState.selected;
+  const press = async (view, tabKey) => {
+    await act(async () => { fireEvent.press(view.getByTestId(`tab-${tabKey}`)); });
+  };
+  const pressBack = async () => {
+    const onBack = backSpy.mock.calls.filter(([name]) => name === 'hardwareBackPress').pop()[1];
+    let handled;
+    await act(async () => { handled = onBack(); });
+    return handled;
+  };
+  const renderTabs = async () => {
+    const view = await render(<SimpleTabs />);
+    await waitFor(() => expect(view.getByTestId('settings-screen')).toBeTruthy());
+    return view;
+  };
+  // What a budget line's "Operations" row does: OperationsScreen, mocked here,
+  // leaves the step.
+  const openLineOperations = async (view) => {
+    const undo = jest.fn(() => true);
+    await press(view, 'Budget');
+    await act(async () => {
+      pushReturn({ tab: 'Budget', undo });
+      appEvents.emit(EVENTS.OPEN_FILTERED_OPERATIONS, { filters: {} });
+    });
+    expect(isSelected(view, 'Operations')).toBe(true);
+    return undo;
+  };
+
+  it('returns to the budget instead of closing the app', async () => {
+    const view = await renderTabs();
+    const undo = await openLineOperations(view);
+
+    expect(await pressBack()).toBe(true);
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(isSelected(view, 'Budget')).toBe(true);
+
+    // From there back works as it always has.
+    expect(await pressBack()).toBe(true);
+    expect(isSelected(view, 'Operations')).toBe(true);
+    expect(await pressBack()).toBe(false);
+  });
+
+  it('undoes a jump inside the tab before the one that led to it', async () => {
+    const view = await renderTabs();
+    await openLineOperations(view);
+    const undoFindBy = jest.fn(() => true);
+    pushReturn({ undo: undoFindBy });
+
+    expect(await pressBack()).toBe(true);
+    expect(undoFindBy).toHaveBeenCalledTimes(1);
+    expect(isSelected(view, 'Operations')).toBe(true);
+
+    expect(await pressBack()).toBe(true);
+    expect(isSelected(view, 'Budget')).toBe(true);
+  });
+
+  it('forgets the jump once the user taps another tab', async () => {
+    const view = await renderTabs();
+    const undo = await openLineOperations(view);
+    await press(view, 'Settings');
+    await press(view, 'Operations');
+
+    expect(await pressBack()).toBe(false);
+    expect(undo).not.toHaveBeenCalled();
+  });
+
+  it('forgets the jump once the user swipes to another tab', async () => {
+    const view = await renderTabs();
+    const undo = await openLineOperations(view);
+    const last = (name) => Gesture.Pan()[name].mock.calls.at(-1)[0];
+    await act(async () => {
+      last('onStart')();
+      last('onEnd')({ translationX: -400, velocityX: 0 });
+    });
+    expect(isSelected(view, 'Graphs')).toBe(true);
+
+    expect(await pressBack()).toBe(true);
+    expect(undo).not.toHaveBeenCalled();
+    expect(isSelected(view, 'Operations')).toBe(true);
+  });
+
+  it('forgets the jump once a notification leads elsewhere', async () => {
+    const view = await renderTabs();
+    const undo = await openLineOperations(view);
+    await act(async () => { appEvents.emit(EVENTS.OPEN_ADDED_OPERATIONS); });
+
+    expect(await pressBack()).toBe(false);
+    expect(undo).not.toHaveBeenCalled();
+  });
+
+  it('returns to Operations from a settings panel asked for there', async () => {
+    const view = await renderTabs();
+    await act(async () => { appEvents.emit(EVENTS.OPEN_SETTINGS_PANEL, { panel: 'reset' }); });
+    expect(isSelected(view, 'Settings')).toBe(true);
+
+    await act(async () => { mockSettingsProps.onRequestedPanelDismissed(); });
+    expect(isSelected(view, 'Operations')).toBe(true);
+    expect(await pressBack()).toBe(false);
+  });
+
+  it('does not carry a jump over to tabs mounted anew', async () => {
+    const view = await renderTabs();
+    await act(async () => { appEvents.emit(EVENTS.OPEN_SETTINGS_PANEL, { panel: 'reset' }); });
+    await view.unmount();
+    await renderTabs();
+
+    expect(await pressBack()).toBe(false);
   });
 });
