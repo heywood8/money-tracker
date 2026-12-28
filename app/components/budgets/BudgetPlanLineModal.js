@@ -1013,6 +1013,8 @@ export default function BudgetPlanLineModal({
       overlayPanel={subPanel}
       onBackIntercept={handleBackIntercept}
       confirmDismiss={confirmDismiss}
+      error={error}
+      errorTestID="plan-line-error"
     >
       <Animated.View
         testID="plan-line-modal"
@@ -1247,15 +1249,6 @@ export default function BudgetPlanLineModal({
           accessibilityLabel={t('allocation_comment')}
           testID="plan-line-comment"
         />
-
-        {error && (
-          <View style={[styles.errorBanner, { backgroundColor: colors.delete + TINT }]}>
-            <Icon name="alert-circle-outline" size={ICON_SIZE.sm} color={colors.delete} />
-            <Text style={[styles.errorText, { color: colors.delete }]} testID="plan-line-error">
-              {error}
-            </Text>
-          </View>
-        )}
       </Animated.View>
     </ModalShell>
   );
@@ -1332,18 +1325,6 @@ const styles = StyleSheet.create({
     // Starts where the row's text does, so the tinted glyphs read as one column
     // instead of four boxed-off rows.
     marginLeft: 34 + SPACING.md + SPACING.md,
-  },
-  errorBanner: {
-    alignItems: 'center',
-    borderRadius: BORDER_RADIUS.md,
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    marginTop: SPACING.sm,
-    padding: SPACING.md,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: FONT_SIZE.md,
   },
   fieldLabel: {
     ...SECTION_LABEL,

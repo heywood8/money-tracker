@@ -156,6 +156,8 @@ export default function BudgetLineGroupModal({
       onSave={handleSave}
       saveDisabled={saving}
       saveTestID="plan-group-save"
+      error={error}
+      errorTestID="plan-group-error"
       onDelete={isEditing ? handleDelete : null}
       deleteLabel={t('delete_group')}
       deleteTestID="plan-group-delete"
@@ -238,14 +240,6 @@ export default function BudgetLineGroupModal({
             </View>
           </>
         )}
-
-        <View accessibilityLiveRegion="polite">
-          {error && (
-            <Text style={[styles.error, { color: colors.danger }]} testID="plan-group-error">
-              {error}
-            </Text>
-          )}
-        </View>
       </View>
     </ModalShell>
   );
@@ -270,10 +264,6 @@ BudgetLineGroupModal.propTypes = {
 };
 
 const styles = StyleSheet.create({
-  error: {
-    fontSize: 13,
-    marginTop: 8,
-  },
   field: {
     marginBottom: 16,
   },

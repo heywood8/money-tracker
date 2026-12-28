@@ -1,6 +1,6 @@
 import React from 'react';
 import { Text, StyleSheet } from 'react-native';
-import { render, fireEvent, act } from '@testing-library/react-native';
+import { render, fireEvent, act, within } from '@testing-library/react-native';
 import ModalShell from '../../app/components/ModalShell';
 
 jest.mock('../../app/components/ModalBlurOverlay', () => () => null);
@@ -8,7 +8,7 @@ jest.mock('../../app/components/ModalBlurOverlay', () => () => null);
 jest.mock('../../app/contexts/ThemeColorsContext', () => ({
   useThemeColors: () => ({
     colors: {
-      text: '#000', mutedText: '#888', border: '#ddd', primary: '#6200ee', card: '#fff', delete: '#f00',
+      text: '#000', mutedText: '#888', border: '#ddd', primary: '#6200ee', card: '#fff', delete: '#f00', destructive: '#f00',
       primaryFill: '#4fd1a1', onPrimaryFill: '#04261a',
     },
   }),
@@ -47,6 +47,22 @@ describe('ModalShell footer', () => {
     expect(getByText('custom footer')).toBeTruthy();
     expect(queryByText('cancel')).toBeNull();
     expect(queryByText('save')).toBeNull();
+  });
+
+  it('says an error over the buttons, outside the body, and aloud', async () => {
+    const { getByTestId, queryByTestId, rerender } = await setup({ onSave: jest.fn(), error: 'wrong', errorTestID: 'why' });
+    expect(getByTestId('why').props.children).toBe('wrong');
+    expect(getByTestId('modal-shell-error').props.accessibilityLiveRegion).toBe('polite');
+    expect(within(getByTestId('modal-shell-scroll')).queryByTestId('modal-shell-error')).toBeNull();
+
+    await rerender(
+      <ModalShell visible title="Title" onDismiss={jest.fn()} onCancel={jest.fn()} onSave={jest.fn()}>
+        <Text>body</Text>
+      </ModalShell>,
+    );
+    expect(queryByTestId('why')).toBeNull();
+    // Stays, empty: a screen reader is told of a change in it, not of its own coming.
+    expect(getByTestId('modal-shell-error')).toBeTruthy();
   });
 
   describe('divider above the footer', () => {
