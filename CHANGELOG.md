@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.356.0](https://github.com/heywood8/money-tracker/compare/penny-v0.355.2...penny-v0.356.0) (2026-12-28)
+
+
+### Features
+
+* **operations:** narrow a search to a month by tapping its bar ([#2112](https://github.com/heywood8/money-tracker/issues/2112)) ([ce96d37](https://github.com/heywood8/money-tracker/commit/ce96d3753bd89633005cbfdc2f26c326775a4631))
+
 ## [0.355.2](https://github.com/heywood8/money-tracker/compare/penny-v0.355.1...penny-v0.355.2) (2026-12-28)
 
 
