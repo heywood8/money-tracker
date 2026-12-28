@@ -224,6 +224,19 @@ const printLog = () => {
   late.slice(-600).forEach((line) => console.log(`LOG | ${logLine(line)}`));
 };
 
+/** What else the app's process wrote, and what the system did with it: relaunches, configurations, deaths. */
+const printSystemLog = () => {
+  const pid = sh(`pidof ${APP}`).trim().split(' ')[0];
+  const isOdd = (line) => !/ (ReactNativeJS|PennyTrace) *:/.test(line);
+  const own = /^\d+$/.test(pid) ? sh(`logcat -d -v threadtime --pid=${pid}`).split('\n').filter((line) => /^\d\d-\d\d /.test(line)).filter(isOdd) : [];
+  say(`other lines of the app's process: ${own.length}`);
+  own.slice(-90).forEach((line) => console.log(`OWN | ${line.slice(6, 330)}`));
+  const events = sh('logcat -d -b events -v threadtime').split('\n').filter((line) => /configuration_changed|wm_relaunch|wm_on_|wm_destroy|wm_finish|wm_create|wm_restart|am_proc_|am_kill|am_crash|am_anr|am_low_memory|am_wtf|am_mem/.test(line));
+  say(`events of the system: ${events.length}`);
+  events.slice(-70).forEach((line) => console.log(`EVENT | ${line.slice(6, 260)}`));
+  sh('dumpsys activity activities').split('\n').filter((line) => /monkeep|ResumedActivity|LastReportedConfig|relaunch/i.test(line)).slice(0, 16).forEach((line) => say(`   activity: ${line.trim().slice(0, 300)}`));
+};
+
 /** What became of the position of every panel opened in the round, from React's first render of it to Android's view. */
 const printPositions = (isFirst) => {
   const panels = new Map();
@@ -276,6 +289,7 @@ const describeStop = () => {
   sh('dumpsys accessibility').split('\n').filter((line) => /Service|Window\[|window|enabled|ui automation/i.test(line)).slice(0, 40).forEach((line) => say(`   accessibility: ${line.trim().slice(0, 260)}`));
   printThreads();
   printLog();
+  printSystemLog();
   sleep(5000); look('5 s later');
   sleep(25000); look('30 s later');
   // What the app itself thinks is open: back closes that.

@@ -73,15 +73,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { build: new, flow: settings, load: 0, n: 1, script: probe }
-          - { build: new, flow: settings, load: 0, n: 2, script: probe }
-          - { build: new, flow: settings, load: 3, n: 1, script: probe }
-          - { build: new, flow: full, load: 0, n: 1, script: probe }
-          - { build: new, flow: full, load: 0, n: 2, script: probe }
-          - { build: old, flow: settings, load: 3, n: 1, script: probe }
-          # By plain taps, without Maestro: are taps lost as well?
-          - { build: new, flow: panels, load: 0, n: 1, script: fast }
-          - { build: new, flow: form, load: 0, n: 1, script: fast }
+          # The window made anew on purpose: does the app come back?
+          - { build: new, flow: relaunch, load: 0, n: 1, script: relaunch }
+          - { build: old, flow: relaunch, load: 0, n: 1, script: relaunch }
     steps:
       - uses: actions/checkout@v7
 
