@@ -1,0 +1,89 @@
+diff --git a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp b/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
+index 94190b7ca2a9f02d1680785ff8e4323f6b0c7d85..0327a008d1c2d77ecb7ff7410ae54d48bb1ad2f9 100644
+--- a/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
++++ b/Common/cpp/reanimated/Fabric/ReanimatedCommitHook.cpp
+@@ -83,6 +83,15 @@ RootShadowNode::Unshared ReanimatedCommitHook::shadowTreeWillCommit(
+   reaShadowNode->unsetReanimatedMountTrait();
+   RootShadowNode::Unshared rootNode = newRootShadowNode;
+ 
++  // Penny patch. On Android a commit reaches the views in two steps: the thread that made it
++  // takes the changes out of the tree, then hands them to the views. Nothing kept the UI
++  // thread and this one in order between the steps. A React commit that removes a view could
++  // overtake an animation's last update of that view, which then had no view to update, and
++  // React Native answers that exception by taking the whole screen down.
++  // So Reanimated starts no new commits, and this one waits for the one under way.
++  updatesRegistryManager_->pauseReanimatedCommits();
++  updatesRegistryManager_->waitForMount();
++
+   {
+     auto lock = updatesRegistryManager_->lock();
+ 
+diff --git a/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp b/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp
+index be9d2a5cebeeb6ef52a769f5996a43c73f42289c..ff4d9a4c2217e03c5e529e3c782d006514281024 100644
+--- a/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp
++++ b/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.cpp
+@@ -1,6 +1,7 @@
+ #include <reanimated/Fabric/updates/UpdatesRegistryManager.h>
+ #include <reanimated/Tools/FeatureFlags.h>
+ 
++#include <chrono>
+ #include <memory>
+ #include <utility>
+ #include <vector>
+@@ -47,6 +48,18 @@ bool UpdatesRegistryManager::shouldCommitAfterPause() {
+   return shouldCommitAfterPause_.exchange(false);
+ }
+ 
++std::unique_lock<std::recursive_timed_mutex> UpdatesRegistryManager::lockMount() {
++  return std::unique_lock<std::recursive_timed_mutex>{mountMutex_};
++}
++
++void UpdatesRegistryManager::waitForMount() {
++  // Not without end: should the UI thread ever wait for this one in turn, the app stutters
++  // instead of freezing.
++  if (mountMutex_.try_lock_for(std::chrono::milliseconds(500))) {
++    mountMutex_.unlock();
++  }
++}
++
+ void UpdatesRegistryManager::markNodeAsRemovable(const std::shared_ptr<const ShadowNode> &shadowNode) {
+   removableShadowNodes_[shadowNode->getTag()] = shadowNode;
+ }
+diff --git a/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.h b/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.h
+index 0f615f3fa426b5890e86f2b4202a72916f8818c7..4c83e37f7ddde244c68675ab67597348989dcb97 100644
+--- a/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.h
++++ b/Common/cpp/reanimated/Fabric/updates/UpdatesRegistryManager.h
+@@ -33,6 +33,11 @@ class UpdatesRegistryManager {
+   bool shouldCommitAfterPause();
+   void cancelCommitAfterPause();
+ 
++  // Penny patch, see ReanimatedCommitHook.cpp. The UI thread holds the lock for as long as
++  // an update of its own is on the way to the views.
++  std::unique_lock<std::recursive_timed_mutex> lockMount();
++  void waitForMount();
++
+   void markNodeAsRemovable(const std::shared_ptr<const ShadowNode> &shadowNode);
+   void unmarkNodeAsRemovable(Tag viewTag);
+   void handleNodeRemovals(const RootShadowNode &rootShadowNode);
+@@ -48,6 +53,7 @@ class UpdatesRegistryManager {
+   using RemovableShadowNodes = std::unordered_map<Tag, std::shared_ptr<const ShadowNode>>;
+ 
+   mutable std::mutex mutex_;
++  std::recursive_timed_mutex mountMutex_;
+   std::atomic<bool> isPaused_;
+   std::atomic<bool> shouldCommitAfterPause_;
+   RemovableShadowNodes removableShadowNodes_;
+diff --git a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+index b9fe5f7d27b453b316b560e0cd01b177429ae166..4775808d5996005d44225451388515e4aba2e682 100644
+--- a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
++++ b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+@@ -678,6 +678,9 @@ double ReanimatedModuleProxy::getCssTimestamp() {
+ void ReanimatedModuleProxy::performOperations() {
+   ReanimatedSystraceSection s("ReanimatedModuleProxy::performOperations");
+ 
++  // Penny patch: whatever is committed below is also mounted below.
++  const auto mountLock = updatesRegistryManager_->lockMount();
++
+   auto flushRequestsCopy = std::move(layoutAnimationFlushRequests_);
+   for (const auto surfaceId : flushRequestsCopy) {
+     uiManager_->getShadowTreeRegistry().visit(
