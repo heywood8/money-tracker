@@ -232,6 +232,11 @@ When a row leads to a secondary view (a picker, export options, a confirmation, 
 
 **Critical: never use `Animated.delay` or `Animated.sequence` with `useNativeDriver: true`.** The delay node does not propagate `useNativeDriver`, breaking native-thread transform animations. Use asymmetric durations inside `Animated.parallel` to achieve visual stagger without a delay node.
 
+**What a frame costs on Android.** Every frame of a Reanimated `useAnimatedStyle` commits the shadow tree of the whole app, all tabs of it (`ANDROID_SYNCHRONOUSLY_UPDATE_UI_PROPS` is off, because with it on a `Pressable` under a moved view loses presses), and an animated `height` lays it out as well. One such animation at a time is fine; a heavy screen that runs several at once drops frames on a 120Hz phone. There:
+- move views by RN's `Animated` with the native driver, and by a spring (`SPRING_PUSH_NATIVE`), not a `timing`: the native driver plays a timing at 60 frames a second. Reference: `components/graphs/DrillSlide.js`
+- change a height once and let `layout={LinearTransition…}` move the views (`PANEL_MOVE` in `GraphsScreen`)
+- mount heavy content before the motion and update the rest of the screen after it; memoize the cards that do not take part
+
 **Conditional mount vs always-in-tree:** Mount the `Animated.View` only when `activeSubPanel !== null`. An always-mounted view with `opacity: 0` conflicts with the animated value and causes the panel to appear without sliding. Start the slide through `useAfterCommit` (`useSwipeDismiss` does it itself), not in the handler that mounts the panel: the animation would run out while the content is still rendering.
 
 **Confirmation flows (destructive actions):** Use a centered layout inside the subpanel — warning icon + message text + destructive button. The back arrow serves as cancel; no separate cancel button needed.

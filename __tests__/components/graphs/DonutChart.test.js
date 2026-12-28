@@ -198,14 +198,17 @@ describe('DonutChart', () => {
   });
 
   describe('intro animation', () => {
-    const { withDelay, withTiming } = require('react-native-reanimated');
-    const introCount = () => withTiming.mock.calls.filter(([, config]) => config?.duration === INTRO_DURATION).length;
+    const { withDelay } = require('react-native-reanimated');
+    // The spin is what is held back by the delay; the redraws beside it are not.
+    const introCount = () => withDelay.mock.calls.length;
 
     // The charts are mounted for both tabs at all times, so the animation cannot
     // key off mounting — the screen bumps introKey when a tab actually opens.
     it('replays when introKey or the delay changes, and only then', async () => {
+      withDelay.mockClear();
       const { rerender } = await render(<DonutChart data={mockData} introKey={1} />);
-      withTiming.mockClear();
+      // One that mounts on screen slides in with its level of the drill-down.
+      expect(introCount()).toBe(0);
 
       await rerender(<DonutChart data={mockData} introKey={1} title="Expenses" />);
       expect(introCount()).toBe(0);
@@ -218,6 +221,27 @@ describe('DonutChart', () => {
       await rerender(<DonutChart data={mockData} introKey={2} introDelay={120} title="Expenses" />);
       expect(introCount()).toBe(2);
       expect(withDelay).toHaveBeenLastCalledWith(120, 1);
+    });
+
+    // Every drawing swaps a buffer on the UI thread: the spin moves a finished ring, it
+    // does not draw a new one for each of its frames.
+    it('does not redraw the ring with the frames of the spin', async () => {
+      const { useDerivedValue } = require('react-native-reanimated');
+      useDerivedValue.mockClear();
+      await render(<DonutChart data={mockData} introKey={1} />);
+      const sources = useDerivedValue.mock.calls.map(([worklet]) => String(worklet));
+      const picture = sources.find((source) => source.includes('createPicture'));
+      expect(picture).toContain('beat.value');
+      expect(picture).not.toContain('intro.value');
+    });
+
+    // A new canvas stays blank until it is drawn twice, animations or not.
+    it('draws the ring a few times over with animations off, too', async () => {
+      const { withTiming } = require('react-native-reanimated');
+      withTiming.mockClear();
+      const { rerender } = await render(<DonutChart data={mockData} introKey={1} />);
+      await rerender(<DonutChart data={mockData} introKey={2} />);
+      expect(withTiming.mock.calls.filter(([, config]) => config?.reduceMotion === 'never')).toHaveLength(2);
     });
 
     it('starts from a scaled-down, rotated state so the donut spins up into place', () => {
