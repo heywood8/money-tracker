@@ -2,12 +2,13 @@ package expo.modules.pennyrecovery
 
 import android.app.Activity
 import android.app.Application
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.SystemClock
-import com.facebook.react.ReactActivity
-import com.facebook.react.ReactHost
 import com.facebook.react.bridge.ReactMarker
 import com.facebook.react.bridge.ReactMarkerConstants
 
@@ -18,44 +19,47 @@ import com.facebook.react.bridge.ReactMarkerConstants
 // exception to its handlers and leaves it at that (https://github.com/expo/expo/issues/41543, up
 // to SDK 58). The window stayed, empty, until the user closed Penny.
 //
-// Now every activity is made anew once React Native is down, and brings a new React Native along,
-// as when Penny is opened. Not in three cases:
+// Now Penny starts anew in a new process, as if it had been closed and opened. The old process will
+// not do for that: a save that was cut off half way keeps the database locked in it (expo-sqlite,
+// up to SDK 57, never closes the connection), and Penny would look well and save nothing.
+//
+// Not in two cases:
 //
 // - The first seconds belong to expo-updates, which goes back from a bad update or closes Penny.
-// - A second loss within a minute: starting again does not help, so the exception is thrown on,
+//   Penny starts anew only if there is still nothing to see when expo-updates has had its turn.
+// - A second loss within a minute: starting anew does not help, so the exception is thrown on,
 //   which closes Penny.
-// - Ten seconds later a window from before is still there: the same. An empty one must not stay.
 //
 // The exception itself is reported by Sentry's own handler (@sentry/react-native, expo-handler),
 // the return by app/services/screenRecovery.js. See docs/SCREEN_RECOVERY.md.
 internal object ScreenRecovery {
   // How long after the first content expo-updates still watches (its ErrorRecovery.kt).
   private const val UPDATES_WATCH_MS = 10_000L
+  // It waits up to five seconds for a new update, and then Penny has to start with one.
+  private const val UPDATES_TURN_MS = 20_000L
+  // Sentry writes its report to the disk on a thread of its own.
+  private const val REPORT_MS = 1_000L
   private const val AGAIN_SOON_MS = 60_000L
-  // expo-updates takes up to five seconds to close the app, a restart one or two.
-  private const val PATIENCE_MS = 10_000L
 
   private val main = Handler(Looper.getMainLooper())
+  private lateinit var app: Application
 
-  // Touched on the main thread only.
-  private lateinit var host: ReactHost
-  private val screens = mutableSetOf<Activity>()
-  private var isGoingDown = false
-  private var restartedAt: Long? = null
+  // The windows that can be seen. Touched on the main thread only.
+  private val visible = mutableSetOf<Activity>()
 
-  @Volatile private var contentAppearedAt: Long? = null
+  // 0 until then.
+  @Volatile private var contentAppearedAt = 0L
 
-  // What Penny came back from, for the JS that starts next.
-  @Volatile private var cause: String? = null
+  // For the process that comes next: when Penny last started anew, and after what.
+  private val memory by lazy { app.getSharedPreferences("penny_recovery", Context.MODE_PRIVATE) }
 
-  fun takeCause(): String? = cause.also { cause = null }
+  /** What Penny came back from. Once: the next call returns null again. */
+  fun takeCause(): String? =
+    memory.getString("cause", null)?.also { memory.edit().remove("cause").apply() }
 
-  fun setHost(host: ReactHost) {
-    this.host = host
-  }
-
-  /** From the start of the process, so that no activity is missed. */
+  /** From the start of the process, so that nothing is missed. */
   fun watch(application: Application) {
+    app = application
     ReactMarker.addListener(object : ReactMarker.MarkerListener {
       override fun logMarker(name: ReactMarkerConstants, tag: String?, instanceKey: Int) {
         if (name != ReactMarkerConstants.CONTENT_APPEARED) return
@@ -64,51 +68,43 @@ internal object ScreenRecovery {
       }
     })
     application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
-      override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-        if (activity is ReactActivity) screens += activity
+      override fun onActivityStarted(activity: Activity) {
+        visible += activity
       }
 
-      override fun onActivityDestroyed(activity: Activity) {
-        screens -= activity
+      override fun onActivityStopped(activity: Activity) {
+        visible -= activity
       }
 
-      override fun onActivityStarted(activity: Activity) {}
+      override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
       override fun onActivityResumed(activity: Activity) {}
       override fun onActivityPaused(activity: Activity) {}
-      override fun onActivityStopped(activity: Activity) {}
       override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+      override fun onActivityDestroyed(activity: Activity) {}
     })
   }
 
   /** React Native is about to go down because of [exception]. On whatever thread that was thrown. */
   fun onLost(exception: Exception) {
-    val isUpToUpdates = contentAppearedAt?.let { SystemClock.uptimeMillis() - it < UPDATES_WATCH_MS } ?: true
-    main.post {
-      // One fault often throws several times before React Native is down.
-      if (isGoingDown) return@post
-      val lost = openScreens()
-      main.postDelayed({ if (isGoingDown || openScreens().any { it in lost }) throw exception }, PATIENCE_MS)
-      if (isUpToUpdates) return@post
-      val isSoonAgain = restartedAt?.let { SystemClock.uptimeMillis() - it < AGAIN_SOON_MS } ?: false
-      if (isSoonAgain && lost.isNotEmpty()) throw exception
-      isGoingDown = true
-      // React Native is going down by itself. This waits until it is, on a thread of its own.
-      host.destroy("Penny starts its interface again", exception) { main.post { restart(exception) } }
+    val lostAt = SystemClock.uptimeMillis()
+    val isUpToUpdates = contentAppearedAt == 0L || lostAt - contentAppearedAt < UPDATES_WATCH_MS
+    main.postDelayed(
+      // Content since then: expo-updates has brought Penny back.
+      { if (contentAppearedAt < lostAt) startAnew(exception) },
+      if (isUpToUpdates) UPDATES_TURN_MS else REPORT_MS,
+    )
+  }
+
+  private fun startAnew(exception: Exception) {
+    val launcher = app.packageManager.getLaunchIntentForPackage(app.packageName)?.component
+    visible.find { it.componentName == launcher }?.let { window ->
+      val now = SystemClock.elapsedRealtime()
+      if (now - memory.getLong("at", -AGAIN_SOON_MS) in 0 until AGAIN_SOON_MS) throw exception
+      // The name of the class only: a message may quote what the user wrote.
+      memory.edit().putLong("at", now).putString("cause", exception.javaClass.name).commit()
+      window.startActivity(Intent.makeRestartActivityTask(window.componentName))
     }
+    // Out of sight that is all: Android starts Penny when the user comes back to it.
+    Process.killProcess(Process.myPid())
   }
-
-  // Not ReactHost.reload(): React Native has let go of the window by now, and would start without one.
-  private fun restart(exception: Exception) {
-    isGoingDown = false
-    // Without a window (a widget or a bank notification woke Penny) there is nothing to fill. The
-    // next one brings its own React Native.
-    val open = openScreens()
-    if (open.isEmpty()) return
-    restartedAt = SystemClock.uptimeMillis()
-    // The name of the class only: a message may quote what the user wrote.
-    cause = exception.javaClass.name
-    open.forEach { it.recreate() }
-  }
-
-  private fun openScreens() = screens.filterNot { it.isFinishing }
 }
