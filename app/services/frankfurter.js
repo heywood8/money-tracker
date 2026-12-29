@@ -1,3 +1,5 @@
+import { settleWithin } from '../utils/settleWithin';
+
 /**
  * The app's one exchange-rate source: the Frankfurter v2 API
  * (https://frankfurter.dev), a free, keyless, open-source feed of daily
@@ -100,25 +102,44 @@ export const parseRateRows = (data) => {
 };
 
 /**
+ * Run a rate request, its body included, within one deadline.
+ *
+ * An answer's headers can arrive and its body then stall (a phone moving
+ * between networks). Android's HTTP client has no timeout of its own, and
+ * `response.json()` / `.text()` on such an answer never settles, so a deadline
+ * that ends at the headers left whoever waited for the rate waiting for good: a
+ * transfer between currencies was never saved. The deadline therefore settles by
+ * itself, and aborting the request only frees the connection.
+ *
+ * @param {number} timeoutMs
+ * @param {(signal: AbortSignal) => Promise<T>} request - Fetches and reads the answer
+ * @returns {Promise<T>}
+ * @throws {RateSourceError} the request's own, or 'network' for anything else
+ * @template T
+ */
+export const requestWithin = async (timeoutMs, request) => {
+  const controller = new AbortController();
+  const outcome = await settleWithin(request(controller.signal), timeoutMs);
+  if (outcome.status === 'resolved') return outcome.value;
+  if (outcome.status === 'pending') {
+    controller.abort();
+    throw new RateSourceError('network', `No complete answer within ${timeoutMs}ms`);
+  }
+  if (outcome.error instanceof RateSourceError) throw outcome.error;
+  throw new RateSourceError('network', outcome.error?.message || 'Network request failed');
+};
+
+/**
  * Fetch /v2/rates with a timeout.
  *
  * @param {Object} params - Query parameters (base, quotes, from, to, group, providers)
  * @param {Object} [options]
- * @param {number} [options.timeoutMs=10000]
+ * @param {number} [options.timeoutMs=10000] - For the whole answer, not only its headers
  * @returns {Promise<Array<{date: string, base: string, quote: string, rate: number}>>}
  * @throws {RateSourceError}
  */
-export const fetchRates = async (params, { timeoutMs = 10000 } = {}) => {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  let response;
-  try {
-    response = await fetch(buildRatesUrl(params), { signal: controller.signal });
-  } catch (error) {
-    throw new RateSourceError('network', error?.message || 'Network request failed');
-  } finally {
-    clearTimeout(timeoutId);
-  }
+export const fetchRates = (params, { timeoutMs = 10000 } = {}) => requestWithin(timeoutMs, async (signal) => {
+  const response = await fetch(buildRatesUrl(params), { signal });
 
   if (!response.ok) {
     // 400/404/422 are the API saying no to the request itself (an unknown
@@ -137,4 +158,4 @@ export const fetchRates = async (params, { timeoutMs = 10000 } = {}) => {
     throw new RateSourceError('invalid', 'Frankfurter returned no rate list');
   }
   return parseRateRows(data);
-};
+});

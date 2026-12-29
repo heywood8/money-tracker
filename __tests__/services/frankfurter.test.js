@@ -83,4 +83,37 @@ describe('frankfurter', () => {
     expect(error).toBeInstanceOf(RateSourceError);
     expect(error.code).toBe(code);
   });
+
+  describe('the deadline', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const never = () => new Promise(() => {});
+
+    it.each([
+      ['no answer comes', never],
+      // Regression: the timer used to be cleared as soon as the headers were in,
+      // and a body that stalled after them kept the caller waiting for good.
+      ['the body stalls after the headers', () => Promise.resolve({ ok: true, status: 200, json: never })],
+    ])('gives up and aborts when %s', async (_label, respond) => {
+      global.fetch.mockImplementation(respond);
+
+      const failure = fetchRates({ base: 'USD' }, { timeoutMs: 8000 }).catch((e) => e);
+      await jest.advanceTimersByTimeAsync(8000);
+
+      const error = await failure;
+      expect(error).toBeInstanceOf(RateSourceError);
+      expect(error.code).toBe('network');
+      expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+    });
+
+    it('leaves no timer behind an answer that came', async () => {
+      global.fetch.mockResolvedValue({ ok: true, status: 200, json: () => Promise.resolve([]) });
+
+      await fetchRates({ base: 'USD' });
+
+      expect(jest.getTimerCount()).toBe(0);
+      expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(false);
+    });
+  });
 });
