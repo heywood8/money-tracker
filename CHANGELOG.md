@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.357.6](https://github.com/heywood8/money-tracker/compare/penny-v0.357.5...penny-v0.357.6) (2026-12-29)
+
+
+### Continuous Integration
+
+* cache what Gradle downloads and compiles for the screenshots ([#2135](https://github.com/heywood8/money-tracker/issues/2135)) ([3c266f2](https://github.com/heywood8/money-tracker/commit/3c266f23c95a2b19ffa9624fa3c4ee6c4f272773))
+
 ## [0.357.5](https://github.com/heywood8/money-tracker/compare/penny-v0.357.4...penny-v0.357.5) (2026-12-28)
 
 
