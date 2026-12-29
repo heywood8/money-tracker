@@ -494,6 +494,76 @@ describe('CategoriesScreen', () => {
     });
   });
 
+  describe('Inside a folder', () => {
+    const food = { id: 'f1', nameKey: 'food', type: 'folder', category_type: 'expense' };
+    const cafes = { id: 'f2', name: 'Cafes $&', type: 'folder', parentId: 'f1', category_type: 'expense' };
+    const coffee = { id: 'c1', name: 'Coffee', type: 'entry', parentId: 'f2', category_type: 'expense' };
+    const all = [food, cafes, coffee];
+
+    const renderScreen = async () => {
+      const { useLocalization } = require('../../app/contexts/LocalizationContext');
+      const t = (key) => (key === 'categories_in_folder' ? 'Categories: {name}' : key);
+      useLocalization.mockReturnValue({ t, language: 'en' });
+      const { useCategories } = require('../../app/contexts/CategoriesContext');
+      useCategories.mockReturnValue({
+        categories: all,
+        loading: false,
+        getChildren: (id) => all.filter((c) => c.parentId === id),
+        addCategory: jest.fn(),
+        updateCategory: jest.fn(),
+        deleteCategory: jest.fn(),
+        validateCategory: jest.fn(() => null),
+      });
+      const CategoriesScreen = require('../../app/screens/CategoriesScreen').default;
+      const onBackStateChange = jest.fn();
+      const onRegisterTitle = jest.fn();
+      const screen = await render(
+        <CategoriesScreen onBackStateChange={onBackStateChange} onRegisterTitle={onRegisterTitle} />,
+      );
+      return {
+        ...screen,
+        title: () => onRegisterTitle.mock.calls.at(-1)[0],
+        goBack: () => onBackStateChange.mock.calls.at(-1)[0],
+      };
+    };
+
+    it('names the folder in the header and draws no back button of its own', async () => {
+      const { getByLabelText, queryByText, title } = await renderScreen();
+      expect(title()).toBeNull();
+
+      await fireEvent.press(getByLabelText('food category'));
+      expect(title()).toBe('Categories: food');
+      expect(queryByText('food')).toBeNull();
+
+      await fireEvent.press(getByLabelText('Cafes $& category'));
+      expect(title()).toBe('Categories: Cafes $&');
+    });
+
+    it('goes back one folder at a time', async () => {
+      const { getByLabelText, getByText, title, goBack } = await renderScreen();
+      await fireEvent.press(getByLabelText('food category'));
+      await fireEvent.press(getByLabelText('Cafes $& category'));
+      expect(getByText('Coffee')).toBeTruthy();
+
+      await act(async () => { goBack()(); });
+      expect(getByText('Cafes $&')).toBeTruthy();
+      expect(title()).toBe('Categories: food');
+
+      await act(async () => { goBack()(); });
+      expect(getByText('food')).toBeTruthy();
+      expect(title()).toBeNull();
+      // Nothing left to step out of: the panel closes next.
+      expect(goBack()).toBeNull();
+    });
+
+    it('gives the title up when it closes', async () => {
+      const { getByLabelText, title, unmount } = await renderScreen();
+      await fireEvent.press(getByLabelText('food category'));
+      await unmount();
+      expect(title()).toBeNull();
+    });
+  });
+
   // Issue #1700: the screen neither awaited nor caught the context actions, so a
   // rejected write closed the editor anyway (and surfaced as an unhandled rejection).
   describe('failed writes keep the form open (issue #1700)', () => {

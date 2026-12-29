@@ -739,7 +739,7 @@
   "drive_backup_last_cancelled": "Última execução cancelada",
   "drive_backup_now": "Fazer backup agora",
   "drive_backup_retention": "Os backups programados mantêm as últimas 7 cópias diárias e 15 semanais de cada formato. Os backups feitos pelo botão ficam até você apagá-los.",
-  "back_to_all_categories": "Voltar a todas as categorias",
+  "categories_in_folder": "Categorias: {name}",
   "category": "Categoria",
   "day": "dia",
   "dismiss_suggestion": "Dispensar sugestão",

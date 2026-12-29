@@ -739,7 +739,7 @@
   "drive_backup_last_cancelled": "마지막 실행이 취소됨",
   "drive_backup_now": "지금 백업",
   "drive_backup_retention": "정기 백업은 형식별로 최근 일간 7개, 주간 15개를 보관합니다. 버튼으로 만든 백업은 직접 삭제할 때까지 남아 있습니다.",
-  "back_to_all_categories": "모든 카테고리로 돌아가기",
+  "categories_in_folder": "카테고리: {name}",
   "category": "카테고리",
   "day": "일",
   "dismiss_suggestion": "제안 닫기",

@@ -739,7 +739,7 @@
   "drive_backup_last_cancelled": "上次运行已取消",
   "drive_backup_now": "立即备份",
   "drive_backup_retention": "计划备份会为每种格式保留最近 7 份每日副本和 15 份每周副本。用按钮创建的备份会一直保留，直到你自己删除。",
-  "back_to_all_categories": "返回所有分类",
+  "categories_in_folder": "类别：{name}",
   "category": "分类",
   "day": "天",
   "dismiss_suggestion": "忽略建议",

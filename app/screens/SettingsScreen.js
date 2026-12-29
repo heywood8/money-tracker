@@ -448,6 +448,7 @@ export default function SettingsScreen({ setSubPanelActive, panelRequest = null,
             {activeSubPanel === 'categories' && (
               <CategoriesScreen
                 onBackStateChange={handleEmbeddedBackStateChange}
+                onRegisterTitle={registerPanelTitle}
                 onUnsavedChange={registerUnsavedInput}
               />
             )}
