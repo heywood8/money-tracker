@@ -54,4 +54,6 @@ The user sees the empty page for that second, then the splash screen, and lands 
 
 ## Checking it
 
-Jest runs none of the Kotlin, and no check of a pull request compiles it: the screenshots run after the merge is the first to. What proved it was a build that throws on request, on emulators: `scripts/recovery-probe` and its workflow, in commit 4e938017.
+Jest runs none of the Kotlin, and no check of a pull request compiles it. Start the "Emulator Screenshots" workflow by hand on the branch, or the run after the merge is the first to.
+
+That builds it and shows that Penny is as before, not that it comes back. What proved that was a build that throws on request, on emulators: `scripts/recovery-probe` and its workflow, in commit 4e938017.
