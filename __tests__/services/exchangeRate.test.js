@@ -1,4 +1,6 @@
-import { fetchLiveExchangeRate, fetchRateSource, clearExchangeRateCache } from '../../app/services/currency';
+import {
+  fetchLiveExchangeRate, fetchRateSource, clearExchangeRateCache, getExchangeRate,
+} from '../../app/services/currency';
 import { fetchMarketRate } from '../../app/services/marketRate';
 
 // We need to mock the exchange-rates.json import used by getExchangeRate
@@ -49,6 +51,20 @@ describe('fetchLiveExchangeRate', () => {
     expect(await fetchLiveExchangeRate(null, 'EUR')).toEqual({ rate: null, source: 'none' });
     expect(await fetchLiveExchangeRate('USD', null)).toEqual({ rate: null, source: 'none' });
     expect(await fetchLiveExchangeRate(null, null)).toEqual({ rate: null, source: 'none' });
+  });
+
+  // Regression: a RUB → AMD transfer sat on the add button's spinner for good.
+  // The headers had come and the body never did, and every later lookup joined
+  // the same dead request.
+  it('answers offline when the body never comes, and asks anew next time', async () => {
+    global.fetch.mockResolvedValueOnce({ ok: true, status: 200, json: () => new Promise(() => {}) });
+
+    const lookup = fetchLiveExchangeRate('RUB', 'AMD');
+    await jest.advanceTimersByTimeAsync(8000);
+    await expect(lookup).resolves.toEqual({ rate: getExchangeRate('RUB', 'AMD'), source: 'offline' });
+
+    global.fetch.mockResolvedValueOnce(usdTable({ RUB: 80, AMD: 360 }));
+    await expect(fetchLiveExchangeRate('RUB', 'AMD')).resolves.toEqual({ rate: '4.5', source: 'live' });
   });
 
   it('fetches the USD-based live table from Frankfurter', async () => {

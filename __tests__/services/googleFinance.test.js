@@ -73,5 +73,20 @@ describe('googleFinance', () => {
       await expect(fetchGoogleQuotes([['RUB', 'AMD']])).rejects.toMatchObject({ code: 'network' });
       await expect(fetchGoogleQuotes([['RUB', 'AMD']])).rejects.toMatchObject({ code: 'network' });
     });
+
+    it('gives up on an answer whose body stalls after the headers', async () => {
+      jest.useFakeTimers();
+      try {
+        global.fetch = jest.fn().mockResolvedValue({ ok: true, status: 200, text: () => new Promise(() => {}) });
+
+        const failure = fetchGoogleQuotes([['RUB', 'AMD']], { timeoutMs: 8000 }).catch((e) => e);
+        await jest.advanceTimersByTimeAsync(8000);
+
+        await expect(failure).resolves.toMatchObject({ code: 'network' });
+        expect(global.fetch.mock.calls[0][1].signal.aborted).toBe(true);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
   });
 });

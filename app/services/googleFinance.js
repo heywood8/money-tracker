@@ -1,4 +1,4 @@
-import { RateSourceError } from './frankfurter';
+import { RateSourceError, requestWithin } from './frankfurter';
 
 /**
  * Live currency quotes as Google shows them (Google Finance, data from
@@ -68,26 +68,17 @@ export const parseQuoteResponse = (text) => {
  *
  * @param {Array<[string, string]>} pairs - [from, to] currency codes
  * @param {Object} [options]
- * @param {number} [options.timeoutMs=8000]
+ * @param {number} [options.timeoutMs=8000] - For the whole answer, not only its headers
  * @returns {Promise<Map<string, number>>} "FROM-TO" -> one `from` in `to`
  * @throws {RateSourceError} 'network' when no answer came
  */
-export const fetchGoogleQuotes = async (pairs, { timeoutMs = 8000 } = {}) => {
-  const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
-  let response;
-  try {
-    response = await fetch(`${GOOGLE_FINANCE_RPC}?rpcids=${QUOTE_RPC}&hl=en`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
-      body: buildQuoteRequestBody(pairs),
-      signal: controller.signal,
-    });
-  } catch (error) {
-    throw new RateSourceError('network', error?.message || 'Network request failed');
-  } finally {
-    clearTimeout(timeoutId);
-  }
+export const fetchGoogleQuotes = (pairs, { timeoutMs = 8000 } = {}) => requestWithin(timeoutMs, async (signal) => {
+  const response = await fetch(`${GOOGLE_FINANCE_RPC}?rpcids=${QUOTE_RPC}&hl=en`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+    body: buildQuoteRequestBody(pairs),
+    signal,
+  });
   if (!response.ok) throw new RateSourceError('network', `Google Finance responded ${response.status}`);
   return parseQuoteResponse(await response.text());
-};
+});
