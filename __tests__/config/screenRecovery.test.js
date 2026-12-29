@@ -45,10 +45,12 @@ describe('the way back from a lost screen', () => {
     expect(host).not.toContain('handleReactInstanceException');
   });
 
-  /** ScreenRecovery leaves the first seconds to expo-updates: UPDATES_WATCH_MS. */
-  it('takes over when expo-updates stops watching', () => {
-    const updates = readFrom('expo-updates', 'android/src/main/java/expo/modules/updates/errorrecovery/ErrorRecovery.kt');
-    expect(updates).toMatch(/ReactMarkerConstants\.CONTENT_APPEARED/);
-    expect(updates).toMatch(/postDelayed\(\{ unregisterErrorHandler\(\) \}, 10000\)/);
+  /** ScreenRecovery leaves the first seconds to expo-updates: UPDATES_WATCH_MS and UPDATES_TURN_MS. */
+  it('takes over when expo-updates has had its turn', () => {
+    const updates = 'android/src/main/java/expo/modules/updates/errorrecovery';
+    const watch = readFrom('expo-updates', `${updates}/ErrorRecovery.kt`);
+    expect(watch).toMatch(/ReactMarkerConstants\.CONTENT_APPEARED/);
+    expect(watch).toMatch(/postDelayed\(\{ unregisterErrorHandler\(\) \}, 10000\)/);
+    expect(readFrom('expo-updates', `${updates}/ErrorRecoveryHandler.kt`)).toContain('REMOTE_LOAD_TIMEOUT_MS = 5000L');
   });
 });

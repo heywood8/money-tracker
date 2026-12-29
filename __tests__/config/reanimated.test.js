@@ -44,8 +44,8 @@ describe('Reanimated', () => {
    * nothing kept the two in order: React removed a view under the last step of its animation,
    * or a view that left with an animation was gone before React had put the new ones beside
    * it. React Native answers a change to a view that is not there by taking the whole screen
-   * down, and expo-updates swallows the exception, so the app stayed open and empty. With the
-   * patch the two threads wait for each other.
+   * down, and what was being typed with it (docs/SCREEN_RECOVERY.md). With the patch the two
+   * threads wait for each other.
    *
    * These fail when an upgrade leaves the patch behind. No Reanimated up to 4.9 does without
    * it: make it anew with `bun patch`. It can go with a React Native that hands changes to the

@@ -4,14 +4,14 @@
 
 ## What it cures
 
-The whole app went empty: a bare page in the colour of the background, for good, until Penny was closed and opened again. No crash, and nothing in Sentry.
+The whole app went empty: a bare page in the colour of the background, for good, until Penny was closed and opened again. No crash.
 
 The views are changed from two threads: by React from the JS thread, by the animations from the UI thread. On Android a change goes there in two steps: it is taken out of the tree, then put into the queue of the views. Nothing kept the threads in order between the two, so a change could overtake the one it builds on:
 
 - **React overtakes an animation.** A panel slides away, and React removes it while the last step of the slide is still on its way. The step finds no view.
 - **An animation overtakes React.** The tour leaves, and the end of an animation inside it is with the views before React has put the app beside it. The app's views find no place.
 
-React Native answers a change to a view that is not there with an exception and takes the whole screen down. `expo-updates` handles that exception, so neither Android nor Sentry hears of it.
+React Native answers a change to a view that is not there with an exception and takes the whole screen down. Expo drops that exception, so Android sees no crash. By now Penny comes back from it by itself (`docs/SCREEN_RECOVERY.md`), but on Operations, and without what was being typed: the patch is needed all the same.
 
 It takes a coincidence of a few milliseconds. On CI's emulators the app came up empty in 6 of 184 restarts of its activity (Android does that after a new font size, say), and the screenshots run stopped several times in one week.
 
