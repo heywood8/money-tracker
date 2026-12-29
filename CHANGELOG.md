@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.357.8](https://github.com/heywood8/money-tracker/compare/penny-v0.357.7...penny-v0.357.8) (2026-12-29)
+
+
+### Bug Fixes
+
+* **operations:** stop a stalled rate request from blocking a transfer ([#2141](https://github.com/heywood8/money-tracker/issues/2141)) ([ae0e06a](https://github.com/heywood8/money-tracker/commit/ae0e06ae5c26a25eee0de1beadaf209f2831e962))
+
 ## [0.357.7](https://github.com/heywood8/money-tracker/compare/penny-v0.357.6...penny-v0.357.7) (2026-12-29)
 
 
