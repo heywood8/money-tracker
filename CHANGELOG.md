@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.357.7](https://github.com/heywood8/money-tracker/compare/penny-v0.357.6...penny-v0.357.7) (2026-12-29)
+
+
+### Bug Fixes
+
+* **categories:** leave one back button inside a category folder ([#2138](https://github.com/heywood8/money-tracker/issues/2138)) ([6a5f660](https://github.com/heywood8/money-tracker/commit/6a5f660d3e866fc39a27af62742ed3996cb06ed9))
+
 ## [0.357.6](https://github.com/heywood8/money-tracker/compare/penny-v0.357.5...penny-v0.357.6) (2026-12-29)
 
 
