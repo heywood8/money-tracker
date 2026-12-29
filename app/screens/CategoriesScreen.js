@@ -73,7 +73,7 @@ FormPanel.propTypes = {
   children: PropTypes.node,
 };
 
-const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
+const CategoriesScreen = ({ onBackStateChange, onRegisterTitle, onUnsavedChange }) => {
   const { colors } = useThemeColors();
   const insets = useSafeAreaInsets();
   const { paperInputTheme } = makeModalStyles(colors);
@@ -421,14 +421,24 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
     if (iconPickerVisible) { setIconPickerVisible(false); return; }
     if (activePicker !== null) { handleClosePicker(); return; }
     if (activePanel === 'form') { handleCancelForm(); return; }
-    if (gridParentId !== null) { setGridParentId(null); return; }
-  }, [iconPickerVisible, activePicker, activePanel, gridParentId, handleClosePicker, handleCancelForm]);
+    // To the folder this one is in, or to the top level.
+    if (gridParentId !== null) { setGridParentId(gridParentCategory?.parentId ?? null); return; }
+  }, [iconPickerVisible, activePicker, activePanel, gridParentId, gridParentCategory, handleClosePicker, handleCancelForm]);
 
   useEffect(() => {
     onBackStateChange?.(internalCanGoBack ? internalGoBack : null);
   }, [internalCanGoBack, internalGoBack, onBackStateChange]);
 
   useEffect(() => () => onBackStateChange?.(null), [onBackStateChange]);
+
+  // The open folder is named in the Settings header, whose arrow is the way out of it.
+  const folderName = gridParentCategory?.nameKey ? t(gridParentCategory.nameKey) : gridParentCategory?.name;
+  useEffect(() => {
+    // Through a function: in a string, a "$" in the user's own name is a pattern.
+    onRegisterTitle?.(folderName ? t('categories_in_folder').replace('{name}', () => folderName) : null);
+  }, [folderName, onRegisterTitle, t]);
+
+  useEffect(() => () => onRegisterTitle?.(null), [onRegisterTitle]);
 
   useEffect(() => { onUnsavedChange?.(formDirty); }, [formDirty, onUnsavedChange]);
 
@@ -448,23 +458,6 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
         pointerEvents={activePanel === 'form' ? 'none' : 'auto'}
         importantForAccessibility={activePanel === 'form' ? 'no-hide-descendants' : 'auto'}
       >
-        {gridParentId !== null && (
-          <View style={[styles.toggleBar, { borderBottomColor: colors.border }]}>
-            <Tappable
-              onPress={() => setGridParentId(null)}
-              style={styles.backButton}
-              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              accessibilityRole="button"
-              accessibilityLabel={t('back_to_all_categories')}
-            >
-              <Icon name="chevron-left" size={18} color={colors.primaryStrong} />
-              <Text style={[styles.backLabel, { color: colors.primaryStrong }]}>
-                {gridParentCategory?.nameKey ? t(gridParentCategory.nameKey) : gridParentCategory?.name}
-              </Text>
-            </Tappable>
-          </View>
-        )}
-
         <FlatList
           data={gridCategories}
           renderItem={renderGridCell}
@@ -764,15 +757,6 @@ const CategoriesScreen = ({ onBackStateChange, onUnsavedChange }) => {
 
 const styles = StyleSheet.create({
   // Grid / list layer
-  backButton: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 2,
-  },
-  backLabel: {
-    fontSize: FONT_SIZE.md,
-    fontWeight: '500',
-  },
   container: {
     flex: 1,
     paddingTop: TOP_CONTENT_SPACING,
@@ -914,17 +898,12 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
   },
-  toggleBar: {
-    alignItems: 'center',
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: SPACING.sm,
-  },
 });
 
 CategoriesScreen.propTypes = {
   onBackStateChange: PropTypes.func,
+  // Offers the host a header title while a folder is open, null at the top level.
+  onRegisterTitle: PropTypes.func,
   // Told whether the open form holds unsaved input.
   onUnsavedChange: PropTypes.func,
 };
