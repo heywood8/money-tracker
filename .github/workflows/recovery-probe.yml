@@ -67,6 +67,12 @@ jobs:
           ./android/gradlew -p android assembleRelease -PreactNativeArchitectures=x86_64 | grep -v "^w: \|^warning"
           mv android/app/build/outputs/apk/release/app-release.apk probe.apk
 
+      - name: Which phones there are to try it on
+        if: matrix.app == 'stock'
+        continue-on-error: true
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep -E 'system-images;android-(3[6-9]|4)[^ ]*;x86_64' || true
+
       - name: Keep the app for the emulators and the next run
         if: env.BUILT_BY == ''
         uses: actions/upload-artifact@v7
@@ -85,23 +91,26 @@ jobs:
       max-parallel: 15 # the rest of the runners is for everyone else
       matrix:
         include:
-          - { n: 1, case: single, api: 34, minutes: 13 }
-          - { n: 2, case: single, api: 34, minutes: 13, from: 9 }
-          - { n: 3, case: single, api: 30, minutes: 13, from: 5 }
-          - { n: 4, case: single, api: 36, minutes: 13 }
-          - { n: 5, case: soak, api: 34, minutes: 16 }
+          - { n: 1, case: single, api: 34, minutes: 12 }
+          - { n: 2, case: single, api: 30, minutes: 12, from: 5 }
+          - { n: 3, case: single, api: 36, minutes: 12, from: 9 }
+          - { n: 4, case: single, api: 28, minutes: 8, from: 3 }
+          - { n: 5, case: burst, api: 34, minutes: 7 }
           - { n: 6, case: again, api: 34, minutes: 13 }
-          - { n: 7, case: burst, api: 34, minutes: 10 }
-          - { n: 8, case: first, api: 34, minutes: 10 }
-          - { n: 9, case: background, api: 34, minutes: 12 }
-          - { n: 10, case: background, api: 36, minutes: 12 }
-          - { n: 11, case: widget, api: 34, minutes: 10 }
+          - { n: 7, case: first, api: 34, minutes: 7 }
+          - { n: 8, case: background, api: 34, minutes: 11 }
+          - { n: 9, case: background, api: 36, minutes: 11 }
+          - { n: 10, case: background, api: 30, minutes: 8 }
+          - { n: 11, case: widget, api: 34, minutes: 8 }
           - { n: 12, case: headless, api: 34, minutes: 10 }
-          - { n: 13, case: look, api: 34, minutes: 4 }
-          - { n: 14, case: control, api: 34, minutes: 7 }
-          - { n: 15, case: real, api: 34, minutes: 15, app: stock }
+          - { n: 13, case: save, api: 34, minutes: 10 }
+          - { n: 14, case: update, api: 34, minutes: 12 }
+          - { n: 15, case: notify, api: 34, minutes: 8 }
           - { n: 16, case: real, api: 34, minutes: 15, app: stock }
-          - { n: 17, case: real, api: 34, minutes: 15, app: stock }
+          - { n: 17, case: real, api: 36, minutes: 15, app: stock }
+          - { n: 18, case: look, api: 34, minutes: 4 }
+          - { n: 19, case: look, api: 36, minutes: 4 }
+          - { n: 20, case: control, api: 34, minutes: 6 }
     steps:
       - uses: actions/checkout@v7
 

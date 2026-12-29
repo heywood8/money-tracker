@@ -1,3 +1,24 @@
+diff --git a/app.config.js b/app.config.js
+index c466ed9b..a1d692ec 100644
+--- a/app.config.js
++++ b/app.config.js
+@@ -190,6 +190,7 @@ module.exports = {
+         'expo-build-properties',
+         {
+           android: {
++            usesCleartextTraffic: true,
+             // Only build arm64-v8a for preview builds to speed up build time (~75% faster)
+             // For production, build all architectures (default)
+             ...(ANDROID_ARCHITECTURES && { buildArchs: ANDROID_ARCHITECTURES }),
+@@ -244,7 +245,7 @@ module.exports = {
+       ['react-native-android-widget', WIDGETS],
+     ],
+     updates: {
+-      'url': 'https://u.expo.dev/89372eb2-93f5-475a-a630-9caa827d8406',
++      'url': 'http://127.0.0.1:3737/manifest',
+     },
+     runtimeVersion: {
+       policy: 'sdkVersion',
 diff --git a/app/navigation/SimpleTabs.js b/app/navigation/SimpleTabs.js
 index 83294a96..a199bfe8 100644
 --- a/app/navigation/SimpleTabs.js
@@ -24,18 +45,32 @@ index 2b1a5eb3..679cd742 100644
      hostGesture: swipeGesture,
      isLocked: isBackDisabled,
 diff --git a/index.js b/index.js
-index 7de8b9ed..659fbb5b 100644
+index 7de8b9ed..0059d1b9 100644
 --- a/index.js
 +++ b/index.js
-@@ -17,6 +17,12 @@ import { widgetTaskHandler } from './app/widgets/widgetTaskHandler';
+@@ -17,6 +17,26 @@ import { widgetTaskHandler } from './app/widgets/widgetTaskHandler';
  import WidgetConfigScreen from './app/widgets/WidgetConfigScreen';
  
  import App from './App';
 +import { DeviceEventEmitter } from 'react-native';
++import { executeTransaction, queryFirst } from './app/services/db';
 +
 +DeviceEventEmitter.addListener('pennyProbe', (what) => {
 +  console.log('[probe] asked for', what);
-+  if (what === 'throw') throw new Error('forced in JavaScript');
++  if (what.startsWith('throw')) throw new Error(`forced in JavaScript ${what.slice(6)}`);
++  if (what === 'transaction') {
++    // A save that is cut off half way: its end never comes.
++    executeTransaction(async (raw) => {
++      await raw.runAsync("UPDATE accounts SET name = name || ' half way'");
++      console.log('[probe] half way through a save');
++      await new Promise(() => {});
++    });
++  }
++  if (what === 'save') {
++    executeTransaction((raw) => raw.runAsync("INSERT OR REPLACE INTO app_metadata (key, value, updated_at) VALUES ('probe', 'x', 'x')"))
++      .then(() => queryFirst("SELECT count(*) AS n FROM accounts WHERE name LIKE '% half way'"))
++      .then(({ n }) => console.log(`[probe] saved, ${n} accounts half way`), (error) => console.log(`[probe] NOT SAVED: ${error.message}`));
++  }
 +});
  
  // registerRootComponent calls AppRegistry.registerComponent('main', () => App);
@@ -53,10 +88,10 @@ index 94cbbcfc..c64462d9 100644
 +</manifest>
 diff --git a/modules/penny-recovery/android/src/main/java/expo/modules/pennyrecovery/ProbeReceiver.kt b/modules/penny-recovery/android/src/main/java/expo/modules/pennyrecovery/ProbeReceiver.kt
 new file mode 100644
-index 00000000..1a63643d
+index 00000000..19096f33
 --- /dev/null
 +++ b/modules/penny-recovery/android/src/main/java/expo/modules/pennyrecovery/ProbeReceiver.kt
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,77 @@
 +package expo.modules.pennyrecovery
 +
 +import android.appwidget.AppWidgetHost
@@ -78,36 +113,40 @@ index 00000000..1a63643d
 +    val what = intent.getStringExtra("do") ?: return
 +    val times = intent.getIntExtra("times", 1)
 +    val gap = intent.getIntExtra("gap", 0).toLong()
++    // Tells one loss from the others in the reports.
++    val id = "#${intent.getIntExtra("id", 0)}"
 +    val host = (context.applicationContext as ReactApplication).reactHost
 +    val reactContext: ReactContext? = host?.currentReactContext
 +    Log.i(TAG, "asked: $what x$times, React Native ${if (reactContext == null) "is not there" else "is up"}")
 +    when (what) {
 +      // The net switched off: what Penny did before.
 +      "off" -> ScreenRecovery.isOff = true
-+      "on" -> ScreenRecovery.isOff = false
++      "recreate" -> ScreenRecovery.recreateWindows()
 +      // React Native without a window, as a bank notification or a widget starts it.
 +      "start" -> host?.start()
 +      // In a change to the views, or whatever else runs on the main thread.
 +      "ui" -> repeat(times) {
 +        object : GuardedRunnable(reactContext!!) {
 +          override fun runGuarded() {
-+            throw IllegalStateException("forced on the main thread")
++            throw IllegalStateException("forced on the main thread $id")
 +          }
 +        }.run()
 +      }
 +      // In a native module.
 +      "module" -> repeat(times) {
-+        reactContext!!.runOnNativeModulesQueueThread { throw IllegalStateException("forced in a native module") }
++        reactContext!!.runOnNativeModulesQueueThread { throw IllegalStateException("forced in a native module $id") }
 +      }
 +      // In a library with threads of its own.
 +      "thread" -> thread {
 +        repeat(times) {
-+          reactContext!!.handleException(IllegalStateException("forced on another thread"))
++          reactContext!!.handleException(IllegalStateException("forced on another thread $id"))
 +          Thread.sleep(gap)
 +        }
 +      }
 +      // In JavaScript outside of rendering, as in a press handler.
-+      "js" -> reactContext!!.emitDeviceEvent("pennyProbe", "throw")
++      "js" -> reactContext!!.emitDeviceEvent("pennyProbe", "throw $id")
++      // "transaction" or "save", see index.js.
++      "tell" -> reactContext!!.emitDeviceEvent("pennyProbe", intent.getStringExtra("event"))
 +      "widget" -> openWidgetSettings(context.applicationContext)
 +    }
 +  }
@@ -131,43 +170,43 @@ index 00000000..1a63643d
 +  }
 +}
 diff --git a/modules/penny-recovery/android/src/main/java/expo/modules/pennyrecovery/ScreenRecovery.kt b/modules/penny-recovery/android/src/main/java/expo/modules/pennyrecovery/ScreenRecovery.kt
-index cba046c7..aed254d7 100644
+index 115efc73..c1576c1d 100644
 --- a/modules/penny-recovery/android/src/main/java/expo/modules/pennyrecovery/ScreenRecovery.kt
 +++ b/modules/penny-recovery/android/src/main/java/expo/modules/pennyrecovery/ScreenRecovery.kt
-@@ -6,6 +6,7 @@ import android.os.Bundle
- import android.os.Handler
+@@ -9,6 +9,7 @@ import android.os.Handler
  import android.os.Looper
+ import android.os.Process
  import android.os.SystemClock
 +import android.util.Log
- import com.facebook.react.ReactActivity
- import com.facebook.react.ReactHost
  import com.facebook.react.bridge.ReactMarker
-@@ -42,6 +43,7 @@ internal object ScreenRecovery {
-   private val screens = mutableSetOf<Activity>()
-   private var isGoingDown = false
-   private var restartedAt: Long? = null
+ import com.facebook.react.bridge.ReactMarkerConstants
+ 
+@@ -57,6 +58,11 @@ internal object ScreenRecovery {
+   fun takeCause(): String? =
+     memory.getString("cause", null)?.also { memory.edit().remove("cause").apply() }
+ 
 +  @Volatile var isOff = false
- 
-   @Volatile private var contentAppearedAt: Long? = null
- 
-@@ -82,9 +84,12 @@ internal object ScreenRecovery {
- 
-   /** React Native is about to go down because of [exception]. On whatever thread that was thrown. */
++
++  /** What was tried first: the windows made anew in the same process. */
++  fun recreateWindows() = main.post { visible.toList().forEach { it.recreate() } }
++
+   /** From the start of the process, so that nothing is missed. */
+   fun watch(application: Application) {
+     app = application
+@@ -88,6 +94,8 @@ internal object ScreenRecovery {
    fun onLost(exception: Exception) {
-+    Log.i("PennyProbe", "lost: ${exception.javaClass.name}: ${exception.message?.take(120)}")
+     val lostAt = SystemClock.uptimeMillis()
+     val isUpToUpdates = contentAppearedAt == 0L || lostAt - contentAppearedAt < UPDATES_WATCH_MS
++    Log.i("PennyProbe", "lost: ${exception.javaClass.name}: ${exception.message?.take(120)}, up to updates: $isUpToUpdates")
 +    if (isOff) return
-     val isUpToUpdates = contentAppearedAt?.let { SystemClock.uptimeMillis() - it < UPDATES_WATCH_MS } ?: true
-     main.post {
-       // One fault often throws several times before React Native is down.
-+      Log.i("PennyProbe", "goes down: $isGoingDown, up to updates: $isUpToUpdates, windows: ${openScreens().size}")
-       if (isGoingDown) return@post
-       val lost = openScreens()
-       main.postDelayed({ if (isGoingDown || openScreens().any { it in lost }) throw exception }, PATIENCE_MS)
-@@ -103,6 +108,7 @@ internal object ScreenRecovery {
-     // Without a window (a widget or a bank notification woke Penny) there is nothing to fill. The
-     // next one brings its own React Native.
-     val open = openScreens()
-+    Log.i("PennyProbe", "restart: ${open.size} windows")
-     if (open.isEmpty()) return
-     restartedAt = SystemClock.uptimeMillis()
-     // The name of the class only: a message may quote what the user wrote.
+     main.postDelayed(
+       // Content since then: expo-updates has brought Penny back.
+       { if (contentAppearedAt < lostAt) startAnew(exception) },
+@@ -104,6 +112,7 @@ internal object ScreenRecovery {
+       memory.edit().putLong("at", now).putString("cause", exception.javaClass.name).commit()
+       window.startActivity(Intent.makeRestartActivityTask(window.componentName))
+     }
++    Log.i("PennyProbe", "ends the process, ${visible.map { it.componentName.shortClassName }} to be seen")
+     // Out of sight that is all: Android starts Penny when the user comes back to it.
+     Process.killProcess(Process.myPid())
+   }
