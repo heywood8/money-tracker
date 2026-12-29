@@ -34,13 +34,13 @@ const percent = (share) => `${(share * 100).toFixed(1)}%`;
 
 const inDay = (text) => { const [h, m, s] = text.split(':').map(Number); return Math.round((h * 3600 + m * 60 + s) * 1000); };
 const phoneTime = () => inDay(sh("date '+%H:%M:%S.%N'").trim().slice(0, 12));
-const pidOf = () => sh(`pidof ${APP}`).trim().split(' ')[0];
+const pidOf = () => sh(`pidof ${APP}`).match(/^\d+/)?.[0] ?? '';
 const parse = (text) => text.split('\n').flatMap((line) => {
   const [, time, pid, tag, words] = line.match(/^\d\d-\d\d (\d\d:\d\d:\d\d\.\d{3}) +(\d+) +\d+ \w ([^:]*?) *: (.*)$/) ?? [];
   return time ? [{ at: inDay(time), pid, tag, text: words, line: line.slice(6) }] : [];
 });
 const clearLog = () => { if (/failed/i.test(sh('logcat -b all -c 2>&1'))) { sleep(500); sh('logcat -b all -c'); } };
-const log = () => parse(sh('logcat -d -v threadtime -s ReactNativeJS PennyProbe AndroidRuntime dev.expo.updates'));
+const log = () => parse(sh('logcat -d -v threadtime -s ReactNativeJS PennyProbe AndroidRuntime:E dev.expo.updates Choreographer'));
 const crash = () => parse(sh('logcat -d -b crash -v threadtime'));
 /** "main: java.lang.IllegalStateException: forced …", for each time the process went down. */
 const crashes = () => {
@@ -72,7 +72,13 @@ const find = (id, seconds = 20) => {
   return spot;
 };
 const tap = (id, seconds) => sh(`input tap ${find(id, seconds)}`);
-const isOnScreen = () => { const list = elements(); return list.length >= 14 && has(list, 'tab-Operations'); };
+const isOnScreen = () => {
+  const list = elements();
+  // Penny offers its new version when it gets to the net after all.
+  const later = has(list, 'update-modal-scrim') && centre(list.find((one) => one.text === 'Later'));
+  if (later) { count('update dialog'); sh(`input tap ${later}`); return false; }
+  return list.length >= 14 && has(list, 'tab-Operations');
+};
 
 /** The share of the most common colour below the status bar, near 1 on an empty page. */
 const mostOfOneColour = (png) => {
@@ -101,7 +107,12 @@ const describe = (why) => {
   list.slice(0, 40).filter((one) => one['resource-id'] || one.text).forEach((one) => say(`      ${one.bounds} ${one['resource-id']} "${(one.text ?? '').slice(0, 50)}"`));
   log().slice(-60).forEach(({ line }) => console.log(`LOG | ${line.slice(0, 300)}`));
   crash().slice(0, 45).forEach(({ line }) => console.log(`CRASH | ${line.slice(0, 260)}`));
-  sh('logcat -d -b events -v threadtime').split('\n').filter((line) => /wm_relaunch|wm_on_|wm_destroy|wm_finish|wm_create|wm_restart|am_proc_|am_kill|am_crash|am_anr/.test(line)).slice(-50)
+  if (/neither|does not start/.test(why) && pidOf()) {
+    say(`   GWP-ASan in it: ${sh(`grep -c GWP-ASan /proc/${pidOf()}/maps`).trim()}`);
+    sh(`debuggerd -b ${pidOf()}`).split(/\n(?=")/).filter((one) => /^"(\S*monkeep|main|mqt_v_js|expo-updates\S*)"/.test(one))
+      .forEach((one) => one.split('\n').slice(0, 16).forEach((line) => console.log(`STACK | ${line.slice(0, 200)}`)));
+  }
+  sh('logcat -d -b events -v threadtime').split('\n').filter((line) => /configuration_changed|wm_relaunch|wm_on_|wm_destroy|wm_finish|wm_create|wm_restart|am_proc_|am_kill|am_crash|am_anr/.test(line)).slice(-50)
     .forEach((line) => console.log(`EVENT | ${line.slice(6, 240)}`));
 };
 
@@ -111,8 +122,9 @@ const counts = {};
 const count = (what, by = 1) => { counts[what] = (counts[what] ?? 0) + by; };
 const times = { back: [], start: [] };
 
-/** The first seconds after the content has come belong to expo-updates. */
-const leaveFirstSeconds = (shownAt) => sleep(11500 - (phoneTime() - shownAt));
+const since = (at) => Math.round((Date.now() - at) * QUICK);
+/** The first seconds after the content has come belong to expo-updates. By this machine's clock: the phone's own jumps. */
+const leaveFirstSeconds = (seenAt) => sleep(11500 - since(seenAt));
 /** Penny forgets when it last started anew: each turn is to be the first loss. */
 const forget = () => sh(`rm -f /data/data/${APP}/shared_prefs/penny_recovery.xml*`);
 const start = ({ wait = true } = {}) => {
@@ -123,10 +135,11 @@ const start = ({ wait = true } = {}) => {
   const from = phoneTime();
   sh(`am start -W -n ${APP}/.MainActivity`);
   const shown = waitFor(() => log().find(({ text }) => text.includes('[probe] tabs: on')), 60);
+  const seenAt = Date.now();
   if (!shown) { describe('the app does not start'); throw new Error('the app does not start'); }
-  times.start.push(shown.at - from);
-  if (wait) leaveFirstSeconds(shown.at);
-  return shown.at;
+  if (shown.at > from) times.start.push(shown.at - from);
+  if (wait) leaveFirstSeconds(seenAt);
+  return seenAt;
 };
 let losses = 0;
 const ask = (what, { times: number = 1, gap = 0, event = 'none' } = {}) =>
@@ -190,7 +203,7 @@ const loseOnce = (label, how, options) => {
   count(wrong.length ? 'WRONG' : is);
   if (is === 'back') times.back.push(took);
   const lost = lines.filter(isLost);
-  say(`${label}, ${how}: ${is}${took ? ` in ${took} ms` : ''}${lost.length > 1 ? `, after ${lost.length} exceptions` : ''}${wrong.length ? `, WRONG: ${wrong.join('; ')}` : ''}`);
+  say(`${label}, ${how}: ${is}${is === 'closed' ? ` by ${crashes().join('; ') || 'nobody knows'}` : ''}${took ? ` in ${took} ms` : ''}${lost.length > 1 ? `, after ${lost.length} exceptions` : ''}${wrong.length ? `, WRONG: ${wrong.join('; ')}` : ''}`);
   if (wrong.length || !['back', 'closed'].includes(is)) describe(wrong.join('; ') || is);
   return { is, wrong };
 };
@@ -259,7 +272,13 @@ const CASES = {
     const where = WHERES[(turn + Math.floor(turn / HOW.length)) % WHERES.length];
     WHERE[where]();
     loseOnce(where, how);
-    if (turn === 0) { sleep(3000); printReports(); }
+    if (turn === Number(process.env.FROM || 0)) {
+      sleep(3000);
+      printReports();
+      // What Android takes the end of the process for: a crash or not.
+      sh(`dumpsys activity exit-info ${APP}`).split('\n').filter((line) => /reason=|description=/.test(line)).slice(0, 4).forEach((line) => say(`   EXIT ${line.trim().slice(0, 220)}`));
+      say(`   EXIT crashes on the events log: ${sh('logcat -d -b events | grep -c am_crash').trim()}`);
+    }
   },
 
   /** A second one: in the first seconds, within the minute, and after it. */
@@ -298,9 +317,9 @@ const CASES = {
 
   /** The first seconds: expo-updates has the say. */
   first: (turn) => {
-    const shownAt = start({ wait: false });
+    const seenAt = start({ wait: false });
     sleep(between(0, 8000));
-    const age = phoneTime() - shownAt;
+    const age = since(seenAt);
     clearLog();
     const how = HOW[turn % HOW.length];
     lose(how);
@@ -433,23 +452,33 @@ const CASES = {
   /** Bank notifications that come while Penny starts anew. */
   notify: (turn) => {
     start();
+    const active = () => Number(sh('dumpsys notification --noredact | grep -c "NotificationRecord(.*pkg=com.android.shell"').trim());
+    if (turn === 0) {
+      say(`   who may listen: ${sh('settings get secure enabled_notification_listeners').trim()}`);
+      say(`   a try: ${sh("su shell cmd notification post -t try try0 hello 2>&1").trim().replace(/\s+/g, ' ').slice(0, 200)}; active: ${active()}`);
+      sleep(1500);
+      say(`   noted: ${log().filter(({ text }) => text.startsWith('noted:')).map(({ text }) => text).join('; ') || 'nothing'}`);
+    }
     sh('rm -f /data/local/tmp/notified');
     clearLog();
-    // A phone keeps 25 of one app: twenty by turns.
-    const posting = spawn('adb', ['shell', `for i in $(seq 1 40); do cmd notification post -t t${turn}n$i probe$((i % 20)) paid$i > /dev/null 2>&1; echo $i $(date +%H:%M:%S.%N) >> /data/local/tmp/notified; sleep 0.1; done`], { stdio: 'ignore' });
+    // Each under a tag of its own: a phone keeps 25 of one app, and sheds quick changes of the same one.
+    const posting = spawn('adb', ['shell', `su shell sh -c 'for i in $(seq 1 24); do cmd notification post -t t${turn}n$i probe$i paid$i > /dev/null 2>&1; echo $i $(date +%H:%M:%S.%N) >> /data/local/tmp/notified; sleep 0.2; done'`], { stdio: 'ignore' });
     sleep(2500);
     lose(HOW[turn % HOW.length]);
     const { is, lines } = watch();
-    const posted = waitFor(() => { const all = sh('cat /data/local/tmp/notified').trim().split('\n'); return all.length >= 40 && all; }, 60, 1000) || [];
+    const posted = waitFor(() => { const all = sh('cat /data/local/tmp/notified').trim().split('\n'); return all.length >= 24 && all; }, 60, 1000) || [];
     posting.kill();
-    sleep(2500);
+    sleep(3000);
     const lost = lines.find(isLost)?.at ?? 0;
+    const ended = lines.find(isEnd)?.at ?? 0;
     const noted = new Map();
     const twice = [];
     log().forEach(({ at, pid, text }) => {
-      const number = text.match(/^noted: t\d+n(\d+)$/)?.[1];
-      if (number && noted.has(number)) twice.push(number);
-      else if (number) noted.set(number, { at, pid });
+      const [, of, number] = text.match(/^noted: t(\d+)n(\d+)$/) ?? [];
+      if (!number) return;
+      // One of the turn before is still there to be seen, and long on record.
+      if (Number(of) !== turn || noted.has(number)) twice.push(`t${of}n${number}`);
+      else noted.set(number, { at, pid });
     });
     const at = (line) => inDay(line.split(' ')[1].slice(0, 12)) - lost;
     const number = (line) => line.split(' ')[0];
@@ -461,7 +490,7 @@ const CASES = {
     count('caught up', caughtUp.length);
     count('missed', missed.length);
     count('twice', twice.length);
-    say(`${posted.length} notifications around a loss: ${is}, ${missed.length} missed (${missed.map(at).join(', ')}), ${twice.length} taken twice, ${caughtUp.length} caught up${caughtUp.length ? `: posted ${at(caughtUp[0])} to ${at(caughtUp[caughtUp.length - 1])} ms after it, noted at ${noted.get(number(caughtUp[0])).at - lost}` : ''}`);
+    say(`${posted.length} notifications, ${posted.length ? `${at(posted[0])} to ${at(posted[posted.length - 1])} ms` : ''} around a loss: ${is}, the process ends at ${ended - lost} ms, ${missed.length} missed (${missed.map(at).join(', ')}), ${twice.length} taken twice (${twice.join(', ')}), ${caughtUp.length} caught up${caughtUp.length ? `: posted at ${caughtUp.map(at).join(', ')} ms, noted at ${noted.get(number(caughtUp[0])).at - lost}` : ''}; active: ${active()}`);
     if (!isRight) describe('the notifications');
   },
 
@@ -523,6 +552,48 @@ const CASES = {
     say(`closing ${rounds + 1}: ${lost[0].text.slice(0, 190)}; ${is}${took ? ` in ${took} ms` : ''}, ${lost.length} exceptions, ${ends} ends of the process${wrong.length ? `, WRONG: ${wrong.join('; ')}` : ''}`);
     if (wrong.length) describe(wrong.join('; '));
   },
+
+  /** The first launch over and over: the tour gives way to the app. Nothing is thrown here, and nothing is to be lost. */
+  fresh: (turn) => {
+    sh(`am force-stop ${APP}`);
+    sh(`pm clear ${APP}`);
+    sleep(4000);
+    clearLog();
+    sh(`am start -W -n ${APP}/.MainActivity`);
+    tap('tour-skip-all', 60);
+    const spot = find('tour-sample', 40);
+    sleep(between(500, 2500));
+    const { PROVOKE = '' } = process.env;
+    const spawned = {
+      busy: 'for i in 1 2 3 4 5 6; do timeout 5 sh -c "while :; do :; done" & done; wait',
+      size: 'for i in $(seq 1 14); do wm size 1440x3060; sleep 0.15; wm size reset; sleep 0.15; done',
+    }[PROVOKE];
+    const provoking = spawned && spawn('adb', ['shell', spawned], { stdio: 'ignore' });
+    if (PROVOKE === 'busy') sleep(400);
+    sh(`input tap ${spot}`);
+    const isThere = waitFor(() => log().some(isLost) || log().some(({ text }) => text.includes('[probe] tabs: on')), 40);
+    sleep(7000);
+    if (provoking) { provoking.kill(); sh('wm size reset'); }
+    const lost = log().filter(isLost);
+    const isWell = !lost.length && isThere && waitFor(isOnScreen, 12, 700);
+    const most = Math.max(0, ...log().map(({ text }) => Number(text.match(/^Skipped (\d+) frames/)?.[1] ?? 0)));
+    count(lost.length ? 'LOST' : isWell ? 'well' : 'NOT WELL');
+    say(`first launch ${turn}: ${lost.length ? lost[0].text : isWell ? 'well' : 'NOT WELL'}, at most ${most} frames skipped at once`);
+    if (!isWell) describe(lost.length ? 'the screen was lost' : 'the app is not on the screen');
+  },
+};
+
+/** Nothing from outside: no new version of Penny is offered, and no dialog of Android's keeps a closed app alive. */
+const prepare = () => {
+  const rule = '! -o lo -m owner --uid-owner 10000-19999 -j REJECT';
+  if (process.env.NET !== '1') say(`off the net: ${sh(`iptables -I OUTPUT ${rule} && ip6tables -I OUTPUT ${rule} && echo yes 2>&1`).trim().slice(0, 200)}`);
+  sh('settings put global hide_error_dialogs 1');
+  // It is read again when the configuration changes.
+  sh('cmd uimode night yes');
+  sleep(1500);
+  sh('cmd uimode night no');
+  sleep(3000);
+  say(`dialogs of Android: ${sh('dumpsys activity | grep -i -m1 showDialogs').trim() || 'not told'}`);
 };
 
 const firstLaunch = () => {
@@ -533,15 +604,23 @@ const firstLaunch = () => {
     tap('tour-skip-all', 120);
     tap('tour-sample', 40);
     tap('getting-started-dismiss', 60);
-  } catch (error) { describe(error.message); throw error; }
+  } catch (error) {
+    describe(error.message);
+    count('WRONG AT THE FIRST LAUNCH');
+    // The accounts are there by now, so the next start is one like any other.
+    start({ wait: false });
+    tap('getting-started-dismiss', 60);
+  }
   sleep(1500);
 };
 
 const main = () => {
   offer({});
+  prepare();
   const server = CASE === 'update' && spawn(process.execPath, [__filename, 'serve'], { stdio: ['ignore', 'inherit', 'inherit'] });
   if (server) adb('reverse', 'tcp:3737', 'tcp:3737');
-  firstLaunch();
+  if (CASE === 'fresh') sh('logcat -G 16M');
+  else firstLaunch();
   if (process.env.MOTION === '1') ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'].forEach((scale) => sh(`settings put global ${scale} 1`));
   const until = Date.now() + (MINUTES * 60000) / QUICK;
   try {
