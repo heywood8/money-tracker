@@ -54,4 +54,4 @@ The user sees the empty page for that second, then the splash screen, and lands 
 
 ## Checking it
 
-Jest runs none of the Kotlin, and no check of a pull request compiles it: the screenshots run after the merge is the first to. What proved it was a build that throws on request, on emulators: `scripts/recovery-probe` and its workflow, in commit 1001ef69.
+Jest runs none of the Kotlin, and no check of a pull request compiles it: the screenshots run after the merge is the first to. What proved it was a build that throws on request, on emulators: `scripts/recovery-probe` and its workflow, in commit 8a2493e8.
