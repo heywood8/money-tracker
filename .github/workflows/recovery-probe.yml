@@ -91,7 +91,11 @@ jobs:
       max-parallel: 15 # the rest of the runners is for everyone else
       matrix:
         include:
-          - { n: 1, case: notify, api: 30, minutes: 5 }
+          - { n: 1, case: unwatched, api: 34, minutes: 9 }
+          - { n: 2, case: unwatched, api: 36, minutes: 9 }
+          - { n: 3, case: again, api: '37.0', minutes: 9 }
+          - { n: 4, case: real, api: 34, minutes: 9, app: stock }
+          - { n: 5, case: real, api: '37.0', minutes: 9, app: stock }
     steps:
       - uses: actions/checkout@v7
 

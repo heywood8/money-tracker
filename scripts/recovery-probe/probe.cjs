@@ -117,7 +117,7 @@ const describe = (why) => {
   list.slice(0, 40).filter((one) => one['resource-id'] || one.text).forEach((one) => say(`      ${one.bounds} ${one['resource-id']} "${(one.text ?? '').slice(0, 50)}"`));
   log().slice(-60).forEach(({ line }) => console.log(`LOG | ${line.slice(0, 300)}`));
   crash().slice(0, 45).forEach(({ line }) => console.log(`CRASH | ${line.slice(0, 260)}`));
-  if (/neither|does not start/.test(why) && pidOf()) {
+  if (/neither|does not start|screen is empty/.test(why) && pidOf()) {
     say(`   GWP-ASan in it: ${sh(`grep -c GWP-ASan /proc/${pidOf()}/maps`).trim()}`);
     sh(`debuggerd -b ${pidOf()}`).split(/\n(?=")/).filter((one) => /^"(\S*monkeep|main|mqt_v_js|expo-updates\S*)"/.test(one))
       .forEach((one) => one.split('\n').slice(0, 16).forEach((line) => console.log(`STACK | ${line.slice(0, 200)}`)));
@@ -161,6 +161,8 @@ const isReported = () => Number(sh(`grep -rl '#${losses}[^0-9]' /data/data/${APP
 
 const isLost = ({ text }) => text.startsWith('lost:');
 const isEnd = ({ text }) => text.startsWith('ends the process');
+/** Lost in the seconds of expo-updates. An error in JavaScript takes several lines, with this at the end of the last. */
+const isUpToUpdates = (lines) => lines.some(({ text }) => text.endsWith('up to updates: true'));
 /** Waits for what becomes of the app after the screen was lost: back, closed or neither. */
 const watch = (seconds = 35) => {
   let lines = [];
@@ -308,9 +310,9 @@ const CASES = {
     lose(how);
     const { is, ends, lines } = watch(25);
     const why = crashes();
-    const isUpToUpdates = lines.some((line) => isLost(line) && /up to updates: true/.test(line.text));
-    const isRight = is === 'closed' && ends === 0 && why.length === 1 && (isUpToUpdates ? /updates/ : /^main: .*forced/).test(why[0]);
-    count(isRight ? `closed at the second by ${isUpToUpdates ? 'expo-updates' : 'us'}` : 'WRONG');
+    const isTheirs = isUpToUpdates(lines);
+    const isRight = is === 'closed' && ends === 0 && why.length === 1 && (isTheirs ? /updates/ : /^main: .*forced/).test(why[0]);
+    count(isRight ? `closed at the second by ${isTheirs ? 'expo-updates' : 'us'}` : 'WRONG');
     say(`   the second about ${Math.round(wait / 1000) + 5} s later: ${is}, ${why.join('; ') || 'no crash on record'}; on the screen: ${sh('dumpsys window | grep mCurrentFocus').trim().slice(0, 120)}`);
     if (!isRight) describe('the second did not close the app');
     // Opened again it is as good as new.
@@ -369,7 +371,7 @@ const CASES = {
     }
     const { is, took, isSameProcess, lines } = watch(45);
     const wrong = is === 'back' ? [] : [is];
-    if (!lines.some((line) => isLost(line) && line.text.endsWith('up to updates: true'))) wrong.push('not lost in the first seconds');
+    if (!isUpToUpdates(lines)) wrong.push('not lost in the first seconds');
     if (is === 'back' && isSameProcess !== Boolean(touched)) wrong.push(isSameProcess ? 'the process is the old one' : 'the process is a new one');
     if (touched) {
       sleep(27000);
@@ -599,28 +601,31 @@ const CASES = {
   /** The fault itself: Reanimated without the patch, its thread held up (stall.patch). */
   real: () => {
     start();
+    clearLog();
+    losses = 0;
+    // It can go as early as the first panel comes in.
+    const isGone = () => log().some(isLost);
     sh('setprop debug.penny.stall_ui 40');
     tap('tab-Settings');
     sleep(1500);
     const panels = ['language', 'privacy', 'appearance', 'graphs'];
-    panels.forEach((panel) => find(`settings-${panel}-row`));
-    tap('settings-language-row');
-    sleep(1500);
-    find('settings-subpanel-back');
-    clearLog();
-    losses = 0;
+    if (!isGone()) {
+      panels.forEach((panel) => find(`settings-${panel}-row`));
+      tap('settings-language-row');
+      sleep(1500);
+    }
     let rounds = 0;
-    tap('settings-subpanel-back');
-    while (rounds < 30 && !log().some(isLost)) {
+    if (!isGone()) tap('settings-subpanel-back');
+    while (rounds < 30 && !isGone()) {
       rounds += 1;
       sleep(1000);
-      if (log().some(isLost)) break;
+      if (isGone()) break;
       tap(`settings-${panels[rounds % panels.length]}-row`);
       sleep(1100);
       tap('settings-subpanel-back');
     }
     sh('setprop debug.penny.stall_ui 0');
-    if (!log().some(isLost)) { count('not lost'); say(`${rounds + 1} closings and nothing lost`); return; }
+    if (!isGone()) { count('not lost'); say(`${rounds + 1} closings and nothing lost`); return; }
     const { is, took, lines, ends, isSameProcess } = watch();
     const lost = lines.filter(isLost);
     const wrong = is === 'back' ? wrongAfterReturn({ isReportDue: false }) : [is];
