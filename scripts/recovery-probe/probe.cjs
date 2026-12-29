@@ -435,21 +435,34 @@ const CASES = {
     start();
     sh('rm -f /data/local/tmp/notified');
     clearLog();
-    const posting = spawn('adb', ['shell', `for i in $(seq 1 40); do cmd notification post -t t${turn}n$i probe$((i % 8)) paid$i > /dev/null 2>&1; echo $i $(date +%H:%M:%S.%N) >> /data/local/tmp/notified; sleep 0.2; done`], { stdio: 'ignore' });
-    sleep(1500);
+    // A phone keeps 25 of one app: twenty by turns.
+    const posting = spawn('adb', ['shell', `for i in $(seq 1 40); do cmd notification post -t t${turn}n$i probe$((i % 20)) paid$i > /dev/null 2>&1; echo $i $(date +%H:%M:%S.%N) >> /data/local/tmp/notified; sleep 0.1; done`], { stdio: 'ignore' });
+    sleep(2500);
     lose(HOW[turn % HOW.length]);
     const { is, lines } = watch();
     const posted = waitFor(() => { const all = sh('cat /data/local/tmp/notified').trim().split('\n'); return all.length >= 40 && all; }, 60, 1000) || [];
     posting.kill();
     sleep(2500);
-    const kept = sh(`cat /data/data/${APP}/shared_prefs/penny_notification_access.xml`);
     const lost = lines.find(isLost)?.at ?? 0;
-    const missed = posted.map((line) => line.split(' ')).filter(([number]) => !kept.includes(`t${turn}n${number}&quot;`)).map(([, time]) => inDay(time.slice(0, 12)) - lost);
-    count(is);
+    const noted = new Map();
+    const twice = [];
+    log().forEach(({ at, pid, text }) => {
+      const number = text.match(/^noted: t\d+n(\d+)$/)?.[1];
+      if (number && noted.has(number)) twice.push(number);
+      else if (number) noted.set(number, { at, pid });
+    });
+    const at = (line) => inDay(line.split(' ')[1].slice(0, 12)) - lost;
+    const number = (line) => line.split(' ')[0];
+    const missed = posted.filter((line) => !noted.has(number(line)));
+    const caughtUp = posted.filter((line) => noted.has(number(line)) && noted.get(number(line)).at - lost - at(line) > 250);
+    const isRight = is === 'back' && posted.length && !missed.length && !twice.length;
+    count(isRight ? is : 'WRONG');
     count('notifications', posted.length);
+    count('caught up', caughtUp.length);
     count('missed', missed.length);
-    say(`${posted.length} notifications around a loss: ${is}, ${missed.length} missed${missed.length ? `, posted ${missed[0]} to ${missed[missed.length - 1]} ms after it` : ''}`);
-    if (!posted.length || missed.length > 20) describe('the notifications');
+    count('twice', twice.length);
+    say(`${posted.length} notifications around a loss: ${is}, ${missed.length} missed (${missed.map(at).join(', ')}), ${twice.length} taken twice, ${caughtUp.length} caught up${caughtUp.length ? `: posted ${at(caughtUp[0])} to ${at(caughtUp[caughtUp.length - 1])} ms after it, noted at ${noted.get(number(caughtUp[0])).at - lost}` : ''}`);
+    if (!isRight) describe('the notifications');
   },
 
   /** What the user sees meanwhile: pictures taken on the phone, a few a second. */
