@@ -1,0 +1,115 @@
+diff -ruN a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+--- x/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp	2026-12-29 05:32:35.423050987 +0000
++++ x/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp	2026-12-29 05:32:35.445058804 +0000
+@@ -8,6 +8,7 @@
+ #include <reanimated/NativeModules/ReanimatedModuleProxy.h>
+ #include <reanimated/RuntimeDecorators/UIRuntimeDecorator.h>
+ #include <reanimated/Tools/FeatureFlags.h>
++#include <reanimated/Tools/PennyStall.h>
+ #include <reanimated/Tools/ReanimatedSystraceSection.h>
+ 
+ #ifdef __ANDROID__
+@@ -1284,6 +1285,8 @@
+ }
+ 
+ void ReanimatedModuleProxy::initializeFabric(const std::shared_ptr<UIManager> &uiManager) {
++  pennyPrepareStalls();
++
+   uiManager_ = uiManager;
+   viewStylesRepository_->setUIManager(uiManager_);
+ 
+diff -ruN a/Common/cpp/reanimated/Tools/PennyStall.h b/Common/cpp/reanimated/Tools/PennyStall.h
+--- x/Common/cpp/reanimated/Tools/PennyStall.h	1970-01-01 00:00:00.000000000 +0000
++++ x/Common/cpp/reanimated/Tools/PennyStall.h	2026-12-29 05:32:35.430948457 +0000
+@@ -0,0 +1,91 @@
++#pragma once
++
++// Temporary, for the probe build only: makes a rare moment long. React Native takes the
++// changes of a commit out of the tree (pullTransaction) and hands them to the views in a
++// second call. It calls the first through a table in libreactnative.so; this puts itself
++// into the table and has the UI thread sleep between the two, for as long as a system
++// property says. React's own changes then overtake Reanimated's, which React Native answers
++// with an exception.
++#include <android/log.h>
++#include <react/renderer/mounting/MountingCoordinator.h>
++
++#include <link.h>
++#include <sys/mman.h>
++#include <sys/system_properties.h>
++#include <unistd.h>
++
++#include <cstdint>
++#include <cstdlib>
++#include <cstring>
++#include <mutex>
++#include <optional>
++#include <string>
++
++namespace reanimated {
++
++inline void pennyTrace(const std::string &text) {
++  __android_log_write(ANDROID_LOG_INFO, "PennyProbe", text.c_str());
++}
++
++using PennyPull = std::optional<facebook::react::MountingTransaction> (*)(
++    const facebook::react::MountingCoordinator *,
++    bool);
++inline PennyPull pennyRealPull = nullptr;
++
++inline std::optional<facebook::react::MountingTransaction> pennyPull(
++    const facebook::react::MountingCoordinator *coordinator,
++    bool willPerformAsynchronously) {
++  auto transaction = pennyRealPull(coordinator, willPerformAsynchronously);
++  if (gettid() == getpid() && transaction.has_value() && !transaction->getMutations().empty()) {
++    char value[PROP_VALUE_MAX] = {};
++    const int stall = __system_property_get("debug.penny.stall_ui", value) > 0 ? std::atoi(value) : 0;
++    if (stall > 0) {
++      usleep(static_cast<useconds_t>(stall) * 1000);
++    }
++  }
++  return transaction;
++}
++
++inline int pennyReplace(dl_phdr_info *info, size_t /*size*/, void * /*data*/) {
++  if (info->dlpi_name == nullptr || std::strstr(info->dlpi_name, "libreactnative.so") == nullptr) {
++    return 0;
++  }
++  int count = 0;
++  for (int i = 0; i < info->dlpi_phnum; ++i) {
++    const auto &header = info->dlpi_phdr[i];
++    if (header.p_type != PT_GNU_RELRO) {
++      continue;
++    }
++    const auto page = static_cast<uintptr_t>(getpagesize());
++    const auto start = static_cast<uintptr_t>(info->dlpi_addr + header.p_vaddr);
++    const auto end = start + static_cast<uintptr_t>(header.p_memsz);
++    const auto from = start & ~(page - 1);
++    if (mprotect(reinterpret_cast<void *>(from), end - from, PROT_READ | PROT_WRITE) != 0) {
++      continue;
++    }
++    for (auto address = start; address + sizeof(void *) <= end; address += sizeof(void *)) {
++      auto **slot = reinterpret_cast<void **>(address);
++      if (*slot == reinterpret_cast<void *>(pennyRealPull)) {
++        *slot = reinterpret_cast<void *>(&pennyPull);
++        ++count;
++      }
++    }
++    mprotect(reinterpret_cast<void *>(from), end - from, PROT_READ);
++  }
++  pennyTrace("stall: put into " + std::to_string(count) + " places of " + info->dlpi_name);
++  return 1;
++}
++
++inline void pennyPrepareStalls() {
++  static std::once_flag once;
++  std::call_once(once, [] {
++    // The first word of a pointer to a member that is not virtual is the function's address.
++    const auto member = &facebook::react::MountingCoordinator::pullTransaction;
++    std::memcpy(&pennyRealPull, &member, sizeof(pennyRealPull));
++    if (dl_iterate_phdr(pennyReplace, nullptr) == 0) {
++      pennyTrace("stall: libreactnative.so not found");
++    }
++  });
++}
++
++} // namespace reanimated
