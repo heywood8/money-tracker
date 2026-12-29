@@ -891,7 +891,10 @@ pending item and is not exported.
 - `plugins/withNotificationListener.js` — Expo config plugin that installs the
   Android `NotificationListenerService`, a bridge module, and its package. Stores
   the latest 50 notifications (`{title, text, packageName, postTime}`) in private
-  SharedPreferences.
+  SharedPreferences. The service ends with Penny's process (at an update, or when
+  Penny starts anew after a lost screen, `docs/SCREEN_RECOVERY.md`). When Android
+  binds it again, it takes what was posted meanwhile from the shade: only what is
+  later than everything on record, and no older than 10 minutes.
 - `app/services/NotificationAccess.js` — JS wrapper: `isNotificationAccessEnabled()`,
   `getRecentNotifications()`, `openNotificationAccessSettings()`.
 - `app/components/NotificationsContentPanel.js` — current in-app viewer of recent

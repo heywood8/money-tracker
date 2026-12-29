@@ -44,7 +44,8 @@ internal object ScreenRecovery {
   private val main = Handler(Looper.getMainLooper())
   private lateinit var app: Application
 
-  // The windows that can be seen. Touched on the main thread only.
+  // The windows there are, and those that can be seen. Touched on the main thread only.
+  private var windows = 0
   private val visible = mutableSetOf<Activity>()
 
   // 0 until then.
@@ -68,6 +69,14 @@ internal object ScreenRecovery {
       }
     })
     application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+      override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+        windows += 1
+      }
+
+      override fun onActivityDestroyed(activity: Activity) {
+        windows -= 1
+      }
+
       override fun onActivityStarted(activity: Activity) {
         visible += activity
       }
@@ -76,11 +85,9 @@ internal object ScreenRecovery {
         visible -= activity
       }
 
-      override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
       override fun onActivityResumed(activity: Activity) {}
       override fun onActivityPaused(activity: Activity) {}
       override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
-      override fun onActivityDestroyed(activity: Activity) {}
     })
   }
 
@@ -89,8 +96,12 @@ internal object ScreenRecovery {
     val lostAt = SystemClock.uptimeMillis()
     val isUpToUpdates = contentAppearedAt == 0L || lostAt - contentAppearedAt < UPDATES_WATCH_MS
     main.postDelayed(
-      // Content since then: expo-updates has brought Penny back.
-      { if (contentAppearedAt < lostAt) startAnew(exception) },
+      {
+        // expo-updates has brought Penny back: there has been content since. Without a window there
+        // is none to tell it by, and no page to stay empty either.
+        val isBack = contentAppearedAt >= lostAt || (isUpToUpdates && windows == 0)
+        if (!isBack) startAnew(exception)
+      },
       if (isUpToUpdates) UPDATES_TURN_MS else REPORT_MS,
     )
   }

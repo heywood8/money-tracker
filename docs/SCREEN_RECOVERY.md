@@ -20,7 +20,7 @@ What does not: an error while rendering (`ErrorBoundary` shows its page), a reje
 2. A second later, when Sentry has written its report to the phone, `ScreenRecovery` asks Android to open Penny and ends the process.
 3. The JavaScript that starts in the new one asks for the cause (`takeCause()`) and reports the return.
 
-The user sees the empty page for that second, then the splash screen, and lands on Operations. What was saved is there, what was being typed is not.
+The user sees the empty page for that second, then the splash screen, and lands on Operations. What was saved is there, what was being typed is not. A bank notification that comes in between is not lost: the listener takes it from the shade when Android binds it again (`plugins/withNotificationListener.js`).
 
 **The process has to be a new one.** There are two ways to stay in the old one, and neither will do:
 
@@ -33,7 +33,8 @@ The user sees the empty page for that second, then the splash screen, and lands 
 | --- | --- | --- |
 | Until 10 seconds after the first content | `expo-updates` goes back to the update before, or closes Penny. Penny starts anew only if there is still nothing to see 20 seconds later | An update that breaks the start is its business |
 | Again within a minute of starting anew | Penny closes | Starting anew does not help |
-| Penny is not on the screen, or never was (a bank notification or a widget woke it) | The process ends, and nothing is shown | Android starts Penny when the user comes back to it |
+| Penny is not on the screen | The process ends, and nothing is shown | Android starts Penny when the user comes back to it |
+| It never was: a bank notification or a widget woke it | `expo-updates` starts React Native again, or closes Penny | There is no page to stay empty |
 | The settings of a widget are open, from the home screen | They close, and the widget has to be added again | Only the home screen can open them |
 | In a development build | Nothing | The red screen shows the exception |
 

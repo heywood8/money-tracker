@@ -125,9 +125,7 @@ describe('withNotificationListener', () => {
     expect(() => mainAppCb(config)).toThrow(/package list/);
   });
 
-  // The window doubles as the ingestion buffer between background passes, so it
-  // is sized for a bursty stretch rather than for what the viewer shows.
-  it('records the latest 50 notifications in the listener service', async () => {
+  const writtenService = async () => {
     const fs = require('fs');
     fs.writeFileSync.mockClear();
     withNotificationListener({});
@@ -138,6 +136,24 @@ describe('withNotificationListener', () => {
         typeof filePath === 'string' && filePath.endsWith('PennyNotificationListenerService.kt'),
     );
     expect(serviceWrite).toBeTruthy();
-    expect(serviceWrite[1]).toContain('const val MAX_STORED = 50');
+    return serviceWrite[1];
+  };
+
+  // The window doubles as the ingestion buffer between background passes, so it
+  // is sized for a bursty stretch rather than for what the viewer shows.
+  it('records the latest 50 notifications in the listener service', async () => {
+    expect(await writtenService()).toContain('const val MAX_STORED = 50');
+  });
+
+  // The service ends with Penny's process, and Android takes a moment to bind it
+  // again. A payment announced meanwhile is still in the shade. What is on record
+  // already must not come in again: it could be booked a second time.
+  it('takes what was posted while the service was not bound, and nothing twice', async () => {
+    const service = await writtenService();
+    const catchUp = service.match(/override fun onListenerConnected\(\) \{[\s\S]*?\n {4}\}\n/)?.[0];
+    expect(catchUp).toContain('val latest = latestPostTime(applicationContext)');
+    expect(catchUp).toContain('if (latest == 0L) return');
+    expect(catchUp).toContain('val since = maxOf(latest, System.currentTimeMillis() - CATCH_UP_MS)');
+    expect(catchUp).toMatch(/activeNotifications[\s\S]*\.filter \{ it\.postTime > since \}[\s\S]*onNotificationPosted\(it\)/);
   });
 });
