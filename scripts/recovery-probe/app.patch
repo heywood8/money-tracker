@@ -170,7 +170,7 @@ index 00000000..19096f33
 +  }
 +}
 diff --git a/modules/penny-recovery/android/src/main/java/expo/modules/pennyrecovery/ScreenRecovery.kt b/modules/penny-recovery/android/src/main/java/expo/modules/pennyrecovery/ScreenRecovery.kt
-index 30d73e89..53093f09 100644
+index 268ee696..1e65bef6 100644
 --- a/modules/penny-recovery/android/src/main/java/expo/modules/pennyrecovery/ScreenRecovery.kt
 +++ b/modules/penny-recovery/android/src/main/java/expo/modules/pennyrecovery/ScreenRecovery.kt
 @@ -9,6 +9,7 @@ import android.os.Handler
@@ -181,7 +181,7 @@ index 30d73e89..53093f09 100644
  import com.facebook.react.bridge.ReactMarker
  import com.facebook.react.bridge.ReactMarkerConstants
  
-@@ -59,6 +60,11 @@ internal object ScreenRecovery {
+@@ -61,6 +62,11 @@ internal object ScreenRecovery {
    fun takeCause(): String? =
      memory.getString("cause", null)?.also { memory.edit().remove("cause").apply() }
  
@@ -193,23 +193,23 @@ index 30d73e89..53093f09 100644
    /** From the start of the process, so that nothing is missed. */
    fun watch(application: Application) {
      app = application
-@@ -97,12 +103,15 @@ internal object ScreenRecovery {
+@@ -99,12 +105,15 @@ internal object ScreenRecovery {
      val now = SystemClock.uptimeMillis()
      lostAt = now
-     val isUpToUpdates = contentAppearedAt == 0L || now - contentAppearedAt < UPDATES_WATCH_MS
+     val isUpToUpdates = firstContentAt == 0L || now - firstContentAt < UPDATES_WATCH_MS
 +    Log.i("PennyProbe", "lost: ${exception.javaClass.name}: ${exception.message?.take(120)}, up to updates: $isUpToUpdates")
 +    if (isOff) return
      main.postDelayed(
        {
-         // Content since then: expo-updates has brought Penny back. A later loss: it has tried once
-         // more, which gives it another turn. Without a window there is no content to tell it by,
-         // and no page to stay empty either.
-         val isSettled = contentAppearedAt >= now || (isUpToUpdates && (lostAt > now || windows == 0))
-+        Log.i("PennyProbe", "looks: settled $isSettled, windows $windows")
-         if (!isSettled) startAnew(exception)
+         // Content since then: Penny is back, by expo-updates or because the user has opened it
+         // again. A later loss: expo-updates has tried once more, which gives it another turn.
+         // Without a window there is no content to tell it by, and no page to stay empty either.
+         val isSettled = lastContentAt >= now || lostAt > now || windows == 0
++        Log.i("PennyProbe", "looks: up to updates $isUpToUpdates, settled $isSettled, windows $windows")
+         if (!isUpToUpdates || !isSettled) startAnew(exception)
        },
        if (isUpToUpdates) UPDATES_TURN_MS else REPORT_MS,
-@@ -118,6 +127,7 @@ internal object ScreenRecovery {
+@@ -120,6 +129,7 @@ internal object ScreenRecovery {
        memory.edit().putLong("at", now).putString("cause", exception.javaClass.name).commit()
        window.startActivity(Intent.makeRestartActivityTask(window.componentName))
      }

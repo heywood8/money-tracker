@@ -343,6 +343,48 @@ const CASES = {
     if (!waitFor(isOnScreen, 8, 700)) { count('WRONG'); describe('empty after the next start'); }
   },
 
+  /** expo-updates cannot keep its files and minds nothing: Penny waits its turn out, unless the user has brought the screen back before. */
+  unwatched: (turn) => {
+    const folder = `/data/data/${APP}/files/.expo-internal`;
+    sh(`am force-stop ${APP}`);
+    sh(`rm -rf ${folder}; echo x > ${folder}`);
+    start({ wait: false });
+    clearLog();
+    const how = HOW[turn % HOW.length];
+    const before = pidOf();
+    lose(how);
+    let touched = '';
+    if (turn % 3) sleep(between(500, 3000));
+    if (turn % 3 === 1) {
+      touched = 'closed and opened again';
+      const [, task] = sh('dumpsys activity activities').match(new RegExp(`${APP}/\\.MainActivity t(\\d+)`)) ?? [];
+      sh(`am stack remove ${task}`); // as a swipe in the list of apps does; the listener for notifications keeps the process
+      sleep(1500);
+      if (pidOf() !== before) { count('the process went with the window'); return; }
+      sh(`am start -W -n ${APP}/.MainActivity`);
+    }
+    if (turn % 3 === 2) {
+      touched = 'its window made anew'; // as after a new font size
+      ask('recreate');
+    }
+    const { is, took, isSameProcess, lines } = watch(45);
+    const wrong = is === 'back' ? [] : [is];
+    if (!lines.some((line) => isLost(line) && line.text.endsWith('up to updates: true'))) wrong.push('not lost in the first seconds');
+    if (is === 'back' && isSameProcess !== Boolean(touched)) wrong.push(isSameProcess ? 'the process is the old one' : 'the process is a new one');
+    if (touched) {
+      sleep(27000);
+      if (pidOf() !== before || log().some(isEnd)) wrong.push('ended after it was back');
+      if (!waitFor(isOnScreen, 8, 700)) wrong.push('empty');
+    } else {
+      if (took < 19000) wrong.push('too early');
+      wrong.push(...wrongAfterReturn());
+    }
+    count(wrong.length ? 'WRONG' : touched || 'nobody touches it');
+    say(`nobody watches, ${how}, ${touched || 'nobody touches it'}: ${is}${took ? ` in ${took} ms` : ''}${wrong.length ? `, WRONG: ${wrong.join('; ')}` : ''}`);
+    if (wrong.length) describe(wrong.join('; '));
+    sh(`rm -f ${folder}`);
+  },
+
   /** Out of sight, and opened again: at once, just when the process ends, and later. */
   background: (turn) => {
     start();

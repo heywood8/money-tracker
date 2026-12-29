@@ -116,6 +116,8 @@ jobs:
           - { n: 23, case: control, api: '37.0', minutes: 5 }
           - { n: 24, case: real, api: 34, minutes: 10, app: stock }
           - { n: 25, case: real, api: '37.0', minutes: 11, app: stock }
+          - { n: 26, case: unwatched, api: 34, minutes: 10 }
+          - { n: 27, case: unwatched, api: 36, minutes: 10 }
     steps:
       - uses: actions/checkout@v7
 
