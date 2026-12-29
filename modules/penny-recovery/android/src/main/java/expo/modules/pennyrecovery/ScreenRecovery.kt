@@ -48,8 +48,10 @@ internal object ScreenRecovery {
   private var windows = 0
   private val visible = mutableSetOf<Activity>()
 
-  // When there was first something to see, and when React Native last went down. 0 until then.
-  @Volatile private var contentAppearedAt = 0L
+  // When a window first had something to show, when one last did, and when React Native last went
+  // down. 0 until then.
+  @Volatile private var firstContentAt = 0L
+  @Volatile private var lastContentAt = 0L
   @Volatile private var lostAt = 0L
 
   // For the process that comes next: when Penny last started anew, and after what.
@@ -65,8 +67,8 @@ internal object ScreenRecovery {
     ReactMarker.addListener(object : ReactMarker.MarkerListener {
       override fun logMarker(name: ReactMarkerConstants, tag: String?, instanceKey: Int) {
         if (name != ReactMarkerConstants.CONTENT_APPEARED) return
-        ReactMarker.removeListener(this)
-        contentAppearedAt = SystemClock.uptimeMillis()
+        lastContentAt = SystemClock.uptimeMillis()
+        if (firstContentAt == 0L) firstContentAt = lastContentAt
       }
     })
     application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
@@ -96,14 +98,14 @@ internal object ScreenRecovery {
   fun onLost(exception: Exception) {
     val now = SystemClock.uptimeMillis()
     lostAt = now
-    val isUpToUpdates = contentAppearedAt == 0L || now - contentAppearedAt < UPDATES_WATCH_MS
+    val isUpToUpdates = firstContentAt == 0L || now - firstContentAt < UPDATES_WATCH_MS
     main.postDelayed(
       {
-        // Content since then: expo-updates has brought Penny back. A later loss: it has tried once
-        // more, which gives it another turn. Without a window there is no content to tell it by,
-        // and no page to stay empty either.
-        val isSettled = contentAppearedAt >= now || (isUpToUpdates && (lostAt > now || windows == 0))
-        if (!isSettled) startAnew(exception)
+        // Content since then: Penny is back, by expo-updates or because the user has opened it
+        // again. A later loss: expo-updates has tried once more, which gives it another turn.
+        // Without a window there is no content to tell it by, and no page to stay empty either.
+        val isSettled = lastContentAt >= now || lostAt > now || windows == 0
+        if (!isUpToUpdates || !isSettled) startAnew(exception)
       },
       if (isUpToUpdates) UPDATES_TURN_MS else REPORT_MS,
     )
