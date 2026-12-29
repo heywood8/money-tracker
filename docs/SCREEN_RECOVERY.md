@@ -42,8 +42,8 @@ The user sees the empty page for that second, then the splash screen, and lands 
 
 ## What Sentry gets
 
-- **The exception**, from Sentry's own handler (`expo-handler` in `@sentry/react-native`), with the mechanism `expoReactHost`, as unhandled. It does not matter whether Penny came back.
-- **"Screen lost and brought back"**, a warning from `app/services/screenRecovery.js`, with the class of the exception in the tag `lost_to`. Never the message: that may quote what the user wrote. An `expoReactHost` event without one: Penny closed, or was not on the screen.
+- **The exception**, as unhandled, whether Penny came back or not. Sentry's own handler reports it (`expo-handler` in `@sentry/react-native`, mechanism `expoReactHost`), or its JavaScript half when the error was in JavaScript (mechanism `onerror`).
+- **"Screen lost and brought back"**, a warning from `app/services/screenRecovery.js`, with the class of the exception in the tag `lost_to`. Never the message: that may quote what the user wrote. An exception without this warning after it: Penny closed, or was not on the screen.
 
 ## Upgrading Expo
 
@@ -54,4 +54,4 @@ The user sees the empty page for that second, then the splash screen, and lands 
 
 ## Checking it
 
-Jest runs none of the Kotlin, and no check of a pull request compiles it: the screenshots run after the merge is the first to. What proved it was a build that throws on request, on emulators: `scripts/recovery-probe` and its workflow, in commit 07ea066a.
+Jest runs none of the Kotlin, and no check of a pull request compiles it: the screenshots run after the merge is the first to. What proved it was a build that throws on request, on emulators: `scripts/recovery-probe` and its workflow, in commit 1001ef69.

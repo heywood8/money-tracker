@@ -10,7 +10,7 @@ Penny uses [`@sentry/react-native`](https://docs.sentry.io/platforms/react-nativ
 | Metro | `metro.config.js` (`getSentryExpoConfig`) | Injects Debug IDs so uploaded source maps match captured events |
 | Init + wrap | `App.js` → `app/services/sentry.js` | `Sentry.init(...)` on startup, `Sentry.wrap(App)` as the root |
 | Error reporting | `app/components/ErrorBoundary.js` | Reports caught render errors via `captureException` |
-| Lost screen | the SDK's own `expo-handler`, `app/services/screenRecovery.js` | The exception that took the whole interface down (mechanism `expoReactHost`), and that Penny came back from it (`docs/SCREEN_RECOVERY.md`) |
+| Lost screen | the SDK's own `expo-handler`, `app/services/screenRecovery.js` | The exception that took the whole interface down (mechanism `expoReactHost`, or `onerror` from JavaScript), and that Penny came back from it (`docs/SCREEN_RECOVERY.md`) |
 | Log forwarding | `app/services/LogService.js` → `captureLog` | Mirrors each captured log line to Sentry structured logs (redacted) |
 | Runtime config | `app.config.js` `extra.sentry` | DSN + environment, read at runtime via `expo-constants` |
 
