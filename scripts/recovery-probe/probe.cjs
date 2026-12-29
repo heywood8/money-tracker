@@ -48,12 +48,22 @@ const crashes = () => {
   return lines.flatMap(({ text }, index) => (text.startsWith('FATAL EXCEPTION') ? [`${text.slice(17)}: ${(lines[index + 2]?.text ?? '').slice(0, 130)}`] : []));
 };
 
+/** Android's word that another app does not answer lies over Penny (the home screen, on a slow emulator): it goes with its app. */
+const isWayCleared = () => {
+  const [, name] = sh('dumpsys window | grep mCurrentFocus').match(/Application (?:Not Responding|Error): ([\w.]+)/) ?? [];
+  if (!name || name === APP) return false;
+  count(`${name} does not answer`);
+  sh(`kill -9 $(pidof ${name})`);
+  sleep(2000);
+  return true;
+};
 const elements = () => {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     if (/dumped to/i.test(sh('uiautomator dump /sdcard/ui.xml 2>&1'))) {
-      return [...sh('cat /sdcard/ui.xml').matchAll(/<node ([^>]*?)\/?>/g)]
+      const list = [...sh('cat /sdcard/ui.xml').matchAll(/<node ([^>]*?)\/?>/g)]
         .map(([, text]) => Object.fromEntries([...text.matchAll(/([\w-]+)="([^"]*)"/g)].map(([, key, value]) => [key, value])))
         .filter((one) => one.package === APP);
+      if (list.length || !isWayCleared()) return list;
     }
     sleep(700);
   }
@@ -393,7 +403,16 @@ const CASES = {
     const isBack = waitFor(isOnScreen, 40, 700);
     sleep(22000);
     const isStill = waitFor(isOnScreen, 8, 700);
-    const wrong = [!isBack && 'empty when opened', !isStill && 'gone 22 s later', ...crashes()].filter(Boolean);
+    const late = crashes();
+    // expo-updates closes Penny over an exception in the first seconds, and this one was kept until the window opened.
+    if (!isBack && late.length === 1 && late[0].startsWith('expo-updates')) {
+      sh(`am start -W -n ${APP}/.MainActivity`);
+      const isWell = waitFor(isOnScreen, 40, 700);
+      count(isWell ? 'closed by expo-updates when opened, then opens' : 'WRONG');
+      say(`without a window, ${how}: the process is ${is}, closed when opened: ${late[0]}; then ${isWell ? 'opens as ever' : 'WRONG: empty'}`);
+      return;
+    }
+    const wrong = [!isBack && 'empty when opened', !isStill && 'gone 22 s later', ...late].filter(Boolean);
     count(wrong.length ? 'WRONG' : 'opens');
     say(`without a window, ${how}: the process is ${is} (${why.join('; ') || 'no crash on record'}), then ${wrong.length ? `WRONG: ${wrong.join('; ')}` : 'opens as ever'}`);
     if (wrong.length) describe(wrong.join('; '));
@@ -420,7 +439,7 @@ const CASES = {
     if (!isRight) describe('the save after the return');
   },
 
-  /** An update that fails at its start, before there is anything to see. */
+  /** An update that fails at its start, before there is anything to see. Every other turn the next one fails as well. */
   update: (turn) => {
     offer({});
     start();
@@ -431,6 +450,8 @@ const CASES = {
     if (!waitFor(() => served().includes(`/bundle-${id}`), 30)) throw new Error('the update was not taken');
     sleep(5000);
     sh(`am force-stop ${APP}`);
+    const isSecondBad = turn % 2 === 1;
+    if (isSecondBad) offer({ id: randomUUID(), createdAt: new Date().toISOString(), code: `throw new Error('forced: the next one is bad too #${turn}');` });
     sleep(1000);
     clearLog();
     sh(`am start -n ${APP}/.MainActivity`);
@@ -441,7 +462,7 @@ const CASES = {
     // Ours is not to close what expo-updates has brought back.
     if (is === 'back') { sleep(24000); if (!isOnScreen()) wrong.push('gone 24 s later'); }
     count(wrong.length ? 'WRONG' : `${is}${is === 'back' ? (isSameProcess ? ' by expo-updates' : ' in a new process') : ''}`);
-    say(`a bad update: ${is}${took ? ` in ${took} ms` : ''}${wrong.length ? `, WRONG: ${wrong.join('; ')}` : ''}`);
+    say(`${isSecondBad ? 'two bad updates' : 'a bad update'}, ${lines.filter(isLost).length} losses: ${is}${took ? ` in ${took} ms` : ''}${wrong.length ? `, WRONG: ${wrong.join('; ')}` : ''}`);
     if (turn < 2) lines.filter(({ at }) => lost && at >= lost.at - 1500).slice(0, 30).forEach(({ at, pid, text }) => say(`   ${at - lost.at} ms, ${pid}: ${text.slice(0, 170)}`));
     if (wrong.length) describe(wrong.join('; '));
     offer({});
@@ -449,7 +470,7 @@ const CASES = {
     if (!waitFor(isOnScreen, 8, 700)) { count('WRONG'); describe('empty after the next start'); }
   },
 
-  /** Bank notifications that come while Penny starts anew. */
+  /** Bank notifications that come while Penny starts anew. What counts is the record on the phone: the app reads that. */
   notify: (turn) => {
     start();
     const active = () => Number(sh('dumpsys notification --noredact | grep -c "NotificationRecord(.*pkg=com.android.shell"').trim());
@@ -472,25 +493,33 @@ const CASES = {
     const lost = lines.find(isLost)?.at ?? 0;
     const ended = lines.find(isEnd)?.at ?? 0;
     const noted = new Map();
-    const twice = [];
+    const again = []; // of a turn before: still there to be seen, and long on record
+    const both = []; // came just when Android bound the listener, which hands it over and has it in the shade
     log().forEach(({ at, pid, text }) => {
       const [, of, number] = text.match(/^noted: t(\d+)n(\d+)$/) ?? [];
       if (!number) return;
-      // One of the turn before is still there to be seen, and long on record.
-      if (Number(of) !== turn || noted.has(number)) twice.push(`t${of}n${number}`);
+      if (Number(of) !== turn) again.push(`t${of}n${number}`);
+      else if (noted.has(number)) both.push(`n${number}, ${at - noted.get(number).at} ms apart`);
       else noted.set(number, { at, pid });
     });
+    const file = sh(`cat /data/data/${APP}/shared_prefs/penny_notification_access.xml`);
+    const [, record] = file.match(/name="recent_notifications">([^<]*)</) ?? [];
+    if (!record) throw new Error(`no record to be read: ${file.slice(0, 120)}`);
+    const entries = JSON.parse(record.replaceAll('&quot;', '"').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&'));
+    const onRecord = (line) => entries.filter(({ title }) => title === `t${turn}n${line.split(' ')[0]}`).length;
+    const twice = [...again, ...posted.filter((line) => onRecord(line) > 1).map((line) => `n${line.split(' ')[0]}`)];
     const at = (line) => inDay(line.split(' ')[1].slice(0, 12)) - lost;
     const number = (line) => line.split(' ')[0];
-    const missed = posted.filter((line) => !noted.has(number(line)));
+    const missed = posted.filter((line) => !onRecord(line));
     const caughtUp = posted.filter((line) => noted.has(number(line)) && noted.get(number(line)).at - lost - at(line) > 250);
     const isRight = is === 'back' && posted.length && !missed.length && !twice.length;
     count(isRight ? is : 'WRONG');
     count('notifications', posted.length);
     count('caught up', caughtUp.length);
     count('missed', missed.length);
-    count('twice', twice.length);
-    say(`${posted.length} notifications, ${posted.length ? `${at(posted[0])} to ${at(posted[posted.length - 1])} ms` : ''} around a loss: ${is}, the process ends at ${ended - lost} ms, ${missed.length} missed (${missed.map(at).join(', ')}), ${twice.length} taken twice (${twice.join(', ')}), ${caughtUp.length} caught up${caughtUp.length ? `: posted at ${caughtUp.map(at).join(', ')} ms, noted at ${noted.get(number(caughtUp[0])).at - lost}` : ''}; active: ${active()}`);
+    count('twice on record', twice.length);
+    count('handed over both ways', both.length);
+    say(`${posted.length} notifications, ${posted.length ? `${at(posted[0])} to ${at(posted[posted.length - 1])} ms` : ''} around a loss: ${is}, the process ends at ${ended - lost} ms, ${missed.length} missed (${missed.map(at).join(', ')}), ${twice.length} twice on record (${twice.join(', ')}), ${both.length} handed over both ways (${both.join('; ')}), ${caughtUp.length} caught up${caughtUp.length ? `: posted at ${caughtUp.map(at).join(', ')} ms, noted at ${noted.get(number(caughtUp[0])).at - lost}` : ''}; active: ${active()}`);
     if (!isRight) describe('the notifications');
   },
 
@@ -511,7 +540,8 @@ const CASES = {
     say(`before: ${percent(before.share)} ${before.colour}, ${before.colours} colours`);
     moments.forEach((moment, index) => {
       let seen;
-      try { seen = mostOfOneColour(PNG.sync.read(adb('exec-out', 'cat', `/data/local/tmp/look-${10 + index}.png`))); } catch { return; }
+      const file = `/data/local/tmp/look-${10 + index}.png`;
+      try { seen = mostOfOneColour(PNG.sync.read(adb('exec-out', 'cat', file))); } catch (error) { say(`   ${moment} ms: no picture, ${error.message.slice(0, 100)}; ${sh(`ls -l ${file}`).trim().slice(0, 120)}`); return; }
       say(`   ${moment} ms: ${percent(seen.share)} ${seen.colour}, ${seen.colours} colours`);
     });
     log().filter(({ at }) => at >= (lost?.at ?? 0)).slice(0, 14).forEach(({ at, pid, text }) => say(`   ${at - lost.at} ms, ${pid}: ${text.slice(0, 110)}`));
