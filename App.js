@@ -2,6 +2,8 @@ import { logService } from './app/services/LogService';
 logService.install();
 import { initSentry, Sentry } from './app/services/sentry';
 initSentry();
+import { reportRecovery } from './app/services/screenRecovery';
+reportRecovery();
 import * as SplashScreen from 'expo-splash-screen';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 import React from 'react';

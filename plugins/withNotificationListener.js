@@ -47,6 +47,26 @@ import org.json.JSONObject
  * SharedPreferences. Nothing ever leaves the device.
  */
 class ${SERVICE_CLASS} : NotificationListenerService() {
+    /**
+     * Records what was posted while nobody listened. This service ends with
+     * Penny's process, at an update of the app or when Penny starts anew after a
+     * lost screen, and Android takes a moment to bind it again.
+     *
+     * Only what is later than everything on record: a notification taken twice
+     * can become a second operation. And only the last minutes, so that turning
+     * the access back on does not bring in what came while it was off.
+     */
+    override fun onListenerConnected() {
+        val latest = latestPostTime(applicationContext)
+        if (latest == 0L) return
+        val since = maxOf(latest, System.currentTimeMillis() - CATCH_UP_MS)
+        // Android calls this at every start. Neither a phone that refuses nor a
+        // notification that cannot be read may take Penny down each time.
+        runCatching { activeNotifications.filter { it.postTime > since }.sortedBy { it.postTime } }
+            .getOrDefault(emptyList())
+            .forEach { runCatching { onNotificationPosted(it) } }
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         val extras = sbn?.notification?.extras ?: return
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
@@ -65,6 +85,23 @@ class ${SERVICE_CLASS} : NotificationListenerService() {
         // out before the background pass reads it is lost, so it has to cover a
         // bursty stretch between wakeups, not just what the in-app viewer shows.
         const val MAX_STORED = 50
+        const val CATCH_UP_MS = 10 * 60 * 1000L
+
+        private fun recent(context: Context): JSONArray = try {
+            JSONArray(
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    .getString(KEY_RECENT, "[]"),
+            )
+        } catch (e: Exception) {
+            JSONArray()
+        }
+
+        /** 0 when nothing is on record. */
+        private fun latestPostTime(context: Context): Long {
+            val current = recent(context)
+            return (0 until current.length())
+                .maxOfOrNull { current.getJSONObject(it).optLong("postTime", 0L) } ?: 0L
+        }
 
         @Synchronized
         fun record(
@@ -75,12 +112,7 @@ class ${SERVICE_CLASS} : NotificationListenerService() {
             postTime: Long,
             key: String,
         ) {
-            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            val current = try {
-                JSONArray(prefs.getString(KEY_RECENT, "[]"))
-            } catch (e: Exception) {
-                JSONArray()
-            }
+            val current = recent(context)
             val entry = JSONObject().apply {
                 put("title", title)
                 put("text", text)
@@ -105,7 +137,8 @@ class ${SERVICE_CLASS} : NotificationListenerService() {
                 }
                 i++
             }
-            prefs.edit().putString(KEY_RECENT, updated.toString()).apply()
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(KEY_RECENT, updated.toString()).apply()
         }
     }
 }

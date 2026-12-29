@@ -4,14 +4,14 @@
 
 ## What it cures
 
-The whole app went empty: a bare page in the colour of the background, for good, until Penny was closed and opened again. No crash, and nothing in Sentry.
+The whole app went empty: a bare page in the colour of the background, for good, until Penny was closed and opened again. No crash.
 
 The views are changed from two threads: by React from the JS thread, by the animations from the UI thread. On Android a change goes there in two steps: it is taken out of the tree, then put into the queue of the views. Nothing kept the threads in order between the two, so a change could overtake the one it builds on:
 
 - **React overtakes an animation.** A panel slides away, and React removes it while the last step of the slide is still on its way. The step finds no view.
 - **An animation overtakes React.** The tour leaves, and the end of an animation inside it is with the views before React has put the app beside it. The app's views find no place.
 
-React Native answers a change to a view that is not there with an exception and takes the whole screen down. `expo-updates` handles that exception, so neither Android nor Sentry hears of it.
+React Native answers a change to a view that is not there with an exception and takes the whole screen down. Expo drops that exception, so Android sees no crash. By now Penny comes back from it by itself (`docs/SCREEN_RECOVERY.md`), but on Operations, and without what was being typed: the patch is needed all the same.
 
 It takes a coincidence of a few milliseconds. On CI's emulators the app came up empty in 6 of 184 restarts of its activity (Android does that after a new font size, say), and the screenshots run stopped several times in one week.
 
@@ -32,7 +32,9 @@ A version without waiting was built, measured and dropped. In it the changes of 
 Both faults are there without the patch as well, and both are rare:
 
 - **A layout animation thrown away.** One that starts right after the end of the one before, before the next frame, is forgotten together with it. The view keeps its old place until it is laid out again. In a model of the two threads: 19 of 10,800 moves, 70 of 10,900 without the patch. A line in `createLayoutAnimation` ended it there: `if (std::erase(finishedAnimationTags_, tag)) count = 1;`, after the count is taken. Not tried on Android, take it along when the patch is touched anyway.
-- **A change of the window's size overtakes React.** React Native makes it from the UI thread, past the patch. The app is portrait only, so that leaves split screen and the moment Android restarts the activity. On emulators, with a delay of 100 ms put in, 1 of 164 restarts ended with the outermost view 0 wide (6 of 240 without the patch): everything is drawn, but a swipe moves nothing, and a screen reader finds nothing. In the model, with a new size on every frame, 18 of 321,000 emptied the screen.
+- **A change of the window's size overtakes React.** React Native makes it from the UI thread, past the patch. The app is portrait only, so that leaves split screen and the moment Android restarts the activity. On emulators, with a delay of 100 ms put in, 1 of 164 restarts ended with the outermost view 0 wide (6 of 240 without the patch): everything is drawn, but a swipe moves nothing, and a screen reader finds nothing. It also takes along what React has on its way to the views, and React's next changes can get there first, which empties the screen. In the model, with a new size on every frame, that was 1 of 30,000 of React's changes at a phone's pace. With both threads busy without a pause and a new size in one frame of twenty, it was 1 in 80 to 170.
+
+  It has most likely been seen once: 1 of 113 first launches on CI's emulators lost the screen as the tour gave way to the app, seconds after the emulator had booted and Android had restarted the activity. Changing the size all along did not bring it about again (21 launches). So early `expo-updates` closes Penny, later Penny comes back by itself. Should it turn up in Sentry from a release with the patch (`addViewAt: failed to insert view`), let React wait for such a change as well, with the lock of `performOperations`: in the model that left between a third and a tenth of the losses.
 
 ## Upgrading Reanimated
 
