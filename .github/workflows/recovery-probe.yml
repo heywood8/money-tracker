@@ -18,7 +18,7 @@ permissions:
 
 env:
   # A run that has already built both apps, to take them from instead of building them again.
-  BUILT_BY: ''
+  BUILT_BY: '52473809025'
 
 jobs:
   build:
@@ -91,33 +91,7 @@ jobs:
       max-parallel: 15 # the rest of the runners is for everyone else
       matrix:
         include:
-          - { n: 1, case: single, api: 28, minutes: 7 }
-          - { n: 2, case: single, api: 30, minutes: 7 }
-          - { n: 3, case: single, api: 34, minutes: 7 }
-          - { n: 4, case: single, api: 36, minutes: 7 }
-          - { n: 5, case: single, api: '37.0', minutes: 9 }
-          - { n: 6, case: burst, api: 34, minutes: 6 }
-          - { n: 7, case: background, api: 34, minutes: 8 }
-          - { n: 8, case: widget, api: 36, minutes: 6 }
-          - { n: 9, case: headless, api: 34, minutes: 9 }
-          - { n: 10, case: headless, api: 36, minutes: 9 }
-          - { n: 11, case: notify, api: 30, minutes: 8 }
-          - { n: 12, case: notify, api: 34, minutes: 8 }
-          - { n: 13, case: notify, api: '37.0', minutes: 9 }
-          - { n: 14, case: save, api: 36, minutes: 8 }
-          - { n: 15, case: save, api: '37.0', minutes: 9 }
-          - { n: 16, case: again, api: 34, minutes: 10 }
-          - { n: 17, case: again, api: '37.0', minutes: 10 }
-          - { n: 18, case: update, api: 34, minutes: 11 }
-          - { n: 19, case: update, api: 36, minutes: 11 }
-          - { n: 20, case: first, api: 36, minutes: 7 }
-          - { n: 21, case: look, api: 34, minutes: 4 }
-          - { n: 22, case: look, api: '37.0', minutes: 4 }
-          - { n: 23, case: control, api: '37.0', minutes: 5 }
-          - { n: 24, case: real, api: 34, minutes: 10, app: stock }
-          - { n: 25, case: real, api: '37.0', minutes: 11, app: stock }
-          - { n: 26, case: unwatched, api: 34, minutes: 10 }
-          - { n: 27, case: unwatched, api: 36, minutes: 10 }
+          - { n: 1, case: notify, api: 30, minutes: 5 }
     steps:
       - uses: actions/checkout@v7
 

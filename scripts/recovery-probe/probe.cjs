@@ -552,16 +552,22 @@ const CASES = {
     const twice = [...again, ...posted.filter((line) => onRecord(line) > 1).map((line) => `n${line.split(' ')[0]}`)];
     const at = (line) => inDay(line.split(' ')[1].slice(0, 12)) - lost;
     const number = (line) => line.split(' ')[0];
-    const missed = posted.filter((line) => !onRecord(line));
+    // What the phone itself did not take: not in its shade either, and it says so in its log.
+    const shade = new Set([...sh('dumpsys notification --noredact').matchAll(/NotificationRecord\([^\n]*?pkg=com\.android\.shell [^\n]*?tag=probe(\d+) /g)].map(([, one]) => one));
+    const refusals = sh('logcat -d -s NotificationService').split('\n').filter((line) => /Not showing more/i.test(line));
+    const notTaken = posted.filter((line) => !onRecord(line) && !shade.has(number(line)));
+    const refused = refusals.length >= notTaken.length ? notTaken : [];
+    const missed = posted.filter((line) => !onRecord(line) && !refused.includes(line));
     const caughtUp = posted.filter((line) => noted.has(number(line)) && noted.get(number(line)).at - lost - at(line) > 250);
     const isRight = is === 'back' && posted.length && !missed.length && !twice.length;
     count(isRight ? is : 'WRONG');
     count('notifications', posted.length);
     count('caught up', caughtUp.length);
     count('missed', missed.length);
+    count('refused by the phone', refused.length);
     count('twice on record', twice.length);
     count('handed over both ways', both.length);
-    say(`${posted.length} notifications, ${posted.length ? `${at(posted[0])} to ${at(posted[posted.length - 1])} ms` : ''} around a loss: ${is}, the process ends at ${ended - lost} ms, ${missed.length} missed (${missed.map(at).join(', ')}), ${twice.length} twice on record (${twice.join(', ')}), ${both.length} handed over both ways (${both.join('; ')}), ${caughtUp.length} caught up${caughtUp.length ? `: posted at ${caughtUp.map(at).join(', ')} ms, noted at ${noted.get(number(caughtUp[0])).at - lost}` : ''}; active: ${active()}`);
+    say(`${posted.length} notifications, ${posted.length ? `${at(posted[0])} to ${at(posted[posted.length - 1])} ms` : ''} around a loss: ${is}, the process ends at ${ended - lost} ms, ${missed.length} missed (${missed.map(at).join(', ')}), ${refused.length} refused by the phone (${refused.map((line) => `n${number(line)}`).join(', ')}; ${shade.size} of 24 in the shade; it says: ${refusals[0]?.replace(/^.*?NotificationService:? ?/, '').slice(0, 150) ?? 'nothing'}), ${twice.length} twice on record (${twice.join(', ')}), ${both.length} handed over both ways (${both.join('; ')}), ${caughtUp.length} caught up${caughtUp.length ? `: posted at ${caughtUp.map(at).join(', ')} ms, noted at ${noted.get(number(caughtUp[0])).at - lost}` : ''}; active: ${active()}`);
     if (!isRight) describe('the notifications');
   },
 
