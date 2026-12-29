@@ -31,7 +31,7 @@ The user sees the empty page for that second, then the splash screen, and lands 
 
 | When | What happens | Why |
 | --- | --- | --- |
-| Until 10 seconds after the first content | `expo-updates` goes back to the update before, or closes Penny. Penny starts anew only if there is still nothing to see 20 seconds later | An update that breaks the start is its business |
+| Until 10 seconds after the first content | `expo-updates` goes back to the update before, or closes Penny. Penny starts anew only if there is still nothing to see 20 seconds after the last loss | An update that breaks the start is its business |
 | Again within a minute of starting anew | Penny closes | Starting anew does not help |
 | Penny is not on the screen | The process ends, and nothing is shown | Android starts Penny when the user comes back to it |
 | It never was: a bank notification or a widget woke it | `expo-updates` starts React Native again, or closes Penny | There is no page to stay empty |

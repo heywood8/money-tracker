@@ -48,8 +48,9 @@ internal object ScreenRecovery {
   private var windows = 0
   private val visible = mutableSetOf<Activity>()
 
-  // 0 until then.
+  // When there was first something to see, and when React Native last went down. 0 until then.
   @Volatile private var contentAppearedAt = 0L
+  @Volatile private var lostAt = 0L
 
   // For the process that comes next: when Penny last started anew, and after what.
   private val memory by lazy { app.getSharedPreferences("penny_recovery", Context.MODE_PRIVATE) }
@@ -93,14 +94,16 @@ internal object ScreenRecovery {
 
   /** React Native is about to go down because of [exception]. On whatever thread that was thrown. */
   fun onLost(exception: Exception) {
-    val lostAt = SystemClock.uptimeMillis()
-    val isUpToUpdates = contentAppearedAt == 0L || lostAt - contentAppearedAt < UPDATES_WATCH_MS
+    val now = SystemClock.uptimeMillis()
+    lostAt = now
+    val isUpToUpdates = contentAppearedAt == 0L || now - contentAppearedAt < UPDATES_WATCH_MS
     main.postDelayed(
       {
-        // expo-updates has brought Penny back: there has been content since. Without a window there
-        // is none to tell it by, and no page to stay empty either.
-        val isBack = contentAppearedAt >= lostAt || (isUpToUpdates && windows == 0)
-        if (!isBack) startAnew(exception)
+        // Content since then: expo-updates has brought Penny back. A later loss: it has tried once
+        // more, which gives it another turn. Without a window there is no content to tell it by,
+        // and no page to stay empty either.
+        val isSettled = contentAppearedAt >= now || (isUpToUpdates && (lostAt > now || windows == 0))
+        if (!isSettled) startAnew(exception)
       },
       if (isUpToUpdates) UPDATES_TURN_MS else REPORT_MS,
     )
