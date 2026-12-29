@@ -116,6 +116,20 @@ jobs:
           APP_VARIANT: production
         run: bunx expo prebuild --platform android
 
+      # What Gradle downloads, and its build cache: the compiled Kotlin and Java of the
+      # libraries. The key names what that comes from. app.config.js is left out, as every
+      # release changes it; Gradle itself checks the inputs of each task it takes from here.
+      # The JS bundle and the C++ code are not cached and are built every time.
+      - name: Restore Gradle cache
+        id: gradle-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-screenshots-${{ runner.os }}-${{ hashFiles('bun.lock', 'patches/**', 'modules/**', 'plugins/**', 'proguard-rules.pro') }}
+          restore-keys: gradle-screenshots-${{ runner.os }}-
+
       - name: Install Maestro
         run: |
           curl -Ls "https://get.maestro.mobile.dev" | bash
@@ -487,3 +501,25 @@ jobs:
           message: ${{ steps.set-screenshot-results.outputs.message }}
           hide_and_recreate: true
           hide_classify: "OUTDATED"
+
+      # Never from a comment: that run belongs to main, so what it saved would reach every
+      # later build there, and it builds the code of a PR.
+      - name: Stop Gradle before its cache is saved
+        id: gradle-stop
+        if: |
+          !cancelled() && github.event_name != 'issue_comment' &&
+          steps.gradle-cache.outputs.cache-hit != 'true' &&
+          hashFiles('android/app/build/outputs/apk/release/app-release.apk') != ''
+        run: |
+          ./android/gradlew -p android --stop
+          du -sh ~/.gradle/caches ~/.gradle/wrapper
+          du -sh ~/.gradle/caches/* | sort -h | tail -n 5
+
+      - name: Save Gradle cache
+        if: "!cancelled() && github.event_name != 'issue_comment' && steps.gradle-stop.outcome == 'success'"
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}

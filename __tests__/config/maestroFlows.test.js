@@ -73,6 +73,16 @@ describe('Maestro flows', () => {
     expect(idle).toEqual([]);
   });
 
+  // A comment's run belongs to main, so what it saved would reach every later build there,
+  // and it builds the code of a PR.
+  it('save no Gradle cache from the run a PR comment starts', () => {
+    const steps = read('.github/workflows/emulator-screenshots.yml').split(/\n {6}- /);
+    const saving = steps.filter((step) => /uses: actions\/cache(\/save)?@/.test(step));
+
+    expect(saving).toHaveLength(1);
+    expect(saving[0]).toMatch(/if: .*github\.event_name != 'issue_comment'/);
+  });
+
   // Android removes the old task a moment after `pm clear` returns, along with an app that
   // was started right behind it. The flow then fails at its first step, on the launcher.
   it('start the app a moment after wiping it', () => {
