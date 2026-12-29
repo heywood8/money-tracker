@@ -154,6 +154,9 @@ describe('withNotificationListener', () => {
     expect(catchUp).toContain('val latest = latestPostTime(applicationContext)');
     expect(catchUp).toContain('if (latest == 0L) return');
     expect(catchUp).toContain('val since = maxOf(latest, System.currentTimeMillis() - CATCH_UP_MS)');
-    expect(catchUp).toMatch(/activeNotifications[\s\S]*\.filter \{ it\.postTime > since \}[\s\S]*onNotificationPosted\(it\)/);
+    expect(catchUp).toMatch(/activeNotifications\.filter \{ it\.postTime > since \}/);
+    // One that cannot be read stays in the shade: without the guard Penny would close over it at
+    // every start.
+    expect(catchUp).toContain('.forEach { runCatching { onNotificationPosted(it) } }');
   });
 });

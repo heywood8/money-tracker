@@ -60,16 +60,11 @@ class ${SERVICE_CLASS} : NotificationListenerService() {
         val latest = latestPostTime(applicationContext)
         if (latest == 0L) return
         val since = maxOf(latest, System.currentTimeMillis() - CATCH_UP_MS)
-        val active = try {
-            activeNotifications
-        } catch (e: Exception) {
-            // Android calls this at every start: a phone that fails here must not take Penny down.
-            return
-        }
-        active
-            .filter { it.postTime > since }
-            .sortedBy { it.postTime }
-            .forEach { onNotificationPosted(it) }
+        // Android calls this at every start. Neither a phone that refuses nor a
+        // notification that cannot be read may take Penny down each time.
+        runCatching { activeNotifications.filter { it.postTime > since }.sortedBy { it.postTime } }
+            .getOrDefault(emptyList())
+            .forEach { runCatching { onNotificationPosted(it) } }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
