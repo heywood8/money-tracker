@@ -351,6 +351,10 @@ const isSchemaComplete = async (rawDb) => {
     // `table pending_notifications has no column named force_added`.
     if (!pendingCols.some(c => c.name === 'force_added')) return false;
 
+    // Check pending_notifications has detail_payee (migration 0035). Same
+    // reasoning: without it every enqueue would name a column that is not there.
+    if (!pendingCols.some(c => c.name === 'detail_payee')) return false;
+
     // Migration 0018: adds the budget_plans and budget_plan_lines tables. Both are
     // covered by the expectedTables check above — a fresh install through 0017 has
     // neither, so its schema reads "incomplete" here and migrate() runs to create
@@ -895,6 +899,11 @@ const detectAppliedMigrations = async (rawDb) => {
     // Migration 0027: Adds pending_notifications.force_added column.
     if (pnCols.some(c => c.name === 'force_added')) {
       applied.push(27);
+    }
+
+    // Migration 0035: Adds pending_notifications.detail_payee column.
+    if (pnCols.some(c => c.name === 'detail_payee')) {
+      applied.push(35);
     }
   }
 

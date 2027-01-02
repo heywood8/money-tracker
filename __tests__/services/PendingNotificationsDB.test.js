@@ -96,6 +96,31 @@ describe('PendingNotificationsDB', () => {
       );
       expect(result.forceAdded).toBe(true);
     });
+
+    it('keeps the payee from the details apart from what the bank said', async () => {
+      const result = await PendingNotificationsDB.addPendingNotification({
+        kind: 'DEBIT ACCOUNT', type: 'expense', amount: '10', currency: 'AMD',
+        merchant: 'Ucom', detailPayee: 'Ucom', statedMerchant: 'AMERIABANK API GATE',
+      });
+      const [sql, params] = mockDb.executeQuery.mock.calls[0];
+      const columns = sql.match(/\(([^)]*)\)/)[1].split(',').map((c) => c.trim());
+      expect(params).toHaveLength(columns.length);
+      expect(params[columns.indexOf('merchant')]).toBe('AMERIABANK API GATE');
+      expect(params[columns.indexOf('detail_payee')]).toBe('Ucom');
+      expect(result).toMatchObject({
+        merchant: 'Ucom', detailPayee: 'Ucom', statedMerchant: 'AMERIABANK API GATE',
+      });
+    });
+  });
+
+  describe('setPendingDetails', () => {
+    it('writes the payee and the category bound to it', async () => {
+      await PendingNotificationsDB.setPendingDetails('p1', { detailPayee: 'Ucom', categoryId: 'phone' });
+      expect(mockDb.executeQuery).toHaveBeenCalledWith(
+        expect.stringContaining('UPDATE pending_notifications SET detail_payee = ?, category_id = ?'),
+        ['Ucom', 'phone', 'p1'],
+      );
+    });
   });
 
   describe('getPendingNotifications', () => {
@@ -124,6 +149,15 @@ describe('PendingNotificationsDB', () => {
       ]);
       const list = await PendingNotificationsDB.getPendingNotifications();
       expect(list.map((p) => p.forceAdded)).toEqual([true, false, false]);
+    });
+
+    it('goes by the payee the details named, when there is one', async () => {
+      const row = { kind: 'DEBIT ACCOUNT', type: 'expense', amount: '10', currency: 'AMD', merchant: 'GATE', created_at: 'x' };
+      mockDb.queryAll.mockResolvedValue([{ ...row, id: 'p1', detail_payee: 'Ucom' }, { ...row, id: 'p2', detail_payee: null }]);
+      const [paired, plain] = await PendingNotificationsDB.getPendingNotifications();
+      expect(paired).toMatchObject({ merchant: 'Ucom', detailPayee: 'Ucom', statedMerchant: 'GATE' });
+      expect(plain.merchant).toBe('GATE');
+      expect(plain).not.toHaveProperty('detailPayee');
     });
   });
 

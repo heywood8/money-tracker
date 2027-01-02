@@ -13,8 +13,9 @@
  *
  * DEBIT ACCOUNT is a direct debit routed through the bank's API gateway (its
  * merchant segment is the generic "AMERIABANK API GATE"). Like C2C, that generic
- * counterparty covers many unrelated debits, so its category can never be inferred
- * or learned — it is always reviewed manually (see KINDS_REQUIRING_CATEGORY).
+ * counterparty covers many unrelated debits, so on its own its category can never be
+ * inferred or learned (see KINDS_REQUIRING_CATEGORY). When a second notification says
+ * who was paid, the debit takes its payee from there (see ../chargeDetails.js).
  *
  * ATM CASH is a cash withdrawal: money leaves the card account and becomes
  * physical cash. It is therefore a *transfer* (type 'transfer', see TRANSFER_KINDS)
@@ -126,6 +127,20 @@ const KINDS_REQUIRING_CATEGORY = new Set(['C2C', 'DEBIT ACCOUNT']);
 export const kindRequiresCategory = (kind) =>
   KINDS_REQUIRING_CATEGORY.has(String(kind || '').toUpperCase());
 
+/**
+ * Kinds that say nothing about who was paid: their merchant is the bank's own
+ * gateway. Their payee is looked for in a second notification (chargeDetails.js).
+ */
+const KINDS_WITHOUT_PAYEE = new Set(['DEBIT ACCOUNT']);
+
+/**
+ * Whether a notification kind never names who was paid.
+ * @param {string} kind
+ * @returns {boolean}
+ */
+export const kindLacksPayee = (kind) =>
+  KINDS_WITHOUT_PAYEE.has(String(kind || '').toUpperCase());
+
 // "TO: J. SAMPLEMAN" — a leading recipient label on C2C transfer segments. The
 // descriptive part (the recipient) is what we keep as the merchant.
 const RECIPIENT_LABEL_RE = /^(?:TO|FROM)\s*:\s*/i;
@@ -147,6 +162,19 @@ const DATE_TIME_RE = /\b(\d{2})\.(\d{2})\.(\d{4})(?:\s+(\d{2}:\d{2}))?\b/;
 
 // A trailing ", AM" style ISO-3166 alpha-2 country code on the merchant segment.
 const TRAILING_COUNTRY_RE = /,\s*([A-Z]{2})\s*$/;
+
+/**
+ * Whether a text is one of the bank's pipe-delimited transaction lines, whatever its
+ * kind: an amount and a card or a balance in segments of their own. PRE-PURCHASE and
+ * the kinds nobody has added yet are such lines too.
+ * @param {{ text?: string }} notification
+ * @returns {boolean}
+ */
+export const isTransactionFormat = (notification) => {
+  const segments = String(notification?.text || '').split('|').map((segment) => segment.trim());
+  return segments.some((segment) => AMOUNT_CURRENCY_RE.test(segment))
+    && segments.some((segment) => CARD_MASK_RE.test(segment) || /^BALANCE\b/i.test(segment));
+};
 
 /**
  * Parse an Ameriabank notification into a normalized transaction descriptor.
@@ -280,4 +308,6 @@ export default {
   parse,
   kindRequiresCategory,
   kindIsTransfer,
+  kindLacksPayee,
+  isTransactionFormat,
 };

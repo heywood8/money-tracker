@@ -62,8 +62,9 @@ export const TEMPLATE_FIELDS = ['amount', 'currency', 'merchant', 'card', 'date'
 export const FIELD_SOURCES = ['title', 'text'];
 
 /** Operation types a custom template may produce (see the module notes in
- * `customTemplates.js` for why transfers stay built-in-only). */
-export const TEMPLATE_TYPES = ['expense', 'income'];
+ * `customTemplates.js` for why transfers stay built-in-only). 'detail' books nothing:
+ * it reads who was paid by a charge that names nobody (see `chargeDetails.js`). */
+export const TEMPLATE_TYPES = ['expense', 'income', 'detail'];
 
 /**
  * How many whitespace-separated tokens an anchor may grow to on each side.
@@ -480,6 +481,8 @@ export const matchTemplate = (template, notification) => {
   //    how to fill in a missing date (the notification's post time) and how to
   //    ask the user for an account when no card resolves one.
   const merchantMatch = fields.merchant ? extractField(normalized, fields.merchant) : null;
+  // ...except for the details of a charge, which are about nothing but the payee.
+  if (template.type === 'detail' && !merchantMatch) return null;
   const cardMatch = fields.card ? extractField(normalized, fields.card) : null;
   const dateMatch = fields.date ? extractField(normalized, fields.date) : null;
   const timeMatch = fields.time ? extractField(normalized, fields.time) : null;
@@ -491,7 +494,7 @@ export const matchTemplate = (template, notification) => {
     // review queue shows when a notification carries no payee, and what
     // kindRequiresCategory/kindIsTransfer look the template up by.
     kind: template.name,
-    type: template.type === 'income' ? 'income' : 'expense',
+    type: TEMPLATE_TYPES.includes(template.type) ? template.type : 'expense',
     amount,
     currency,
     cardMask: cardMatch ? cardMatch.value.trim() : null,
@@ -546,7 +549,9 @@ export const validateTemplate = (template, sample) => {
 
   if (!fields.currency && !template.currency) errors.push('template_error_currency_required');
 
-  if (!fields.merchant) warnings.push('template_warning_no_merchant');
+  // The payee is all a 'detail' template is for; for the others it is only useful.
+  if (!fields.merchant && template.type === 'detail') errors.push('template_error_merchant_required');
+  else if (!fields.merchant) warnings.push('template_warning_no_merchant');
   if ((template.triggers || []).length === 0) warnings.push('template_warning_no_trigger');
 
   // The template has to work on the very notification it was built from; if it

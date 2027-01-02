@@ -254,7 +254,9 @@ export const notificationTemplates = sqliteTable('notification_templates', {
   // The app this template parses. Nullable only for a template built from a
   // notification whose source app was unknown.
   packageName: text('package_name'),
-  type: text('type', { enum: ['expense', 'income'] }).notNull(),
+  // 'detail' books nothing: it reads the payee of a charge that names nobody
+  // (see services/notifications/chargeDetails.js).
+  type: text('type', { enum: ['expense', 'income', 'detail'] }).notNull(),
   // 0 disables a template without deleting it — the escape hatch for a template
   // that turns out to misfire, so the user can stop it and fix it rather than
   // losing the work.
@@ -313,6 +315,10 @@ export const pendingNotifications = sqliteTable('pending_notifications', {
   // survive the reconciliation pass that prunes queued items matching an
   // already-recorded operation — otherwise the re-add is undone immediately.
   forceAdded: integer('force_added').default(0),
+  // The payee a second notification named for a charge that names nobody itself
+  // (see services/notifications/chargeDetails.js). `merchant` stays what the
+  // charge said. NULL when the charge was not paired.
+  detailPayee: text('detail_payee'),
   createdAt: text('created_at').notNull(),
 }, (table) => ({
   createdIdx: index('idx_pending_notifications_created').on(table.createdAt),

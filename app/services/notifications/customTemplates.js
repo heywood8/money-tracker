@@ -148,6 +148,18 @@ export const parseWithCustomTemplates = (notification) => {
 };
 
 /**
+ * What a template of the type 'detail' reads in a notification: the payee and the
+ * amount of a charge that comes in another notification (see chargeDetails.js).
+ *
+ * @param {{ title?: string, text?: string, packageName?: string }} notification
+ * @returns {Object|null} descriptor, or null when no such template claims it
+ */
+export const matchDetailTemplate = (notification) => {
+  const descriptor = parseWithCustomTemplates(notification);
+  return descriptor && descriptor.type === 'detail' ? descriptor : null;
+};
+
+/**
  * The cached template whose name matches a descriptor/pending row's `kind` for
  * a given app, or null.
  *
@@ -163,6 +175,8 @@ export const findTemplateByKind = (kind, packageName) => {
   const key = String(kind || '').trim().toLowerCase();
   if (!key) return null;
   return cache.find((template) => {
+    // Books nothing, so no queued item can have come from it.
+    if (template.type === 'detail') return false;
     if (packageName && template.packageName && template.packageName !== packageName) return false;
     return String(template.name || '').trim().toLowerCase() === key;
   }) || null;

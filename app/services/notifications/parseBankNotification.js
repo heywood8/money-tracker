@@ -43,7 +43,11 @@ export const parseBankNotification = (notification) => {
   if (typeof notification.text !== 'string' && typeof notification.title !== 'string') return null;
 
   const custom = parseWithCustomTemplates(notification);
-  if (custom) return custom;
+  // A message the user marked as the details of a charge says who was paid, and the
+  // charge itself comes in its own notification (see chargeDetails.js). Such a template
+  // yields to a built-in parser, unlike the others: one marked loosely fits the charges
+  // too, and every one of them would be dropped without a trace.
+  if (custom && custom.type !== 'detail') return custom;
 
   if (typeof notification.text !== 'string') return null;
 
@@ -77,6 +81,45 @@ export const kindRequiresCategory = (kind, packageName) => {
   const parser = getParserForPackage(packageName);
   if (parser) return parser.kindRequiresCategory(kind);
   return BANK_PARSERS.some((candidate) => candidate.kindRequiresCategory(kind));
+};
+
+/**
+ * Whether a parsed or queued item must have its category chosen manually. A charge
+ * whose payee was found in a second notification has something to bind a category
+ * to, whatever its kind says (see chargeDetails.js).
+ *
+ * @param {{ kind?: string, packageName?: string|null, detailPayee?: string|null }} item
+ * @returns {boolean}
+ */
+export const itemRequiresCategory = (item) =>
+  !item.detailPayee && kindRequiresCategory(item.kind, item.packageName);
+
+/**
+ * Whether a notification kind never names who was paid, so that its payee has to
+ * come from a second notification. Scoped like kindRequiresCategory.
+ *
+ * @param {string} kind
+ * @param {string} [packageName] - source app, for per-app scoping
+ * @returns {boolean}
+ */
+export const kindLacksPayee = (kind, packageName) => {
+  if (findTemplateByKind(kind, packageName)) return false;
+  const parser = getParserForPackage(packageName);
+  const candidates = parser ? [parser] : BANK_PARSERS;
+  return candidates.some((candidate) => !!candidate.kindLacksPayee && candidate.kindLacksPayee(kind));
+};
+
+/**
+ * Whether a notification is written the way its bank writes transactions, including
+ * the ones the parser leaves out (a hold, a credit). Such a message is about its own
+ * money, never the details of another charge.
+ *
+ * @param {{ text?: string, packageName?: string }} notification
+ * @returns {boolean}
+ */
+export const isTransactionFormat = (notification) => {
+  const parser = getParserForPackage(notification?.packageName);
+  return !!parser?.isTransactionFormat && parser.isTransactionFormat(notification);
 };
 
 /**

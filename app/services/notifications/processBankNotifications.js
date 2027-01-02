@@ -28,7 +28,8 @@ import {
   serializeLabels, sanitizeLabel, normalizeMerchantLabel, serializeSanitizedLabels, prependPrimaryLabel,
 } from '../../utils/labelUtils';
 import { appEvents, EVENTS } from '../eventEmitter';
-import { parseBankNotification, kindRequiresCategory } from './parseBankNotification';
+import { parseBankNotification, itemRequiresCategory } from './parseBankNotification';
+import { createChargeDetails, isFacelessCharge } from './chargeDetails';
 import { ensureCustomTemplatesLoaded } from './customTemplates';
 import { resolveNotification } from './resolveNotification';
 import { learnAccountBinding } from './accountBindings';
@@ -341,6 +342,7 @@ const findExistingOperation = async (descriptor, resolution, date, options) => {
       accountId: resolution.accountId,
       merchant: descriptor.merchant || null,
       labelOverride: resolution.labelOverride || null,
+      raw: descriptor.raw || null,
     },
     {
       currency: resolution.accountCurrency,
@@ -351,6 +353,12 @@ const findExistingOperation = async (descriptor, resolution, date, options) => {
     options.bookedPayees,
   );
 };
+
+/**
+ * The text to recognize a booked charge by when its payee comes from a second
+ * notification, which the next reading of the same charge may not see.
+ */
+const rawOfFaceless = (item) => (isFacelessCharge(item) ? item.raw : null);
 
 /**
  * Remember what an auto-create just booked, so the background task can tell the
@@ -375,11 +383,11 @@ const recordCreated = (summary, record) => {
 };
 
 /**
- * Book a parsed expense/income notification: auto-create the operation when the
- * card resolves to an account, the merchant resolves to a category *and* a display
- * name (label) binding, and the source is trusted; otherwise enqueue it for review.
- * A merchant with a category but no name binding is queued (not silently booked)
- * so the user can set the name at review time. Mutates `summary`.
+ * Book a parsed expense/income notification on its own: auto-create the operation when
+ * the card resolves to an account, the merchant resolves to a category *and* a display
+ * name (label) binding, and the source is trusted. A merchant with a category but no
+ * name binding is not silently booked, so the user can set the name at review time.
+ * Mutates `summary`.
  *
  * @param {Object} descriptor - parsed notification
  * @param {Object} resolution - resolveNotification() result
@@ -387,11 +395,12 @@ const recordCreated = (summary, record) => {
  * @param {string[]} allowedPackages - trusted-source allowlist
  * @param {{ created: number, pending: number }} summary
  * @param {{ checkDuplicate?: boolean }} [options] - when checkDuplicate is false,
- *   book even if a matching operation already exists (explicit re-add); a row
- *   queued under that flag is marked force-added so the reconciliation pass
- *   doesn't delete it against the very duplicate the re-add chose to ignore.
+ *   book even if a matching operation already exists (explicit re-add).
+ *   `isCancelled()` is asked last thing before the operation is created
+ * @returns {Promise<boolean>} true when nothing is left to do: it was booked, or the
+ *   user had already recorded it. False when it needs the user.
  */
-const bookExpenseOrQueue = async (descriptor, resolution, date, allowedPackages, summary, options = {}) => {
+const bookExpense = async (descriptor, resolution, date, allowedPackages, summary, options = {}) => {
   // Skip a charge the user has already recorded by hand: neither auto-create nor
   // queue a duplicate. Claim the matched operation so a sibling notification in
   // this run pairs with a different one. Counted as skipped; the caller still
@@ -400,7 +409,7 @@ const bookExpenseOrQueue = async (descriptor, resolution, date, allowedPackages,
   if (duplicate) {
     if (options.claimedOpIds && duplicate.id != null) options.claimedOpIds.add(duplicate.id);
     summary.skipped += 1;
-    return;
+    return true;
   }
 
   // Everything an auto-create needs except the currency match. Auto-create only
@@ -442,102 +451,113 @@ const bookExpenseOrQueue = async (descriptor, resolution, date, allowedPackages,
     }
   }
 
-  const autoCreate = eligibleForAutoCreate && currencyResolved;
+  if (!eligibleForAutoCreate || !currencyResolved) return false;
 
-  if (autoCreate) {
-    // Apply the account's automatic-transaction rounding (10/100/1000) to the
-    // amount that hits the balance. Only the booked `amount` is rounded; any
-    // preserved foreign `destinationAmount` keeps the original charged value.
-    if (resolution.accountRounding) {
-      currencyFields = {
-        ...currencyFields,
-        amount: Currency.roundToStep(
-          currencyFields.amount,
-          resolution.accountRounding,
-          resolution.accountRoundingMode,
-          resolution.accountCurrency,
-        ),
-      };
-    }
-
-    // A learned label override (e.g. "ECOSENSE BYUZAND" -> "Ecosense") wins over
-    // the raw merchant for the operation's label. Otherwise the raw shop name is
-    // tidied from ALL CAPS to first-capital ("GURMAN" -> "Gurman"). Secondary
-    // labels are never part of a binding, so an auto-created operation carries
-    // the name alone.
-    const label = resolution.labelOverride || normalizeMerchantLabel(descriptor.merchant);
-    const created = await OperationsDB.createOperation({
-      type: descriptor.type,
+  // Apply the account's automatic-transaction rounding (10/100/1000) to the
+  // amount that hits the balance. Only the booked `amount` is rounded; any
+  // preserved foreign `destinationAmount` keeps the original charged value.
+  if (resolution.accountRounding) {
+    currencyFields = {
       ...currencyFields,
-      accountId: resolution.accountId,
-      categoryId: resolution.categoryId,
-      date,
-      description: label ? serializeLabels([label]) : null,
-      fromNotification: 'automatic',
-    });
-    // Claim the new operation so a later duplicate notification in this run pairs
-    // with a different existing operation rather than re-matching this one.
-    if (options.claimedOpIds && created && created.id != null) options.claimedOpIds.add(created.id);
-    // ...and remember whose it is, so a later notification for a different payee
-    // (or a queued card for one) is never absorbed by it.
-    await rememberBookedOperation(created && created.id, [label, descriptor.merchant]);
-    // A shop that is several things (a delivery app: groceries, restaurants,
-    // fast food) is still booked under its rule's one category; its history's
-    // other categories ride along as a one-tap switch on the receipt and under
-    // the row. Empty for a shop that is always the same thing.
-    const alternativeCategoryIds = await noteCategoryHint({
-      operationId: created && created.id != null ? created.id : null,
-      type: descriptor.type,
-      categoryId: resolution.categoryId,
-      payees: [label, descriptor.merchant],
-      // The rule this booking used, should the shop's default need to change.
-      merchant: descriptor.merchant,
-      packageName: descriptor.packageName,
-    });
-    summary.created += 1;
-    recordCreated(summary, {
-      operationId: created && created.id != null ? created.id : null,
-      type: descriptor.type,
-      // The booked amount (converted and rounded), in the account's currency —
-      // what the user will see on the operation, not the raw notification value.
-      amount: currencyFields.amount,
-      currency: resolution.accountCurrency || descriptor.currency,
-      merchant: label || descriptor.merchant || null,
-      accountId: resolution.accountId,
-      categoryId: resolution.categoryId,
-      alternativeCategoryIds,
-      date,
-    });
-
-    // Float the merchant's binding to the top of the bindings list on this
-    // auto-create (no-op when no rule exists). Best-effort: a failed bookkeeping
-    // update must not abort the run and re-book this notification next pass.
-    if (descriptor.merchant) {
-      try {
-        await NotificationRulesDB.touchMerchantRuleMatch(descriptor.merchant, descriptor.packageName);
-      } catch (error) {
-        console.error('[bookExpenseOrQueue] Failed to bump merchant rule match:', error);
-      }
-    }
-  } else {
-    await PendingNotificationsDB.addPendingNotification({
-      ...descriptor,
-      date,
-      accountId: resolution.accountId,
-      // Pre-fill the learned category whenever the merchant rule resolved one,
-      // regardless of whether the account matched. The category is derived from
-      // the merchant, not the account, so dropping it when the account is unknown
-      // (an as-yet-unbound card, or several non-hidden accounts sharing the
-      // notification's currency so the single-account fallback can't fire) throws
-      // away a binding the user already trained — forcing them to re-pick it on
-      // every notification even though it shows up in the bindings list.
-      categoryId: resolution.categoryId,
-      // An explicit re-add skipped the duplicate check on the way in; mark the
-      // row so the reconciliation pass doesn't delete it on the way out.
-      forceAdded: options.checkDuplicate === false,
-    });
-    summary.pending += 1;
+      amount: Currency.roundToStep(
+        currencyFields.amount,
+        resolution.accountRounding,
+        resolution.accountRoundingMode,
+        resolution.accountCurrency,
+      ),
+    };
   }
+
+  // A learned label override (e.g. "ECOSENSE BYUZAND" -> "Ecosense") wins over
+  // the raw merchant for the operation's label. Otherwise the raw shop name is
+  // tidied from ALL CAPS to first-capital ("GURMAN" -> "Gurman"). Secondary
+  // labels are never part of a binding, so an auto-created operation carries
+  // the name alone.
+  const label = resolution.labelOverride || normalizeMerchantLabel(descriptor.merchant);
+  if (options.isCancelled && options.isCancelled()) return false;
+  const created = await OperationsDB.createOperation({
+    type: descriptor.type,
+    ...currencyFields,
+    accountId: resolution.accountId,
+    categoryId: resolution.categoryId,
+    date,
+    description: label ? serializeLabels([label]) : null,
+    fromNotification: 'automatic',
+  });
+  // Claim the new operation so a later duplicate notification in this run pairs
+  // with a different existing operation rather than re-matching this one.
+  if (options.claimedOpIds && created && created.id != null) options.claimedOpIds.add(created.id);
+  // ...and remember whose it is, so a later notification for a different payee
+  // (or a queued card for one) is never absorbed by it.
+  await rememberBookedOperation(created && created.id, [label, descriptor.merchant], rawOfFaceless(descriptor));
+  // A shop that is several things (a delivery app: groceries, restaurants,
+  // fast food) is still booked under its rule's one category; its history's
+  // other categories ride along as a one-tap switch on the receipt and under
+  // the row. Empty for a shop that is always the same thing.
+  const alternativeCategoryIds = await noteCategoryHint({
+    operationId: created && created.id != null ? created.id : null,
+    type: descriptor.type,
+    categoryId: resolution.categoryId,
+    payees: [label, descriptor.merchant],
+    // The rule this booking used, should the shop's default need to change.
+    merchant: descriptor.merchant,
+    packageName: descriptor.packageName,
+  });
+  summary.created += 1;
+  recordCreated(summary, {
+    operationId: created && created.id != null ? created.id : null,
+    type: descriptor.type,
+    // The booked amount (converted and rounded), in the account's currency —
+    // what the user will see on the operation, not the raw notification value.
+    amount: currencyFields.amount,
+    currency: resolution.accountCurrency || descriptor.currency,
+    merchant: label || descriptor.merchant || null,
+    accountId: resolution.accountId,
+    categoryId: resolution.categoryId,
+    alternativeCategoryIds,
+    date,
+  });
+
+  // Float the merchant's binding to the top of the bindings list on this
+  // auto-create (no-op when no rule exists). Best-effort: a failed bookkeeping
+  // update must not abort the run and re-book this notification next pass.
+  if (descriptor.merchant) {
+    try {
+      await NotificationRulesDB.touchMerchantRuleMatch(descriptor.merchant, descriptor.packageName);
+    } catch (error) {
+      console.error('[bookExpense] Failed to bump merchant rule match:', error);
+    }
+  }
+  return true;
+};
+
+/**
+ * Book a parsed expense/income notification, or enqueue it for review when it needs
+ * the user (see bookExpense, which takes the same arguments). A row queued by an
+ * explicit re-add (`checkDuplicate: false`) is marked force-added so the
+ * reconciliation pass doesn't delete it against the very duplicate the re-add chose
+ * to ignore.
+ * @returns {Promise<void>}
+ */
+const bookExpenseOrQueue = async (descriptor, resolution, date, allowedPackages, summary, options = {}) => {
+  if (await bookExpense(descriptor, resolution, date, allowedPackages, summary, options)) return;
+  await PendingNotificationsDB.addPendingNotification({
+    ...descriptor,
+    date,
+    accountId: resolution.accountId,
+    // Pre-fill the learned category whenever the merchant rule resolved one,
+    // regardless of whether the account matched. The category is derived from
+    // the merchant, not the account, so dropping it when the account is unknown
+    // (an as-yet-unbound card, or several non-hidden accounts sharing the
+    // notification's currency so the single-account fallback can't fire) throws
+    // away a binding the user already trained — forcing them to re-pick it on
+    // every notification even though it shows up in the bindings list.
+    categoryId: resolution.categoryId,
+    // An explicit re-add skipped the duplicate check on the way in; mark the
+    // row so the reconciliation pass doesn't delete it on the way out.
+    forceAdded: options.checkDuplicate === false,
+  });
+  summary.pending += 1;
 };
 
 /**
@@ -640,6 +660,96 @@ const bookTransferOrQueue = async (descriptor, resolution, date, allowedPackages
     });
     summary.pending += 1;
   }
+};
+
+// Queue rows the user is saving or rejecting, and rows being paired with their details,
+// by id. Both can happen to one card in the same moment, and only one may decide it.
+const _userRows = new Set();
+const _pairingRows = new Map();
+
+/**
+ * Do what the user asked of a queued card. From here on a pairing leaves the row alone;
+ * one that is already creating the operation is waited for, and `work` then finds the
+ * row gone.
+ */
+const actOnRow = async (id, work) => {
+  _userRows.add(id);
+  try {
+    await _pairingRows.get(id)?.catch(() => {});
+    return await work();
+  } finally {
+    _userRows.delete(id);
+  }
+};
+
+/**
+ * Give a queued charge the payee its details have named since, and book it if that
+ * payee's bindings say how.
+ * @returns {Promise<boolean>} whether the row changed
+ */
+const settleQueuedCharge = async (row, payee, allowedPackages, summary, options) => {
+  // Saved or dismissed since the queue was read.
+  if (!(await PendingNotificationsDB.getPendingNotificationById(row.id))) return false;
+  const descriptor = {
+    ...row,
+    merchant: payee,
+    statedMerchant: row.detailPayee ? row.statedMerchant : row.merchant,
+    detailPayee: payee,
+    requiresCategory: false,
+    isTransfer: false,
+    // What the row was queued with is its template's default, still good for a payee
+    // with no category of its own. Later it may be the category of the payee before.
+    defaultCategoryId: row.detailPayee ? null : row.categoryId,
+  };
+  const resolution = await resolveNotification(descriptor);
+  const date = row.date || localDateOf(row.createdAt) || todayLocalDate();
+  const isCancelled = () => _userRows.has(row.id);
+  // A charge the user added again is not checked for duplicates, so nothing would stop
+  // a second booking if this one broke off before the row is deleted. It only takes its
+  // payee, and the user, who has just asked for it, saves it.
+  const settled = !row.forceAdded
+    && await bookExpense(descriptor, resolution, date, allowedPackages, summary, { ...options, isCancelled });
+  if (!settled && isCancelled()) return false;
+  if (settled) {
+    await PendingNotificationsDB.deletePendingNotification(row.id);
+  } else {
+    await PendingNotificationsDB.setPendingDetails(row.id, {
+      detailPayee: payee,
+      categoryId: resolution.categoryId,
+    });
+  }
+  return true;
+};
+
+/**
+ * Look again at the queued charges that name nobody: the notification that says who
+ * was paid can come after the charge, or after the pass that queued it.
+ * @returns {Promise<number>} how many rows changed
+ */
+const pairQueuedCharges = async (details, allowedPackages, summary, options) => {
+  let changed = 0;
+  let rows = [];
+  try {
+    rows = (await PendingNotificationsDB.getPendingNotifications()) || [];
+  } catch (error) {
+    // The queue can wait for the next pass; what is new must not.
+    console.error('[processBankNotifications] Failed to read the queue for pairing:', error);
+  }
+  for (const row of rows) {
+    try {
+      const payee = details.payeeForQueued(row);
+      if (!payee || payee === row.detailPayee || _userRows.has(row.id)) continue;
+      const pairing = settleQueuedCharge(row, payee, allowedPackages, summary, options);
+      _pairingRows.set(row.id, pairing);
+      if (await pairing) changed += 1;
+    } catch (error) {
+      // The card stays as it was; the next pass tries again.
+      console.error('[processBankNotifications] Failed to pair a queued charge:', error);
+    } finally {
+      _pairingRows.delete(row.id);
+    }
+  }
+  return changed;
 };
 
 // Guards against overlapping runs (foreground listener + panel mount/refresh)
@@ -754,6 +864,11 @@ const runProcess = async () => {
     (a, b) => (a.postTime || 0) - (b.postTime || 0),
   );
 
+  // Who was paid by a charge that names nobody is in another notification of the
+  // same window. First for the charges already queued, then for each new one below.
+  const details = createChargeDetails(ordered);
+  const pairedQueued = await pairQueuedCharges(details, allowedPackages, summary, bookOptions);
+
   const windowSignatures = ordered.map(notificationSignature);
   for (const [index, notification] of ordered.entries()) {
     const signature = windowSignatures[index];
@@ -761,14 +876,17 @@ const runProcess = async () => {
       continue;
     }
 
-    const descriptor = parseBankNotification(notification);
-    if (!descriptor) {
-      // Not a recognized transaction — mark seen so we don't re-parse it.
+    const parsed = parseBankNotification(notification);
+    if (!parsed) {
+      // Not a recognized transaction — mark seen so we don't re-parse it. The
+      // details of a charge are among these: they book nothing, and the charge
+      // finds them in the window by itself.
       seen.add(signature);
       newlySeen.push(signature);
       summary.skipped += 1;
       continue;
     }
+    const descriptor = details.describe(notification, parsed);
 
     // The user already rejected this transaction. Drop it before resolution, so
     // it is neither re-queued for review nor auto-created behind their back when
@@ -821,13 +939,13 @@ const runProcess = async () => {
 
   // Refresh on any change so a pending badge updates too, not just on creates.
   // A prune (a queued item matched an already-recorded operation) counts too.
-  if (summary.created > 0 || summary.pending > 0 || prunedExisting > 0) {
+  if (summary.created > 0 || summary.pending > 0 || prunedExisting > 0 || pairedQueued > 0) {
     appEvents.emit(EVENTS.RELOAD_ALL);
   }
 
   // Clear the tray nudge if the review queue is now empty (e.g. every queued item
-  // was pruned as a duplicate this run).
-  if (prunedExisting > 0) {
+  // was pruned as a duplicate this run, or booked once its details arrived).
+  if (prunedExisting > 0 || pairedQueued > 0) {
     await syncPendingOperationsAlert();
   }
 
@@ -871,7 +989,10 @@ const BOOKABLE_TYPES = ['expense', 'income', 'transfer'];
  * @returns {Promise<Object|null>} the created operation, or null if not found
  * @throws when an expense or income ends up with no account or no category
  */
-export const resolvePendingNotification = async (pendingId, choices = {}) => {
+export const resolvePendingNotification = (pendingId, choices = {}) =>
+  actOnRow(pendingId, () => savePendingNotification(pendingId, choices));
+
+const savePendingNotification = async (pendingId, choices) => {
   const pending = await PendingNotificationsDB.getPendingNotificationById(pendingId);
   if (!pending) return null;
 
@@ -971,7 +1092,7 @@ export const resolvePendingNotification = async (pendingId, choices = {}) => {
     description: prependPrimaryLabel(label, secondaryLabels) || null,
     fromNotification: 'confirmed',
   });
-  await rememberBookedOperation(operation && operation.id, [label, pending.merchant]);
+  await rememberBookedOperation(operation && operation.id, [label, pending.merchant], rawOfFaceless(pending));
 
   // Persist an override change only when the user actually changed it in the
   // review UI: a new/edited name is learned, a blanked field clears the override.
@@ -1042,7 +1163,7 @@ export const resolvePendingNotification = async (pendingId, choices = {}) => {
     choices.learnMerchant !== false &&
     pending.merchant &&
     type === pending.type &&
-    !kindRequiresCategory(pending.kind, pending.packageName);
+    !itemRequiresCategory(pending);
   if (canLearnMerchant && choices.skipCategoryBinding === true) {
     try {
       await NotificationRulesDB.upsertMerchantSkipCategory(
@@ -1226,11 +1347,14 @@ export const reAddNotification = async (notification) => {
   const summary = { created: 0, pending: 0, skipped: 0 };
 
   await ensureCustomTemplatesLoaded();
-  const descriptor = parseBankNotification(notification);
-  if (!descriptor) {
+  const parsed = parseBankNotification(notification);
+  if (!parsed) {
     summary.skipped += 1;
     return summary;
   }
+  const descriptor = isFacelessCharge(parsed)
+    ? createChargeDetails(await getRecentNotifications()).describe(notification, parsed)
+    : parsed;
 
   // operations.date is NOT NULL — always supply a valid date.
   const date = descriptor.date || isoDateFromPostTime(notification.postTime) || todayLocalDate();
@@ -1281,7 +1405,7 @@ export const reAddNotification = async (notification) => {
  * @param {string} pendingId
  * @returns {Promise<void>}
  */
-export const dismissPendingNotification = async (pendingId) => {
+export const dismissPendingNotification = (pendingId) => actOnRow(pendingId, async () => {
   try {
     const pending = await PendingNotificationsDB.getPendingNotificationById(pendingId);
     if (pending) await DismissedNotificationsDB.rememberDismissedNotification(pending);
@@ -1291,6 +1415,6 @@ export const dismissPendingNotification = async (pendingId) => {
   await PendingNotificationsDB.deletePendingNotification(pendingId);
   appEvents.emit(EVENTS.RELOAD_ALL);
   await syncPendingOperationsAlert();
-};
+});
 
 export default processBankNotifications;

@@ -1665,7 +1665,7 @@ export const restoreBackup = async (backup, cancelToken) => {
               template.id,
               template.name,
               template.package_name || null,
-              template.type === 'income' ? 'income' : 'expense',
+              ['income', 'detail'].includes(template.type) ? template.type : 'expense',
               // A CSV cell is a string, so neither `=== 0` nor Number.isFinite
               // reads it: an exported-then-restored template came back enabled
               // whatever it was, at priority 0 whatever it was (#1693/#1695).
@@ -1753,15 +1753,15 @@ export const restoreBackup = async (backup, cancelToken) => {
             : null;
           const inserted = await db.runAsync(
             `INSERT OR IGNORE INTO pending_notifications
-              (id, kind, type, amount, currency, card_mask, merchant, country, date, time, account_id, category_id, package_name, raw, force_added, created_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+              (id, kind, type, amount, currency, card_mask, merchant, country, date, time, account_id, category_id, package_name, raw, force_added, detail_payee, created_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [
               item.id, item.kind, item.type, item.amount, item.currency, item.card_mask ?? null,
               item.merchant ?? null, item.country ?? null, item.date ?? null, item.time ?? null,
               account ? account.id : null,
               item.category_id ? resolveCategoryReference(item.category_id, 'preserved review item') : null,
               item.package_name ?? null, item.raw ?? null,
-              item.force_added ? 1 : 0, item.created_at || new Date().toISOString(),
+              item.force_added ? 1 : 0, item.detail_payee ?? null, item.created_at || new Date().toISOString(),
             ],
           ).catch((e) => { console.warn('Skipping preserved review item:', e.message); return null; });
           if (inserted && inserted.changes !== 0) keptPending += 1;

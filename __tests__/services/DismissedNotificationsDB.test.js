@@ -55,6 +55,14 @@ describe('DismissedNotificationsDB', () => {
         .toBe(DismissedNotificationsDB.notificationFingerprint(descriptor));
     });
 
+    it('is the same whether or not the details named the payee', () => {
+      // A rejected charge can be read again after its details left the window.
+      const charge = { ...PURCHASE, kind: 'DEBIT ACCOUNT', merchant: 'AMERIABANK API GATE' };
+      expect(DismissedNotificationsDB.notificationFingerprint({
+        ...charge, merchant: 'Ucom', detailPayee: 'Ucom', statedMerchant: 'AMERIABANK API GATE',
+      })).toBe(DismissedNotificationsDB.notificationFingerprint(charge));
+    });
+
     it('ignores case and surrounding whitespace', () => {
       expect(DismissedNotificationsDB.notificationFingerprint({ ...PURCHASE, merchant: '  sample merchant ' }))
         .toBe(DismissedNotificationsDB.notificationFingerprint(PURCHASE));

@@ -78,6 +78,12 @@ const FIELD_LABELS = {
   trigger: 'Keyword',
 };
 
+/** What a template can make of a notification, in the order offered. */
+const TYPE_OPTIONS = ['expense', 'income', 'detail'];
+
+/** The fields a 'detail' template reads: the charge itself has the rest. */
+const DETAIL_FIELDS = ['amount', 'merchant', 'currency'];
+
 /** English fallbacks for the engine's warning keys. */
 const WARNING_FALLBACKS = {
   template_warning_amount_unanchored:
@@ -90,9 +96,10 @@ const WARNING_FALLBACKS = {
 /** English fallbacks for the engine's error keys. */
 const ERROR_FALLBACKS = {
   template_error_name_required: 'Give the template a name.',
-  template_error_type_required: 'Choose expense or income.',
+  template_error_type_required: 'Choose what the template reads.',
   template_error_amount_required: 'Mark the amount.',
   template_error_currency_required: 'Mark a currency, or pick a fixed one.',
+  template_error_merchant_required: 'Mark the name: it is what the charge will be called.',
   template_error_no_match: 'The template doesn’t match the notification it was built from.',
 };
 
@@ -259,6 +266,22 @@ export default function NotificationTemplateEditorPanel({
     sample: { title: sample.title, text: sample.text },
     enabled: template ? template.enabled : true,
   }), [matcher, template, name, categoryId, sample]);
+
+  // Says who was paid by a charge that comes in another notification; books nothing.
+  const isDetail = type === 'detail';
+
+  const handleTypePress = useCallback((option) => {
+    setType(option);
+    if (option !== 'detail') return;
+    // What is not offered for details must not be left marked, or active.
+    const keep = (marks) => Object.fromEntries(
+      Object.entries(marks).filter(([field]) => DETAIL_FIELDS.includes(field)),
+    );
+    setFields(keep);
+    setSpans(keep);
+    setCategoryId(null);
+    setActiveField((field) => (field === 'trigger' || DETAIL_FIELDS.includes(field) ? field : 'merchant'));
+  }, []);
 
   const preview = useMemo(() => previewTemplate(matcher, sample), [matcher, sample]);
   const validation = useMemo(() => validateTemplate(draft, sample), [draft, sample]);
@@ -452,8 +475,12 @@ export default function NotificationTemplateEditorPanel({
       </Text>
 
       <View style={styles.fieldChips}>
-        {[...MARKABLE_FIELDS, { key: 'trigger', icon: 'key-outline' }].map((field) => {
+        {[
+          ...MARKABLE_FIELDS.filter((field) => !isDetail || DETAIL_FIELDS.includes(field.key)),
+          { key: 'trigger', icon: 'key-outline' },
+        ].map((field) => {
           const active = activeField === field.key;
+          const required = field.required || (isDetail && field.key === 'merchant');
           const filled = field.key === 'trigger' ? triggers.length > 0 : !!fields[field.key];
           const tint = fieldColor(field.key, colors);
           return (
@@ -476,7 +503,7 @@ export default function NotificationTemplateEditorPanel({
               />
               <Text style={[styles.fieldChipText, active ? styles.chipTextActive : { color: colors.text }]}>
                 {label(`notification_template_field_${field.key}`, FIELD_LABELS[field.key])}
-                {field.required ? ' *' : ''}
+                {required ? ' *' : ''}
               </Text>
             </Tappable>
           );
@@ -517,14 +544,14 @@ export default function NotificationTemplateEditorPanel({
                 {descriptor.merchant || label('notification_template_no_name', 'No name')}
               </Text>
               <Text style={[styles.previewAmount, {
-                color: type === 'income' ? colors.income : colors.expense,
+                color: isDetail ? colors.text : (type === 'income' ? colors.income : colors.expense),
               }]}
               >
-                {type === 'income' ? '+' : '−'}{descriptor.amount} {descriptor.currency}
+                {isDetail ? '' : (type === 'income' ? '+' : '−')}{descriptor.amount} {descriptor.currency}
               </Text>
             </View>
             <Text style={[styles.previewMeta, { color: colors.mutedText }]}>
-              {[
+              {isDetail ? label('notification_template_detail_short', 'Names the payee of a charge') : [
                 descriptor.date,
                 descriptor.time,
                 descriptor.cardMask,
@@ -584,13 +611,13 @@ export default function NotificationTemplateEditorPanel({
         {label('operation_type', 'Type')}
       </Text>
       <View style={styles.typeRow}>
-        {['expense', 'income'].map((option) => {
+        {TYPE_OPTIONS.map((option) => {
           const active = type === option;
-          const tint = option === 'income' ? colors.income : colors.expense;
+          const tint = { income: colors.income, expense: colors.expense, detail: colors.transfer }[option];
           return (
             <Tappable
               key={option}
-              onPress={() => setType(option)}
+              onPress={() => handleTypePress(option)}
               style={[styles.typeButton, {
                 backgroundColor: active ? tint : colors.surface,
                 borderColor: active ? tint : colors.border,
@@ -600,12 +627,21 @@ export default function NotificationTemplateEditorPanel({
               accessibilityState={{ selected: active }}
             >
               <Text style={[styles.typeButtonText, active ? styles.chipTextActive : { color: colors.text }]}>
-                {label(option, option === 'income' ? 'Income' : 'Expense')}
+                {option === 'detail'
+                  ? label('notification_template_type_detail', 'Details')
+                  : label(option, option === 'income' ? 'Income' : 'Expense')}
               </Text>
             </Tappable>
           );
         })}
       </View>
+
+      {isDetail && (
+        <Text style={[styles.hint, styles.typeHint, { color: colors.mutedText }]}>
+          {label('notification_template_detail_hint',
+            'Books nothing. When a charge of the same amount arrives from this app without a payee, it takes the name from here.')}
+        </Text>
+      )}
 
       {/* A fixed currency is only needed when the notification doesn't name one. */}
       {!fields.currency && (
@@ -662,38 +698,42 @@ export default function NotificationTemplateEditorPanel({
         </>
       )}
 
-      <View style={styles.categoryLabelRow}>
-        <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
-          {label('notification_template_category', 'Default category')}
-        </Text>
-        {categoryId ? (
-          <Tappable
-            onPress={() => setCategoryId(null)}
-            style={styles.clearCategory}
-            accessibilityRole="button"
-            accessibilityLabel={label('clear', 'Clear')}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="close-circle" size={14} color={colors.mutedText} />
-            <Text style={[styles.selectedCategoryText, { color: colors.text }]} numberOfLines={1}>
-              {getCategoryDisplayName(categoryId, categories, t)}
+      {!isDetail && (
+        <>
+          <View style={styles.categoryLabelRow}>
+            <Text style={[styles.fieldLabel, { color: colors.mutedText }]}>
+              {label('notification_template_category', 'Default category')}
             </Text>
-          </Tappable>
-        ) : null}
-      </View>
-      <Text style={[styles.hint, { color: colors.mutedText }]}>
-        {label('notification_template_category_hint',
-          'Used until a category is learned for the payee. Optional.')}
-      </Text>
-      <CategoryGridSelector
-        categories={categories}
-        categoryType={type}
-        selectedCategoryId={categoryId}
-        onSelect={setCategoryId}
-        colors={colors}
-        t={t}
-        testIDPrefix="template-category"
-      />
+            {categoryId ? (
+              <Tappable
+                onPress={() => setCategoryId(null)}
+                style={styles.clearCategory}
+                accessibilityRole="button"
+                accessibilityLabel={label('clear', 'Clear')}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              >
+                <Ionicons name="close-circle" size={14} color={colors.mutedText} />
+                <Text style={[styles.selectedCategoryText, { color: colors.text }]} numberOfLines={1}>
+                  {getCategoryDisplayName(categoryId, categories, t)}
+                </Text>
+              </Tappable>
+            ) : null}
+          </View>
+          <Text style={[styles.hint, { color: colors.mutedText }]}>
+            {label('notification_template_category_hint',
+              'Used until a category is learned for the payee. Optional.')}
+          </Text>
+          <CategoryGridSelector
+            categories={categories}
+            categoryType={type}
+            selectedCategoryId={categoryId}
+            onSelect={setCategoryId}
+            colors={colors}
+            t={t}
+            testIDPrefix="template-category"
+          />
+        </>
+      )}
 
       {saveError ? (
         <View style={styles.noticeRow}>
@@ -902,6 +942,9 @@ const styles = StyleSheet.create({
   typeButtonText: {
     fontSize: FONT_SIZE.md,
     fontWeight: '600',
+  },
+  typeHint: {
+    marginTop: SPACING.xs,
   },
   typeRow: {
     flexDirection: 'row',

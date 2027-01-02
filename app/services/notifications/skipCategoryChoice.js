@@ -69,3 +69,26 @@ export const followSkipCategory = (choice, item, locked) => {
   }
   return next;
 };
+
+/**
+ * Follow the payee a second notification gave a charge while its card was open (see
+ * chargeDetails.js): the category bound to that payee fills an empty field. Only when
+ * the payee has just changed, so a field the user cleared later stays clear, and not on
+ * a card switched to another type. A category already there, and a merchant marked
+ * "don't bind", are left alone.
+ *
+ * `choice.detailPayee` is the payee the card has followed.
+ *
+ * @param {Object} choice - the card's current choice
+ * @param {Object} item - the queued item
+ * @returns {Object} the same choice when nothing changed, else an updated copy
+ */
+export const followDetailPayee = (choice, item) => {
+  if (!item.detailPayee || choice.detailPayee === item.detailPayee) return choice;
+  const next = { ...choice, detailPayee: item.detailPayee };
+  const sameType = !choice.type || choice.type === item.type;
+  if (sameType && item.categoryId && choice.categoryId == null && !choice.skipCategoryLocked) {
+    next.categoryId = item.categoryId;
+  }
+  return next;
+};
