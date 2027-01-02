@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.358.0](https://github.com/heywood8/money-tracker/compare/penny-v0.357.8...penny-v0.358.0) (2027-01-02)
+
+
+### Features
+
+* **notifications:** pair a faceless charge with its details ([#2143](https://github.com/heywood8/money-tracker/issues/2143)) ([8cf6134](https://github.com/heywood8/money-tracker/commit/8cf61345446e67ae9117434669c89fc9d8c5efaf))
+
 ## [0.357.8](https://github.com/heywood8/money-tracker/compare/penny-v0.357.7...penny-v0.357.8) (2026-12-29)
 
 
