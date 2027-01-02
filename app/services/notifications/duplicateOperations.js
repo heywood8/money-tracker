@@ -21,6 +21,11 @@
  * the payee of every operation it books (`rememberBookedOperation`), and such an
  * operation only absorbs a notification for the same payee. A hand-entered
  * operation is matched exactly as before.
+ *
+ * A charge that names nobody takes its payee from a second notification, which may or
+ * may not be there when the bank posts the charge again (see chargeDetails.js). For
+ * those the registry also keeps what the message said, and the same message is the
+ * same charge whatever payee it goes by.
  */
 
 import * as OperationsDB from '../OperationsDB';
@@ -60,6 +65,21 @@ const itemPayeeKeys = (item) => payeeKeysFor(
   normalizeMerchantLabel(item.merchant),
 );
 
+// Kept among the payees, so that the registry's shape stays what older versions read.
+// A name that looks like one would need the same length and hash as well.
+const RAW_PREFIX = 'raw:';
+
+/** Short key of a notification's own text, or '' without one. */
+const rawKey = (raw) => {
+  const text = typeof raw === 'string' ? raw.trim() : '';
+  if (!text) return '';
+  let hash = 5381;
+  for (let i = 0; i < text.length; i += 1) {
+    hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+  }
+  return `${RAW_PREFIX}${text.length}:${hash}`;
+};
+
 /**
  * Record an operation the pipeline just booked from a notification, with the
  * payee(s) it was booked for. Best-effort: a failed write only means that
@@ -67,14 +87,17 @@ const itemPayeeKeys = (item) => payeeKeysFor(
  *
  * @param {number|string|null|undefined} operationId
  * @param {Array<string|null|undefined>} payees - label and raw merchant
+ * @param {string|null} [raw] - the notification's text, for a charge whose payee may
+ *   read differently next time
  * @returns {Promise<void>}
  */
-export const rememberBookedOperation = async (operationId, payees) => {
+export const rememberBookedOperation = async (operationId, payees, raw = null) => {
   if (operationId == null) return;
   const keys = payeeKeysFor(...(payees || []));
   // Nothing to tell it apart by (an ATM withdrawal with no merchant): leave it
   // matchable like any other operation.
   if (keys.length === 0) return;
+  if (rawKey(raw)) keys.push(rawKey(raw));
   try {
     const now = Date.now();
     const stored = await PreferencesDB.getJsonPreference(PreferencesDB.PREF_KEYS.BANK_NOTIFICATIONS_BOOKED_OPS, []);
@@ -168,11 +191,12 @@ export const operationMatchesNotification = (op, item, account, bookedPayees = n
   if (!item.date || op.date !== item.date) return false;
 
   // An operation booked from another notification is that notification's: it
-  // absorbs this one only when both name the same payee.
+  // absorbs this one only when both name the same payee, or are the same message.
   const opPayees = bookedPayees ? bookedPayees.get(String(op.id)) : null;
   if (opPayees && opPayees.length > 0) {
     const payees = itemPayeeKeys(item);
-    if (payees.length > 0 && !payees.some(key => opPayees.includes(key))) return false;
+    const samePayee = payees.length === 0 || payees.some(key => opPayees.includes(key));
+    if (!samePayee && !opPayees.includes(rawKey(item.raw))) return false;
   }
 
   const accountCurrency = account ? account.currency : null;

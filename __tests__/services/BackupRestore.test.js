@@ -2856,6 +2856,20 @@ line-cat,plan-1,Groceries,400.00,"${NON_ASCII_COMMENT}",cat-1,,0`;
       expect(insertedValue(templateInsert, 'priority')).toBe(7);
     });
 
+    // Read back as an expense, a template that only names the payee of a charge would
+    // book that charge a second time.
+    it('CSV round trip keeps the type of a template that books nothing', async () => {
+      const { dbInstance } = await restoreCSV(backupWith({
+        notification_templates: [{
+          id: 'tpl-2', name: 'Who was paid', package_name: 'com.bank', type: 'detail',
+          enabled: 1, priority: 0, category_id: null, currency: 'AMD', date_order: 'dmy',
+          fields: '{"amount":{}}', triggers: '[]', sample_title: '', sample_text: 'Ucom 4,000.00 AMD',
+          created_at: '2024-01-01T00:00:00.000Z', updated_at: '2024-01-01T00:00:00.000Z',
+        }],
+      }));
+      expect(insertedValue(insertsInto(dbInstance, 'notification_templates')[0], 'type')).toBe('detail');
+    });
+
     // Migration 0031's "don't bind to category" mark lives on the rule row; a
     // restore that drops it quietly starts auto-categorizing the merchant again.
     it('CSV round trip keeps the "don’t bind to category" mark, and reads an old backup as unmarked', async () => {

@@ -9,7 +9,8 @@
  *
  * A parser is an object: `{ packageNames: string[], parse(notification) =>
  * descriptor|null, kindRequiresCategory(kind) => boolean,
- * kindIsTransfer(kind) => boolean }`.
+ * kindIsTransfer(kind) => boolean }`, and optionally `kindLacksPayee(kind)` and
+ * `isTransactionFormat(notification)`, which only chargeDetails.js needs.
  */
 
 import ameriabank from './ameriabank';

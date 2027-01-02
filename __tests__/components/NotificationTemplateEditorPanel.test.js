@@ -234,6 +234,31 @@ describe('the type and currency controls', () => {
     expect(customTemplates.saveCustomTemplate.mock.calls[0][0].type).toBe('income');
   });
 
+  it('makes a template that only names the payee of a charge', async () => {
+    await renderEditor();
+    await mark('amount', [at('1 000'), at('000 ₽')]);
+    await mark('currency', [at('₽')]);
+    await mark('card', [at('Баланс')]);
+    await fireEvent.changeText(screen.getByTestId('template-name-input'), 'Who was paid');
+    await fireEvent.press(screen.getByTestId('template-type-detail'));
+
+    // The charge has its own card and date, and its payee teaches the category.
+    ['card', 'date', 'time'].forEach((field) => {
+      expect(screen.queryByTestId(`template-field-${field}`)).toBeNull();
+    });
+    expect(screen.queryByText('notification_template_category')).toBeNull();
+    // A payee is the whole point of it, so it cannot be saved without one.
+    expect(screen.getByText('template_error_merchant_required')).toBeTruthy();
+    expect(screen.getByTestId('template-save').props.accessibilityState.disabled).toBe(true);
+
+    await mark('merchant', [0], 'title');
+    await fireEvent.press(screen.getByTestId('template-save'));
+    await waitFor(() => expect(customTemplates.saveCustomTemplate).toHaveBeenCalled());
+    const saved = customTemplates.saveCustomTemplate.mock.calls[0][0];
+    expect(saved.type).toBe('detail');
+    expect(Object.keys(saved.fields).sort()).toEqual(['amount', 'currency', 'merchant']);
+  });
+
   it('blocks the save when no currency is marked and none is fixed', async () => {
     await renderEditor();
     await mark('amount', [at('1 000'), at('000 ₽')]);

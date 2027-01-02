@@ -74,7 +74,9 @@ export const notificationFingerprint = (item) => [
   normalizePart(item?.amount),
   normalizePart(item?.currency),
   normalizePart(item?.cardMask),
-  normalizePart(item?.merchant),
+  // The payee a second notification gave the charge is not part of it: the charge
+  // can be read again without (or before) those details.
+  normalizePart(item?.detailPayee ? item.statedMerchant : item?.merchant),
   normalizePart(item?.raw),
 ].join('|');
 

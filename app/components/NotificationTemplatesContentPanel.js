@@ -218,10 +218,14 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
 
   const renderTemplateRow = (template, index) => {
     const income = template.type === 'income';
-    const tone = income ? (colors.income || colors.success || colors.primary) : (colors.expense || colors.destructive);
+    const detail = template.type === 'detail';
+    const tone = detail
+      ? (colors.transfer || colors.primary)
+      : (income ? (colors.income || colors.success || colors.primary) : (colors.expense || colors.destructive));
     const subtitle = [
       template.packageName ? appDisplayName(template.packageName) : (t('notification_templates_any_app') || 'Any app'),
       template.categoryId ? getCategoryDisplayName(template.categoryId, categories, t) : null,
+      detail ? (t('notification_template_detail_short') || 'Names the payee of a charge') : null,
     ].filter(Boolean).join(' · ');
 
     if (pendingDelete === template.id) {
@@ -271,7 +275,7 @@ export default function NotificationTemplatesContentPanel({ active = true, onEdi
       >
         <View style={styles.templateHeader}>
           <View style={[styles.typeTile, { backgroundColor: withAlpha(tone, 0.18) }]}>
-            <Ionicons name={income ? 'arrow-down' : 'arrow-up'} size={16} color={tone} />
+            <Ionicons name={detail ? 'link-outline' : (income ? 'arrow-down' : 'arrow-up')} size={16} color={tone} />
           </View>
           <View style={styles.rowText}>
             <Text

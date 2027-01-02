@@ -563,6 +563,34 @@ describe('NotificationProcessingContentPanel', () => {
       }
     });
 
+    it('drops the name of the bank’s gateway once the charge gets its payee, unless it was typed', async () => {
+      const GATE = { ...PENDING, kind: 'DEBIT ACCOUNT', merchant: 'GATE', accountId: 1, categoryId: 'c1' };
+      const queued = [GATE, { ...GATE, id: 'p2' }];
+      const ruleSpy = jest.spyOn(require('../../app/services/NotificationRulesDB'), 'getMerchantRule')
+        .mockImplementation(async (merchant) => (merchant === 'GATE' ? { labelOverride: 'Bank debit' } : null));
+      const setIntervalSpy = jest.spyOn(global, 'setInterval');
+      try {
+        PendingNotificationsDB.getPendingNotifications.mockResolvedValue(queued);
+        const { getByTestId, getAllByLabelText } = await render(<NotificationProcessingContentPanel />);
+        await waitFor(() => expect(getByTestId('pending-details-toggle-p2')).toBeTruthy());
+        await fireEvent.press(getByTestId('pending-details-toggle-p1'));
+        await fireEvent.press(getByTestId('pending-details-toggle-p2'));
+        const names = () => getAllByLabelText('bank_notifications_custom_label').map(field => field.props.value);
+        expect(names()).toEqual(['Bank debit', 'Bank debit']);
+        await fireEvent.changeText(getAllByLabelText('bank_notifications_custom_label')[1], 'Internet');
+
+        PendingNotificationsDB.getPendingNotifications.mockResolvedValue(queued.map(item => ({
+          ...item, merchant: 'Ucom', detailPayee: 'Ucom', statedMerchant: 'GATE',
+        })));
+        const tick = getAutoRefreshTick(setIntervalSpy);
+        await act(async () => { await tick(); });
+        expect(names()).toEqual(['', 'Internet']);
+      } finally {
+        setIntervalSpy.mockRestore();
+        ruleSpy.mockRestore();
+      }
+    });
+
     it('surfaces a notification that only arrives on a later refresh', async () => {
       const setIntervalSpy = jest.spyOn(global, 'setInterval');
       try {

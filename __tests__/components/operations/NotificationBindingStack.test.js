@@ -17,11 +17,11 @@ import NotificationBindingStack, {
   deckCardMinHeight,
   deckPeekAllowance,
 } from '../../../app/components/operations/NotificationBindingStack';
-import { kindRequiresCategory } from '../../../app/services/notifications/parseBankNotification';
+import { itemRequiresCategory } from '../../../app/services/notifications/parseBankNotification';
 import { createArrival } from '../../../app/hooks/useArrivalClock';
 
 jest.mock('../../../app/services/notifications/parseBankNotification', () => ({
-  kindRequiresCategory: jest.fn(),
+  itemRequiresCategory: jest.fn(),
 }));
 jest.mock('../../../app/services/currency', () => ({
   convertAmount: jest.fn(() => '10.00'),
@@ -311,7 +311,7 @@ describe('deckCardMaxHeight', () => {
 describe('NotificationBindingStack', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    kindRequiresCategory.mockReturnValue(false);
+    itemRequiresCategory.mockReturnValue(false);
   });
 
   it('renders nothing when there are no suggestions', async () => {
@@ -636,7 +636,7 @@ describe('NotificationBindingStack', () => {
     });
 
     it('shows ticked and locked for a kind that never binds a category, with its own reason', async () => {
-      kindRequiresCategory.mockReturnValue(true);
+      itemRequiresCategory.mockReturnValue(true);
       const onChoiceChange = jest.fn();
       const utils = await renderStack({
         onChoiceChange,

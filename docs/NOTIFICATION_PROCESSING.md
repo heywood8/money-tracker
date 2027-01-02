@@ -52,6 +52,61 @@ C2C parses exactly like `PURCHASE` (also an `expense`), with two differences:
   queue with the category blank, and the user must pick one before saving. No
   merchant rule is stored, so the next transfer to the same person asks again.
 
+### Charges that name nobody: the charge and its details
+
+A direct debit (`DEBIT ACCOUNT`) always has the same counterparty, the bank's own
+gateway. Who was paid is in a second notification from the same app:
+
+```
+title: Автоплатёж выполнен
+text:  Ucom (абонент: 10000001) 4,000.00 AMD автоплатёж был успешно выполнен
+
+title: АРКА транзакции
+text:  DEBIT ACCOUNT | 4,000.00 AMD | 4000***4242, | AMERIABANK API GATE, AM | 02.01.2027 11:56 | BALANCE: 643,679.15 AMD
+```
+
+`app/services/notifications/chargeDetails.js` puts the two together. It knows no
+provider and no wording of any bank:
+
+- **Which charges.** Only *faceless* ones: an expense of a kind whose parser lists it in
+  `kindLacksPayee`, or one parsed with no payee at all. A purchase that names its shop
+  and a transfer to a person are never touched.
+- **What is a pair.** The same app, amount and currency, posted within `PAIR_WINDOW_MS`
+  (10 minutes), where the second notification is not a transaction itself. A parser's
+  `isTransactionFormat` also names the transactions it leaves out (a hold, a credit).
+- **The payee** is the text before the amount (`Ucom (абонент: 10000001)`), or after it
+  when nothing is before. It is the key of the binding, so another subscriber number is
+  another binding.
+- **Details book nothing.** The charge is the one source of money, and a pair is always
+  one operation.
+- **It never guesses.** Two charges of one amount close together, with details that name
+  different payees or with fewer details than charges, stay as they were: a card with
+  no payee, a category picked by hand, nothing learned. The same message posted twice
+  counts once.
+
+A paired charge has the payee as its `merchant`, so bindings, names, category hints and
+"don't bind to category" all work as for a shop: the first one is reviewed, the next ones
+book on their own. `detailPayee` marks the pair and `statedMerchant` keeps what the charge
+itself said (`pending_notifications.detail_payee` and `.merchant`, migration 0035).
+`itemRequiresCategory(item)` is what to ask about a queued item; `kindRequiresCategory`
+knows only the kind. A rejection is remembered by the stated merchant, and a booked
+operation by the text of its charge as well (`rememberBookedOperation`), so both hold
+whether or not the details are there when the bank posts the charge again.
+
+**Either may come first.** The whole native window is searched, not only what is new. A
+charge that was queued before its details came is looked at again on every pass
+(`pairQueuedCharges`): its card takes the payee, or, if that payee is already bound, it is
+booked and the card goes. A card being saved or rejected at that moment is left to the
+user (`actOnRow`), and a charge the user added again is only named, never booked: it is
+exempt from the duplicate check that would stop a second booking.
+
+**When the guess reads wrong** ("С вашего счёта списано 4,000.00 AMD в пользу Ucom" gives
+the words before the amount, the same for everyone), the user builds a template of the
+type **Details** from that notification and marks the amount and the name. Such a template
+(`type: 'detail'`) books nothing, and where one matches, guesses from other messages are
+ignored. Unlike other templates it yields to the built-in parser: one marked loosely would
+otherwise swallow the charges themselves.
+
 ### ATM cash withdrawals (`ATM CASH`) — transfers, not expenses
 
 Ameria also emits an **ATM CASH** notification when the user withdraws cash:
@@ -255,7 +310,7 @@ These were chosen up front and drive the architecture:
    the box shows ticked and locked; a tap explains the choice was saved and lives
    in Settings. Settings → Bindings lists the merchant under category bindings,
    where the mark can be removed or replaced by a category. Kinds that never learn
-   a category (C2C, DEBIT ACCOUNT) show the box ticked and locked too, with their
+   a category (C2C, DEBIT ACCOUNT without its details) show the box ticked and locked too, with their
    own explanation.
 
    **Secondary labels.** A binding's name is its primary label, remembered for

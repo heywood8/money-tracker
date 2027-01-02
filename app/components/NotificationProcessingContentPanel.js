@@ -37,7 +37,8 @@ import {
   reAddNotification,
   resolveAtmTargetAccount,
 } from '../services/notifications/processBankNotifications';
-import { kindRequiresCategory, parseBankNotification } from '../services/notifications/parseBankNotification';
+import { itemRequiresCategory, parseBankNotification } from '../services/notifications/parseBankNotification';
+import { createChargeDetails } from '../services/notifications/chargeDetails';
 import { appDisplayName } from '../services/notifications/appLabels';
 import { getSuggestionMissingField, MISSING_FIELD_MESSAGE_KEYS } from '../hooks/usePendingOperationSuggestions';
 import useFieldFlash from '../hooks/useFieldFlash';
@@ -53,6 +54,7 @@ import {
   readMerchantRules,
   seedSkipCategory,
   followSkipCategory,
+  followDetailPayee,
 } from '../services/notifications/skipCategoryChoice';
 import { getRecentNotifications } from '../services/NotificationAccess';
 import { normalizeMerchantLabel, hasLabel, parseLabels } from '../utils/labelUtils';
@@ -199,19 +201,28 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
             // Transfer (ATM) items pre-fill the target with the bound cash account.
             toAccountId: item.type === 'transfer' ? atmId : null,
             labelOverride: learned,
+            // The name as the card filled it in, to tell it from one the user typed.
+            labelSeed: learned,
             secondaryLabels: '',
             ...seedSkipCategory(skipLocked),
+            ...(item.detailPayee ? { detailPayee: item.detailPayee } : {}),
           };
           return;
+        }
+        // A charge that has just been given its payee stops being called what the
+        // bank's gateway is called, unless the user typed the name.
+        const renamed = item.detailPayee && next[item.id].detailPayee !== item.detailPayee;
+        if (renamed && next[item.id].labelOverride === (next[item.id].labelSeed ?? '')) {
+          next[item.id] = { ...next[item.id], labelOverride: learned, labelSeed: learned };
         }
         if (learned && !next[item.id].labelOverride) {
           // A sibling save just learned this shop's name — surface it on a
           // still-blank card without clobbering a value the user is editing.
-          next[item.id] = { ...next[item.id], labelOverride: learned };
+          next[item.id] = { ...next[item.id], labelOverride: learned, labelSeed: learned };
         }
         // Follow the merchant's "don't bind" flag if it changed under the card
         // (a sibling's save, or the Bindings tab lifting it).
-        next[item.id] = followSkipCategory(next[item.id], item, skipLocked);
+        next[item.id] = followDetailPayee(followSkipCategory(next[item.id], item, skipLocked), item);
       });
       return next;
     });
@@ -483,19 +494,21 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
   // once here, for the day summary and the rows alike.
   const keyedRecent = useMemo(() => {
     const counts = {};
+    // A charge that names nobody shows the payee its details name, as its card does.
+    const details = createChargeDetails(recent);
     return visibleRecent.map((notification) => {
       const base = `${notification.postTime || 0}|${notification.packageName || ''}|${notification.title || ''}|${notification.text || ''}`;
       counts[base] = (counts[base] || 0) + 1;
       const key = counts[base] > 1 ? `${base}#${counts[base]}` : base;
       let descriptor = null;
       try {
-        descriptor = parseBankNotification(notification);
+        descriptor = details.describe(notification, parseBankNotification(notification));
       } catch (error) {
         descriptor = null;
       }
       return { notification, key, descriptor, day: localDateOf(notification.postTime) };
     });
-  }, [visibleRecent]);
+  }, [recent, visibleRecent]);
 
   // The feed as one group per calendar day, newest first (the feed's own order).
   // Newest first whatever order the native window hands over, and one group
@@ -677,7 +690,7 @@ export default function NotificationProcessingContentPanel({ active = true, onCr
           const flashingField = flashed && flashed === getSuggestionMissingField(item, choice) ? flashed : null;
           const flashBorder = (field) => (flashingField === field ? colors.destructive : colors.border);
           // C2C transfers / DEBIT ACCOUNT never teach the merchant a category.
-          const neverBindsCategory = kindRequiresCategory(item.kind, item.packageName);
+          const neverBindsCategory = itemRequiresCategory(item);
           // Target-account options exclude the chosen source account (a transfer
           // must move money between two different accounts).
           const targetAccountItems = accountItems.filter((a) => a.value !== choice.accountId);

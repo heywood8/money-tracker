@@ -14,6 +14,7 @@ import {
   readMerchantRules,
   seedSkipCategory,
   followSkipCategory,
+  followDetailPayee,
 } from '../services/notifications/skipCategoryChoice';
 import { appEvents, EVENTS } from '../services/eventEmitter';
 import useOnForeground from './useOnForeground';
@@ -282,6 +283,7 @@ export default function usePendingOperationSuggestions({
               labelDirty: false,
               secondaryLabels: '',
               ...seedSkipCategory(skipLocked),
+              ...(item.detailPayee ? { detailPayee: item.detailPayee } : {}),
             };
             return;
           }
@@ -305,7 +307,7 @@ export default function usePendingOperationSuggestions({
           }
           // Follow the merchant's "don't bind" flag if it changed under the card
           // (a sibling's save, or Settings lifting it).
-          updated = followSkipCategory(updated, item, skipLocked);
+          updated = followDetailPayee(followSkipCategory(updated, item, skipLocked), item);
           if (updated !== existing) next[item.id] = updated;
         });
         return next;

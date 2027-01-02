@@ -8,6 +8,7 @@ import {
   readMerchantRules,
   seedSkipCategory,
   followSkipCategory,
+  followDetailPayee,
 } from '../../../app/services/notifications/skipCategoryChoice';
 import * as NotificationRulesDB from '../../../app/services/NotificationRulesDB';
 
@@ -90,6 +91,30 @@ describe('skipCategoryChoice', () => {
       expect(followSkipCategory(choice, ITEM, false)).toEqual({
         categoryId: null, skipCategoryBinding: false, skipCategoryLocked: false,
       });
+    });
+  });
+
+  describe('followDetailPayee', () => {
+    const open = { categoryId: null, skipCategoryBinding: false, skipCategoryLocked: false };
+    const PAIRED = { ...ITEM, detailPayee: 'Ucom' };
+
+    it('fills an empty card with the category bound to the payee just named', () => {
+      expect(followDetailPayee(open, PAIRED)).toEqual({ ...open, categoryId: 'c1', detailPayee: 'Ucom' });
+    });
+
+    it('leaves a picked category, a "don’t bind" merchant and an unpaired card alone', () => {
+      const picked = { ...open, categoryId: 'c9' };
+      const locked = { ...open, skipCategoryLocked: true };
+      expect(followDetailPayee(picked, PAIRED).categoryId).toBe('c9');
+      expect(followDetailPayee(locked, PAIRED).categoryId).toBeNull();
+      expect(followDetailPayee(open, ITEM)).toBe(open);
+    });
+
+    it('fills it once: a category cleared since, or a card of another type, stays empty', () => {
+      const cleared = { ...open, detailPayee: 'Ucom' };
+      expect(followDetailPayee(cleared, PAIRED)).toBe(cleared);
+      const income = { ...open, type: 'income' };
+      expect(followDetailPayee(income, { ...PAIRED, type: 'expense' }).categoryId).toBeNull();
     });
   });
 });

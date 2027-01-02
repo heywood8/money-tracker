@@ -114,7 +114,7 @@ const mockSchemaComplete = (db, storedUserVersion) => {
     if (q.includes('table_info(pending_notifications)')) {
       return Promise.resolve([
         { name: 'latitude', type: 'REAL' }, { name: 'longitude', type: 'REAL' },
-        { name: 'force_added', type: 'INTEGER' },
+        { name: 'force_added', type: 'INTEGER' }, { name: 'detail_payee', type: 'TEXT' },
       ]);
     }
     if (q.includes('table_info(budget_plan_lines)')) {
